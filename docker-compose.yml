@@ -1,0 +1,82 @@
+# Bản chuẩn, dùng cho demo. Kế hoạch và các dịch vụ còn thiếu: docs/09-deployment/docker.md
+# Chạy qua scripts/tb.sh, không cần gọi docker compose trực tiếp.
+name: ticketbus
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: "3"
+
+x-postgres: &postgres
+  image: postgres:17.12-bookworm
+  environment: &postgres-env
+    POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?chạy bash scripts/tb.sh init trước}
+    # Xếp tên tiếng Việt đúng thứ tự; mọi kết nối qua mạng phải có mật khẩu, kể cả từ trong container
+    POSTGRES_INITDB_ARGS: --encoding=UTF8 --locale-provider=icu --icu-locale=vi-VN --auth-host=scram-sha-256
+    DB_NAME: ticketbus
+    DB_MIGRATE_PASSWORD: ${DB_MIGRATE_PASSWORD:?thiếu trong .env}
+    DB_APP_PASSWORD: ${DB_APP_PASSWORD:?thiếu trong .env}
+    DB_REPORT_PASSWORD: ${DB_REPORT_PASSWORD:?thiếu trong .env}
+  healthcheck:
+    # Dùng TCP: lúc khởi tạo lần đầu, PostgreSQL chỉ nghe qua socket nên chưa tính là khỏe
+    test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "ticketbus"]
+    interval: 3s
+    timeout: 3s
+    retries: 20
+    start_period: 30s
+  logging: *logging
+
+services:
+  db:
+    <<: *postgres
+    restart: unless-stopped
+    volumes:
+      - db_data:/var/lib/postgresql/data
+      - ./db/init:/docker-entrypoint-initdb.d:ro
+
+  migrate:
+    build:
+      context: .
+      dockerfile: db/Dockerfile
+    environment:
+      DB_HOST: db
+      DB_PORT: "5432"
+      DB_NAME: ticketbus
+      DB_MIGRATE_PASSWORD: ${DB_MIGRATE_PASSWORD:?thiếu trong .env}
+    command: ["alembic", "upgrade", "head"]
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+    logging: *logging
+
+  seed:
+    build:
+      context: .
+      dockerfile: db/Dockerfile
+    environment:
+      DB_HOST: db
+      DB_PORT: "5432"
+      DB_NAME: ticketbus
+      DB_MIGRATE_PASSWORD: ${DB_MIGRATE_PASSWORD:?thiếu trong .env}
+    command: ["python", "seed/seed_m1.py"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: "no"
+    logging: *logging
+
+  # Database cho test: nằm trong RAM, tắt là mất
+  db_test:
+    <<: *postgres
+    profiles: [test]
+    tmpfs:
+      - /var/lib/postgresql/data
+    volumes:
+      - ./db/init:/docker-entrypoint-initdb.d:ro
+    ports:
+      - "127.0.0.1:${DB_TEST_PORT:-5433}:5432"
+
+volumes:
+  db_data:

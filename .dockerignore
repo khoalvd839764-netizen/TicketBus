@@ -1,0 +1,26 @@
+# Chỉ bỏ file không cần cho Docker build context
+.git
+.gitignore
+.env
+.env.*
+!.env.example
+config.js
+backups/
+data/raw/
+demo/
+docs/
+handoff-docs/
+context/
+skills/
+.temp/
+.idea/
+.claude/
+**/node_modules/
+**/dist/
+**/.expo/
+**/android/
+**/ios/
+**/__pycache__/
+**/*.pyc
+**/.pytest_cache/
+**/*.apk
