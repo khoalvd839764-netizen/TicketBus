@@ -1,6 +1,6 @@
 # Mô hình dữ liệu cốt lõi (Entities & Relationships)
 
-Bản rút gọn dùng cho báo cáo: chỉ gồm 18 thực thể chính và cột quan trọng. Bản đầy đủ và là nguồn chuẩn: [ERD](../diagrams/erd/erd.md).
+Bản rút gọn dùng cho báo cáo: chỉ gồm 20 thực thể chính và cột quan trọng. Bản đầy đủ và là nguồn chuẩn: [ERD](../diagrams/erd/erd.md).
 
 ## Sơ đồ quan hệ
 
@@ -15,7 +15,9 @@ erDiagram
     Users ||--o{ PhysicalCards : "sở hữu"
     Users ||--o{ Passes : "mua"
     Wallets ||--o{ WalletTransactions : "ghi sổ"
-    FareGroups ||--o{ Routes : "định giá"
+    Routes ||--o{ RouteVersions : "cách tính theo kỳ"
+    FareGroups ||--o{ RouteVersions : "nhóm giá"
+    FareGroups ||--o{ FareGroupPrices : "giá theo kỳ"
     Routes ||--o{ RouteStops : "gồm"
     Stops ||--o{ RouteStops : "nằm trên"
     Users ||--o{ ShiftAssignments : "được phân"
@@ -66,8 +68,19 @@ erDiagram
         string network "khóa cùng ref"
         string ref "số tuyến"
         uuid company_id FK
+    }
+    RouteVersions {
+        uuid id PK
+        uuid route_id FK
         uuid fare_group_id FK
         string fare_mode "đồng giá, theo số trạm"
+        date valid_from
+    }
+    FareGroupPrices {
+        uuid id PK
+        uuid fare_group_id FK
+        int base_fare
+        date valid_from
     }
     ShiftAssignments {
         uuid id PK
@@ -126,7 +139,8 @@ Ca được phân lưu biển số xe (`vehicle_plate`) như một bản chụp,
 | | `Passes` | Vé ngày, tuần, tháng |
 | | `Blacklist` | Thẻ, tài khoản bị chặn vì mất, nợ, nghi sao chép |
 | **Tuyến và giá** | `Routes`, `Stops`, `RouteStops` | Tuyến, trạm và thứ tự trạm trên từng chiều |
-| | `FareGroups` | Nhóm giá, có ngày hiệu lực |
+| | `RouteVersions` | Tuyến thuộc nhóm giá nào, tính theo cách nào, từ ngày nào |
+| | `FareGroups`, `FareGroupPrices` | Nhóm giá và giá gốc theo từng thời kỳ |
 | **Vận hành** | `Vehicles` | Xe của đơn vị, số và hạn phù hiệu |
 | | `ShiftAssignments` | Ca được phân: ai, tuyến nào, xe nào, giờ nào |
 | | `Shifts`, `Trips` | Ca thực tế và các chuyến trong ca |

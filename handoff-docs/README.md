@@ -55,8 +55,6 @@ Trong mỗi mốc, người dùng chọn làm frontend trước. Backend theo h�
 | Dùng `packages/` chung cho app và web, và khởi tạo git? | FE00 | Đồng ý cả hai |
 | Khách chưa eKYC có dùng được QR không? | TL01, FE08, BE12 | Theo `dynamic-qr`: phải eKYC |
 | Mã thẻ lạ khi POS mất mạng: đặc tả 8.7 và `online-offline` ghi chỉ nhận thẻ đã đăng ký, `scan-ticket` ghi vẫn nhận; POS không tải danh sách thẻ nên không phân biệt được | FE05, BE08 | Theo `scan-ticket`: vẫn nhận, server ghi thất thu |
-| Đổi giá, đổi cách tính của tuyến lưu phiên bản cũ ở đâu? `FareGroups` có ngày hiệu lực nhưng `Routes` trỏ thẳng vào một dòng; `Routes` không có ngày hiệu lực. Lượt offline về sau ngày đổi sẽ tính sai giá | DB02, BE04 | Tách `FareGroupPrices` và `RouteVersions`, mỗi bảng có ngày hiệu lực |
-| Giá vé ngày, tuần, tháng lưu ở đâu? Chưa có bảng | DB06, BE11 | Thêm `PassPrices` theo loại vé, nhóm giá, ngày hiệu lực |
 | Có cần DFD, tới mức nào? Mẫu đặc tả use case của giảng viên? | TL04, TL05 | Hỏi giảng viên |
 
 ## Frontend

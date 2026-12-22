@@ -7,7 +7,7 @@ Nguồn chuẩn: [../00-dac-ta-tong-quan.md – mục 5, 7](../00-dac-ta-tong-qu
 ## Đã chốt
 - PostgreSQL trên server; SQLite trên App Soát vé – POS (offline).
 - 9 bảng cốt lõi: `Users`, `Wallets`, `PhysicalCards`, `Routes`, `Stops`, `RouteStops`, `Shifts`, `ScanLogs`, `Blacklist`.
-- Bảng bổ sung: `FareGroups`, `FarePolicies`, `FareStopBands` (thay `FareZones`, [đặc tả 8.14](../00-dac-ta-tong-quan.md)), `TimeBands`, `Passes`, `WalletTransactions`, `CardApplications`.
+- Bảng bổ sung: `FareGroups`, `FareGroupPrices`, `RouteVersions`, `PassPrices`, `FarePolicies`, `FareStopBands` (thay `FareZones`, [đặc tả 8.14](../00-dac-ta-tong-quan.md)), `TimeBands`, `Passes`, `WalletTransactions`, `CardApplications`.
 - Số dư ví = tổng `WalletTransactions`, không cộng trừ trực tiếp.
 - `ScanLogs`, `WalletTransactions`, `AuditLogs` chỉ thêm. Tài khoản database của backend không có quyền sửa, xóa; riêng `ScanLogs.matched_on_id` được cấp quyền sửa theo cột, vì lượt xuống có thể về trước lượt lên.
 - Ba tài khoản database (chốt 2026-12-22), chuỗi kết nối riêng, không tài khoản nào là superuser:

@@ -3,8 +3,8 @@
 Thuộc: P02 · Cần trước: DB01 · Quy tắc chung: [README](README.md)
 
 - Người và quyền: `TransportCompanies`, `Users`, `UserRoles`, `Devices`, `Sessions`, `OtpChallenges`, `AuditLogs`.
-- Tiền: `Wallets`, `WalletTransactions`, `PaymentOrders`, `PhysicalCards`, `FareGroups`, `FarePolicies`.
-- Tuyến: `Routes`, `Stops`, `RouteStops`.
+- Tiền: `Wallets`, `WalletTransactions`, `PaymentOrders`, `PhysicalCards`, `FareGroups`, `FareGroupPrices`, `FarePolicies`.
+- Tuyến: `Routes`, `RouteVersions`, `Stops`, `RouteStops`.
 - Vận hành: `ShiftAssignments`, `Shifts`, `Trips`, `ScanLogs`, `Blacklist`, `ReviewFlags`.
 - Ràng buộc phải nằm ở database, không chỉ ở code: khóa duy nhất cho ID lượt quét (UUIDv7) và mã giao dịch nạp; khóa tuyến `network + ref`; người nhận tiền khác người nộp và khác người xử lý lệch; người xác nhận tài khoản khác người tạo.
 - Đủ danh sách ràng buộc: [từ điển dữ liệu](../../docs/05-database/tu-dien-du-lieu.md) mục "Ràng buộc nhiều cột".

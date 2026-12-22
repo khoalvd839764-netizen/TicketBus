@@ -6,7 +6,7 @@ Thứ tự 7 bước, giá trị mặc định, nơi tính (online / offline): [
 
 ## Đầu vào
 - Lượt: tuyến, thời điểm (đã chỉnh lệch giờ), trạm lên (và trạm xuống nếu có xác nhận xuống, [exit-confirm](exit-confirm.md)), phương thức. Trạm do server xác định từ `lat/lng` của lượt quét; `stop_seq` POS gửi để đối chiếu ([đặc tả 8.14](../00-dac-ta-tong-quan.md)).
-- Bảng giá có hiệu lực tại thời điểm lượt đi (không phải lúc đồng bộ): `FareGroups`, `Routes.fare_mode`, `FareStopBands`, `TimeBands`, `FarePolicies`.
+- Bảng giá có hiệu lực tại thời điểm lượt đi (không phải lúc đồng bộ): `RouteVersions` (nhóm giá, cách tính của tuyến), `FareGroupPrices`, `FareStopBands`, `TimeBands`, `FarePolicies`.
 - Khách: vé kỳ đang có (`Passes`), đối tượng ưu đãi còn hạn, lịch sử lượt trong ngày/tuần (cho chuyển tuyến và trần).
 
 ## Đầu ra

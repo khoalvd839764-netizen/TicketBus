@@ -58,8 +58,9 @@ Tên khung đọc trực tiếp từ Figma. Script kiểm: phụ thuộc không 
 - Phải làm từ DB01, vì tách tài khoản sau khi đã có migration thì tốn công hơn.
 
 ## Rà ERD, từ điển dữ liệu, SQLite trên POS
-- Ngày: 2026-12-22 · Gói: P01, P02 · Trạng thái: docs xong, còn 2 câu hỏi ở `handoff-docs/README.md` mục "Cần người dùng quyết"
+- Ngày: 2026-12-22 · Gói: P01, P02 · Trạng thái: docs xong
 - Cột thêm vào ERD do AI đề xuất vì quy tắc trong docs cần mà chưa có chỗ lưu: `WalletTransactions.payment_order_id`, `pass_id`, loại `FARE_ADJUST_CHARGE`; `Devices.last_hmac`, `revoke_version`; `ScanLogs.raw_card_uid`, `qr_nonce`, `qr_issued_at`, `loss_reason`; `Blacklist.child_qr_version`; `company_id` ở `ShiftAssignments`, `StaffAbsences`; `company_id`, `target_key` ở `ChangeRequests`; các cột thời điểm tạo, duyệt.
 - Cột được để trống trong từ điển là do AI suy từ nghiệp vụ, khai báo trong `docs/src/build_tu_dien.py`.
 - POS: bắt đầu, kết thúc chuyến cũng là sự kiện trong chuỗi băm; server chỉ kết luận đứt chuỗi lúc kết ca (`offline-sync.md`).
-- Kiểm tra: ERD vẽ được bằng Mermaid, đủ 45 bảng; SQL trong `sqlite-pos.md` chạy được trên SQLite, chặn đúng trùng mã, trùng số thứ tự, hai chuyến mở. Chưa thử trên máy Android, chưa viết migration PostgreSQL.
+- Kiểm tra: ERD vẽ được bằng Mermaid, đủ 48 bảng; SQL trong `sqlite-pos.md` chạy được trên SQLite, chặn đúng trùng mã, trùng số thứ tự, hai chuyến mở. Chưa thử trên máy Android, chưa viết migration PostgreSQL.
+- Người dùng chốt thêm `FareGroupPrices`, `RouteVersions`, `PassPrices` (đặc tả mục 7). AI thêm `Routes.exit_methods_suspended` vì tắt khẩn cấp phải có hiệu lực ngay, còn `RouteVersions` tính theo ngày. Vé ngày, tuần áp cho mọi tuyến hay theo nhóm: TL01 phải trả lời.

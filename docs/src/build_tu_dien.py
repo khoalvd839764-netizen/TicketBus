@@ -20,13 +20,13 @@ GROUPS = [
         "Devices": "Điện thoại khách, POS, đầu đọc cửa ra, máy quầy, điện thoại nhân viên", "Sessions": "Phiên đăng nhập",
         "OtpChallenges": "Mã OTP đã gửi", "Notifications": "Thông báo trong app", "SupportTickets": "Yêu cầu hỗ trợ kỹ thuật"}),
     ("Tuyến, trạm, độ đông (`route_crowding`)", {
-        "Routes": "Tuyến xe buýt", "Stops": "Trạm", "RouteStops": "Thứ tự trạm trên từng chiều của tuyến",
+        "Routes": "Tuyến xe buýt", "RouteVersions": "Nhóm giá, cách tính, cách xác nhận xuống của tuyến theo từng thời kỳ", "Stops": "Trạm", "RouteStops": "Thứ tự trạm trên từng chiều của tuyến",
         "CompanyContracts": "Hợp đồng giữa Trung tâm và đơn vị vận tải", "ContractRoutes": "Tuyến được giao theo hợp đồng",
         "TripOccupancy": "Số lượt lên, xuống của chuyến, để ước tính độ đông", "TripRatings": "Khách đánh giá sau chuyến"}),
     ("Ví, giá, vé, thẻ (`fare_wallet`)", {
         "Wallets": "Ví, mỗi người một ví", "WalletTransactions": "Sổ cái, chỉ thêm; số dư là tổng các dòng", "PaymentOrders": "Lệnh nạp qua cổng thanh toán giả lập",
         "PhysicalCards": "Thẻ NFC, chỉ là mã định danh", "Passes": "Vé ngày, tuần, tháng", "PassRoutes": "Tuyến mà vé kỳ được đi",
-        "ChildPasses": "Mã QR in cho trẻ em", "CardApplications": "Hồ sơ ưu đãi học sinh, sinh viên", "FareGroups": "Nhóm giá và giá gốc",
+        "ChildPasses": "Mã QR in cho trẻ em", "CardApplications": "Hồ sơ ưu đãi học sinh, sinh viên", "FareGroups": "Nhóm giá", "FareGroupPrices": "Giá gốc của nhóm theo từng thời kỳ", "PassPrices": "Giá bán vé ngày, tuần, tháng theo từng thời kỳ",
         "FareStopBands": "Bậc giá theo số trạm", "TimeBands": "Khung giờ thấp điểm", "FarePolicies": "Tham số chính sách giá", "Blacklist": "Thẻ, tài khoản, máy, mã trẻ em bị chặn"}),
     ("Xe, lịch, phân ca (`scheduling`)", {
         "Vehicles": "Xe của đơn vị", "Timetables": "Lịch chạy theo tuyến, chiều, loại ngày", "PlannedTrips": "Chuyến dự kiến",
@@ -65,7 +65,7 @@ OWN = {
     "Devices.approved_at": "Lúc duyệt", "Devices.enrolled_at": "Lúc máy gửi khóa công khai", "Devices.last_used_at": "Lần dùng gần nhất", "Devices.cert_expires_at": "Hạn chứng chỉ; rỗng khi chưa duyệt",
     "PhysicalCards.managed_by_user_id": "Người thân quản lý hộ", "PhysicalCards.expiry_date": "Hạn thẻ", "PhysicalCards.deposit_amount": "Tiền cọc đã thu, đồng", "PhysicalCards.locked_at": "Lúc khóa; lượt sau lúc này không tính cho khách",
     "Passes.price": "Giá lúc mua, đồng", "Passes.purchased_at": "Lúc mua", "Passes.activated_at": "Lúc lượt đầu tiên; rỗng = chưa dùng", "Passes.valid_until": "Hạn dùng, tính từ lúc kích hoạt",
-    "Routes.ref": "Số hiệu tuyến", "Stops.osm_id": "Mã trên OpenStreetMap", "FareGroups.base_fare": "Giá gốc vé lượt, đồng",
+    "Routes.ref": "Số hiệu tuyến", "Stops.osm_id": "Mã trên OpenStreetMap", "FareGroupPrices.base_fare": "Giá gốc vé lượt, đồng", "PassPrices.price": "Giá bán, đồng",
     "FareStopBands.from_stops": "Từ số trạm", "FareStopBands.fare": "Giá của bậc, đồng", "TimeBands.start_time": "Giờ bắt đầu", "TimeBands.end_time": "Giờ kết thúc",
     "ShiftAssignments.work_date": "Ngày làm", "ShiftAssignments.start_at": "Giờ bắt đầu dự kiến", "ShiftAssignments.end_at": "Giờ kết thúc dự kiến",
     "Shifts.opened_at": "Lúc mở ca", "Shifts.closed_at": "Lúc kết ca", "Shifts.clock_offset_ms": "Độ lệch giờ máy so với server lúc mở ca, mili giây", "Shifts.discrepancy_reason": "Lý do lệch tiền",
@@ -82,9 +82,9 @@ NULLABLE = {
     "TransportCompanies": "status_reason", "Users": "username password_hash pending_phone pending_phone_by full_name company_id cccd_hash birth_year concession_until created_by approved_by",
     "UserRoles": "scope", "Devices": "name approved_by approved_at decision_note last_used_at hmac_key_enc user_id company_id vehicle_plate counter_location cert_expires_at revoked_at last_seq last_hmac revoke_version",
     "Sessions": "device_id device_label refresh_hash revoked_at revoked_by", "OtpChallenges": "user_id used_at", "Notifications": "data read_at", "SupportTickets": "device_id handled_by resolution resolved_at",
-    "Routes": "company_id exit_methods", "Stops": "osm_id", "RouteStops": "valid_to", "CompanyContracts": "decision_no", "ContractRoutes": "valid_to", "TripRatings": "stars",
+    "Routes": "company_id exit_methods_suspended", "RouteVersions": "exit_methods valid_to", "Stops": "osm_id", "RouteStops": "valid_to", "CompanyContracts": "decision_no", "ContractRoutes": "valid_to", "TripRatings": "stars",
     "WalletTransactions": "scan_log_id shift_id complaint_id payment_order_id pass_id", "PaymentOrders": "settled_at", "PhysicalCards": "managed_by_user_id expiry_date locked_at", "Passes": "activated_at valid_until",
-    "CardApplications": "received_by reviewed_by reject_reason reviewed_at", "FareGroups": "valid_to", "FareStopBands": "to_stops valid_to", "TimeBands": "valid_to", "FarePolicies": "valid_to", "Blacklist": "child_qr_version removed_at",
+    "CardApplications": "received_by reviewed_by reject_reason reviewed_at", "FareGroupPrices": "valid_to", "PassPrices": "fare_group_id valid_to", "FareStopBands": "to_stops valid_to", "TimeBands": "valid_to", "FarePolicies": "valid_to", "Blacklist": "child_qr_version removed_at",
     "Timetables": "headway_rules valid_to", "PlannedTrips": "arrival_time", "ShiftAssignments": "route_id vehicle_plate duty counter_location override_reason", "StaffAbsences": "reason reviewed_by reject_reason reviewed_at", "PayRates": "valid_to",
     "Shifts": "route_id vehicle_plate closed_at opening_cash cash_collected cash_received received_by received_in_shift_id resolved_by resolution discrepancy_reason", "Trips": "planned_trip_id ended_at", "VehiclePositions": "trip_id accuracy_m",
     "ScanLogs": "device_seq prev_hmac trip_id vehicle_plate stop_seq stop_source matched_on_id user_id card_id raw_card_uid child_pass_id companion_of_id cccd_hash manual_reason receipt_no qr_nonce qr_issued_at lat lng confirm_lat confirm_lng gps_check bus_distance_m exit_methods pos_result fare_charged fare_rule_applied loss_reason",
@@ -107,6 +107,8 @@ RULES = """## Ràng buộc nhiều cột
 | `UserRoles` | `scope` bắt buộc với `MANAGER`, rỗng với vai trò khác | [03-rbac](../03-rbac/README.md) |
 | `Routes` | (`network`, `ref`) không trùng | [05-database](README.md) |
 | `RouteStops`, `ContractRoutes` | Khoảng ngày không chồng nhau trên cùng tuyến (và chiều, thứ tự) | [company-onboarding](../04-functions/company-onboarding.md) |
+| `RouteVersions`, `FareGroupPrices`, `FareStopBands`, `PassPrices`, `TimeBands`, `FarePolicies`, `PayRates` | Khoảng ngày không chồng nhau trên cùng đối tượng; bản đã tới ngày hiệu lực thì chỉ được đóng `valid_to`, không sửa giá trị | [change-approval](../04-functions/change-approval.md) |
+| `PassPrices` | `fare_group_id` bắt buộc với `MONTH_ROUTE`, rỗng với loại khác | [đặc tả mục 5](../00-dac-ta-tong-quan.md) |
 | `Shifts` | Mỗi người tối đa một ca `OPEN`; `received_by` khác `user_id`; `resolved_by` khác `received_by` và `user_id` | [shift-reconciliation](../04-functions/shift-reconciliation.md) |
 | `ShiftAssignments` | Mỗi xe, mỗi khung giờ đúng một `pos_holder` | [staff-app](../04-functions/staff-app.md) |
 | `ScanLogs` | (`device_id`, `device_seq`) không trùng; chỉ `matched_on_id` được sửa | [offline-sync](../04-functions/offline-sync.md) |

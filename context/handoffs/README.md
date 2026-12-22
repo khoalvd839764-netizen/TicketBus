@@ -15,7 +15,7 @@ Sau đó thêm một dòng vào bảng dưới (mới nhất ở trên).
 
 | Ngày | Gói | Tóm tắt một dòng | File |
 |---|---|---|---|
-| 2026-12-22 | P01, P02 | Rà ERD (45 bảng), thêm từ điển dữ liệu và đặc tả SQLite trên POS; còn 2 câu hỏi về lưu giá | `2026-12-22-ke-hoach-code.md` |
+| 2026-12-22 | P01, P02 | Rà ERD (48 bảng), thêm từ điển dữ liệu và đặc tả SQLite trên POS; giá và cách tính của tuyến lưu theo thời kỳ | `2026-12-22-ke-hoach-code.md` |
 | 2026-12-22 | P01–P03, P10 | Kiểm quyền nhiều lớp: ba tài khoản database, API mặc định từ chối, báo cáo bắt buộc có phạm vi (`docs/08-security/`) | `2026-12-22-ke-hoach-code.md` |
 | 2026-12-22 | P01, P07, P08 | Hướng dẫn đưa mã QR vào camera trên POS và đầu đọc, hai mức (`scan-ticket.md`) | `2026-12-22-ke-hoach-code.md` |
 | 2026-12-22 | P01, P04, P07, P08 | Hoàn tiền xuống xe: so vị trí điện thoại, trạm, xe; xe không có vị trí thì chỉ dùng GPS điện thoại (đặc tả 8.20) | `2026-12-22-ke-hoach-code.md` |

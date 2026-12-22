@@ -40,7 +40,10 @@ erDiagram
     Trips ||--o| TripOccupancy : "độ đông"
     ScanLogs |o--o| TripRatings : "khách đánh giá"
     Complaints |o--o| WalletTransactions : "hoàn tiền"
-    FareGroups ||--o{ Routes : "nhóm giá"
+    Routes ||--o{ RouteVersions : "cách tính theo kỳ"
+    FareGroups ||--o{ RouteVersions : "nhóm giá"
+    FareGroups ||--o{ FareGroupPrices : "giá gốc theo kỳ"
+    FareGroups |o--o{ PassPrices : "giá vé kỳ"
     FareGroups ||--o{ FareStopBands : "bậc số trạm"
     Routes ||--o{ RouteStops : ""
     Stops ||--o{ RouteStops : ""
@@ -332,9 +335,16 @@ erDiagram
         string ref
         string name
         uuid company_id FK "đơn vị đang khai thác, theo ContractRoutes còn hạn"
+        string exit_methods_suspended "APP, READER đang bị tắt khẩn cấp; có hiệu lực ngay, bật lại phải qua duyệt"
+    }
+    RouteVersions {
+        uuid id PK
+        uuid route_id FK
         uuid fare_group_id FK
         string fare_mode "FLAT | STOP_COUNT"
         string exit_methods "tập con của APP, READER; NONE = tắt hết; rỗng = theo mặc định"
+        date valid_from
+        date valid_to
     }
     Stops {
         uuid id PK
@@ -353,8 +363,20 @@ erDiagram
     }
     FareGroups {
         uuid id PK
-        string name "Nội thành, Ngoại thành..."
+        string name UK "Nội thành, Ngoại thành..."
+    }
+    FareGroupPrices {
+        uuid id PK
+        uuid fare_group_id FK
         int base_fare
+        date valid_from
+        date valid_to
+    }
+    PassPrices {
+        uuid id PK
+        string kind "DAY | WEEK | MONTH_ROUTE | MONTH_ALL"
+        uuid fare_group_id FK "chỉ MONTH_ROUTE: theo nhóm giá của tuyến"
+        int price
         date valid_from
         date valid_to
     }

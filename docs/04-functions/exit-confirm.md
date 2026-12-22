@@ -12,7 +12,7 @@ Quyết định và lý do: [đặc tả 8.20](../00-dac-ta-tong-quan.md). Chỉ
 
 - Bật một cách, cả hai, hoặc tắt hết. Có giá trị mặc định toàn hệ thống, từng tuyến đặt riêng được (tuyến không đặt thì theo mặc định). Mặc định ban đầu: bật cả hai.
 - Tắt hết: mọi lượt giữ giá bậc cao nhất; Web Admin cảnh báo trước khi gửi.
-- Đổi cấu hình: Quản lý Trung tâm soạn, Admin duyệt ([change-approval](change-approval.md)). Riêng **tắt khẩn cấp** (gian lận, lỗi) thì Quản lý Trung tâm làm được ngay, có audit log; bật lại phải qua duyệt.
+- Đổi cấu hình: Quản lý Trung tâm soạn, Admin duyệt ([change-approval](change-approval.md)). Riêng **tắt khẩn cấp** (gian lận, lỗi) thì Quản lý Trung tâm làm được ngay, có audit log; bật lại phải qua duyệt. Tắt ghi vào `Routes.exit_methods_suspended` nên có hiệu lực ngay, không chờ ngày hiệu lực của `RouteVersions`.
 - Lượt đã lên xe theo cấu hình lúc lên; thay đổi chỉ áp cho lượt lên sau đó.
 - App, POS và màn nghỉ của đầu đọc chỉ hướng dẫn cách đang bật. `READER` bật mà xe chưa có đầu đọc thì app chỉ hướng dẫn `APP` (nếu bật).
 

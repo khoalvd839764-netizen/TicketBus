@@ -2,7 +2,7 @@
 
 Sinh từ [ERD](../diagrams/erd/erd.md) bằng `python3 docs/src/build_tu_dien.py`; không sửa tay. Sai kiểu, khóa, ghi chú thì sửa ERD; sai ý nghĩa thì sửa trong script.
 
-45 bảng, 402 cột. PK: khóa chính (nhiều cột PK là khóa ghép). FK: khóa ngoại. UK: không trùng. Cột "Trống": có được để trống không.
+48 bảng, 415 cột. PK: khóa chính (nhiều cột PK là khóa ghép). FK: khóa ngoại. UK: không trùng. Cột "Trống": có được để trống không.
 
 ## Đơn vị, người, thiết bị (`identity`)
 
@@ -157,9 +157,20 @@ Tuyến xe buýt.
 | `ref` | text |  | không | Số hiệu tuyến |
 | `name` | text |  | không | Tên |
 | `company_id` | uuid | FK → `TransportCompanies` | có | Đơn vị vận tải. đơn vị đang khai thác, theo ContractRoutes còn hạn |
+| `exit_methods_suspended` | text |  | có | APP, READER đang bị tắt khẩn cấp; có hiệu lực ngay, bật lại phải qua duyệt |
+
+### `RouteVersions`
+Nhóm giá, cách tính, cách xác nhận xuống của tuyến theo từng thời kỳ.
+
+| Cột | Kiểu | Khóa | Trống | Ý nghĩa, giá trị |
+|---|---|---|---|---|
+| `id` | uuid | PK | không | Khóa chính |
+| `route_id` | uuid | FK → `Routes` | không | Tuyến |
 | `fare_group_id` | uuid | FK → `FareGroups` | không | Nhóm giá |
 | `fare_mode` | text |  | không | FLAT, STOP_COUNT |
 | `exit_methods` | text |  | có | tập con của APP, READER; NONE = tắt hết; rỗng = theo mặc định |
+| `valid_from` | date |  | không | Ngày bắt đầu hiệu lực |
+| `valid_to` | date |  | có | Ngày hết hiệu lực; rỗng = chưa có hạn |
 
 ### `Stops`
 Trạm.
@@ -341,13 +352,33 @@ Hồ sơ ưu đãi học sinh, sinh viên.
 | `reviewed_at` | timestamptz |  | có | Lúc duyệt hoặc từ chối |
 
 ### `FareGroups`
-Nhóm giá và giá gốc.
+Nhóm giá.
 
 | Cột | Kiểu | Khóa | Trống | Ý nghĩa, giá trị |
 |---|---|---|---|---|
 | `id` | uuid | PK | không | Khóa chính |
-| `name` | text |  | không | Tên. Nội thành, Ngoại thành... |
+| `name` | text | UK | không | Tên. Nội thành, Ngoại thành... |
+
+### `FareGroupPrices`
+Giá gốc của nhóm theo từng thời kỳ.
+
+| Cột | Kiểu | Khóa | Trống | Ý nghĩa, giá trị |
+|---|---|---|---|---|
+| `id` | uuid | PK | không | Khóa chính |
+| `fare_group_id` | uuid | FK → `FareGroups` | không | Nhóm giá |
 | `base_fare` | integer |  | không | Giá gốc vé lượt, đồng |
+| `valid_from` | date |  | không | Ngày bắt đầu hiệu lực |
+| `valid_to` | date |  | có | Ngày hết hiệu lực; rỗng = chưa có hạn |
+
+### `PassPrices`
+Giá bán vé ngày, tuần, tháng theo từng thời kỳ.
+
+| Cột | Kiểu | Khóa | Trống | Ý nghĩa, giá trị |
+|---|---|---|---|---|
+| `id` | uuid | PK | không | Khóa chính |
+| `kind` | text |  | không | Loại. DAY, WEEK, MONTH_ROUTE, MONTH_ALL |
+| `fare_group_id` | uuid | FK → `FareGroups` | có | Nhóm giá. chỉ MONTH_ROUTE: theo nhóm giá của tuyến |
+| `price` | integer |  | không | Giá bán, đồng |
 | `valid_from` | date |  | không | Ngày bắt đầu hiệu lực |
 | `valid_to` | date |  | có | Ngày hết hiệu lực; rỗng = chưa có hạn |
 
@@ -697,6 +728,8 @@ Nhật ký thao tác, chỉ thêm.
 | `UserRoles` | `scope` bắt buộc với `MANAGER`, rỗng với vai trò khác | [03-rbac](../03-rbac/README.md) |
 | `Routes` | (`network`, `ref`) không trùng | [05-database](README.md) |
 | `RouteStops`, `ContractRoutes` | Khoảng ngày không chồng nhau trên cùng tuyến (và chiều, thứ tự) | [company-onboarding](../04-functions/company-onboarding.md) |
+| `RouteVersions`, `FareGroupPrices`, `FareStopBands`, `PassPrices`, `TimeBands`, `FarePolicies`, `PayRates` | Khoảng ngày không chồng nhau trên cùng đối tượng; bản đã tới ngày hiệu lực thì chỉ được đóng `valid_to`, không sửa giá trị | [change-approval](../04-functions/change-approval.md) |
+| `PassPrices` | `fare_group_id` bắt buộc với `MONTH_ROUTE`, rỗng với loại khác | [đặc tả mục 5](../00-dac-ta-tong-quan.md) |
 | `Shifts` | Mỗi người tối đa một ca `OPEN`; `received_by` khác `user_id`; `resolved_by` khác `received_by` và `user_id` | [shift-reconciliation](../04-functions/shift-reconciliation.md) |
 | `ShiftAssignments` | Mỗi xe, mỗi khung giờ đúng một `pos_holder` | [staff-app](../04-functions/staff-app.md) |
 | `ScanLogs` | (`device_id`, `device_seq`) không trùng; chỉ `matched_on_id` được sửa | [offline-sync](../04-functions/offline-sync.md) |

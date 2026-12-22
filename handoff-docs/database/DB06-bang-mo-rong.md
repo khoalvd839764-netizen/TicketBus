@@ -2,7 +2,7 @@
 
 Thuộc: P02 · Cần trước: DB02 · Quy tắc chung: [README](README.md)
 
-- Giá, ưu đãi: `FareStopBands`, `TimeBands`, `Passes`, `PassRoutes`, `ChildPasses`, `CardApplications`.
+- Giá, ưu đãi: `FareStopBands`, `TimeBands`, `Passes`, `PassRoutes`, `PassPrices`, `ChildPasses`, `CardApplications`.
 - Lịch, nhân sự: `Timetables`, `PlannedTrips`, `ShiftAssignmentTrips`, `StaffAbsences`, `PayRates`, `OpsSettings`.
 - Đơn vị vận tải: `CompanyContracts`, `ContractRoutes`, `Vehicles`.
 - Khác: `ChangeRequests`, `Complaints`, `ComplaintScans`, `SupportTickets`, `Notifications`, `TripOccupancy`, `TripRatings`, `VehiclePositions`; cột `gps_check`, `bus_distance_m` ở `ScanLogs`.

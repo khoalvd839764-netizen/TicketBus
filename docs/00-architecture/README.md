@@ -19,8 +19,8 @@ Lý do chia: [đặc tả 8.23](../00-dac-ta-tong-quan.md).
 | Module | Giữ bảng | Được gọi |
 |---|---|---|
 | `identity` | `TransportCompanies`, `Users`, `UserRoles`, `Devices`, `Sessions`, `OtpChallenges`, `Notifications`, `SupportTickets` | (không gọi module nào) |
-| `route_crowding` | `Routes`, `Stops`, `RouteStops`, `CompanyContracts`, `ContractRoutes`, `TripOccupancy`, `TripRatings` | `identity` |
-| `fare_wallet` | `Wallets`, `WalletTransactions`, `PaymentOrders`, `PhysicalCards`, `Passes`, `PassRoutes`, `ChildPasses`, `CardApplications`, `FareGroups`, `FareStopBands`, `TimeBands`, `FarePolicies`, `Blacklist` | `identity`, `route_crowding` |
+| `route_crowding` | `Routes`, `RouteVersions`, `Stops`, `RouteStops`, `CompanyContracts`, `ContractRoutes`, `TripOccupancy`, `TripRatings` | `identity` |
+| `fare_wallet` | `Wallets`, `WalletTransactions`, `PaymentOrders`, `PhysicalCards`, `Passes`, `PassRoutes`, `ChildPasses`, `CardApplications`, `FareGroups`, `FareGroupPrices`, `FareStopBands`, `PassPrices`, `TimeBands`, `FarePolicies`, `Blacklist` | `identity`, `route_crowding` |
 | `scheduling` | `Vehicles`, `Timetables`, `PlannedTrips`, `ShiftAssignments`, `ShiftAssignmentTrips`, `StaffAbsences`, `PayRates`, `OpsSettings` | `identity`, `route_crowding` |
 | `pos_ops` | `Shifts`, `Trips`, `VehiclePositions`, `ScanLogs`, `ReviewFlags`, `Complaints`, `ComplaintScans` | cả 4 module trên |
 | `reporting` | (không có) | chỉ đọc bảng của mọi module bằng SQL |
