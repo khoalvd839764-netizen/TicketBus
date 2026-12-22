@@ -200,6 +200,27 @@ def resolve_current_scope(request: Request, db: Session = Depends(get_db)) -> Da
             detail="Tài khoản đang bị khóa hoặc chưa được xác nhận.",
         )
 
+    # Token POS gắn với cả người và máy: kiểm lại máy còn ACTIVE trên mỗi yêu cầu
+    if row["client"] == "pos":
+        if row["device_id"] is None:
+            raise ProblemException(
+                status=401,
+                code="SESSION_REVOKED",
+                title="Phiên không hợp lệ",
+                detail="Phiên App Soát vé phải gắn với một máy, vui lòng đăng nhập lại.",
+            )
+        dev_status = db.execute(
+            text("SELECT status FROM devices WHERE id = :did"),
+            {"did": row["device_id"]},
+        ).scalar_one_or_none()
+        if dev_status != "ACTIVE":
+            raise ProblemException(
+                status=403,
+                code="DEVICE_REVOKED",
+                title="Thiết bị đã bị thu hồi",
+                detail="Thiết bị không còn hoạt động, không thể tiếp tục sử dụng phiên này.",
+            )
+
     role_rows = db.execute(
         text("SELECT role, scope FROM user_roles WHERE user_id = :uid"),
         {"uid": uid},

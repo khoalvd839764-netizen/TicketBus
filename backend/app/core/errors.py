@@ -16,6 +16,7 @@ class ProblemException(Exception):
         title: str,
         detail: str,
         type_uri: str | None = None,
+        extensions: dict[str, object] | None = None,
     ) -> None:
         super().__init__(detail)
         self.status = status
@@ -23,6 +24,8 @@ class ProblemException(Exception):
         self.title = title
         self.detail = detail
         self.type_uri = type_uri or f"https://ticketbus.local/problems/{code.lower()}"
+        # Trường mở rộng RFC 9457 (vd reason, device_company_name)
+        self.extensions = extensions or {}
 
     def to_body(self) -> dict[str, object]:
         return {
@@ -31,6 +34,7 @@ class ProblemException(Exception):
             "status": self.status,
             "detail": self.detail,
             "code": self.code,
+            **self.extensions,
         }
 
 

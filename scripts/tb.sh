@@ -10,7 +10,7 @@ Dùng: bash scripts/tb.sh <lệnh>
   dev               bật bản để code
   stop              tắt, giữ nguyên dữ liệu
   status            xem tình trạng
-  test              bật db_test, chạy migrate + test backend, rồi tắt db_test
+  test              chạy test database rồi test backend, mỗi loại trên db_test mới
   logs [dịch vụ]    xem log, Ctrl+C để thoát
   psql [tài khoản]  mở database: migrate (mặc định), app, report
   backup            sao lưu database vào backups/
@@ -54,7 +54,8 @@ cmd_init() {
 
 cmd_dev() {
   need_env
-  compose up -d
+  # --build: đổi thư viện hay migration thì image cũ không còn đúng
+  compose up -d --build
   compose up -d --wait db backend gateway
   compose ps -a
 }
@@ -66,15 +67,27 @@ cmd_test() {
   . ./.env
   set +a
   local rc=0
+  compose --profile test build migrate backend
+  # Test database nâng/hạ migration và cần dữ liệu sạch, nên dùng db_test riêng rồi tạo lại
+  compose --profile test rm -sf db_test > /dev/null 2>&1 || true
   compose --profile test up -d --wait db_test
   compose --profile test run --rm --no-deps \
+    -v "$PWD/db:/app/db:ro" -v "$PWD/data/processed:/app/data/processed:ro" \
+    -e TEST_DB_HOST=db_test \
+    -e TEST_DB_PORT=5432 \
+    -e DB_APP_PASSWORD="$DB_APP_PASSWORD" \
+    -e DB_REPORT_PASSWORD="$DB_REPORT_PASSWORD" \
+    migrate pytest -p no:cacheprovider -v tests/ || rc=$?
+  compose --profile test rm -sf db_test > /dev/null 2>&1 || true
+  compose --profile test up -d --wait db_test
+  if compose --profile test run --rm --no-deps \
     -e DB_HOST=db_test \
     -e DB_PORT=5432 \
     -e DB_NAME=ticketbus \
     -e DB_MIGRATE_PASSWORD="$DB_MIGRATE_PASSWORD" \
-    migrate alembic upgrade head || rc=$?
-  if [ "$rc" -eq 0 ]; then
+    migrate alembic upgrade head; then
     compose --profile test run --rm --no-deps \
+      -v "$PWD/db:/app/db:ro" -v "$PWD/data/processed:/app/data/processed:ro" \
       -e APP_ENV=dev \
       -e DB_HOST=db_test \
       -e DB_PORT=5432 \
@@ -83,7 +96,12 @@ cmd_test() {
       -e DB_APP_PASSWORD="$DB_APP_PASSWORD" \
       -e DB_REPORT_PASSWORD="$DB_REPORT_PASSWORD" \
       -e JWT_SECRET_KEY="$JWT_SECRET_KEY" \
+      -e HMAC_ENC_KEY="${HMAC_ENC_KEY:-}" \
+      -e CCCD_HASH_KEY="${CCCD_HASH_KEY:-}" \
+      -e DEVICE_CERT_PRIVATE_KEY="${DEVICE_CERT_PRIVATE_KEY:-}" \
       backend pytest -o cache_dir=/tmp/pytest_cache -v tests/ || rc=$?
+  else
+    rc=1
   fi
   compose --profile test rm -sf db_test > /dev/null 2>&1 || true
   return "$rc"

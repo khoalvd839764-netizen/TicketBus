@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import os
 import uuid
-from datetime import date, datetime, timedelta, timezone
+from datetime import date
 from urllib.parse import quote_plus
 
 import pytest
@@ -193,7 +193,7 @@ def test_rbac_matrix_and_unauthenticated(client: TestClient, env_data):
     center_tok = _login_admin(client, f"center_mgr_{s}", pw)["access_token"]
     mgr_a_tok = _login_admin(client, f"mgr_a_{s}", pw)["access_token"]
     it_a_tok = _login_admin(client, f"it_a_{s}", pw)["access_token"]
-    crew_a_tok = _login_staff(client, "pos", f"crew_a_{s}", pw)["access_token"]
+    crew_a_tok = _login_staff(client, "staff", f"crew_a_{s}", pw)["access_token"]
     cashier_a_tok = _login_staff(client, "counter", f"cashier_a_{s}", pw)["access_token"]
 
     otp = client.post("/api/v1/passenger/auth/otp/request", json={"phone": env_data["pax_phone"]}).json()
@@ -232,7 +232,7 @@ def test_company_isolation_returns_404(client: TestClient, env_data):
     pw = env_data["pw"]
     mgr_a_tok = _login_admin(client, f"mgr_a_{s}", pw)["access_token"]
     it_a_tok = _login_admin(client, f"it_a_{s}", pw)["access_token"]
-    crew_b_tok = _login_staff(client, "pos", f"crew_b_{s}", pw)
+    crew_b_tok = _login_staff(client, "staff", f"crew_b_{s}", pw)
 
     # Quản lý đơn vị A không đọc được nhân viên đơn vị B -> 404 (không phải 403)
     r = client.get(f"/api/v1/admin/users/{env_data['crew_b']}", headers=_hdr(mgr_a_tok))

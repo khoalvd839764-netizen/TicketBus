@@ -7,7 +7,24 @@ Cơ chế khóa và chữ ký: [đặc tả 8.1](../00-dac-ta-tong-quan.md), [se
 ## Đăng ký thiết bị
 1. Khách đăng nhập bằng OTP (không cần eKYC, [đặc tả mục 4](../00-dac-ta-tong-quan.md)). App sinh cặp khóa ECDSA P-256 trong Android Keystore; khóa riêng không rời máy.
 2. App gửi khóa công khai lên server; server cấp **chứng chỉ thiết bị**: (user ID, khóa công khai thiết bị, hạn), ký bằng khóa server.
-3. Mỗi tài khoản một thiết bị hoạt động; đổi máy thì chứng chỉ cũ bị thu hồi (đưa vào danh sách thu hồi tải xuống POS).
+3. Đăng ký lại cùng khóa khi chứng chỉ đã hết hạn hoặc còn dưới 30 ngày thì được cấp hạn mới.
+4. Mỗi tài khoản một thiết bị hoạt động; đổi máy thì chứng chỉ cũ bị thu hồi (đưa vào danh sách thu hồi tải xuống POS).
+
+## Định dạng chứng chỉ thiết bị
+Dùng chung cho điện thoại khách và máy nghiệp vụ. API trả base64 của một mảng CBOR (152 byte):
+
+| Thứ tự | Trường | Dạng |
+|---|---|---|
+| 0 | Phiên bản (`1`) | số |
+| 1 | Loại máy: 1 `PASSENGER_PHONE`, 2 `POS`, 3 `EXIT_READER`, 4 `COUNTER`, 5 `STAFF_PHONE` | số |
+| 2 | Mã thiết bị | 16 byte |
+| 3 | Mã người dùng (điện thoại khách) hoặc đơn vị (máy nghiệp vụ) | 16 byte |
+| 4 | Khóa công khai P-256 dạng nén | 33 byte |
+| 5 | Hạn, giây epoch | số |
+| 6 | `key_id`: 8 byte đầu SHA-256 của khóa công khai server (SPKI DER) | 8 byte |
+| 7 | Chữ ký ECDSA P-256/SHA-256 `r\|\|s` trên CBOR của mảng 7 phần tử đầu | 64 byte |
+
+Bên kiểm mã hóa lại và so đúng từng byte, không chấp nhận byte thừa. Hàm kiểm: `verify_device_certificate` trong `backend/app/core/crypto.py`.
 
 ## Nội dung QR
 - Chứng chỉ thiết bị.

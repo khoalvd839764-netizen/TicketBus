@@ -2,7 +2,7 @@
 
 Sinh từ [ERD](../diagrams/erd/erd.md) bằng `python3 docs/src/build_tu_dien.py`; không sửa tay. Sai kiểu, khóa, ghi chú thì sửa ERD; sai ý nghĩa thì sửa trong script.
 
-48 bảng, 420 cột. PK: khóa chính (nhiều cột PK là khóa ghép). FK: khóa ngoại. UK: không trùng. Cột "Trống": có được để trống không.
+49 bảng, 435 cột. PK: khóa chính (nhiều cột PK là khóa ghép). FK: khóa ngoại. UK: không trùng. Cột "Trống": có được để trống không.
 
 ## Đơn vị, người, thiết bị (`identity`)
 
@@ -34,6 +34,7 @@ Mọi người dùng: khách, nhân viên, quản lý.
 | `password_hash` | text |  | có | rỗng với khách (đăng nhập OTP) |
 | `pending_phone` | text |  | có | chờ Quản lý đơn vị xác nhận |
 | `pending_phone_by` | uuid | FK → `Users` | có | Người nhập số mới |
+| `pending_phone_requested_at` | timestamptz |  | có | lúc IT đề nghị đổi số |
 | `full_name` | text |  | có | Họ tên; rỗng khi quầy chỉ tạo bằng số điện thoại |
 | `company_id` | uuid | FK → `TransportCompanies` | có | Đơn vị vận tải. nhân viên của đơn vị; rỗng: khách, người của Trung tâm |
 | `cccd_hash` | text | UK | có | có thể rỗng |
@@ -81,6 +82,26 @@ Vai trò của từng người.
 | `last_seq` | bigint |  | có | số thứ tự sự kiện cuối |
 | `last_hmac` | bytea |  | có | HMAC của sự kiện cuối, để kiểm chuỗi |
 | `revoke_version` | bigint |  | có | đồng bộ danh sách thu hồi xuống POS |
+| `pairing_code` | text |  | có | mã 6 ký tự rút từ khóa công khai |
+| `attached_to` | text |  | có | vị trí gắn máy (vd Kho chung, biển số) |
+| `enrolled_by_user_id` | uuid | FK → `Users` | có | người đăng nhập lần đầu tạo yêu cầu |
+| `enrollment_expires_at` | timestamptz |  | có | hạn 24 giờ của yêu cầu duyệt máy |
+| `enrollment_claimed_at` | timestamptz |  | có | đánh dấu claim đã cấp token một lần |
+| `approved_in_emergency` | boolean |  | không | true khi Quản lý đơn vị duyệt khẩn cấp |
+
+### `DeviceChallenges`
+Nonce chứng minh khóa thiết bị, dùng một lần.
+
+| Cột | Kiểu | Khóa | Trống | Ý nghĩa, giá trị |
+|---|---|---|---|---|
+| `id` | uuid | PK | không | Khóa chính |
+| `user_id` | uuid | FK → `Users` | có | Người dùng. rỗng với challenge POS công khai |
+| `client` | text |  | không | passenger, pos, counter, staff |
+| `public_key_hash` | bytea |  | không | ràng buộc nonce với khóa công khai |
+| `nonce` | text | UK | không | ngẫu nhiên, dùng một lần |
+| `expires_at` | timestamptz |  | không | Lúc hết hạn |
+| `used_at` | timestamptz |  | có | Lúc dùng; mỗi nonce một lần |
+| `created_at` | timestamptz |  | không | Lúc tạo |
 
 ### `Sessions`
 Phiên đăng nhập.
@@ -741,6 +762,6 @@ Nhật ký thao tác, chỉ thêm.
 | `ScanLogs` | (`device_id`, `device_seq`) không trùng; chỉ `matched_on_id` được sửa | [offline-sync](../04-functions/offline-sync.md) |
 | `ChangeRequests` | `reviewed_by` khác `created_by`; mỗi `target_key` tối đa một yêu cầu `PENDING` | [change-approval](../04-functions/change-approval.md) |
 | `CardApplications` | `reviewed_by` khác `received_by` | [concession-application](../04-functions/concession-application.md) |
-| `Devices` | Mỗi xe tối đa một `EXIT_READER` đang `ACTIVE`; mỗi khách tối đa một `PASSENGER_PHONE` đang `ACTIVE` | [device-enrollment](../04-functions/device-enrollment.md), [dynamic-qr](../04-functions/dynamic-qr.md) |
+| `Devices` | Mỗi xe tối đa một `EXIT_READER` đang `ACTIVE`; mỗi khách tối đa một `PASSENGER_PHONE` đang `ACTIVE`; mỗi `public_key` tối đa một máy nghiệp vụ (`POS`, `EXIT_READER`, `COUNTER`) chưa thu hồi | [device-enrollment](../04-functions/device-enrollment.md), [dynamic-qr](../04-functions/dynamic-qr.md) |
 | `ComplaintScans` | Mỗi lượt tối đa một khiếu nại đang mở (kiểm ở code trong cùng giao dịch, vì phụ thuộc trạng thái ở bảng khác) | [complaint](../04-functions/complaint.md) |
 | Mọi cột tiền | Số nguyên, đồng; chỉ `WalletTransactions.amount` được âm | [05-database](README.md) |

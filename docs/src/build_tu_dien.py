@@ -17,7 +17,7 @@ TYPES = {"uuid": "uuid", "string": "text", "int": "integer", "bigint": "bigint",
 GROUPS = [
     ("Đơn vị, người, thiết bị (`identity`)", {
         "TransportCompanies": "Đơn vị vận tải", "Users": "Mọi người dùng: khách, nhân viên, quản lý", "UserRoles": "Vai trò của từng người",
-        "Devices": "Điện thoại khách, POS, đầu đọc cửa ra, máy quầy, điện thoại nhân viên", "Sessions": "Phiên đăng nhập",
+        "Devices": "Điện thoại khách, POS, đầu đọc cửa ra, máy quầy, điện thoại nhân viên", "DeviceChallenges": "Nonce chứng minh khóa thiết bị, dùng một lần", "Sessions": "Phiên đăng nhập",
         "OtpChallenges": "Mã OTP đã gửi", "Notifications": "Thông báo trong app", "SupportTickets": "Yêu cầu hỗ trợ kỹ thuật"}),
     ("Tuyến, trạm, độ đông (`route_crowding`)", {
         "Routes": "Tuyến xe buýt", "RouteVersions": "Nhóm giá, cách tính, cách xác nhận xuống của tuyến theo từng thời kỳ", "Stops": "Trạm", "RouteStops": "Thứ tự trạm trên từng chiều của tuyến",
@@ -63,6 +63,7 @@ OWN = {
     "CompanyContracts.contract_no": "Số hợp đồng", "CompanyContracts.starts_on": "Ngày bắt đầu", "CompanyContracts.ends_on": "Ngày kết thúc", "Vehicles.seats": "Số chỗ", "Vehicles.badge_expires_on": "Ngày hết hạn phù hiệu",
     "PayRates.rate": "Đơn giá, đồng", "Users.pending_phone_by": "Người nhập số mới", "Users.full_name": "Họ tên; rỗng khi quầy chỉ tạo bằng số điện thoại", "Users.birth_year": "Năm sinh, để tính ưu đãi", "Users.ekyc_verified": "Đã xác thực danh tính (giả lập)",
     "Devices.approved_at": "Lúc duyệt", "Devices.enrolled_at": "Lúc máy gửi khóa công khai", "Devices.last_used_at": "Lần dùng gần nhất", "Devices.cert_expires_at": "Hạn chứng chỉ; rỗng khi chưa duyệt",
+    "DeviceChallenges.used_at": "Lúc dùng; mỗi nonce một lần",
     "PhysicalCards.managed_by_user_id": "Người thân quản lý hộ", "PhysicalCards.expiry_date": "Hạn thẻ", "PhysicalCards.deposit_amount": "Tiền cọc đã thu, đồng", "PhysicalCards.locked_at": "Lúc khóa; lượt sau lúc này không tính cho khách",
     "Passes.price": "Giá lúc mua, đồng", "Passes.purchased_at": "Lúc mua", "Passes.activated_at": "Lúc lượt đầu tiên; rỗng = chưa dùng", "Passes.cancelled_at": "Lúc khách hủy, đã hoàn 100% vào ví", "Passes.valid_until": "Hạn dùng, tính từ lúc kích hoạt",
     "Routes.ref": "Số hiệu tuyến", "Stops.osm_id": "Mã trên OpenStreetMap", "FareGroupPrices.base_fare": "Giá gốc vé lượt, đồng", "PassPrices.price": "Giá bán, đồng",
@@ -79,8 +80,9 @@ OWN = {
 
 # Cột được để trống
 NULLABLE = {
-    "TransportCompanies": "status_reason", "Users": "username password_hash pending_phone pending_phone_by full_name company_id cccd_hash birth_year concession_until created_by approved_by",
-    "UserRoles": "scope", "Devices": "name approved_by approved_at decision_note last_used_at hmac_key_enc user_id company_id vehicle_plate counter_location cert_expires_at revoked_at last_seq last_hmac revoke_version",
+    "TransportCompanies": "status_reason", "Users": "username password_hash pending_phone pending_phone_by pending_phone_requested_at full_name company_id cccd_hash birth_year concession_until created_by approved_by",
+    "UserRoles": "scope", "Devices": "name approved_by approved_at decision_note last_used_at hmac_key_enc user_id company_id vehicle_plate counter_location cert_expires_at revoked_at last_seq last_hmac revoke_version pairing_code attached_to enrolled_by_user_id enrollment_expires_at enrollment_claimed_at",
+    "DeviceChallenges": "user_id used_at",
     "Sessions": "device_id device_label refresh_hash revoked_at revoked_by", "OtpChallenges": "user_id used_at", "Notifications": "data read_at", "SupportTickets": "device_id handled_by resolution resolved_at",
     "Routes": "company_id exit_methods_suspended", "RouteVersions": "exit_methods valid_to", "Stops": "osm_id", "RouteStops": "valid_to", "CompanyContracts": "decision_no", "ContractRoutes": "valid_to", "TripRatings": "stars",
     "WalletTransactions": "scan_log_id shift_id complaint_id payment_order_id pass_id", "PaymentOrders": "settled_at", "PhysicalCards": "managed_by_user_id expiry_date locked_at", "Passes": "activated_at valid_until fare_group_id cancelled_at",
@@ -96,7 +98,7 @@ NULLABLE = {
 FK = {"user": "Users", "device": "Devices", "company": "TransportCompanies", "route": "Routes", "stop": "Stops", "wallet": "Wallets", "trip": "Trips", "shift": "Shifts", "pass": "Passes",
       "contract": "CompanyContracts", "complaint": "Complaints", "scan_log": "ScanLogs", "timetable": "Timetables", "fare_group": "FareGroups", "shift_assignment": "ShiftAssignments",
       "planned_trip": "PlannedTrips", "card": "PhysicalCards", "payment_order": "PaymentOrders", "child_pass": "ChildPasses", "matched_on": "ScanLogs", "companion_of": "ScanLogs",
-      "received_in_shift": "Shifts", "guardian_user": "Users", "owner_user": "Users", "managed_by_user": "Users", "actor": "Users"}
+      "received_in_shift": "Shifts", "guardian_user": "Users", "owner_user": "Users", "managed_by_user": "Users", "actor": "Users", "enrolled_by_user": "Users"}
 
 RULES = """## Ràng buộc nhiều cột
 Đặt ở database, không chỉ ở code. Quy tắc gốc nằm ở docs được dẫn; ở đây chỉ nói ràng buộc đặt vào bảng nào.
@@ -115,7 +117,7 @@ RULES = """## Ràng buộc nhiều cột
 | `ScanLogs` | (`device_id`, `device_seq`) không trùng; chỉ `matched_on_id` được sửa | [offline-sync](../04-functions/offline-sync.md) |
 | `ChangeRequests` | `reviewed_by` khác `created_by`; mỗi `target_key` tối đa một yêu cầu `PENDING` | [change-approval](../04-functions/change-approval.md) |
 | `CardApplications` | `reviewed_by` khác `received_by` | [concession-application](../04-functions/concession-application.md) |
-| `Devices` | Mỗi xe tối đa một `EXIT_READER` đang `ACTIVE`; mỗi khách tối đa một `PASSENGER_PHONE` đang `ACTIVE` | [device-enrollment](../04-functions/device-enrollment.md), [dynamic-qr](../04-functions/dynamic-qr.md) |
+| `Devices` | Mỗi xe tối đa một `EXIT_READER` đang `ACTIVE`; mỗi khách tối đa một `PASSENGER_PHONE` đang `ACTIVE`; mỗi `public_key` tối đa một máy nghiệp vụ (`POS`, `EXIT_READER`, `COUNTER`) chưa thu hồi | [device-enrollment](../04-functions/device-enrollment.md), [dynamic-qr](../04-functions/dynamic-qr.md) |
 | `ComplaintScans` | Mỗi lượt tối đa một khiếu nại đang mở (kiểm ở code trong cùng giao dịch, vì phụ thuộc trạng thái ở bảng khác) | [complaint](../04-functions/complaint.md) |
 | Mọi cột tiền | Số nguyên, đồng; chỉ `WalletTransactions.amount` được âm | [05-database](README.md) |
 """

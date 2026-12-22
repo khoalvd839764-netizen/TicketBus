@@ -1,4 +1,4 @@
-"""Kiểm thử DB01 trên db_test (RAM): migration nâng/hạ, 25 bảng, seed idempotent, quyền tb_app/tb_report, ràng buộc."""
+"""Kiểm thử DB01 trên db_test (RAM): migration nâng/hạ, 26 bảng, seed idempotent, quyền tb_app/tb_report, ràng buộc."""
 from __future__ import annotations
 
 import os
@@ -43,7 +43,7 @@ def migrate_and_seed(env_urls):
 
 EXPECTED_TABLES = {
     "transport_companies", "users", "user_roles", "devices", "sessions",
-    "otp_challenges", "notifications", "audit_logs",
+    "otp_challenges", "notifications", "audit_logs", "device_challenges",
     "wallets", "wallet_transactions", "payment_orders", "physical_cards",
     "fare_groups", "fare_group_prices", "fare_policies",
     "routes", "route_versions", "stops", "route_stops",
@@ -51,7 +51,7 @@ EXPECTED_TABLES = {
 }
 
 
-def test_exact_25_tables_and_deferred_columns_absent(env_urls):
+def test_exact_26_tables_and_deferred_columns_absent(env_urls):
     migrate_url, _, _ = env_urls
     engine = create_engine(migrate_url)
     with engine.connect() as conn:
@@ -252,6 +252,34 @@ def test_multi_column_constraints(env_urls):
                     "VALUES (:id, :fg, 8000, :vf, NULL)"
                 ),
                 {"id": uuid.uuid4(), "fg": fg_id, "vf": date(2026, 8, 1)},
+            )
+
+
+def test_0003_dedupes_old_pos_keys(env_urls):
+    """Database đang chạy có thể đã có hai dòng cùng khóa: 0003 phải nâng được và chỉ giữ một dòng."""
+    migrate_url, _, _ = env_urls
+    env = {**os.environ, "DB_MIGRATE_URL": migrate_url}
+    mig = create_engine(migrate_url)
+    key, old, new = uuid.uuid4().bytes, uuid.uuid4(), uuid.uuid4()
+    subprocess.run(["alembic", "downgrade", "0002_be01_devices_and_challenges"], cwd=DB_DIR, env=env, check=True)
+    with mig.begin() as conn:
+        for device_id, age in ((old, 2), (new, 1)):
+            conn.execute(
+                text(
+                    "INSERT INTO devices (id, kind, status, public_key, enrolled_at) "
+                    "VALUES (:id, 'POS', 'PENDING', :k, now() - make_interval(days => :age))"
+                ),
+                {"id": device_id, "k": key, "age": age},
+            )
+    subprocess.run(["alembic", "upgrade", "head"], cwd=DB_DIR, env=env, check=True)
+    with mig.connect() as conn:
+        rows = dict(conn.execute(text("SELECT id, status FROM devices WHERE public_key = :k"), {"k": key}).all())
+    assert rows == {old: "REVOKED", new: "PENDING"}
+    with pytest.raises(IntegrityError):
+        with mig.begin() as conn:
+            conn.execute(
+                text("INSERT INTO devices (id, kind, status, public_key) VALUES (:id, 'POS', 'PENDING', :k)"),
+                {"id": uuid.uuid4(), "k": key},
             )
 
 

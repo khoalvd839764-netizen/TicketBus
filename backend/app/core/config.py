@@ -26,6 +26,20 @@ class Settings(BaseSettings):
     jwt_secret_key: str = "dev-insecure-change-me-in-env"
     jwt_algorithm: str = "HS256"
     hmac_enc_key: str = ""
+    cccd_hash_key: str = ""
+    device_cert_private_key: str = ""
+
+    # Múi giờ nghiệp vụ: CURRENT_DATE của mọi kết nối database tính theo múi giờ này
+    business_timezone: str = "Asia/Ho_Chi_Minh"
+
+    # Thời hạn thiết bị, challenge và mã duyệt (giây) — đọc từ cấu hình
+    device_challenge_ttl_seconds: int = 120
+    device_enrollment_ttl_seconds: int = 24 * 3600  # 24 giờ
+    device_cert_ttl_seconds: int = 365 * 86400  # 1 năm
+    # Còn ít hơn chừng này thì đăng nhập, đăng ký lại cùng khóa được cấp hạn mới
+    device_cert_renew_before_seconds: int = 30 * 86400
+    device_poll_after_seconds: int = 5
+    pairing_code_length: int = 6
 
     # Thời hạn token (giây) — đọc từ cấu hình, không gán cứng trong logic
     access_token_ttl_seconds: int = 900  # 15 phút
@@ -43,6 +57,19 @@ class Settings(BaseSettings):
 
     # CORS cho Vite dev server
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
+
+    def check_secrets(self) -> None:
+        """Ngoài dev thì bắt buộc đặt đủ khóa; chỉ nêu tên biến, không in giá trị."""
+        if self.app_env.strip().lower() == "dev":
+            return
+        missing = [
+            name.upper()
+            for name in ("jwt_secret_key", "hmac_enc_key", "cccd_hash_key", "device_cert_private_key")
+            if not getattr(self, name).strip()
+            or getattr(self, name) == type(self).model_fields[name].default != ""
+        ]
+        if missing:
+            raise RuntimeError(f"Từ chối khởi động: thiếu hoặc còn mặc định {', '.join(missing)}.")
 
     def effective_app_db_url(self) -> str:
         if self.db_app_url:

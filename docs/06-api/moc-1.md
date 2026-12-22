@@ -19,6 +19,11 @@ Quy ước chung: [README.md](README.md). Trường request, response: kiểu Ty
 - **Phiên (client):** chỉ 401 từ `refresh` là mất phiên; lỗi mạng, hết hạn chờ, 5xx thì giữ token.
 - **Chứng minh máy:** `challenge` nhận `public_key`; nonce gắn với khóa đó, dùng một lần.
 - **Máy mới:** `login` trả `PENDING`; app gọi `claim` (thân là `DeviceProof`) sau mỗi `poll_after_seconds`. `claim` trả cùng kiểu với `login`, chỉ cấp token **một lần** và trong hạn 24 giờ của yêu cầu; các lần sau phải đăng nhập bằng mật khẩu, để máy mất không tự lấy được token. `PREPARED` không có chứng chỉ, token.
+  - Trước khi cấp token, `claim` kiểm lại người đăng nhập sau cùng trên máy: còn hoạt động, còn `CREW`, còn cùng đơn vị, đơn vị còn hoạt động. Đã đăng nhập bằng mật khẩu, hoặc máy do IT chuẩn bị, thì `claim` trả `ENROLLMENT_EXPIRED`.
+  - Yêu cầu quá 24 giờ: không hiện ở danh sách, số đếm; `approve` trả `ENROLLMENT_EXPIRED` cho máy đó trong `results`; đăng nhập lại dùng tiếp đúng dòng cũ.
+  - IT `approve` được cả máy `REJECTED` (máy có 24 giờ mới để `claim`); Quản lý đơn vị thì không (`DEVICE_NOT_PENDING`).
+- **Số đếm thiết bị:** `counts.POS`, `EXIT_READER`, `COUNTER` chỉ đếm máy `ACTIVE`; `PENDING` là máy đang chờ còn hạn.
+- **Sửa tài khoản (`PATCH`):** thêm `ADMIN` hoặc `MANAGER:CENTER` cho người chưa có thì tài khoản về `PENDING`, bị đăng xuất, chờ Admin khác `confirm`. Tài khoản chờ xác nhận không sửa được (`USER_NOT_ACTIVE`); đang khóa thì Admin không đổi được vai trò.
 - **Dữ liệu tham chiếu:** `?assignment_id=` (tải được trước khi mở ca; bỏ trống = ca đang mở) và `?known=BLACKLIST:12,ROUTE:3`. Chỉ trả loại đã đổi; `BLACKLIST` gửi phiên bản cũ thì `full = false`, gồm `upserts`, `removals`.
 - **Đổi điện thoại:** `change-otp` (`purpose = CHANGE_DEVICE`), rồi gửi `change` kèm `POST /passenger/devices`.
 - **Danh sách:** `q` của `blocked-items`, `cards`, `debt-accounts` tìm theo số thẻ hoặc số điện thoại. `assignments?week_start=YYYY-MM-DD`, `review-flags?status=`, `cards?status=`, `users?q=&status=`, `devices?status=&kind=`, `shifts?status=&date=&resolved=`, `shifts/counts?date=`.
@@ -68,7 +73,7 @@ Mã chung của endpoint cần phiên: `MISSING_TOKEN`, `INVALID_TOKEN`, `SESSIO
 | --- | --- | --- | --- | --- | --- | --- |
 | POST | `/api/v1/pos/devices/challenge` | Công khai | A1, A6 | BE01 | — | Chưa có |
 | POST | `/api/v1/pos/auth/login` | Công khai | A1, A5, A6, A7 | BE00, BE01, BE03 | `INVALID_CREDENTIALS`, `ACCOUNT_NOT_ACTIVE`, `CLIENT_ROLE_MISMATCH`, `DEVICE_PROOF_INVALID`, `DEVICE_REJECTED`, `DEVICE_REVOKED`, `COMPANY_MISMATCH`, `NO_SHIFT_TODAY`, `COMPANY_SUSPENDED`, `RATE_LIMITED` | Cần bổ sung |
-| POST | `/api/v1/pos/devices/enrollments/{enrollment_id}/claim` | Công khai | A6, A7 | BE01 | `NOT_FOUND`, `DEVICE_PROOF_INVALID`, `DEVICE_REJECTED`, `DEVICE_REVOKED`, `ENROLLMENT_EXPIRED`, `ACCOUNT_NOT_ACTIVE` | Chưa có |
+| POST | `/api/v1/pos/devices/enrollments/{enrollment_id}/claim` | Công khai | A6, A7 | BE01 | `NOT_FOUND`, `DEVICE_PROOF_INVALID`, `DEVICE_REJECTED`, `DEVICE_REVOKED`, `ENROLLMENT_EXPIRED`, `ACCOUNT_NOT_ACTIVE`, `CLIENT_ROLE_MISMATCH`, `COMPANY_MISMATCH`, `COMPANY_SUSPENDED` | Chưa có |
 | GET | `/api/v1/pos/shifts/assignments` | `CREW` | A2, A4 | BE03 | `COMPANY_SUSPENDED` | Chưa có |
 | POST | `/api/v1/pos/shifts/open` | `CREW` | A2 | BE03 | `SHIFT_ALREADY_OPEN`, `ASSIGNMENT_NOT_FOUND`, `COMPANY_SUSPENDED`, `DEVICE_REVOKED` | Chưa có |
 | GET | `/api/v1/pos/shifts/current` | `CREW` | A3, B1 | BE03 | — | Chưa có |
@@ -86,7 +91,7 @@ Mã chung của endpoint cần phiên: `MISSING_TOKEN`, `INVALID_TOKEN`, `SESSIO
 | GET | `/api/v1/admin/users` | `ADMIN`, `MANAGER:CENTER`, `MANAGER:COMPANY`, `IT` | AA4, AF3, AD4, AD2 | BE00 | — | Đã có, thiếu trường và bộ lọc |
 | GET | `/api/v1/admin/users/{user_id}` | `ADMIN`, `MANAGER:CENTER`, `MANAGER:COMPANY`, `IT` | AA6, AF5, AD5 | BE00 | `NOT_FOUND` | Đã có |
 | POST | `/api/v1/admin/users` | `ADMIN`, `IT` | AA5, AA19, AF4, AF11 | BE00 | `ADMIN_ROLE_LIMIT`, `IT_ROLE_LIMIT`, `COMPANY_REQUIRED`, `COMPANY_NOT_ALLOWED`, `PHONE_EXISTS`, `PHONE_IN_OTHER_COMPANY`, `USER_CONFLICT`, `ROLES_REQUIRED`, `INVALID_ROLE_COMBINATION`, `INVALID_MANAGER_SCOPE`, `INVALID_ROLE_SCOPE`, `VALIDATION_ERROR` | Đã có |
-| PATCH | `/api/v1/admin/users/{user_id}` | `ADMIN`, `IT` | AA6, AF5 | BE01 | `NOT_FOUND`, `SELF_ACTION_FORBIDDEN`, `ADMIN_ROLE_LIMIT`, `IT_ROLE_LIMIT` | Chưa có |
+| PATCH | `/api/v1/admin/users/{user_id}` | `ADMIN`, `IT` | AA6, AF5 | BE01 | `NOT_FOUND`, `SELF_ACTION_FORBIDDEN`, `ADMIN_ROLE_LIMIT`, `IT_ROLE_LIMIT`, `COMPANY_REQUIRED`, `USER_NOT_ACTIVE`, `MIN_ACTIVE_ADMINS`, `INVALID_ROLE_COMBINATION`, `INVALID_MANAGER_SCOPE`, `INVALID_ROLE_SCOPE`, `ROLES_REQUIRED` | Chưa có |
 | POST | `/api/v1/admin/users/{user_id}/confirm` | `ADMIN` | AA4, AA19 | BE00 | `NOT_FOUND`, `USER_NOT_PENDING`, `SELF_APPROVAL_FORBIDDEN` | Đã có |
 | POST | `/api/v1/admin/users/{user_id}/lock` | `ADMIN`, `IT`, `MANAGER:COMPANY` | AA6, AF5, AD6, AF10 | BE00 | `SELF_ACTION_FORBIDDEN`, `NOT_FOUND`, `USER_NOT_ACTIVE`, `MIN_ACTIVE_ADMINS` | Đã có |
 | POST | `/api/v1/admin/users/{user_id}/unlock` | `ADMIN`, `IT` | AA6, AF5 | BE00 | `NOT_FOUND`, `USER_NOT_LOCKED` | Đã có |
@@ -139,7 +144,7 @@ Mã chung của endpoint cần phiên: `MISSING_TOKEN`, `INVALID_TOKEN`, `SESSIO
 | `SESSION_REVOKED` | 401 | Phiên đã đăng xuất hoặc bị thu hồi |
 | `INVALID_REFRESH_TOKEN` | 401 | Refresh token không hợp lệ |
 | `INVALID_CREDENTIALS` | 401 | Sai tài khoản hoặc mật khẩu |
-| `ACCOUNT_NOT_ACTIVE` | 401 (phiên, refresh), 403 (đăng nhập) | Tài khoản bị khóa hoặc chờ xác nhận |
+| `ACCOUNT_NOT_ACTIVE` | 401 (phiên, refresh), 403 (đăng nhập, `claim`) | Tài khoản bị khóa hoặc chờ xác nhận |
 | `FORBIDDEN` | 403 | Sai vai trò |
 | `CLIENT_ROLE_MISMATCH` | 403 | Vai trò không đăng nhập được client này |
 | `OTP_INVALID`, `OTP_USED`, `OTP_EXPIRED`, `OTP_WRONG` | 400 | OTP không dùng được |

@@ -80,6 +80,8 @@ services:
       DB_REPORT_PASSWORD: ${DB_REPORT_PASSWORD:?thiếu trong .env}
       JWT_SECRET_KEY: ${JWT_SECRET_KEY:?thiếu trong .env}
       HMAC_ENC_KEY: ${HMAC_ENC_KEY:-}
+      CCCD_HASH_KEY: ${CCCD_HASH_KEY:-}
+      DEVICE_CERT_PRIVATE_KEY: ${DEVICE_CERT_PRIVATE_KEY:-}
       UPLOADS_DIR: /app/uploads
     volumes:
       - uploads:/app/uploads
@@ -93,6 +95,21 @@ services:
       timeout: 3s
       retries: 15
       start_period: 10s
+    logging: *logging
+
+  web:
+    build:
+      context: .
+      dockerfile: web/admin/Dockerfile
+      args:
+        VITE_API_MODE: real
+        VITE_API_BASE_URL: ""
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1/healthz"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
     logging: *logging
 
   gateway:

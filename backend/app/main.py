@@ -13,10 +13,12 @@ from app.core.errors import register_exception_handlers
 from app.core.scheduler import AdvisoryLockScheduler
 from app.core.security import public_endpoint, verify_default_deny_routes
 from app.modules.identity.api.router import router as identity_router
+from app.modules.route_crowding.api.router import router as route_router
 
 
 def create_app() -> FastAPI:
     settings = get_settings()
+    settings.check_secrets()
     scheduler = AdvisoryLockScheduler()
 
     @asynccontextmanager
@@ -57,6 +59,7 @@ def create_app() -> FastAPI:
         }
 
     app.include_router(identity_router)
+    app.include_router(route_router)
 
     # Mặc định từ chối: ứng dụng không khởi động nếu có endpoint thiếu khai báo quyền
     verify_default_deny_routes(app)

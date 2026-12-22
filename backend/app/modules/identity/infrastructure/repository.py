@@ -164,6 +164,17 @@ class IdentityRepository:
             {"uid": user_id},
         )
 
+    def list_active_user_ids(self, role: str, company_id: uuid.UUID | None = None) -> list[uuid.UUID]:
+        where = "ur.role = :role AND u.status = 'ACTIVE'"
+        params: dict[str, Any] = {"role": role}
+        if company_id is not None:
+            where += " AND u.company_id = :cid"
+            params["cid"] = company_id
+        rows = self.db.execute(
+            text(f"SELECT u.id FROM users u JOIN user_roles ur ON ur.user_id = u.id WHERE {where}"), params
+        )
+        return [r[0] for r in rows]
+
     def count_active_admins(self) -> int:
         return int(
             self.db.execute(

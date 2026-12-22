@@ -247,6 +247,7 @@ erDiagram
         string password_hash "rỗng với khách (đăng nhập OTP)"
         string pending_phone "chờ Quản lý đơn vị xác nhận"
         uuid pending_phone_by FK
+        timestamptz pending_phone_requested_at "lúc IT đề nghị đổi số"
         string full_name
         uuid company_id FK "nhân viên của đơn vị; rỗng: khách, người của Trung tâm"
         string cccd_hash UK "có thể rỗng"
@@ -286,6 +287,22 @@ erDiagram
         bigint last_seq "số thứ tự sự kiện cuối"
         bytes last_hmac "HMAC của sự kiện cuối, để kiểm chuỗi"
         bigint revoke_version "đồng bộ danh sách thu hồi xuống POS"
+        string pairing_code "mã 6 ký tự rút từ khóa công khai"
+        string attached_to "vị trí gắn máy (vd Kho chung, biển số)"
+        uuid enrolled_by_user_id FK "người đăng nhập lần đầu tạo yêu cầu"
+        timestamptz enrollment_expires_at "hạn 24 giờ của yêu cầu duyệt máy"
+        timestamptz enrollment_claimed_at "đánh dấu claim đã cấp token một lần"
+        bool approved_in_emergency "true khi Quản lý đơn vị duyệt khẩn cấp"
+    }
+    DeviceChallenges {
+        uuid id PK
+        uuid user_id FK "rỗng với challenge POS công khai"
+        string client "passenger | pos | counter | staff"
+        bytes public_key_hash "ràng buộc nonce với khóa công khai"
+        string nonce UK "ngẫu nhiên, dùng một lần"
+        timestamptz expires_at
+        timestamptz used_at
+        timestamptz created_at
     }
     Wallets {
         uuid id PK

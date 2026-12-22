@@ -14,6 +14,8 @@ from app.core.security import (
     require_authenticated,
     require_roles,
 )
+from app.modules.identity.application.admin_extra_service import AdminExtraService
+from app.modules.identity.application.device_service import DeviceService
 from app.modules.identity.application.service import IdentityService
 
 router = APIRouter(prefix="/api/v1", tags=["identity"])
@@ -36,6 +38,43 @@ class StaffLoginBody(BaseModel):
     otp_code: str | None = None
     challenge_id: uuid.UUID | None = None
     device_label: str | None = None
+
+
+class DeviceProofBody(BaseModel):
+    public_key: str = Field(min_length=16, max_length=4096)
+    challenge_id: uuid.UUID
+    signature: str = Field(min_length=16, max_length=2048)
+
+
+class DeviceChallengeBody(BaseModel):
+    public_key: str = Field(min_length=16, max_length=4096)
+
+
+class OtpProofBody(BaseModel):
+    challenge_id: uuid.UUID
+    code: str = Field(min_length=4, max_length=10)
+
+
+class RegisterPassengerDeviceBody(DeviceProofBody):
+    device_label: str = Field(default="Điện thoại khách", max_length=120)
+    change: OtpProofBody | None = None
+
+
+class PosLoginBody(BaseModel):
+    username: str = Field(min_length=1, max_length=100)
+    password: str = Field(min_length=1, max_length=200)
+    device: DeviceProofBody
+    device_name: str | None = Field(default=None, max_length=120)
+
+
+class ApproveDeviceItem(BaseModel):
+    device_id: uuid.UUID
+    name: str = Field(min_length=1, max_length=120)
+
+
+class ApproveDevicesBody(BaseModel):
+    items: list[ApproveDeviceItem] = Field(min_length=1, max_length=50)
+    emergency_reason: str | None = Field(default=None, max_length=500)
 
 
 class RefreshBody(BaseModel):
@@ -64,6 +103,11 @@ class CreateUserBody(BaseModel):
     roles: list[RoleInput]
 
 
+class UpdateUserBody(BaseModel):
+    full_name: str | None = Field(default=None, min_length=1, max_length=200)
+    roles: list[RoleInput] | None = None
+
+
 class ReasonBody(BaseModel):
     reason: str = Field(min_length=1, max_length=500)
 
@@ -73,7 +117,11 @@ class PhoneChangeBody(BaseModel):
     reason: str = Field(min_length=1, max_length=500)
 
 
-# ---------- Passenger Auth ----------
+class ReportWrongCompanyBody(BaseModel):
+    claimed_company_id: uuid.UUID
+
+
+# ---------- Passenger Auth & Devices ----------
 @router.post("/passenger/auth/otp/request")
 @public_endpoint
 def passenger_otp_request(body: OtpRequestBody, db: Session = Depends(get_db)):
@@ -91,11 +139,96 @@ def passenger_otp_verify(body: OtpVerifyBody, db: Session = Depends(get_db)):
     )
 
 
+@router.get("/passenger/me")
+def passenger_me(
+    scope: DataScope = Depends(require_roles("PASSENGER")),
+    db: Session = Depends(get_db),
+):
+    return AdminExtraService(db).get_passenger_me(scope)
+
+
+@router.post("/passenger/devices/challenge")
+def passenger_device_challenge(
+    body: DeviceChallengeBody,
+    scope: DataScope = Depends(require_roles("PASSENGER")),
+    db: Session = Depends(get_db),
+):
+    return DeviceService(db).create_challenge(
+        client="passenger",
+        public_key=body.public_key,
+        user_id=scope.user_id,
+    )
+
+
+@router.post("/passenger/devices/change-otp")
+def passenger_device_change_otp(
+    scope: DataScope = Depends(require_roles("PASSENGER")),
+    db: Session = Depends(get_db),
+):
+    return DeviceService(db).request_passenger_device_change_otp(scope)
+
+
+@router.post("/passenger/devices")
+def passenger_device_register(
+    body: RegisterPassengerDeviceBody,
+    scope: DataScope = Depends(require_roles("PASSENGER")),
+    db: Session = Depends(get_db),
+):
+    return DeviceService(db).register_passenger_device(
+        scope,
+        public_key=body.public_key,
+        challenge_id=body.challenge_id,
+        signature=body.signature,
+        device_label=body.device_label,
+        change_otp_challenge_id=body.change.challenge_id if body.change else None,
+        change_otp_code=body.change.code if body.change else None,
+    )
+
+
+# ---------- POS Devices & Login ----------
+@router.post("/pos/devices/challenge")
+@public_endpoint
+def pos_device_challenge(body: DeviceChallengeBody, db: Session = Depends(get_db)):
+    return DeviceService(db).create_challenge(
+        client="pos",
+        public_key=body.public_key,
+        user_id=None,
+    )
+
+
+@router.post("/pos/auth/login")
+@public_endpoint
+def pos_login(body: PosLoginBody, db: Session = Depends(get_db)):
+    return DeviceService(db).pos_login(
+        username=body.username,
+        password=body.password,
+        public_key=body.device.public_key,
+        challenge_id=body.device.challenge_id,
+        signature=body.device.signature,
+        device_name=body.device_name,
+    )
+
+
+@router.post("/pos/devices/enrollments/{enrollment_id}/claim")
+@public_endpoint
+def pos_enrollment_claim(
+    enrollment_id: uuid.UUID,
+    body: DeviceProofBody,
+    db: Session = Depends(get_db),
+):
+    return DeviceService(db).claim_pos_enrollment(
+        enrollment_id=enrollment_id,
+        public_key=body.public_key,
+        challenge_id=body.challenge_id,
+        signature=body.signature,
+    )
+
+
 # ---------- Staff / Admin Login, Refresh, Logout ----------
 @router.post("/{client}/auth/login")
 @public_endpoint
 def staff_login(
-    client: Literal["pos", "counter", "staff", "admin"],
+    client: Literal["counter", "staff", "admin"],
     body: StaffLoginBody,
     db: Session = Depends(get_db),
 ):
@@ -147,14 +280,45 @@ def password_reset_confirm(body: PasswordResetConfirmBody, db: Session = Depends
     )
 
 
+# ---------- Admin Me & Companies ----------
+@router.get("/admin/me")
+def admin_me(
+    scope: DataScope = Depends(require_roles("ADMIN", "MANAGER:CENTER", "MANAGER:COMPANY", "IT")),
+    db: Session = Depends(get_db),
+):
+    return AdminExtraService(db).get_admin_me(scope)
+
+
+@router.get("/admin/companies")
+def list_companies(
+    scope: DataScope = Depends(require_roles("ADMIN", "MANAGER:CENTER", "MANAGER:COMPANY", "IT")),
+    db: Session = Depends(get_db),
+):
+    return AdminExtraService(db).list_companies(scope)
+
+
+@router.post("/admin/auth/report-wrong-company")
+def report_wrong_company(
+    body: ReportWrongCompanyBody,
+    scope: DataScope = Depends(require_roles("IT", "MANAGER:COMPANY")),
+    db: Session = Depends(get_db),
+):
+    return AdminExtraService(db).report_wrong_company(scope, body.claimed_company_id)
+
+
 # ---------- Users (RBAC theo 03-rbac/README.md) ----------
 @router.get("/admin/users")
 def list_users(
+    q: str | None = Query(default=None),
+    status: Literal["PENDING", "ACTIVE", "LOCKED", "DELETED"] | None = Query(default=None),
+    cursor: str | None = Query(default=None),
     limit: int = Query(default=50, ge=1, le=200),
     scope: DataScope = Depends(require_roles("ADMIN", "MANAGER:CENTER", "MANAGER:COMPANY", "IT")),
     db: Session = Depends(get_db),
 ):
-    return {"items": IdentityService(db).list_users(scope, limit=limit)}
+    return AdminExtraService(db).list_users_enriched(
+        scope, q=q, status=status, cursor=cursor, limit=limit
+    )
 
 
 @router.get("/admin/users/{user_id}")
@@ -163,7 +327,7 @@ def get_user(
     scope: DataScope = Depends(require_roles("ADMIN", "MANAGER:CENTER", "MANAGER:COMPANY", "IT")),
     db: Session = Depends(get_db),
 ):
-    return IdentityService(db).get_user(scope, user_id)
+    return AdminExtraService(db).get_user_enriched(scope, user_id)
 
 
 @router.post("/admin/users", status_code=201)
@@ -179,6 +343,21 @@ def create_user(
         full_name=body.full_name,
         company_id=body.company_id,
         roles=[r.model_dump() for r in body.roles],
+    )
+
+
+@router.patch("/admin/users/{user_id}")
+def update_user(
+    user_id: uuid.UUID,
+    body: UpdateUserBody,
+    scope: DataScope = Depends(require_roles("ADMIN", "IT")),
+    db: Session = Depends(get_db),
+):
+    return AdminExtraService(db).update_user(
+        scope,
+        user_id=user_id,
+        full_name=body.full_name,
+        roles=[r.model_dump() for r in body.roles] if body.roles is not None else None,
     )
 
 
@@ -212,6 +391,15 @@ def unlock_user(
     return IdentityService(db).unlock_user(scope, user_id, body.reason)
 
 
+@router.post("/admin/users/{user_id}/password-reset-link")
+def send_password_reset_link(
+    user_id: uuid.UUID,
+    scope: DataScope = Depends(require_roles("ADMIN", "IT")),
+    db: Session = Depends(get_db),
+):
+    return AdminExtraService(db).send_password_reset_link(scope, user_id)
+
+
 @router.post("/admin/users/{user_id}/phone-change")
 def request_phone_change(
     user_id: uuid.UUID,
@@ -231,6 +419,25 @@ def confirm_phone_change(
     return IdentityService(db).confirm_phone_change(scope, user_id)
 
 
+@router.post("/admin/users/{user_id}/reject-phone-change")
+def reject_phone_change(
+    user_id: uuid.UUID,
+    body: ReasonBody,
+    scope: DataScope = Depends(require_roles("MANAGER:COMPANY")),
+    db: Session = Depends(get_db),
+):
+    return AdminExtraService(db).reject_phone_change(scope, user_id, body.reason)
+
+
+@router.get("/admin/users/{user_id}/offboard-check")
+def offboard_check(
+    user_id: uuid.UUID,
+    scope: DataScope = Depends(require_roles("IT", "MANAGER:COMPANY")),
+    db: Session = Depends(get_db),
+):
+    return AdminExtraService(db).get_offboard_check(scope, user_id)
+
+
 @router.post("/admin/users/{user_id}/offboard")
 def offboard_user(
     user_id: uuid.UUID,
@@ -244,10 +451,12 @@ def offboard_user(
 # ---------- Sessions ----------
 @router.get("/admin/sessions")
 def list_sessions(
+    cursor: str | None = Query(default=None),
+    limit: int = Query(default=50, ge=1, le=200),
     scope: DataScope = Depends(require_roles("ADMIN", "IT")),
     db: Session = Depends(get_db),
 ):
-    return {"items": IdentityService(db).list_sessions(scope)}
+    return AdminExtraService(db).list_sessions_enriched(scope, cursor=cursor, limit=limit)
 
 
 @router.post("/admin/sessions/{session_id}/revoke")
@@ -258,3 +467,51 @@ def revoke_session(
     db: Session = Depends(get_db),
 ):
     return IdentityService(db).revoke_session_remote(scope, session_id, body.reason)
+
+
+# ---------- Devices ----------
+@router.get("/admin/devices")
+def list_admin_devices(
+    status: Literal["PENDING", "ACTIVE", "REJECTED", "REVOKED"] | None = Query(default=None),
+    kind: Literal["PASSENGER_PHONE", "POS", "EXIT_READER", "COUNTER", "STAFF_PHONE"] | None = Query(default=None),
+    cursor: str | None = Query(default=None),
+    limit: int = Query(default=50, ge=1, le=200),
+    scope: DataScope = Depends(require_roles("IT", "MANAGER:COMPANY", "MANAGER:CENTER")),
+    db: Session = Depends(get_db),
+):
+    return DeviceService(db).list_admin_devices(
+        scope, status=status, kind=kind, cursor=cursor, limit=limit
+    )
+
+
+@router.post("/admin/devices/approve")
+def approve_admin_devices(
+    body: ApproveDevicesBody,
+    scope: DataScope = Depends(require_roles("IT", "MANAGER:COMPANY")),
+    db: Session = Depends(get_db),
+):
+    return DeviceService(db).approve_devices(
+        scope,
+        items=[{"device_id": str(i.device_id), "name": i.name} for i in body.items],
+        emergency_reason=body.emergency_reason,
+    )
+
+
+@router.post("/admin/devices/{device_id}/reject")
+def reject_admin_device(
+    device_id: uuid.UUID,
+    body: ReasonBody,
+    scope: DataScope = Depends(require_roles("IT", "MANAGER:COMPANY")),
+    db: Session = Depends(get_db),
+):
+    return DeviceService(db).reject_device(scope, device_id=device_id, reason=body.reason)
+
+
+@router.post("/admin/devices/{device_id}/revoke")
+def revoke_admin_device(
+    device_id: uuid.UUID,
+    body: ReasonBody,
+    scope: DataScope = Depends(require_roles("IT", "MANAGER:COMPANY")),
+    db: Session = Depends(get_db),
+):
+    return DeviceService(db).revoke_device(scope, device_id=device_id, reason=body.reason)

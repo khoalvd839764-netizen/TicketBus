@@ -1,6 +1,6 @@
 # Kế hoạch Docker
 
-Trạng thái: thiết kế đã viết (2026-12-22), đã có phần database và `tb.sh`; `backend`, `web`, `gateway`, `migrate`, `seed` chưa có. Mô hình triển khai: [README](README.md). Làm dần theo gói, xem mục "Chia theo gói".
+Trạng thái: các dịch vụ dưới đây đã có (2026-12-22); còn lại xem mục "Chia theo gói". Mô hình triển khai: [README](README.md). Làm dần theo gói, xem mục "Chia theo gói".
 
 ## Cái gì chạy trong Docker
 | Trong Docker | Ngoài Docker |
@@ -16,7 +16,7 @@ Trạng thái: thiết kế đã viết (2026-12-22), đã có phần database v
 | `seed` | Nạp dữ liệu mẫu rồi thoát; chạy lại không tạo trùng, ngày ca luôn là hôm nay | `migrate` xong | |
 | `backend` | FastAPI, **đúng một tiến trình** vì có bộ hẹn giờ; ảnh giấy tờ ở volume `uploads` | `migrate` xong | |
 | `web` | File tĩnh của Web Admin | | |
-| `gateway` | nginx: `/api` tới `backend`, còn lại tới `web`; giới hạn số lần gọi API công khai | `backend` khỏe | `8080`, cho trình duyệt và điện thoại cùng Wi-Fi |
+| `gateway` | nginx: `/api` tới `backend`, còn lại tới `web` (không chạy `web` thì trả 503 JSON); giới hạn số lần gọi API công khai | `backend` khỏe | `8080`, cho trình duyệt và điện thoại cùng Wi-Fi |
 | `db_test` | PostgreSQL lưu trong RAM, dùng cho test, tắt là mất | | `127.0.0.1:5433`, chỉ bật khi test |
 
 - Chỉ `gateway` nhận kết nối từ mạng ngoài. `db` và `backend` nằm trong mạng nội bộ của Docker.
@@ -47,7 +47,7 @@ Build hai image `backend` và `web` từ gốc repo, vì `web` cần `packages/`
 | `bash scripts/tb.sh stop` | Tắt, giữ nguyên dữ liệu |
 | `bash scripts/tb.sh status` · `logs <dịch vụ>` | Xem tình trạng, xem log |
 | `bash scripts/tb.sh psql [migrate, app, report]` | Mở database bằng một trong ba tài khoản |
-| `bash scripts/tb.sh test` | Bật `db_test`, chạy test backend, rồi tắt |
+| `bash scripts/tb.sh test` | Chạy test database rồi test backend, mỗi loại trên một `db_test` mới, rồi tắt |
 | `bash scripts/tb.sh backup` · `restore <file>` | Sao lưu vào `backups/` (không commit), khôi phục; phải gõ `KHOIPHUC`. Hiện chỉ gồm database, ảnh thêm ở BE06 |
 | `bash scripts/tb.sh reset` | **Xóa hết dữ liệu**, nạp lại từ đầu; phải gõ `XOA` để xác nhận, tự sao lưu trước |
 
@@ -62,7 +62,7 @@ Build hai image `backend` và `web` từ gốc repo, vì `web` cần `packages/`
 ## Chia theo gói
 | Gói | Phần Docker |
 |---|---|
-| [DB01](../../handoff-docs/database/DB01-postgres-bang-du-lieu-moc-1.md) | **Đã có:** `db`, `db/init/`, `db_test`, `.env.example`, `tb.sh`. **Còn:** `migrate`, `seed` |
+| [DB01](../../handoff-docs/database/DB01-postgres-bang-du-lieu-moc-1.md) | `db`, `db/init/`, `db_test`, `.env.example`, `tb.sh`, `migrate`, `seed` |
 | [BE00](../../handoff-docs/backend/BE00-khung-dang-nhap-tai-khoan.md) | `backend`, `gateway`, `docker-compose.dev.yml`, `tb.sh test` |
 | [FE06](../../handoff-docs/frontend/FE06-web-admin-khung-tai-khoan-thiet-bi.md) | `web` |
 | [BE06](../../handoff-docs/backend/BE06-dong-goi-demo.md) | `tb.sh demo`; `backup`, `restore` gồm cả ảnh; chạy thử trên máy sạch và khi không có Internet |

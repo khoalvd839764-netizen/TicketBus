@@ -322,6 +322,13 @@ class IdentityService:
                 title="Phiên hết hạn",
                 detail="Vui lòng đăng nhập lại.",
             )
+        if client == "pos" and session.device_id is None:
+            raise ProblemException(
+                status=401,
+                code="SESSION_REVOKED",
+                title="Phiên không hợp lệ",
+                detail="Phiên App Soát vé phải gắn với một máy, vui lòng đăng nhập lại.",
+            )
         user = self.repo.get_user_by_id_raw(session.user_id)
         if not user or user.status != "ACTIVE":
             raise ProblemException(
@@ -616,7 +623,11 @@ class IdentityService:
             raise phone_exists()
         self.repo.update_user_fields(
             user.id,
-            {"pending_phone": new_phone, "pending_phone_by": scope.user_id},
+            {
+                "pending_phone": new_phone,
+                "pending_phone_by": scope.user_id,
+                "pending_phone_requested_at": datetime.now(timezone.utc),
+            },
         )
         write_audit_log(
             self.db,
@@ -648,7 +659,12 @@ class IdentityService:
         try:
             self.repo.update_user_fields(
                 user.id,
-                {"phone": user.pending_phone, "pending_phone": None, "pending_phone_by": None},
+                {
+                    "phone": user.pending_phone,
+                    "pending_phone": None,
+                    "pending_phone_by": None,
+                    "pending_phone_requested_at": None,
+                },
             )
         except IntegrityError as exc:  # số vừa bị người khác đăng ký trong lúc chờ xác nhận
             raise phone_exists() from exc
