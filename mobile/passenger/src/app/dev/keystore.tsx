@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { SafeAreaView, ScrollView, StyleSheet, Text, View } from "react-native";
+import { ScrollView, StyleSheet, Text, View } from "react-native";
 import {
   deleteKey,
   generateKeyPair,
@@ -9,7 +9,7 @@ import {
   type KeyInfoResult,
 } from "@ticketbus/tb-keystore";
 import { colors, space } from "@ticketbus/tokens";
-import { Alert, Button, StatusBadge } from "@ticketbus/ui-mobile";
+import { Alert, Button, StatusBadge, Txt } from "@ticketbus/ui-mobile";
 
 const KEY_ALIAS = "ticketbus_fe00_spike_ecdsa";
 const SAMPLE_PAYLOAD = "TicketBus|QR|v1|demo-device|2026-12-22T21:30:00Z|nonce-001";
@@ -44,13 +44,9 @@ export default function KeystoreSpikeScreen() {
   }
 
   return (
-    <SafeAreaView style={styles.safe}>
+    <View style={styles.safe}>
       <ScrollView contentContainerStyle={styles.container}>
-        <Alert
-          title="Thử nghiệm Android Keystore (ECDSA P-256)"
-          message="Sinh khóa secp256r1, ký SHA256withECDSA và xác thực chữ ký ngay trong AndroidKeyStore."
-          tone={available ? "tot" : "cho"}
-        />
+        <Txt>Sinh khóa secp256r1, ký SHA256withECDSA và xác thực chữ ký ngay trong AndroidKeyStore.</Txt>
 
         <View style={styles.row}>
           <StatusBadge
@@ -63,9 +59,9 @@ export default function KeystoreSpikeScreen() {
         </View>
 
         <Button label="Sinh khóa + Ký + Xác thực" onPress={runFullTest} />
-        <Button label="Xóa khóa thử nghiệm" variant="secondary" onPress={removeKey} />
+        <Button label="Xóa khóa thử nghiệm" variant="outline" onPress={removeKey} />
 
-        {error ? <Alert title="Lỗi" message={error} tone="xau" /> : null}
+        {error ? <Alert title="Lỗi" message={error} tone="chan" /> : null}
 
         {info ? (
           <View style={styles.box}>
@@ -90,7 +86,7 @@ export default function KeystoreSpikeScreen() {
           </View>
         ) : null}
       </ScrollView>
-    </SafeAreaView>
+    </View>
   );
 }
 

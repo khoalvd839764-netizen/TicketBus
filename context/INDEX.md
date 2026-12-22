@@ -42,6 +42,8 @@ Quan hệ giữa đặc tả và `docs/0x-*`: đặc tả là bản tóm tắt �
 | Nhập MapTiler key vào `config.js` | `bash setup.sh` |
 | Tạo `.env`, rồi bật database | `bash scripts/tb.sh init`, `bash scripts/tb.sh dev` |
 | Xem mọi lệnh Docker của dự án | `bash scripts/tb.sh help` |
+| Chạy App Hành khách trên máy ảo (lần đầu hoặc khi thêm thư viện native) | `npm install`, rồi `cd mobile/passenger && npx expo run:android` |
+| Mở lại App Hành khách khi đã cài | `cd mobile/passenger && npx expo start`, bấm `a` |
 | Chạy demo bản đồ | `python3 -m http.server 8000` rồi mở `http://localhost:8000/demo/` |
 | Build lại `demo/all-routes.html` từ OSM | `python3 data/etl/build_demo.py` |
 | Sinh lại dữ liệu 5 tuyến demo để nạp database | `python3 data/etl/build_seed_routes.py` |

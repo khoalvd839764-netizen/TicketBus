@@ -8,13 +8,18 @@
     ".": "./src/index.tsx"
   },
   "scripts": {
-    "typecheck": "tsc --noEmit -p tsconfig.json"
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "icons": "node scripts/build-icons.mjs"
   },
   "dependencies": {
-    "@ticketbus/tokens": "*"
+    "@ticketbus/tokens": "*",
+    "@expo-google-fonts/be-vietnam-pro": "^0.4.1",
+    "@expo-google-fonts/saira-semi-condensed": "^0.4.2"
   },
   "peerDependencies": {
     "react": ">=18",
-    "react-native": ">=0.74"
+    "react-native": ">=0.74",
+    "expo-font": "*",
+    "react-native-svg": "*"
   }
 }

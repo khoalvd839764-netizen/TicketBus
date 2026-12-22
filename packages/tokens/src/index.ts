@@ -20,6 +20,12 @@ export const badges = {
   trungTinh: { bg: "#EDF3EC", fg: "#4D5F55" },
 } as const;
 
+/** Dải cảnh báo, component "Cảnh báo" trên Figma. */
+export const alerts = {
+  nhac: { bg: "#FEF3C7", fg: "#B45309" },
+  chan: { bg: "#FEE2E2", fg: "#B91C1C" },
+} as const;
+
 export const fonts = {
   body: "Be Vietnam Pro",
   number: "Saira SemiCondensed",
@@ -64,12 +70,14 @@ export const buttonHeights = {
 export const glass = {
   bg: "#06281C",
   borderWidth: 2.5,
+  smoothing: 0.8,
   borderColors: ["#F7D180", "#B88033", "#F5C975"] as const,
 } as const;
 
 export const tokens = {
   colors,
   badges,
+  alerts,
   fonts,
   fontSizes,
   spacing,

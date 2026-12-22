@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from "react";
-import { SafeAreaView, ScrollView, StyleSheet, Text, View } from "react-native";
+import { ScrollView, StyleSheet, View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { ApiError, createApiClient, type HealthResponse, type TokenResponse } from "@ticketbus/api-client";
 import { colors, space } from "@ticketbus/tokens";
 import {
@@ -10,6 +11,7 @@ import {
   SessionCard,
   StatusBadge,
   TextInput,
+  Txt,
 } from "@ticketbus/ui-mobile";
 
 export default function PosHome() {
@@ -49,16 +51,20 @@ export default function PosHome() {
       <ScrollView contentContainerStyle={styles.container}>
         <GlassPanel>
           <View style={styles.rowBetween}>
-            <Text style={styles.title}>POS Soát vé</Text>
+            <Txt weight="bold" size={22} color={colors.trangNga}>
+              POS Soát vé
+            </Txt>
             <StatusBadge label={health ? "ONLINE" : "CHƯA KIỂM"} tone={health ? "tot" : "cho"} />
           </View>
           <View style={styles.row}>
-            <RouteBadge refCode="08" dark />
-            <Text style={styles.meta}>Khung Đợt 1 · Không có ô chọn đơn vị</Text>
+            <RouteBadge refCode="08" />
+            <Txt size={13} color={colors.trangNga}>
+              Màn thử đợt 1, giao diện thật ở FE03
+            </Txt>
           </View>
           <Button
             label={health ? `Backend OK (DB: ${health.db})` : "Kiểm kết nối Backend"}
-            variant="glass"
+            variant="onDark"
             onPress={checkBackend}
           />
         </GlassPanel>
@@ -68,11 +74,10 @@ export default function PosHome() {
             <>
               <SessionCard
                 userName={session.full_name || session.phone_masked}
-                roleLabel={session.roles.map((r) => r.role).join(", ")}
-                companyName={session.company_id || "—"}
+                unitLine={session.roles.map((r) => r.role).join(", ")}
                 deviceName={session.device_label || "POS"}
               />
-              <Button label="Đăng xuất thử" variant="secondary" onPress={() => setSession(null)} />
+              <Button label="Đăng xuất thử" variant="outline" onPress={() => setSession(null)} />
             </>
           ) : (
             <>
@@ -87,7 +92,7 @@ export default function PosHome() {
               <Button label="Đăng nhập POS" onPress={handleLogin} />
             </>
           )}
-          {error ? <Alert title="Lỗi" message={error} tone="xau" /> : null}
+          {error ? <Alert title="Lỗi" message={error} tone="chan" /> : null}
         </View>
       </ScrollView>
     </SafeAreaView>
@@ -99,8 +104,6 @@ const styles = StyleSheet.create({
   container: { padding: space.lg, gap: space.lg },
   row: { flexDirection: "row", alignItems: "center", gap: space.sm, flexWrap: "wrap" },
   rowBetween: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
-  title: { color: colors.vangDong, fontSize: 22, fontWeight: "700" },
-  meta: { color: colors.trangNga, fontSize: 13 },
   card: {
     backgroundColor: colors.trangNga,
     borderRadius: 24,
