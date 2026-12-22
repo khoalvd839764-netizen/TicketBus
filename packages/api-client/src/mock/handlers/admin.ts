@@ -1,0 +1,687 @@
+import type { AdminAssignment, AdminDevice, AdminShift, AdminUser, ReportKind, ReportRows, RoleGrant, SettledShift } from "../../types";
+import { created, fail, iso, notFound, now, page, Reply, requireReason, str, vnAt, vnDay, type Ctx, type Endpoint } from "../core";
+import { COMPANY_NAMES, companyIdFor, getRouteDetail, getRouteRef, SEED_ROUTES } from "../routes";
+import {
+  blockedItems,
+  companyRef,
+  maskPhone,
+  nextId,
+  walletOf,
+  type CompanyId,
+  type MockDevice,
+  type MockShift,
+  type MockState,
+  type MockUser,
+} from "../state";
+import { sessionInfo } from "./auth";
+
+const ALL = ["ADMIN", "MANAGER:CENTER", "MANAGER:COMPANY", "IT"];
+const CENTER = ["MANAGER:CENTER"];
+const COMPANY = ["MANAGER:COMPANY"];
+const MANAGERS = ["MANAGER:COMPANY", "MANAGER:CENTER"];
+const REPORT_ROLES = ["ADMIN", "MANAGER:CENTER", "MANAGER:COMPANY"];
+const UNIT_ROLES = ["IT", "MANAGER:COMPANY"];
+const XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+
+function omit<T extends object, K extends keyof T>(value: T, ...keys: K[]): Omit<T, K> {
+  const copy = { ...value };
+  for (const key of keys) delete copy[key];
+  return copy;
+}
+
+const isGlobal = ({ auth }: Ctx) => auth.has("ADMIN", "MANAGER:CENTER");
+/** Bản ghi của đơn vị khác coi như không tồn tại. */
+const inScope = (ctx: Ctx, companyId: string | null) => isGlobal(ctx) || companyId === ctx.auth.user.company_id;
+
+const isManagement = (u: MockUser) => u.roles.some((r) => r.role === "ADMIN" || r.role === "MANAGER" || r.role === "IT");
+const isStaff = (u: MockUser) => u.roles.some((r) => r.role === "CREW" || r.role === "CASHIER");
+
+function visibleUsers(ctx: Ctx): MockUser[] {
+  return ctx.state.users.filter((u) => {
+    if (ctx.auth.has("ADMIN")) return isManagement(u);
+    if (ctx.auth.has("MANAGER:CENTER")) return isStaff(u) || isManagement(u);
+    return isStaff(u) && u.company_id === ctx.auth.user.company_id;
+  });
+}
+
+const findUser = (ctx: Ctx): MockUser => visibleUsers(ctx).find((u) => u.id === ctx.params.user_id) ?? notFound("Tài khoản");
+
+const serializeUser = (u: MockUser): AdminUser => ({
+  id: u.id,
+  full_name: u.full_name,
+  username: u.username,
+  phone: maskPhone(u.phone),
+  pending_phone: u.pending_phone ? maskPhone(u.pending_phone.phone) : null,
+  pending_phone_requested_by_name: u.pending_phone?.by ?? null,
+  pending_phone_requested_at: u.pending_phone?.at ?? null,
+  company_id: u.company_id,
+  company_name: companyRef(u.company_id)?.name ?? null,
+  roles: u.roles.filter((r) => r.role !== "PASSENGER"),
+  status: u.status,
+  created_at: u.created_at,
+  created_by: u.created_by,
+  last_login_at: u.last_login_at,
+  last_login_device: u.last_login_device,
+  week_hours: u.week_hours,
+});
+
+const matches = (q: string | null, ...fields: Array<string | null>) =>
+  !q || fields.some((f) => f?.toLocaleLowerCase("vi").includes(q.toLocaleLowerCase("vi")));
+
+function revokeSessions(state: MockState, userId: string) {
+  for (const s of state.sessions.values()) if (s.user_id === userId) s.revoked = true;
+}
+
+function offboardCheck(state: MockState, user: MockUser) {
+  const shifts = state.shifts.filter((s) => s.user_id === user.id);
+  const unsettled = shifts.filter((s) => s.status === "CLOSED" || (s.status === "DISCREPANCY" && !s.resolved));
+  const onDevice = [...state.sessions.values()].some((s) => s.user_id === user.id && !s.revoked && (s.client === "pos" || s.client === "counter"));
+  const conditions = [
+    { code: "NO_OPEN_SHIFT", ok: !shifts.some((s) => s.status === "OPEN"), detail: null },
+    { code: "SHIFTS_SETTLED", ok: unsettled.length === 0, detail: unsettled.length ? `Còn ${unsettled.length} ca chưa đối soát xong.` : null },
+    { code: "SIGNED_OUT_OF_DEVICES", ok: !onDevice, detail: null },
+  ];
+  return { can_offboard: conditions.every((c) => c.ok), conditions };
+}
+
+function createUser({ state, body, auth }: Ctx) {
+  if ("password" in body) fail(422, "VALIDATION_ERROR", "Không được truyền password khi tạo tài khoản.");
+  const roles = Array.isArray(body.roles) ? (body.roles as RoleGrant[]) : [];
+  const names = roles.map((r) => r.role);
+  if (!roles.length) fail(400, "ROLES_REQUIRED", "Phải gán ít nhất một vai trò.");
+  if (new Set(names).size > 1 && !names.every((r) => r === "CREW" || r === "CASHIER")) {
+    fail(400, "INVALID_ROLE_COMBINATION", "Chỉ được kiêm CREW và CASHIER.");
+  }
+  let company = (str(body.company_id) || null) as CompanyId | null;
+  let status: MockUser["status"] = "ACTIVE";
+  if (auth.has("IT")) {
+    if (!names.every((r) => r === "CREW" || r === "CASHIER")) fail(403, "IT_ROLE_LIMIT", "IT đơn vị chỉ được tạo CREW hoặc CASHIER.");
+    company = auth.user.company_id;
+  } else {
+    if (!names.every((r) => r === "MANAGER" || r === "IT" || r === "ADMIN")) fail(403, "ADMIN_ROLE_LIMIT", "Nhân viên do IT đơn vị tạo.");
+    const inCompany = roles.some((r) => r.role === "IT" || (r.role === "MANAGER" && r.scope === "COMPANY"));
+    if (inCompany && !company) fail(400, "COMPANY_REQUIRED", "Phải chọn đơn vị vận tải.");
+    if (!inCompany && company) fail(400, "COMPANY_NOT_ALLOWED", "Vai trò này không thuộc đơn vị nào.");
+    if (company && !COMPANY_NAMES[company]) notFound("Đơn vị");
+    if (roles.some((r) => r.role === "ADMIN" || r.scope === "CENTER")) status = "PENDING";
+  }
+  const phone = str(body.phone);
+  const existing = state.users.find((u) => u.phone === phone);
+  if (existing) {
+    if (existing.company_id && !isGlobal({ auth } as Ctx) && existing.company_id !== company) {
+      fail(409, "PHONE_IN_OTHER_COMPANY", "Số này đang thuộc đơn vị khác, cần đơn vị cũ cho nghỉ việc trước.");
+    }
+    if (existing.company_id || existing.roles.some((r) => r.role !== "PASSENGER") || !auth.has("IT")) {
+      fail(409, "PHONE_EXISTS", "Số điện thoại đã được đăng ký.");
+    }
+    existing.company_id = company;
+    existing.roles = [...existing.roles, ...roles];
+    return created(serializeUser(existing));
+  }
+  const user: MockUser = {
+    id: nextId(state, "user"),
+    username: str(body.username) || null,
+    full_name: str(body.full_name) || null,
+    phone,
+    company_id: company,
+    roles,
+    status,
+    created_by: auth.user.id,
+    created_at: iso(),
+    last_login_at: null,
+    last_login_device: null,
+    week_hours: auth.has("IT") ? 0 : null,
+    pending_phone: null,
+  };
+  state.users.push(user);
+  return created(serializeUser(user));
+}
+
+// ---------- Phiên ----------
+function visibleSessions(ctx: Ctx) {
+  return [...ctx.state.sessions.values()]
+    .filter((s) => !s.revoked && s.client !== "passenger")
+    .map((s) => ({ session: s, user: ctx.state.users.find((u) => u.id === s.user_id)! }))
+    .filter(({ user }) => (ctx.auth.has("ADMIN") ? isManagement(user) : isStaff(user) && user.company_id === ctx.auth.user.company_id));
+}
+
+function listSessions(ctx: Ctx) {
+  const all = visibleSessions(ctx);
+  const items = all.map(({ session, user }) => {
+    const shift = ctx.state.assignments.find((a) => a.user_id === user.id && a.start_at.startsWith(vnDay()));
+    const onDevice = session.client === "pos" || session.client === "counter";
+    return {
+      ...sessionInfo(user, session),
+      company_name: companyRef(user.company_id)?.name ?? null,
+      created_at: session.created_at,
+      multi_device: all.filter((x) => x.user.id === user.id).length > 1,
+      is_current: session.id === ctx.auth.sessionId,
+      shift_match: onDevice && shift ? { start_at: shift.start_at, route_ref: shift.route?.ref ?? null, counter_location: shift.counter_location } : null,
+    };
+  });
+  return page(items, ctx.query);
+}
+
+// ---------- Thiết bị ----------
+const scopedDevices = (ctx: Ctx) => ctx.state.devices.filter((d) => inScope(ctx, d.company_id));
+const findDevice = (ctx: Ctx): MockDevice => scopedDevices(ctx).find((d) => d.id === ctx.params.device_id) ?? notFound("Thiết bị");
+const serializeDevice = ({ company_id: _company, ...d }: MockDevice): AdminDevice => d;
+
+function listDevices(ctx: Ctx) {
+  const all = scopedDevices(ctx);
+  const q = ctx.query;
+  const found = all.filter(
+    (d) =>
+      (!q.get("status") || d.status === q.get("status")) &&
+      (!q.get("kind") || d.kind === q.get("kind")) &&
+      matches(q.get("q"), d.name, d.pairing_code, d.last_user_name),
+  );
+  const count = (kind: string) => all.filter((d) => d.kind === kind && d.status === "ACTIVE").length;
+  return {
+    ...page(found.map(serializeDevice), q),
+    counts: { POS: count("POS"), EXIT_READER: count("EXIT_READER"), COUNTER: count("COUNTER"), PENDING: all.filter((d) => d.status === "PENDING").length },
+  };
+}
+
+function approveDevices(ctx: Ctx) {
+  const emergency = ctx.auth.has("MANAGER:COMPANY");
+  const note = emergency ? requireReason(ctx.body.emergency_reason) : null;
+  const items = Array.isArray(ctx.body.items) ? (ctx.body.items as Array<{ device_id: string; name: string }>) : [];
+  return {
+    results: items.map(({ device_id, name }) => {
+      const d = scopedDevices(ctx).find((x) => x.id === device_id);
+      const error_code = !d ? "NOT_FOUND" : d.status !== "PENDING" ? "DEVICE_NOT_PENDING" : null;
+      if (d && !error_code) {
+        Object.assign(d, { status: "ACTIVE", name, pairing_code: null, approved_in_emergency: emergency, decision_note: note });
+      }
+      return { device_id, ok: !error_code, error_code };
+    }),
+  };
+}
+
+// ---------- Phân ca ----------
+const scopedAssignments = (ctx: Ctx) =>
+  ctx.state.assignments.filter((a) => inScope(ctx, ctx.state.users.find((u) => u.id === a.user_id)?.company_id ?? null));
+
+function listAssignments(ctx: Ctx) {
+  const week = ctx.query.get("week_start");
+  const end = week ? new Date(Date.parse(`${week}T00:00:00Z`) + 7 * 86400_000).toISOString().slice(0, 10) : "";
+  return page(
+    scopedAssignments(ctx).filter((a) => !week || (a.start_at.slice(0, 10) >= week && a.start_at.slice(0, 10) < end)),
+    ctx.query,
+  );
+}
+
+function createAssignment(ctx: Ctx) {
+  const { state, body } = ctx;
+  const user = visibleUsers(ctx).find((u) => u.id === body.user_id) ?? notFound("Nhân viên");
+  if (user.status !== "ACTIVE") fail(409, "USER_NOT_ACTIVE", "Tài khoản không đang hoạt động.");
+  const routeId = str(body.route_id);
+  if (routeId && !getRouteDetail(routeId)) notFound("Tuyến");
+  const start = str(body.start_at);
+  const end = str(body.end_at);
+  if (!(Date.parse(start) < Date.parse(end))) fail(422, "VALIDATION_ERROR", "Giờ ca không hợp lệ.");
+  if (state.assignments.some((a) => a.user_id === user.id && a.status !== "CANCELLED" && Date.parse(a.start_at) < Date.parse(end) && Date.parse(start) < Date.parse(a.end_at))) {
+    fail(409, "SHIFT_CONFLICT", "Trùng giờ với ca đã phân.");
+  }
+  const item: AdminAssignment = {
+    id: nextId(state, "assign"),
+    user_id: user.id,
+    user_name: user.full_name ?? "",
+    role: body.role === "CASHIER" ? "CASHIER" : "CREW",
+    duty: (body.duty as AdminAssignment["duty"]) ?? null,
+    pos_holder: Boolean(body.pos_holder),
+    route: routeId ? getRouteRef(routeId) : null,
+    vehicle_plate: str(body.vehicle_plate) || null,
+    counter_location: str(body.counter_location) || null,
+    start_at: start,
+    end_at: end,
+    status: "PUBLISHED",
+  };
+  state.assignments.push(item);
+  return created(item);
+}
+
+// ---------- Đối soát ca ----------
+const userName = (state: MockState, id: string) => state.users.find((u) => u.id === id)?.full_name ?? "";
+const scopedShifts = (ctx: Ctx) => ctx.state.shifts.filter((s) => inScope(ctx, s.company_id));
+const findShift = (ctx: Ctx): MockShift => scopedShifts(ctx).find((s) => s.id === ctx.params.shift_id) ?? notFound("Ca");
+
+/** Ca chưa nhập tiền (OPEN, CLOSED) không mang số phải nộp hay số vé lẻ. */
+function serializeShift(ctx: Ctx, s: MockShift): AdminShift {
+  const base = {
+    id: s.id,
+    slip_code: s.slip_code,
+    user_id: s.user_id,
+    user_name: userName(ctx.state, s.user_id),
+    role: s.role,
+    duty: s.duty,
+    company_id: s.company_id,
+    route: getRouteRef(s.route_id),
+    vehicle_plate: s.vehicle_plate,
+    device_name: s.device_name,
+    opened_at: s.opened_at,
+  };
+  if (s.status === "OPEN") return { ...base, status: "OPEN", device_last_seen_at: iso(s.device_last_seen) };
+  const closed_at = s.closed_at!;
+  if (s.status === "CLOSED") {
+    return { ...base, status: "CLOSED", closed_at, force_closed: s.force_closed, overdue: now() - Date.parse(closed_at) > 12 * 3600_000 };
+  }
+  const { by, ...received } = s.received!;
+  const settled: SettledShift = {
+    ...base,
+    status: s.status,
+    closed_at,
+    force_closed: s.force_closed,
+    ticket_count: s.ticket_count,
+    expected_cash: s.expected_cash,
+    ...received,
+    difference: received.received_cash - s.expected_cash,
+    reprint_count: null,
+    resolution: s.resolved?.resolution ?? null,
+    discrepancy_reason: s.resolved?.discrepancy_reason ?? null,
+    resolved_by_name: s.resolved?.resolved_by_name ?? null,
+    can_resolve: s.status === "DISCREPANCY" && !s.resolved && ctx.auth.has("MANAGER:COMPANY") && ![by, s.user_id].includes(ctx.auth.user.id),
+  };
+  return settled;
+}
+
+const onDate = (ctx: Ctx) => (s: MockShift) => !ctx.query.get("date") || s.opened_at.startsWith(ctx.query.get("date")!);
+
+function listShifts(ctx: Ctx) {
+  const status = ctx.query.get("status");
+  const resolved = ctx.query.get("resolved");
+  const found = scopedShifts(ctx)
+    .filter(onDate(ctx))
+    .filter((s) => s.status === status && (resolved === null || status !== "DISCREPANCY" || String(Boolean(s.resolved)) === resolved));
+  return page(found.map((s) => serializeShift(ctx, s)), ctx.query);
+}
+
+function receiveCash(ctx: Ctx) {
+  const s = findShift(ctx);
+  if (s.status !== "CLOSED") fail(409, "SHIFT_NOT_CLOSED", "Ca không ở trạng thái chờ nộp tiền.");
+  if (s.user_id === ctx.auth.user.id) fail(403, "SELF_RECEIVE_FORBIDDEN", "Không tự nhận tiền ca của mình.");
+  const cash = Number(ctx.body.received_cash);
+  if (!Number.isInteger(cash) || cash < 0) fail(422, "VALIDATION_ERROR", "Số tiền không hợp lệ.");
+  s.received = {
+    received_cash: cash,
+    received_by_name: ctx.auth.user.full_name ?? "",
+    received_at: iso(),
+    received_note: str(ctx.body.note) || null,
+    by: ctx.auth.user.id,
+  };
+  s.status = cash === s.expected_cash && !s.force_closed ? "RECONCILED" : "DISCREPANCY";
+  return serializeShift(ctx, s);
+}
+
+function resolveShift(ctx: Ctx) {
+  const s = findShift(ctx);
+  if (s.status !== "DISCREPANCY") fail(409, "SHIFT_NOT_DISCREPANCY", "Ca không lệch tiền.");
+  if (s.resolved) fail(409, "ALREADY_RESOLVED", "Ca đã được xử lý.");
+  if ([s.received!.by, s.user_id].includes(ctx.auth.user.id)) {
+    fail(403, "SELF_RESOLVE_FORBIDDEN", "Người nộp hoặc người nhận tiền không tự xử lý lệch.");
+  }
+  const reason = requireReason(ctx.body.reason);
+  s.resolved = { resolution: ctx.body.resolution as SettledShift["resolution"], discrepancy_reason: reason, resolved_by_name: ctx.auth.user.full_name };
+  return serializeShift(ctx, s);
+}
+
+function forceClose(ctx: Ctx) {
+  const s = findShift(ctx);
+  if (s.status !== "OPEN") fail(409, "SHIFT_ALREADY_CLOSED", "Ca đã kết.");
+  requireReason(ctx.body.note);
+  if (now() - s.device_last_seen < 15 * 60_000 && !ctx.body.confirm_recent_contact) {
+    fail(409, "DEVICE_RECENTLY_SEEN", "Máy vừa liên lạc server, xác nhận trước khi đóng ca.");
+  }
+  Object.assign(s, { status: "CLOSED", closed_at: iso(), force_closed: true });
+  const device = ctx.state.devices.find((d) => d.name === s.device_name && d.company_id === s.company_id);
+  if (device) device.status = "REVOKED";
+  return serializeShift(ctx, s);
+}
+
+// ---------- Thẻ, chặn, nợ, nghi vấn ----------
+const findCard = (ctx: Ctx) => ctx.state.cards.find((c) => c.id === ctx.params.card_id) ?? notFound("Thẻ");
+const serializeCard = ({ uid: _uid, owner_user_id: _owner, owner_phone: _a, manager_phone: _b, ...card }: MockState["cards"][number]) => card;
+const listCard = (c: MockState["cards"][number]) => omit(serializeCard(c), "locked_at", "lock_reason", "balance", "suspicious_scans");
+const cardDetail = (state: MockState, c: MockState["cards"][number]) => ({ ...serializeCard(c), balance: walletOf(state, c.owner_user_id).balance });
+
+function setCard(ctx: Ctx, status: "LOCKED" | "ACTIVE") {
+  const card = findCard(ctx);
+  requireReason(ctx.body.reason);
+  Object.assign(card, {
+    status,
+    under_review: false,
+    locked_at: status === "LOCKED" ? (card.locked_at ?? iso()) : null,
+    lock_reason: status === "LOCKED" ? (card.lock_reason ?? "SUSPECTED_CLONE") : null,
+  });
+  return { id: card.id, status };
+}
+
+function debtAccounts(ctx: Ctx) {
+  const all = ctx.state.users
+    .filter((u) => u.roles.some((r) => r.role === "PASSENGER") && walletOf(ctx.state, u.id).debt > 0)
+    .map((u) => {
+      const wallet = walletOf(ctx.state, u.id);
+      const trips = wallet.trips.filter((t) => t.status === "DEBT");
+      return {
+        search: u.phone,
+        item: {
+          user_id: u.id,
+          phone_masked: maskPhone(u.phone),
+          debt: wallet.debt,
+          scan_count: trips.length || 1,
+          routes: trips.length ? trips.map((t) => t.route) : [getRouteRef("route-008")],
+          since: trips[0]?.boarded_at ?? vnAt(-1, "18:00"),
+        },
+      };
+    });
+  return {
+    ...page(all.filter((a) => matches(ctx.query.get("q"), a.search)).map((a) => a.item), ctx.query),
+    total_accounts: all.length,
+    total_debt: all.reduce((n, a) => n + a.item.debt, 0),
+  };
+}
+
+const findFlag = (ctx: Ctx) => ctx.state.reviewFlags.find((f) => f.id === ctx.params.flag_id) ?? notFound("Lượt nghi vấn");
+const flagSummary = (f: MockState["reviewFlags"][number]) => omit(f, "company", "user_name", "scans", "missing_count", "shift_scan_count");
+
+// ---------- Tổng quan, báo cáo ----------
+const SAMPLE: Record<CompanyId, { paid: number; free: number; revenue: number; trips: number; offline: number; incurred: number; collected: number; accounts: number }> = {
+  "comp-samco": { paid: 140, free: 9, revenue: 980000, trips: 8, offline: 3, incurred: 96000, collected: 70000, accounts: 4 },
+  "comp-htx": { paid: 70, free: 5, revenue: 490000, trips: 4, offline: 2, incurred: 42000, collected: 30000, accounts: 2 },
+};
+
+interface Unit {
+  key: string;
+  label: string;
+  company: CompanyId;
+  /** Số tuyến của đơn vị để chia số mẫu khi gom theo tuyến. */
+  share: number;
+}
+
+function units(ctx: Ctx, groupBy: string): Unit[] {
+  const companies = (Object.keys(COMPANY_NAMES) as CompanyId[]).filter((id) => inScope(ctx, id));
+  if (groupBy !== "route") return companies.map((id) => ({ key: id, label: COMPANY_NAMES[id], company: id, share: 1 }));
+  return SEED_ROUTES.filter((r) => companies.includes(companyIdFor(r.ref))).map((r) => {
+    const company = companyIdFor(r.ref);
+    return { key: r.id, label: `Tuyến ${r.ref}`, company, share: SEED_ROUTES.filter((x) => companyIdFor(x.ref) === company).length };
+  });
+}
+
+/** Chia đều, phần dư cộng vào tuyến đầu để tổng theo tuyến bằng tổng theo đơn vị. */
+function portion(total: number, unit: Unit, list: Unit[]): number {
+  const first = list.find((u) => u.company === unit.company) === unit;
+  return Math.floor(total / unit.share) + (first ? total % unit.share : 0);
+}
+
+function reportRow(ctx: Ctx, kind: ReportKind, unit: Unit, list: Unit[]): ReportRows[ReportKind] {
+  const sample = SAMPLE[unit.company];
+  const get = (n: number) => portion(n, unit, list);
+  const rides = get(sample.paid) + get(sample.free);
+  const offline_rides = get(sample.offline);
+  if (kind === "revenue") {
+    return { paid_rides: get(sample.paid), free_rides: get(sample.free), revenue: get(sample.revenue), trips: get(sample.trips), offline_ratio: rides ? offline_rides / rides : 0 };
+  }
+  if (kind === "debt") {
+    return { incurred: get(sample.incurred), collected: get(sample.collected), outstanding: get(sample.incurred) - get(sample.collected), accounts: get(sample.accounts) };
+  }
+  if (kind === "offline") return { rides, offline_rides, offline_ratio: rides ? offline_rides / rides : 0 };
+  // Chỉ tính ca đã nhập tiền, để báo cáo không lộ số phải nộp của ca đang chờ.
+  const from = ctx.query.get("from")!;
+  const to = ctx.query.get("to")!;
+  const done = ctx.state.shifts.filter(
+    (s) =>
+      s.company_id === unit.company &&
+      (unit.key === unit.company || s.route_id === unit.key) &&
+      s.received &&
+      s.opened_at.slice(0, 10) >= from &&
+      s.opened_at.slice(0, 10) <= to,
+  );
+  const sum = (f: (s: MockShift) => number) => done.reduce((n, s) => n + f(s), 0);
+  return {
+    closed_shifts: done.length,
+    expected_cash: sum((s) => s.expected_cash),
+    received_cash: sum((s) => s.received!.received_cash),
+    difference: sum((s) => s.received!.received_cash - s.expected_cash),
+    discrepancy_shifts: done.filter((s) => s.status === "DISCREPANCY").length,
+    forced_closures: done.filter((s) => s.force_closed).length,
+  };
+}
+
+function report(ctx: Ctx) {
+  const kind = ctx.params.kind as ReportKind;
+  if (!["revenue", "debt", "reconciliation", "offline"].includes(kind)) fail(400, "INVALID_REPORT_KIND", `Không hỗ trợ ${kind}.`);
+  const from = ctx.query.get("from");
+  const to = ctx.query.get("to");
+  if (!from || !to) fail(422, "VALIDATION_ERROR", "Thiếu from, to.");
+  const group_by = ctx.query.get("group_by") === "route" ? "route" : "company";
+  const list = units(ctx, group_by);
+  const rows = list.map((u) => ({ key: u.key, label: u.label, ...reportRow(ctx, kind, u, list) }));
+  const totals: Record<string, number> = {};
+  for (const row of rows) {
+    for (const [k, v] of Object.entries(row)) if (typeof v === "number") totals[k] = (totals[k] ?? 0) + v;
+  }
+  if ("offline_ratio" in totals) {
+    const companies = [...new Set(list.map((u) => u.company))];
+    const rides = companies.reduce((n, c) => n + SAMPLE[c].paid + SAMPLE[c].free, 0);
+    totals.offline_ratio = rides ? companies.reduce((n, c) => n + SAMPLE[c].offline, 0) / rides : 0;
+  }
+  return { kind, from, to, group_by, totals, rows };
+}
+
+function dashboard(ctx: Ctx) {
+  const center = ctx.auth.has("MANAGER:CENTER", "ADMIN");
+  const list = units(ctx, center ? "company" : "route");
+  const shifts = scopedShifts(ctx);
+  // Doanh thu chỉ là số mẫu, không cộng tiền mặt của ca chưa đối soát.
+  const breakdown = list.map((u) => ({
+    key: u.key,
+    label: u.label,
+    rides: portion(SAMPLE[u.company].paid + SAMPLE[u.company].free, u, list),
+    revenue: portion(SAMPLE[u.company].revenue, u, list),
+    offline_ratio: SAMPLE[u.company].offline / (SAMPLE[u.company].paid + SAMPLE[u.company].free),
+    open_shifts: shifts.filter((s) => s.status === "OPEN" && (center ? s.company_id === u.key : s.route_id === u.key)).length,
+  }));
+  const total = (f: (b: (typeof breakdown)[number]) => number) => breakdown.reduce((n, b) => n + f(b), 0);
+  const debt = debtAccounts(ctx);
+  const companies = [...new Set(list.map((u) => u.company))];
+  const rides = total((b) => b.rides);
+  return {
+    date: vnDay(),
+    revenue: total((b) => b.revenue),
+    revenue_prev_week: Math.round(total((b) => b.revenue) * 0.96),
+    rides,
+    free_rides: companies.reduce((n, c) => n + SAMPLE[c].free, 0),
+    offline_ratio: rides ? companies.reduce((n, c) => n + SAMPLE[c].offline, 0) / rides : 0,
+    top_offline_route: getRouteRef(companies.includes("comp-htx") ? "route-019" : "route-150"),
+    open_shifts: total((b) => b.open_shifts),
+    discrepancy_shifts: shifts.filter((s) => s.status === "DISCREPANCY" && !s.resolved).length,
+    debt: center ? { total: debt.total_debt, accounts: debt.total_accounts } : null,
+    open_review_flags: center ? ctx.state.reviewFlags.filter((f) => f.status === "OPEN").length : null,
+    rides_by_hour: [{ hour: 6, rides: Math.floor(rides / 3) }, { hour: 7, rides: rides - Math.floor(rides / 3) }],
+    breakdown,
+  };
+}
+
+const get = (pattern: string, roles: string[], handle: Endpoint["handle"]): Endpoint => ({ method: "GET", pattern: `/api/v1/admin${pattern}`, roles, handle });
+const post = (pattern: string, roles: string[], handle: Endpoint["handle"]): Endpoint => ({ method: "POST", pattern: `/api/v1/admin${pattern}`, roles, handle });
+
+export const adminEndpoints: Endpoint[] = [
+  get("/me", ALL, ({ state, auth }) => ({
+    session: sessionInfo(auth.user, state.sessions.get(auth.sessionId)!, auth.roles),
+    company: companyRef(auth.user.company_id),
+    staff_count: auth.user.company_id ? state.users.filter((u) => isStaff(u) && u.company_id === auth.user.company_id).length : null,
+  })),
+  get("/companies", ALL, ({ state, auth }) => ({
+    items: (Object.keys(COMPANY_NAMES) as CompanyId[]).map((id) => ({
+      id,
+      name: COMPANY_NAMES[id],
+      status: "ACTIVE",
+      manager_count: auth.has("ADMIN")
+        ? state.users.filter((u) => u.company_id === id && u.status === "ACTIVE" && u.roles.some((r) => r.role === "MANAGER")).length
+        : null,
+    })),
+  })),
+  post("/auth/report-wrong-company", UNIT_ROLES, ({ state, auth, body }) => {
+    if (!COMPANY_NAMES[str(body.claimed_company_id) as CompanyId]) notFound("Đơn vị");
+    state.sessions.get(auth.sessionId)!.revoked = true;
+    return { status: "ok" };
+  }),
+  get("/users", ALL, (ctx) => {
+    const status = ctx.query.get("status");
+    const found = visibleUsers(ctx).filter(
+      (u) => (!status || u.status === status) && matches(ctx.query.get("q"), u.full_name, u.username, u.phone),
+    );
+    return page(found.map(serializeUser), ctx.query);
+  }),
+  get("/users/{user_id}", ALL, (ctx) => serializeUser(findUser(ctx))),
+  post("/users", ["ADMIN", "IT"], createUser),
+  { method: "PATCH", pattern: "/api/v1/admin/users/{user_id}", roles: ["ADMIN", "IT"], handle: (ctx) => {
+    const user = findUser(ctx);
+    if (typeof ctx.body.full_name === "string") user.full_name = ctx.body.full_name;
+    if (Array.isArray(ctx.body.roles)) {
+      const roles = ctx.body.roles as RoleGrant[];
+      if (user.id === ctx.auth.user.id) fail(403, "SELF_ACTION_FORBIDDEN", "Không tự đổi vai trò của mình.");
+      const allowed = ctx.auth.has("IT") ? ["CREW", "CASHIER"] : ["MANAGER", "IT", "ADMIN"];
+      if (!roles.length || !roles.every((r) => allowed.includes(r.role))) {
+        fail(403, ctx.auth.has("IT") ? "IT_ROLE_LIMIT" : "ADMIN_ROLE_LIMIT", "Vai trò ngoài quyền được gán.");
+      }
+      user.roles = [...user.roles.filter((r) => r.role === "PASSENGER"), ...roles];
+    }
+    return serializeUser(user);
+  } },
+  post("/users/{user_id}/confirm", ["ADMIN"], (ctx) => {
+    const user = findUser(ctx);
+    if (user.status !== "PENDING") fail(409, "USER_NOT_PENDING", "Tài khoản không chờ xác nhận.");
+    if (user.created_by === ctx.auth.user.id) fail(403, "SELF_APPROVAL_FORBIDDEN", "Người xác nhận phải khác người tạo.");
+    user.status = "ACTIVE";
+    return serializeUser(user);
+  }),
+  post("/users/{user_id}/lock", ["ADMIN", "IT", "MANAGER:COMPANY"], (ctx) => {
+    if (ctx.params.user_id === ctx.auth.user.id) fail(403, "SELF_ACTION_FORBIDDEN", "Không tự khóa tài khoản của mình.");
+    const user = findUser(ctx);
+    requireReason(ctx.body.reason);
+    if (user.status !== "ACTIVE") fail(409, "USER_NOT_ACTIVE", "Chỉ khóa được tài khoản đang hoạt động.");
+    const admins = ctx.state.users.filter((u) => u.status === "ACTIVE" && u.roles.some((r) => r.role === "ADMIN")).length;
+    if (user.roles.some((r) => r.role === "ADMIN") && admins <= 2) fail(409, "MIN_ACTIVE_ADMINS", "Phải còn ít nhất 2 Admin đang hoạt động.");
+    user.status = "LOCKED";
+    revokeSessions(ctx.state, user.id);
+    return serializeUser(user);
+  }),
+  post("/users/{user_id}/unlock", ["ADMIN", "IT"], (ctx) => {
+    const user = findUser(ctx);
+    requireReason(ctx.body.reason);
+    if (user.status !== "LOCKED") fail(409, "USER_NOT_LOCKED", "Tài khoản không bị khóa.");
+    user.status = "ACTIVE";
+    return serializeUser(user);
+  }),
+  post("/users/{user_id}/password-reset-link", ["ADMIN", "IT"], (ctx) => {
+    findUser(ctx);
+    return { status: "ok" };
+  }),
+  post("/users/{user_id}/phone-change", ["IT"], (ctx) => {
+    const user = findUser(ctx);
+    requireReason(ctx.body.reason);
+    const phone = str(ctx.body.new_phone);
+    if (ctx.state.users.some((u) => u.phone === phone)) fail(409, "PHONE_EXISTS", "Số điện thoại đã được đăng ký.");
+    user.pending_phone = { phone, by: ctx.auth.user.full_name ?? "", at: iso() };
+    return serializeUser(user);
+  }),
+  post("/users/{user_id}/confirm-phone-change", COMPANY, (ctx) => {
+    const user = findUser(ctx);
+    if (!user.pending_phone) fail(400, "NO_PENDING_PHONE", "Không có số chờ xác nhận.");
+    user.phone = user.pending_phone.phone;
+    user.pending_phone = null;
+    return serializeUser(user);
+  }),
+  post("/users/{user_id}/reject-phone-change", COMPANY, (ctx) => {
+    const user = findUser(ctx);
+    if (!user.pending_phone) fail(400, "NO_PENDING_PHONE", "Không có số chờ xác nhận.");
+    user.pending_phone = null;
+    return serializeUser(user);
+  }),
+  get("/users/{user_id}/offboard-check", UNIT_ROLES, (ctx) => offboardCheck(ctx.state, findUser(ctx))),
+  post("/users/{user_id}/offboard", ["IT"], (ctx) => {
+    const user = findUser(ctx);
+    requireReason(ctx.body.reason);
+    if (!offboardCheck(ctx.state, user).can_offboard) fail(409, "OFFBOARD_BLOCKED", "Còn ca hoặc phiên trên máy chưa xong.");
+    revokeSessions(ctx.state, user.id);
+    user.company_id = null;
+    user.roles = user.roles.filter((r) => r.role === "PASSENGER");
+    for (const a of ctx.state.assignments) if (a.user_id === user.id && a.status === "PUBLISHED") a.status = "CANCELLED";
+    return serializeUser(user);
+  }),
+  get("/sessions", ["ADMIN", "IT"], listSessions),
+  post("/sessions/{session_id}/revoke", ["ADMIN", "IT"], (ctx) => {
+    const found = visibleSessions(ctx).find((x) => x.session.id === ctx.params.session_id) ?? notFound("Phiên");
+    requireReason(ctx.body.reason);
+    found.session.revoked = true;
+    return { status: "revoked", session_id: found.session.id };
+  }),
+  get("/devices", ["IT", ...MANAGERS], listDevices),
+  post("/devices/approve", UNIT_ROLES, approveDevices),
+  post("/devices/{device_id}/reject", UNIT_ROLES, (ctx) => {
+    const d = findDevice(ctx);
+    const reason = requireReason(ctx.body.reason);
+    if (d.status !== "PENDING") fail(409, "DEVICE_NOT_PENDING", "Máy không chờ duyệt.");
+    Object.assign(d, { status: "REJECTED", decision_note: reason });
+    return serializeDevice(d);
+  }),
+  post("/devices/{device_id}/revoke", UNIT_ROLES, (ctx) => {
+    const d = findDevice(ctx);
+    const reason = requireReason(ctx.body.reason);
+    if (d.status === "REVOKED") fail(409, "DEVICE_ALREADY_REVOKED", "Máy đã thu hồi.");
+    Object.assign(d, { status: "REVOKED", decision_note: reason });
+    return serializeDevice(d);
+  }),
+  get("/assignments", MANAGERS, listAssignments),
+  post("/assignments", COMPANY, createAssignment),
+  post("/assignments/{assignment_id}/cancel", COMPANY, (ctx) => {
+    const a = scopedAssignments(ctx).find((x) => x.id === ctx.params.assignment_id) ?? notFound("Ca phân");
+    if (!["DRAFT", "PUBLISHED", "NEEDS_REPLACEMENT"].includes(a.status)) fail(409, "ASSIGNMENT_NOT_CANCELLABLE", "Ca đã mở hoặc đã xong.");
+    a.status = "CANCELLED";
+    return a;
+  }),
+  get("/shifts/counts", MANAGERS, (ctx) => {
+    const shifts = scopedShifts(ctx).filter(onDate(ctx));
+    const count = (status: MockShift["status"]) => shifts.filter((s) => s.status === status).length;
+    return { open: count("OPEN"), awaiting_cash: count("CLOSED"), discrepancy: count("DISCREPANCY"), reconciled: count("RECONCILED") };
+  }),
+  get("/shifts", MANAGERS, listShifts),
+  post("/shifts/{shift_id}/receive-cash", COMPANY, receiveCash),
+  post("/shifts/{shift_id}/resolve", COMPANY, resolveShift),
+  post("/shifts/{shift_id}/force-close", COMPANY, forceClose),
+  get("/blocked-items", CENTER, (ctx) =>
+    page(blockedItems(ctx.state).filter((b) => matches(ctx.query.get("q"), b.search)).map(({ search: _s, ...b }) => b), ctx.query),
+  ),
+  get("/debt-accounts", CENTER, debtAccounts),
+  get("/cards", CENTER, (ctx) => {
+    const status = ctx.query.get("status");
+    const found = ctx.state.cards.filter(
+      (c) => (!status || c.status === status) && matches(ctx.query.get("q"), c.uid_suffix, c.owner_phone, c.manager_phone),
+    );
+    return page(found.map(listCard), ctx.query);
+  }),
+  get("/cards/{card_id}", CENTER, (ctx) => cardDetail(ctx.state, findCard(ctx))),
+  post("/cards/{card_id}/lock", CENTER, (ctx) => setCard(ctx, "LOCKED")),
+  post("/cards/{card_id}/unlock", CENTER, (ctx) => setCard(ctx, "ACTIVE")),
+  get("/review-flags", CENTER, (ctx) => {
+    const status = ctx.query.get("status");
+    return page(ctx.state.reviewFlags.filter((f) => !status || f.status === status).map(flagSummary), ctx.query);
+  }),
+  get("/review-flags/{flag_id}", CENTER, findFlag),
+  post("/review-flags/{flag_id}/resolve", CENTER, (ctx) => {
+    const flag = findFlag(ctx);
+    if (flag.status !== "OPEN") fail(409, "ALREADY_RESOLVED", "Lượt nghi vấn đã xử lý.");
+    flag.conclusion = requireReason(ctx.body.conclusion);
+    flag.status = ctx.body.status === "DISMISSED" ? "DISMISSED" : "CONFIRMED";
+    return flagSummary(flag);
+  }),
+  get("/dashboard", REPORT_ROLES, dashboard),
+  get("/reports/{kind}", REPORT_ROLES, report),
+  get("/reports/{kind}/export", REPORT_ROLES, (ctx) => {
+    report(ctx);
+    // Nội dung giả, chỉ đúng content-type.
+    return new Reply(`PK mock ${ctx.params.kind}`, 200, XLSX);
+  }),
+];

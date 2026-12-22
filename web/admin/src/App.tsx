@@ -6,7 +6,7 @@ export function App() {
   const mode = (import.meta.env.VITE_API_MODE === "mock" ? "mock" : "real") as "mock" | "real";
   const baseUrl = import.meta.env.VITE_API_BASE_URL || "";
 
-  const api = useMemo(() => createApiClient({ baseUrl, mode }), [baseUrl, mode]);
+  const api = useMemo(() => createApiClient({ baseUrl, mode, client: "admin" }), [baseUrl, mode]);
 
   const [health, setHealth] = useState<HealthResponse | null>(null);
   const [healthErr, setHealthErr] = useState<string | null>(null);

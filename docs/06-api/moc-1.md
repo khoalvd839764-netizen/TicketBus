@@ -1,0 +1,165 @@
+# Hợp đồng API Mốc 1
+
+Trạng thái: chuẩn cho mốc 1 (`FE01`). Mốc 2–3 bổ sung ở `FE08`.
+
+Quy ước chung: [README.md](README.md). Trường request, response: kiểu TypeScript trong `packages/api-client/src/types/`.
+
+## Bắt buộc đúng
+- **Ca chưa nhập tiền (`OPEN`, `CLOSED`):** không API Web Admin nào trả số phải nộp (`expected_cash`, `cash_collected`, `cash_to_hand_in`) hay số vé lẻ (`ticket_count`, `counts`), kể cả `shifts/counts`, `dashboard`, `force-close`. Số này chỉ có sau `receive-cash`.
+- **Báo cáo đối soát** chỉ cộng ca đã nhập tiền. Doanh thu ở `dashboard`, `reports` chưa gồm tiền mặt của ca đang chờ nộp, để không suy ngược ra số phải nộp.
+- **Kết quả quét Đỏ, Vàng** là kết quả nghiệp vụ, trả HTTP 200.
+- **Idempotency:** gửi lại cùng `event_id` trả kết quả cũ (`DUPLICATE`). Tạo lệnh nạp bắt buộc header `Idempotency-Key`; gửi lại cùng mã trả lệnh cũ (200, lần đầu 201).
+- **Máy chưa duyệt** không nhận `access_token`, `refresh_token`, `certificate`, `hmac_key`, `cccd_hash_key`.
+- **API POS** không trả số dư, tên, số điện thoại của khách.
+- **Không đặt hộ mật khẩu:** `POST /admin/users` không nhận `password` (422).
+- **Cách ly đơn vị:** bản ghi của đơn vị khác trả 404.
+
+## Quy tắc từng nhóm
+- **Hạn chờ (client):** mặc định 15 giây mỗi lời gọi, tính cả lúc đọc phản hồi; gửi sự kiện POS 2 giây. Mốc 700 ms do app POS tự đo để hiện kết quả offline, **không hủy** yêu cầu ([online-offline](../00-architecture/online-offline.md)).
+- **Phiên (client):** chỉ 401 từ `refresh` là mất phiên; lỗi mạng, hết hạn chờ, 5xx thì giữ token.
+- **Chứng minh máy:** `challenge` nhận `public_key`; nonce gắn với khóa đó, dùng một lần.
+- **Máy mới:** `login` trả `PENDING`; app gọi `claim` (thân là `DeviceProof`) sau mỗi `poll_after_seconds`. `claim` trả cùng kiểu với `login`, chỉ cấp token **một lần** và trong hạn 24 giờ của yêu cầu; các lần sau phải đăng nhập bằng mật khẩu, để máy mất không tự lấy được token. `PREPARED` không có chứng chỉ, token.
+- **Dữ liệu tham chiếu:** `?assignment_id=` (tải được trước khi mở ca; bỏ trống = ca đang mở) và `?known=BLACKLIST:12,ROUTE:3`. Chỉ trả loại đã đổi; `BLACKLIST` gửi phiên bản cũ thì `full = false`, gồm `upserts`, `removals`.
+- **Đổi điện thoại:** `change-otp` (`purpose = CHANGE_DEVICE`), rồi gửi `change` kèm `POST /passenger/devices`.
+- **Danh sách:** `q` của `blocked-items`, `cards`, `debt-accounts` tìm theo số thẻ hoặc số điện thoại. `assignments?week_start=YYYY-MM-DD`, `review-flags?status=`, `cards?status=`, `users?q=&status=`, `devices?status=&kind=`, `shifts?status=&date=&resolved=`, `shifts/counts?date=`.
+- **Duyệt máy khẩn cấp:** Quản lý đơn vị gọi `approve` phải có `emergency_reason`.
+- **Excel:** `reports/{kind}/export` nhận cùng tham số với báo cáo, trả `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`.
+
+Mã chung của endpoint cần phiên: `MISSING_TOKEN`, `INVALID_TOKEN`, `SESSION_NOT_FOUND`, `SESSION_REVOKED`, `SESSION_EXPIRED`, `ACCOUNT_NOT_ACTIVE`, `FORBIDDEN`. Cột "Mã lỗi" chỉ ghi mã riêng.
+
+## Chung và xác thực
+
+| Phương thức | Đường dẫn | Vai trò | Màn dùng | Gói BE | Mã lỗi | Trạng thái BE00 |
+| --- | --- | --- | --- | --- | --- | --- |
+| GET | `/api/v1/health` | Công khai | Chung, FE04 | BE00 | — | Đã có |
+| POST | `/api/v1/passenger/auth/otp/request` | Công khai | G1, G2 | BE00 | `RATE_LIMITED` | Đã có |
+| POST | `/api/v1/passenger/auth/otp/verify` | Công khai | G2 | BE00 | `OTP_INVALID`, `OTP_USED`, `OTP_EXPIRED`, `OTP_WRONG`, `OTP_MAX_ATTEMPTS`, `ACCOUNT_NOT_ACTIVE`, `RATE_LIMITED` | Đã có |
+| POST | `/api/v1/admin/auth/login` | Công khai | AG1, AG2, AG9, AG11 | BE00 | `INVALID_CREDENTIALS`, `ACCOUNT_NOT_ACTIVE`, `CLIENT_ROLE_MISMATCH`, `OTP_INVALID`, `OTP_USED`, `OTP_EXPIRED`, `OTP_WRONG`, `OTP_MAX_ATTEMPTS`, `RATE_LIMITED` | Đã có |
+| POST | `/api/v1/passenger/auth/refresh` | Công khai | Chung (FE02) | BE00 | `INVALID_REFRESH_TOKEN`, `SESSION_REVOKED`, `SESSION_EXPIRED`, `ACCOUNT_NOT_ACTIVE`, `RATE_LIMITED` | Đã có |
+| POST | `/api/v1/pos/auth/refresh` | Công khai | Chung (FE03, FE04) | BE00 | `INVALID_REFRESH_TOKEN`, `SESSION_REVOKED`, `SESSION_EXPIRED`, `ACCOUNT_NOT_ACTIVE`, `RATE_LIMITED` | Đã có |
+| POST | `/api/v1/admin/auth/refresh` | Công khai | Chung (FE06, FE07) | BE00 | `INVALID_REFRESH_TOKEN`, `SESSION_REVOKED`, `SESSION_EXPIRED`, `ACCOUNT_NOT_ACTIVE`, `RATE_LIMITED` | Đã có |
+| POST | `/api/v1/passenger/auth/logout` | Đã đăng nhập | N1 | BE00 | `RATE_LIMITED` | Đã có |
+| POST | `/api/v1/pos/auth/logout` | Đã đăng nhập | A4, F4 | BE00 | `RATE_LIMITED` | Đã có |
+| POST | `/api/v1/admin/auth/logout` | Đã đăng nhập | Mọi khung Web Admin, AG11 | BE00 | `RATE_LIMITED` | Đã có |
+| POST | `/api/v1/auth/password-reset/request` | Công khai | AG7 | BE00 | `RATE_LIMITED` | Đã có |
+| POST | `/api/v1/auth/password-reset/confirm` | Công khai | AG8 | BE00 | `OTP_INVALID`, `OTP_USED`, `OTP_EXPIRED`, `OTP_WRONG`, `OTP_MAX_ATTEMPTS`, `NOT_FOUND`, `RATE_LIMITED` | Đã có |
+
+## App Hành khách (FE02)
+
+| Phương thức | Đường dẫn | Vai trò | Màn dùng | Gói BE | Mã lỗi | Trạng thái BE00 |
+| --- | --- | --- | --- | --- | --- | --- |
+| GET | `/api/v1/passenger/public/routes` | Công khai | AD2 (chọn tuyến); M1–M5 ở FE08 | BE01 | `RATE_LIMITED` | Chưa có |
+| GET | `/api/v1/passenger/public/routes/{route_id}` | Công khai | M2, M3 ở FE08 | BE01 | `NOT_FOUND`, `RATE_LIMITED` | Chưa có |
+| GET | `/api/v1/passenger/me` | `PASSENGER` | N1 | BE01 | — | Chưa có |
+| GET | `/api/v1/passenger/home` | `PASSENGER` | H1, H2, J1–J3, K1 | BE02 | — | Chưa có |
+| POST | `/api/v1/passenger/devices/challenge` | `PASSENGER` | H2, G4 | BE01 | — | Chưa có |
+| POST | `/api/v1/passenger/devices/change-otp` | `PASSENGER` | G4 | BE01 | `RATE_LIMITED` | Chưa có |
+| POST | `/api/v1/passenger/devices` | `PASSENGER` | H2, G4 | BE01 | `DEVICE_PROOF_INVALID`, `DEVICE_CHANGE_REQUIRED`, `OTP_INVALID`, `OTP_USED`, `OTP_EXPIRED`, `OTP_WRONG`, `OTP_MAX_ATTEMPTS` | Chưa có |
+| GET | `/api/v1/passenger/topup/options` | `PASSENGER` | K1 | BE02 | — | Chưa có |
+| POST | `/api/v1/passenger/topup/orders` | `PASSENGER` | K1 | BE02 | `INVALID_AMOUNT`, `INVALID_GATEWAY`, `IDEMPOTENCY_KEY_REQUIRED`, `IDEMPOTENCY_KEY_REUSED` | Chưa có |
+| GET | `/api/v1/passenger/topup/orders/{order_id}` | `PASSENGER` | K2 | BE02 | `NOT_FOUND` | Chưa có |
+| GET | `/api/v1/passenger/wallet/transactions` | `PASSENGER` | K4 | BE02 | — | Chưa có |
+| GET | `/api/v1/passenger/trips` | `PASSENGER` | L1 | BE03 | — | Chưa có |
+| GET | `/api/v1/passenger/trips/{scan_id}` | `PASSENGER` | L2, J2 | BE03 | `NOT_FOUND` | Chưa có |
+
+## App Soát vé (FE03, FE04)
+
+| Phương thức | Đường dẫn | Vai trò | Màn dùng | Gói BE | Mã lỗi | Trạng thái BE00 |
+| --- | --- | --- | --- | --- | --- | --- |
+| POST | `/api/v1/pos/devices/challenge` | Công khai | A1, A6 | BE01 | — | Chưa có |
+| POST | `/api/v1/pos/auth/login` | Công khai | A1, A5, A6, A7 | BE00, BE01, BE03 | `INVALID_CREDENTIALS`, `ACCOUNT_NOT_ACTIVE`, `CLIENT_ROLE_MISMATCH`, `DEVICE_PROOF_INVALID`, `DEVICE_REJECTED`, `DEVICE_REVOKED`, `COMPANY_MISMATCH`, `NO_SHIFT_TODAY`, `COMPANY_SUSPENDED`, `RATE_LIMITED` | Cần bổ sung |
+| POST | `/api/v1/pos/devices/enrollments/{enrollment_id}/claim` | Công khai | A6, A7 | BE01 | `NOT_FOUND`, `DEVICE_PROOF_INVALID`, `DEVICE_REJECTED`, `DEVICE_REVOKED`, `ENROLLMENT_EXPIRED`, `ACCOUNT_NOT_ACTIVE` | Chưa có |
+| GET | `/api/v1/pos/shifts/assignments` | `CREW` | A2, A4 | BE03 | `COMPANY_SUSPENDED` | Chưa có |
+| POST | `/api/v1/pos/shifts/open` | `CREW` | A2 | BE03 | `SHIFT_ALREADY_OPEN`, `ASSIGNMENT_NOT_FOUND`, `COMPANY_SUSPENDED`, `DEVICE_REVOKED` | Chưa có |
+| GET | `/api/v1/pos/shifts/current` | `CREW` | A3, B1 | BE03 | — | Chưa có |
+| GET | `/api/v1/pos/reference` | `CREW` | A2, B6, FE04 | BE04 | `ASSIGNMENT_NOT_FOUND`, `DEVICE_REVOKED` | Chưa có |
+| POST | `/api/v1/pos/events/sync` | `CREW` | A3, B1–B8, C1–C5, D1–D6, E1–E4, F1, F2, F5, FE04 | BE03, BE04 | `DEVICE_REVOKED`, `EVENT_PAYLOAD_INVALID` | Chưa có |
+| POST | `/api/v1/pos/shifts/{shift_id}/close` | `CREW` | F2, F3, F4 | BE03 | `SHIFT_EVENTS_PENDING`, `SHIFT_ALREADY_CLOSED`, `NOT_FOUND` | Chưa có |
+
+## Web Admin (FE06, FE07)
+
+| Phương thức | Đường dẫn | Vai trò | Màn dùng | Gói BE | Mã lỗi | Trạng thái BE00 |
+| --- | --- | --- | --- | --- | --- | --- |
+| GET | `/api/v1/admin/me` | `ADMIN`, `MANAGER:CENTER`, `MANAGER:COMPANY`, `IT` | AG3–AG6, AG10, menu | BE01 | — | Chưa có |
+| GET | `/api/v1/admin/companies` | `ADMIN`, `MANAGER:CENTER`, `MANAGER:COMPANY`, `IT` | AA4, AA5, AA6, AG10 | BE01 | — | Chưa có |
+| POST | `/api/v1/admin/auth/report-wrong-company` | `IT`, `MANAGER:COMPANY` | AG10 | BE01 | `NOT_FOUND` | Chưa có |
+| GET | `/api/v1/admin/users` | `ADMIN`, `MANAGER:CENTER`, `MANAGER:COMPANY`, `IT` | AA4, AF3, AD4, AD2 | BE00 | — | Đã có, thiếu trường và bộ lọc |
+| GET | `/api/v1/admin/users/{user_id}` | `ADMIN`, `MANAGER:CENTER`, `MANAGER:COMPANY`, `IT` | AA6, AF5, AD5 | BE00 | `NOT_FOUND` | Đã có |
+| POST | `/api/v1/admin/users` | `ADMIN`, `IT` | AA5, AA19, AF4, AF11 | BE00 | `ADMIN_ROLE_LIMIT`, `IT_ROLE_LIMIT`, `COMPANY_REQUIRED`, `COMPANY_NOT_ALLOWED`, `PHONE_EXISTS`, `PHONE_IN_OTHER_COMPANY`, `USER_CONFLICT`, `ROLES_REQUIRED`, `INVALID_ROLE_COMBINATION`, `INVALID_MANAGER_SCOPE`, `INVALID_ROLE_SCOPE`, `VALIDATION_ERROR` | Đã có |
+| PATCH | `/api/v1/admin/users/{user_id}` | `ADMIN`, `IT` | AA6, AF5 | BE01 | `NOT_FOUND`, `SELF_ACTION_FORBIDDEN`, `ADMIN_ROLE_LIMIT`, `IT_ROLE_LIMIT` | Chưa có |
+| POST | `/api/v1/admin/users/{user_id}/confirm` | `ADMIN` | AA4, AA19 | BE00 | `NOT_FOUND`, `USER_NOT_PENDING`, `SELF_APPROVAL_FORBIDDEN` | Đã có |
+| POST | `/api/v1/admin/users/{user_id}/lock` | `ADMIN`, `IT`, `MANAGER:COMPANY` | AA6, AF5, AD6, AF10 | BE00 | `SELF_ACTION_FORBIDDEN`, `NOT_FOUND`, `USER_NOT_ACTIVE`, `MIN_ACTIVE_ADMINS` | Đã có |
+| POST | `/api/v1/admin/users/{user_id}/unlock` | `ADMIN`, `IT` | AA6, AF5 | BE00 | `NOT_FOUND`, `USER_NOT_LOCKED` | Đã có |
+| POST | `/api/v1/admin/users/{user_id}/password-reset-link` | `ADMIN`, `IT` | AA6, AF5 | BE01 | `NOT_FOUND` | Chưa có |
+| POST | `/api/v1/admin/users/{user_id}/phone-change` | `IT` | AF5 | BE00 | `NOT_FOUND`, `PHONE_EXISTS` | Đã có |
+| POST | `/api/v1/admin/users/{user_id}/confirm-phone-change` | `MANAGER:COMPANY` | AD5 | BE00 | `NOT_FOUND`, `NO_PENDING_PHONE`, `SELF_APPROVAL_FORBIDDEN`, `PHONE_EXISTS` | Đã có |
+| POST | `/api/v1/admin/users/{user_id}/reject-phone-change` | `MANAGER:COMPANY` | AD5 | BE01 | `NOT_FOUND`, `NO_PENDING_PHONE` | Chưa có |
+| GET | `/api/v1/admin/users/{user_id}/offboard-check` | `IT`, `MANAGER:COMPANY` | AF10 | BE01 | `NOT_FOUND` | Chưa có |
+| POST | `/api/v1/admin/users/{user_id}/offboard` | `IT` | AF10 | BE00 | `SELF_ACTION_FORBIDDEN`, `NOT_FOUND`, `OFFBOARD_BLOCKED` | Đã có |
+| GET | `/api/v1/admin/sessions` | `ADMIN`, `IT` | AA18, AF9 | BE00 | — | Đã có, thiếu trường |
+| POST | `/api/v1/admin/sessions/{session_id}/revoke` | `ADMIN`, `IT` | AA18, AF9 | BE00 | `NOT_FOUND` | Đã có |
+| GET | `/api/v1/admin/devices` | `IT`, `MANAGER:COMPANY`, `MANAGER:CENTER` | AF6, AF12, AE1 | BE01 | — | Chưa có |
+| POST | `/api/v1/admin/devices/approve` | `IT`, `MANAGER:COMPANY` | AF8, AF12, AE17 | BE01 | `REASON_REQUIRED`, `DEVICE_NOT_PENDING`, `NOT_FOUND` | Chưa có |
+| POST | `/api/v1/admin/devices/{device_id}/reject` | `IT`, `MANAGER:COMPANY` | AF6, AF8, AF12 | BE01 | `REASON_REQUIRED`, `DEVICE_NOT_PENDING`, `NOT_FOUND` | Chưa có |
+| POST | `/api/v1/admin/devices/{device_id}/revoke` | `IT`, `MANAGER:COMPANY` | AF6, AE1, AE8 | BE01 | `REASON_REQUIRED`, `DEVICE_ALREADY_REVOKED`, `NOT_FOUND` | Chưa có |
+| GET | `/api/v1/admin/assignments` | `MANAGER:COMPANY`, `MANAGER:CENTER` | AD2 | BE03 | — | Chưa có |
+| POST | `/api/v1/admin/assignments` | `MANAGER:COMPANY` | AD2 | BE03 | `SHIFT_CONFLICT`, `USER_NOT_ACTIVE`, `NOT_FOUND` | Chưa có |
+| POST | `/api/v1/admin/assignments/{assignment_id}/cancel` | `MANAGER:COMPANY` | AD2 | BE03 | `NOT_FOUND`, `ASSIGNMENT_NOT_CANCELLABLE` | Chưa có |
+| GET | `/api/v1/admin/shifts/counts` | `MANAGER:COMPANY`, `MANAGER:CENTER` | AE2, AE6, AE7, AE14 | BE05 | — | Chưa có |
+| GET | `/api/v1/admin/shifts` | `MANAGER:COMPANY`, `MANAGER:CENTER` | AE2, AE6, AE7, AE14, AE18 | BE05 | — | Chưa có |
+| POST | `/api/v1/admin/shifts/{shift_id}/receive-cash` | `MANAGER:COMPANY` | AE15, AE16 | BE05 | `SHIFT_NOT_CLOSED`, `SELF_RECEIVE_FORBIDDEN`, `NOT_FOUND` | Chưa có |
+| POST | `/api/v1/admin/shifts/{shift_id}/resolve` | `MANAGER:COMPANY` | AE2, AE14 | BE05 | `SELF_RESOLVE_FORBIDDEN`, `SHIFT_NOT_DISCREPANCY`, `ALREADY_RESOLVED`, `REASON_REQUIRED`, `NOT_FOUND` | Chưa có |
+| POST | `/api/v1/admin/shifts/{shift_id}/force-close` | `MANAGER:COMPANY` | AE18 | BE03 | `DEVICE_RECENTLY_SEEN`, `SHIFT_ALREADY_CLOSED`, `REASON_REQUIRED`, `NOT_FOUND` | Chưa có |
+| GET | `/api/v1/admin/blocked-items` | `MANAGER:CENTER` | AC1 | BE05 | — | Chưa có |
+| GET | `/api/v1/admin/debt-accounts` | `MANAGER:CENTER` | AC6 | BE05 | — | Chưa có |
+| GET | `/api/v1/admin/cards` | `MANAGER:CENTER` | AC7 | BE05 | — | Chưa có |
+| GET | `/api/v1/admin/cards/{card_id}` | `MANAGER:CENTER` | AC8 | BE05 | `NOT_FOUND` | Chưa có |
+| POST | `/api/v1/admin/cards/{card_id}/lock` | `MANAGER:CENTER` | AC8 | BE05 | `REASON_REQUIRED`, `NOT_FOUND` | Chưa có |
+| POST | `/api/v1/admin/cards/{card_id}/unlock` | `MANAGER:CENTER` | AC8 | BE05 | `REASON_REQUIRED`, `NOT_FOUND` | Chưa có |
+| GET | `/api/v1/admin/review-flags` | `MANAGER:CENTER` | AC4 | BE05 | — | Chưa có |
+| GET | `/api/v1/admin/review-flags/{flag_id}` | `MANAGER:CENTER` | AC10 | BE05 | `NOT_FOUND` | Chưa có |
+| POST | `/api/v1/admin/review-flags/{flag_id}/resolve` | `MANAGER:CENTER` | AC4, AC10 | BE05 | `NOT_FOUND`, `ALREADY_RESOLVED`, `REASON_REQUIRED` | Chưa có |
+| GET | `/api/v1/admin/dashboard` | `ADMIN`, `MANAGER:CENTER`, `MANAGER:COMPANY` | AA1, AB5, AD7 | BE05 | — | Chưa có |
+| GET | `/api/v1/admin/reports/{kind}` | `ADMIN`, `MANAGER:CENTER`, `MANAGER:COMPANY` | AA7, AA12, AA13, AC5, AC12, AC13, AE3, AE11, AE12 | BE05 | `INVALID_REPORT_KIND`, `VALIDATION_ERROR` | Chưa có |
+| GET | `/api/v1/admin/reports/{kind}/export` | `ADMIN`, `MANAGER:CENTER`, `MANAGER:COMPANY` | AA7, AA12, AA13, AC5, AC12, AC13, AE3, AE11, AE12 | BE05 | `INVALID_REPORT_KIND`, `VALIDATION_ERROR` | Chưa có |
+
+## BE00 còn thiếu so với hợp đồng
+- `GET /admin/users`: cursor, `q`, `status`; trường `company_name`, `created_by`, `last_login_at`, `last_login_device`, `week_hours`, `pending_phone_requested_by_name`, `pending_phone_requested_at`.
+- `GET /admin/sessions`: cursor; trường `company_name`, `created_at`, `is_current`, `shift_match`.
+- `POST /pos/auth/login`: nhận `device`, `device_name`; trả `PENDING`, `PREPARED`, `hmac_key`, `cccd_hash_key`; cho IT đăng nhập để chuẩn bị máy (hiện POS chỉ cho `CREW`).
+
+## Mã lỗi (RFC 9457)
+
+| Mã lỗi | HTTP | Ý nghĩa |
+| --- | --- | --- |
+| `MISSING_TOKEN` | 401 | Không gửi access token |
+| `INVALID_TOKEN` | 401 | Access token sai hoặc hết hạn |
+| `SESSION_NOT_FOUND` | 401 | Phiên không tồn tại |
+| `SESSION_EXPIRED` | 401 | Phiên hết hạn |
+| `SESSION_REVOKED` | 401 | Phiên đã đăng xuất hoặc bị thu hồi |
+| `INVALID_REFRESH_TOKEN` | 401 | Refresh token không hợp lệ |
+| `INVALID_CREDENTIALS` | 401 | Sai tài khoản hoặc mật khẩu |
+| `ACCOUNT_NOT_ACTIVE` | 401 (phiên, refresh), 403 (đăng nhập) | Tài khoản bị khóa hoặc chờ xác nhận |
+| `FORBIDDEN` | 403 | Sai vai trò |
+| `CLIENT_ROLE_MISMATCH` | 403 | Vai trò không đăng nhập được client này |
+| `OTP_INVALID`, `OTP_USED`, `OTP_EXPIRED`, `OTP_WRONG` | 400 | OTP không dùng được |
+| `OTP_MAX_ATTEMPTS` | 429 | Nhập sai quá số lần |
+| `RATE_LIMITED` | 429 | Gateway chặn vì gọi dồn |
+| `VALIDATION_ERROR` | 422 | Thân hoặc tham số sai |
+| `NOT_FOUND` | 404 | Không có, hoặc thuộc đơn vị khác |
+| `DEVICE_PROOF_INVALID` | 400 | Chữ ký, nonce hoặc khóa không khớp |
+| `DEVICE_CHANGE_REQUIRED` | 409 | Tài khoản đang dùng trên máy khác |
+| `DEVICE_REJECTED` | 403 | Máy bị từ chối, `reason` kèm lý do |
+| `DEVICE_REVOKED` | 403 | Máy đã thu hồi |
+| `ENROLLMENT_EXPIRED` | 410 | Yêu cầu quá 24 giờ, kể cả đã duyệt |
+| `COMPANY_MISMATCH` | 403 | Khác đơn vị với máy, kèm `device_company_name`, `user_company_name` |
+| `COMPANY_SUSPENDED` | 403 | Đơn vị đang tạm ngừng |
+| `NO_SHIFT_TODAY` | 403 | Chưa được phân ca hôm nay |
+| `IDEMPOTENCY_KEY_REQUIRED` | 400 | Thiếu `Idempotency-Key` |
+| `IDEMPOTENCY_KEY_REUSED` | 409 | Mã đã dùng cho lệnh khác |
+| `SHIFT_EVENTS_PENDING` | 409 | Còn sự kiện chưa gửi |
+| `DEVICE_RECENTLY_SEEN` | 409 | Máy vừa liên lạc, gửi lại kèm `confirm_recent_contact: true` |
+| `SELF_RECEIVE_FORBIDDEN`, `SELF_RESOLVE_FORBIDDEN` | 403 | Tự nhận tiền hoặc tự xử lý lệch |
+| `OFFBOARD_BLOCKED` | 409 | Còn ca hoặc phiên chưa xong |
+| `NETWORK_ERROR` | 0 (client) | Mất mạng |
+| `TIMEOUT_ERROR` | 0 (client) | Quá hạn chờ của client |

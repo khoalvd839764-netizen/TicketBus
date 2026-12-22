@@ -399,7 +399,6 @@ class IdentityService:
         *,
         phone: str,
         username: str | None,
-        password: str | None,
         full_name: str | None,
         company_id: uuid.UUID | None,
         roles: list[dict[str, str | None]],
@@ -408,20 +407,13 @@ class IdentityService:
         role_names = {g.role for g in grants}
 
         if scope.has_role("IT") and not scope.has_role("ADMIN"):
-            # IT đơn vị chỉ tạo CREW, CASHIER cùng đơn vị, không tự đặt mật khẩu
+            # IT đơn vị chỉ tạo CREW, CASHIER cùng đơn vị; người dùng tự đặt mật khẩu qua OTP
             if not role_names.issubset({"CREW", "CASHIER"}):
                 raise ProblemException(
                     status=403,
                     code="IT_ROLE_LIMIT",
                     title="Vượt quyền IT đơn vị",
                     detail="IT đơn vị chỉ được tạo tài khoản CREW hoặc CASHIER.",
-                )
-            if password is not None:
-                raise ProblemException(
-                    status=403,
-                    code="IT_PASSWORD_FORBIDDEN",
-                    title="Không được đặt mật khẩu",
-                    detail="IT đơn vị không đặt mật khẩu; nhân viên tự đặt qua OTP.",
                 )
             target_company_id = scope.company_id
             status = "ACTIVE"
@@ -480,7 +472,7 @@ class IdentityService:
                 user_id=uuid.uuid4(),
                 phone=phone,
                 username=username,
-                password_hash=hash_password(password) if password else None,
+                password_hash=None,
                 full_name=full_name,
                 company_id=target_company_id,
                 status=status,

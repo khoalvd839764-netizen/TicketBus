@@ -15,6 +15,7 @@ Sau đó thêm một dòng vào bảng dưới (mới nhất ở trên).
 
 | Ngày | Gói | Tóm tắt một dòng | File |
 |---|---|---|---|
+| 2026-12-22 | P01, P07, P08, P10 | FE01: hợp đồng API mốc 1, chốt `cccd_hash_key`, sửa BE00 bỏ `password`, client + giả lập fetch, 10/10 test | `2026-12-22-fe01.md` |
 | 2026-12-22 | P02, P03 | Nghiệm thu đợt 1: sửa các lỗi bảo mật, phân quyền của BE00; FE01 có bản nháp kiểu dữ liệu | `2026-12-22-dot-1.md` |
 | 2026-12-22 | P12, P07–P10, P13 | Figma thêm 21 khung cho khớp docs; chụp 267 khung kèm số đo về `docs/07-ui-ux/figma/`, gắn vào từng gói | `2026-12-22-dot-1.md` |
 | 2026-12-22 | P07, P08 | Sửa `ui-mobile` cho khớp Figma (font, icon, nút, thanh dưới, mặt kính), màn mẫu G1 và H1 | `2026-12-22-dot-1.md` |

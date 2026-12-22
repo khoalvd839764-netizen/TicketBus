@@ -55,9 +55,10 @@ class RoleInput(BaseModel):
 
 
 class CreateUserBody(BaseModel):
+    model_config = {"extra": "forbid"}
+
     phone: str = Field(min_length=8, max_length=20)
     username: str | None = None
-    password: str | None = None
     full_name: str | None = None
     company_id: uuid.UUID | None = None
     roles: list[RoleInput]
@@ -175,7 +176,6 @@ def create_user(
         scope,
         phone=body.phone,
         username=body.username,
-        password=body.password,
         full_name=body.full_name,
         company_id=body.company_id,
         roles=[r.model_dump() for r in body.roles],

@@ -317,14 +317,26 @@ def test_admin_second_confirmation_and_phone_change(client: TestClient, env_data
     it_a_tok = _login_admin(client, f"it_a_{s}", pw)["access_token"]
     mgr_a_tok = _login_admin(client, f"mgr_a_{s}", pw)["access_token"]
 
-    # Admin1 tạo MANAGER+CENTER -> PENDING
+    # Admin1 tạo MANAGER+CENTER -> PENDING (không gửi password; người dùng tự đặt qua OTP)
     phone_cm = f"{env_data['new_phone_prefix']}77"
-    r_c = client.post(
+    r_pw = client.post(
         "/api/v1/admin/users",
         json={
             "phone": phone_cm,
             "username": f"cm_new_{s}",
             "password": "StrongPassword!1",
+            "full_name": "New Center Manager",
+            "roles": [{"role": "MANAGER", "scope": "CENTER"}],
+        },
+        headers=_hdr(admin1_tok),
+    )
+    assert r_pw.status_code == 422, r_pw.text
+
+    r_c = client.post(
+        "/api/v1/admin/users",
+        json={
+            "phone": phone_cm,
+            "username": f"cm_new_{s}",
             "full_name": "New Center Manager",
             "roles": [{"role": "MANAGER", "scope": "CENTER"}],
         },

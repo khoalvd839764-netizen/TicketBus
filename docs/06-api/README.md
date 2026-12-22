@@ -1,6 +1,6 @@
 # API
 
-Trạng thái: quy ước đã chốt (2026-12-20); danh sách endpoint chưa viết.
+Trạng thái: quy ước đã chốt (2026-12-20); danh sách endpoint mốc 1 ở [moc-1.md](moc-1.md).
 
 Nguồn chuẩn kiến trúc: [../00-dac-ta-tong-quan.md – mục 6](../00-dac-ta-tong-quan.md).
 
@@ -21,4 +21,4 @@ Nguồn chuẩn kiến trúc: [../00-dac-ta-tong-quan.md – mục 6](../00-dac-
 
 ## File con
 
-(chưa có)
+- [moc-1.md](moc-1.md) — Hợp đồng API mốc 1 (`FE02`, `FE03`, `FE04`, `FE06`, `FE07`) và đối chiếu phần BE00 đã có / cần bổ sung.

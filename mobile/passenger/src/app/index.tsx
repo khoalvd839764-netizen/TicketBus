@@ -15,6 +15,7 @@ export default function PhoneRoute() {
       createApiClient({
         baseUrl: process.env.EXPO_PUBLIC_API_BASE_URL || "http://10.0.2.2:8080",
         mode: process.env.EXPO_PUBLIC_API_MODE === "mock" ? "mock" : "real",
+        client: "passenger",
       }),
     [],
   );

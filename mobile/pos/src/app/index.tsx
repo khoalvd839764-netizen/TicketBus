@@ -17,7 +17,7 @@ import {
 export default function PosHome() {
   const mode = (process.env.EXPO_PUBLIC_API_MODE === "mock" ? "mock" : "real") as "mock" | "real";
   const baseUrl = process.env.EXPO_PUBLIC_API_BASE_URL || "http://10.0.2.2:8080";
-  const api = useMemo(() => createApiClient({ baseUrl, mode }), [baseUrl, mode]);
+  const api = useMemo(() => createApiClient({ baseUrl, mode, client: "pos" }), [baseUrl, mode]);
 
   const [health, setHealth] = useState<HealthResponse | null>(null);
   const [username, setUsername] = useState("soatve.08");
