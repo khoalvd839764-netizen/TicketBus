@@ -6,3 +6,4 @@ export * from "./GlassPanel";
 export * from "./BottomBar";
 export * from "./small";
 export * from "./Logo";
+export * from "./QrCode";

@@ -49,6 +49,7 @@ function activeResult(state: MockState, user: MockUser, device: MockDevice): Pos
     device: { ...deviceInfo(device), certificate: "bW9jay1wb3MtY2VydA==" },
     hmac_key: "bW9jay1obWFjLWtleS0zMmJ5dGVz",
     cccd_hash_key: "bW9jay1jY2NkLWhhc2gta2V5",
+    event_chain: null,
   };
 }
 

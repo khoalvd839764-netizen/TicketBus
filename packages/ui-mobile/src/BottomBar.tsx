@@ -54,6 +54,8 @@ export function BottomBar({
               size={12}
               color={color}
               numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.75}
               maxFontSizeMultiplier={1.3}
               style={styles.label}
             >
@@ -69,7 +71,7 @@ export function BottomBar({
 const styles = StyleSheet.create({
   bar: { flexDirection: "row", backgroundColor: colors.xanhDongCo },
   item: { flex: 1, alignItems: "center", paddingTop: 14 },
-  label: { marginTop: 5 },
+  label: { marginTop: 5, alignSelf: "stretch", textAlign: "center" },
   circle: {
     width: 64,
     height: 64,

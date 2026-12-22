@@ -67,7 +67,7 @@ Quy tắc chuyển Online/Offline, ghi nhận khi offline, thẻ NFC: [online-of
 | Mã đủ lớn mà vẫn không đọc được | "Giữ yên, tăng độ sáng màn hình" |
 
 - Không nhắc trước 0,8 giây để chữ không nhấp nháy với mọi khách; mỗi lúc chỉ một câu. Ngưỡng to, nhỏ và 0,8 giây chỉnh khi đo thật.
-- Khung bám dùng màu trắng, **không dùng Xanh, Đỏ, Vàng** (kể cả màu đồng của thương hiệu, vì gần giống Vàng), vì "đã thấy mã" chưa phải "vé hợp lệ".
+- **Khung bám mã đọc được (chốt 2026-12-23):** POS vẽ khung quanh mã vừa đọc được; không thấy khung nghĩa là máy chưa đọc được. Dùng màu xanh dương viền tối (trắng bị chìm vào nền mã), **không dùng Xanh lá, Đỏ, Vàng** (kể cả màu đồng của thương hiệu, vì gần giống Vàng), vì "đã thấy mã" chưa phải "vé hợp lệ".
 - Không được làm chậm việc đọc mã; chỉ tiêu dưới 1 giây giữ nguyên.
 
 ## Đầu đọc cửa ra

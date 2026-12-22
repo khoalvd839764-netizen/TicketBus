@@ -39,6 +39,8 @@ export type PosLoginResult =
       hmac_key: string;
       /** Base64. Giữ trong secure-store để băm CCCD 12 số chống dò ngược. */
       cccd_hash_key: string;
+      /** Sự kiện cuối server đã nhận từ máy; null khi máy chưa gửi gì. Máy mất dữ liệu cục bộ thì đếm tiếp từ đây. */
+      event_chain: { last_seq: number; last_hmac: string } | null;
     })
   | EnrollmentPending
   /** IT vừa chuẩn bị xong máy: không có token, app tự về màn đăng nhập. */

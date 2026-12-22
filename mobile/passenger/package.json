@@ -6,6 +6,7 @@
   "scripts": {
     "start": "expo start",
     "android": "expo run:android",
+    "test": "node --require sucrase/register/ts --test src/logic/*.test.ts",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "ios": "expo run:ios"
   },
@@ -15,11 +16,13 @@
     "@ticketbus/tokens": "*",
     "@ticketbus/ui-mobile": "*",
     "expo": "~52.0.25",
+    "expo-brightness": "~13.0.3",
     "expo-constants": "~17.0.3",
     "expo-font": "~13.0.4",
     "expo-linking": "~7.0.4",
     "expo-modules-core": "~2.1.4",
     "expo-router": "~4.0.15",
+    "expo-secure-store": "~14.0.1",
     "expo-splash-screen": "~0.29.24",
     "react": "18.3.1",
     "react-native": "0.76.6",

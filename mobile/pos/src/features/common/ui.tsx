@@ -1,0 +1,165 @@
+import React, { useCallback, useRef, useState } from "react";
+import { BackHandler, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
+import { useFocusEffect, type Router } from "expo-router";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
+import { colors } from "@ticketbus/tokens";
+import { GlassPanel, Icon, Txt } from "@ticketbus/ui-mobile";
+
+/** Chống bấm hai lần: ref chặn ngay, state chỉ để hiện đang chạy. */
+export function useLock(): [boolean, (job: () => Promise<unknown>) => Promise<void>] {
+  const locked = useRef(false);
+  const [busy, setBusy] = useState(false);
+  const run = useCallback(async (job: () => Promise<unknown>) => {
+    if (locked.current) return;
+    locked.current = true;
+    setBusy(true);
+    try {
+      await job();
+    } finally {
+      locked.current = false;
+      setBusy(false);
+    }
+  }, []);
+  return [busy, run];
+}
+
+/** Nút quay lại của Android khi màn đang được xem. Trả true là đã xử lý. */
+export function useBack(handler: () => boolean) {
+  const ref = useRef(handler);
+  ref.current = handler;
+  useFocusEffect(
+    useCallback(() => {
+      const sub = BackHandler.addEventListener("hardwareBackPress", () => ref.current());
+      return () => sub.remove();
+    }, []),
+  );
+}
+
+export type RootPath = "/" | "/device" | "/shift" | "/trip-start" | "/scan" | "/close-shift";
+
+/** Đổi sang màn gốc mới, không để lùi lại màn cũ. */
+export function goRoot(router: Router, path: RootPath) {
+  if (router.canDismiss()) router.dismissAll();
+  router.replace(path);
+}
+
+export function Background() {
+  return (
+    <Svg style={StyleSheet.absoluteFill} width="100%" height="100%">
+      <Defs>
+        <LinearGradient id="nen" x1="0" y1="0" x2="0" y2="1">
+          <Stop offset="0.4" stopColor={colors.xanhXeBuyt} />
+          <Stop offset="1" stopColor="#063A27" />
+        </LinearGradient>
+      </Defs>
+      <Rect width="100%" height="100%" fill="url(#nen)" />
+    </Svg>
+  );
+}
+
+export function Header({ title, onBack, right }: { title: string; onBack?: () => void; right?: React.ReactNode }) {
+  const insets = useSafeAreaInsets();
+  return (
+    <View style={[styles.header, { paddingTop: Math.max(insets.top, 16) + 4, paddingLeft: onBack ? 8 : 22 }]}>
+      {onBack ? (
+        <Pressable onPress={onBack} hitSlop={8} style={styles.back} accessibilityRole="button" accessibilityLabel="Quay lại">
+          <Icon name="back" size={24} color={colors.trangNga} />
+        </Pressable>
+      ) : null}
+      <Txt weight="bold" size={22} color={colors.trangNga} style={styles.flex}>
+        {title}
+      </Txt>
+      {right}
+    </View>
+  );
+}
+
+export function TextLink({ label, onPress, color = colors.trangNga }: { label: string; onPress: () => void; color?: string }) {
+  return (
+    <Pressable onPress={onPress} hitSlop={10} accessibilityRole="button" style={styles.link}>
+      <Txt weight="semibold" size={16} color={color}>
+        {label}
+      </Txt>
+    </Pressable>
+  );
+}
+
+/** Màn nền xanh: tiêu đề, phần cuộn được, nút chính ghim ở đáy. */
+export function Shell({
+  title,
+  onBack,
+  right,
+  footer,
+  footerOnSheet,
+  children,
+}: {
+  title?: string;
+  onBack?: () => void;
+  right?: React.ReactNode;
+  footer?: React.ReactNode;
+  /** Chân trang nằm trên nền trắng, liền với Sheet. */
+  footerOnSheet?: boolean;
+  children?: React.ReactNode;
+}) {
+  const insets = useSafeAreaInsets();
+  return (
+    <KeyboardAvoidingView style={styles.screen} behavior="padding">
+      <Background />
+      {title ? <Header title={title} onBack={onBack} right={right} /> : <View style={{ height: insets.top }} />}
+      <ScrollView style={styles.flex} contentContainerStyle={styles.grow} keyboardShouldPersistTaps="handled">
+        {children}
+      </ScrollView>
+      {footer ? (
+        <View style={[styles.footer, footerOnSheet && styles.footerSheet, { paddingBottom: insets.bottom + 16 }]}>{footer}</View>
+      ) : null}
+    </KeyboardAvoidingView>
+  );
+}
+
+/** Tấm trắng bo góc trên, chiếm hết phần còn lại. */
+export function Sheet({ children, style }: { children?: React.ReactNode; style?: StyleProp<ViewStyle> }) {
+  return <View style={[styles.sheet, style]}>{children}</View>;
+}
+
+/** Mặt kính trống đồng với lời báo lớn (A4–A7). */
+export function DrumMessage({ code, title, message }: { code?: string; title: string; message: string }) {
+  return (
+    <GlassPanel drum style={styles.drum}>
+      {code ? (
+        <Txt weight="number" size={48} color={colors.vangDong} maxFontSizeMultiplier={1.2} style={styles.code}>
+          {code}
+        </Txt>
+      ) : null}
+      <Txt weight="bold" size={24} color={colors.trangNga}>
+        {title}
+      </Txt>
+      <Txt color={colors.trangNga} leading={1.6}>
+        {message}
+      </Txt>
+    </GlassPanel>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: colors.xanhXeBuyt },
+  flex: { flex: 1 },
+  grow: { flexGrow: 1 },
+  header: { flexDirection: "row", alignItems: "center", gap: 8, paddingRight: 22, paddingBottom: 12 },
+  back: { width: 38, height: 34, alignItems: "center", justifyContent: "center" },
+  link: { minHeight: 34, justifyContent: "center" },
+  footer: { paddingHorizontal: 14, paddingTop: 12, gap: 14 },
+  footerSheet: { backgroundColor: colors.trangNga, paddingHorizontal: 22 },
+  sheet: {
+    flexGrow: 1,
+    backgroundColor: colors.trangNga,
+    borderTopLeftRadius: 32,
+    borderTopRightRadius: 32,
+    paddingHorizontal: 22,
+    paddingTop: 24,
+    paddingBottom: 8,
+    gap: 12,
+  },
+  drum: { marginHorizontal: 14, minHeight: 440, justifyContent: "flex-end", gap: 12, paddingHorizontal: 30, paddingVertical: 36 },
+  code: { letterSpacing: 1 },
+});
