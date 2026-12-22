@@ -22,7 +22,7 @@ Quyết định: [đặc tả 8.26](../00-dac-ta-tong-quan.md). Quyền: [03-rba
 2. Quản lý Trung tâm lập hồ sơ: tên, mã số doanh nghiệp, địa chỉ, người đại diện, giấy phép, hợp đồng, tuyến → `ChangeRequests` `kind = COMPANY`.
 3. Admin duyệt ([change-approval](change-approval.md)) → đơn vị `PENDING`.
 4. Admin tạo ít nhất 2 Quản lý đơn vị và 1 IT đơn vị; họ tự đặt mật khẩu qua link.
-5. Quản lý đơn vị nhập danh sách xe; IT đơn vị thêm nhân viên và máy. Khi đã có xe còn hạn phù hiệu, Quản lý đơn vị được **phân ca trước** cho các ngày nằm trong thời hạn hợp đồng (`start_date`..`end_date`), nhưng chưa mở ca được.
+5. Quản lý đơn vị nhập danh sách xe; IT đơn vị thêm nhân viên và máy. Khi đã có xe còn hạn phù hiệu, Quản lý đơn vị được **phân ca trước** cho các ngày nằm trong thời hạn hợp đồng (`starts_on`..`ends_on`), nhưng chưa mở ca được. Quyền với tuyến xét theo `ContractRoutes` **tại ngày của ca**, không theo đơn vị đang khai thác hôm nay, vì tuyến có thể còn thuộc đơn vị cũ; đơn vị cũ cũng không phân ca được từ ngày đó.
 6. Server tự chuyển `ACTIVE` khi: hợp đồng đã tới ngày bắt đầu, đủ người ở bước 4 đã đăng nhập, có ít nhất một xe còn hạn phù hiệu. Màn chi tiết hiện điều kiện nào còn thiếu.
 7. Từ ngày hiệu lực (khi đã `ACTIVE`), nhân viên của đơn vị mới mở ca chạy được.
 
@@ -50,6 +50,7 @@ Chỉ chấm dứt khi: mọi tuyến đã chuyển đơn vị khác hoặc ng�
 | Máy còn lượt chưa gửi bị mất | Quản lý Trung tâm ghi lý do rồi mới chấm dứt được |
 
 ## Tiêu chí nghiệm thu
+- Tuyến 19 chuyển từ B sang A ngày 1/3: trong tháng 2, A phân được ca từ 1/3 và không phân được ca tháng 2; B thì ngược lại.
 - Đơn vị `PENDING` hoặc `SUSPENDED`: gọi thẳng API mở ca bị từ chối.
 - Phân ca cho xe hết hạn phù hiệu, hoặc ngày sau khi hợp đồng kết thúc, bị từ chối.
 - Chuyển tuyến 19 từ B sang A: A không đọc được lượt của tuyến 19 trước ngày nhận, B vẫn đọc được.

@@ -33,7 +33,7 @@ Nguyên tắc đồng bộ (dữ liệu xuống, sự kiện lên, chuỗi băm,
 | Tình huống | Xử lý |
 |---|---|
 | Thiếu số thứ tự (log bị xóa bớt) hoặc HMAC không khớp | Vẫn nhận các sự kiện hợp lệ; đánh dấu máy POS "nghi vấn", báo Quản lý Trung tâm; ca không được đối soát tự động |
-| Chứng chỉ thiết bị POS đã thu hồi (máy mất) | Từ chối sự kiện mới; sự kiện ký trước thời điểm thu hồi vẫn xử lý |
+| Chứng chỉ thiết bị POS đã thu hồi (máy mất) | Từ chối sự kiện mới; sự kiện ghi trước thời điểm thu hồi vẫn xử lý; máy chỉ được gọi API gửi hàng đợi, không gọi được API nào khác |
 | Mất mạng giữa lúc gửi | Sự kiện chưa có `ack` gửi lại ở lần sau với cùng UUIDv7 |
 | Hàng đợi chưa đồng bộ quá 4 giờ | POS cảnh báo tiếp viên |
 | Kết ca khi còn hàng đợi | Không cho kết ca; POS báo "Còn N lượt chưa đồng bộ" đến khi gửi hết (bến nên có Wi-Fi) |

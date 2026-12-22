@@ -1,6 +1,6 @@
 # Ghi chú chỉnh Figma
 
-File: [TicketBus – UI/UX Template](https://www.figma.com/design/XssakBYje1HdOi2Yp0UaGt). Ghi ngày 2026-12-22, làm xong mục nào thì đánh dấu mục đó. **Đã vẽ xong ngày 2026-12-22**, còn 2 việc kiểm ở mục 4 và phần thêm ở mục 5 đến 8. Mã khung mới: `docs/07-ui-ux/README.md`.
+File: [TicketBus – UI/UX Template](https://www.figma.com/design/XssakBYje1HdOi2Yp0UaGt). Ghi ngày 2026-12-22, làm xong mục nào thì đánh dấu mục đó. **Đã vẽ xong ngày 2026-12-22**, còn 2 việc kiểm ở mục 4 và phần thêm ở mục 5 đến 9. Mã khung mới: `docs/07-ui-ux/README.md`.
 
 Vì sao phải chỉnh: quyền vừa chốt lại (`docs/03-rbac/README.md` mục "Quy tắc") và thêm phần đơn vị vận tải, xe. Giữ kiểu "Kính trước", dùng component có sẵn ở trang `03 · Components`.
 
@@ -97,6 +97,12 @@ Quy tắc: `docs/04-functions/scan-ticket.md` mục "Hướng dẫn đưa mã v�
 - [ ] **G2:** nối thẳng sang H1. G3, G5, G6 mở từ phần ưu đãi trong Tài khoản, thêm nút "Để sau".
 - [ ] **K3:** vé chưa kích hoạt có nút "Hủy vé, hoàn vào ví" và hộp xác nhận.
 - [ ] **AB3:** công tắc bật/tắt và ô số lượt cho trần ngày, trần tuần. **AB2:** giá vé kỳ, phạm vi (mọi tuyến hoặc một nhóm giá).
+
+## 9. Quy tắc vận hành (thêm 2026-12-22, chưa vẽ)
+
+- [ ] **AE2:** nút "Đóng ca cưỡng bức", hộp xác nhận có lý do, cảnh báo máy vừa liên lạc; nhãn "Đóng cưỡng bức" trên ca.
+- [ ] **F1 (POS):** lựa chọn "Xe gặp sự cố". **E3:** lý do "Chuyển xe do sự cố". **D2:** hộp hỏi lại khi bán nhiều vé. **B1, B2:** cảnh báo xe đã chạy ngược chiều mà chưa kết thúc chuyến.
+- [ ] **W4 (Quầy):** số chi tại quầy, số giữ lại trong ví, khách đồng ý.
 
 ## Đã xong
 - [x] **AE6 Đối soát, chờ nộp:** bỏ cột "Phải nộp".

@@ -27,21 +27,30 @@ Quy tắc ca (một vai trò, một tuyến, một xe; nộp tiền cho Thu ngâ
 
 **Dự phòng (không có quầy đang mở):** Quản lý đơn vị nhập tiền thực nhận trên Web Admin, cũng nhập trước khi thấy số phải nộp. Lệch thì Quản lý đơn vị khác xử lý ([03-rbac](../03-rbac/README.md)).
 
+## Đóng ca cưỡng bức (2026-12-22)
+Dùng khi máy POS hỏng hoặc mất, để nhân viên mở được ca mới trên máy khác.
+1. Quản lý đơn vị đóng ca trên Web Admin, bắt buộc ghi lý do, ghi `AuditLogs`. Máy vừa liên lạc với server trong 15 phút qua (chỉnh được) thì hiện cảnh báo trước khi cho đóng.
+2. Server kết thúc chuyến đang chạy, thu hồi máy cũ, tính `cash_collected` từ các vé lẻ đã nhận được → ca `CLOSED`.
+3. **Nhân viên vẫn nộp tiền như thường** theo mục "Bàn giao tiền"; người nhận đếm trước. Nhập xong ca luôn sang `DISCREPANCY`, kể cả khi khớp, vì có thể còn vé chưa gửi; Quản lý đơn vị khác người nhận tiền xử lý.
+4. **Máy cũ chạy lại được:** chỉ được gửi nốt hàng đợi, không mở ca được. Lượt ghi trước lúc thu hồi vẫn nhận vào ca cũ ([offline-sync](offline-sync.md)); `cash_collected` tăng thì ca đã xử lý mở lại `DISCREPANCY` và báo Quản lý đơn vị.
+5. Báo cáo đối soát đếm số lần đóng cưỡng bức theo nhân viên, vì báo máy hỏng là cách giấu tiền vé lẻ chưa đồng bộ.
+
 ## Trạng thái ca
-`OPEN` → `CLOSED` (đã kết, chờ nhập tiền thực nhận) → `RECONCILED` hoặc `DISCREPANCY`.
+`OPEN` → `CLOSED` (đã kết, chờ nhập tiền thực nhận) → `RECONCILED` hoặc `DISCREPANCY`. Ca đóng cưỡng bức chỉ đi tới `DISCREPANCY`.
 
 ## Trường hợp lỗi
 | Tình huống | Xử lý |
 |---|---|
 | Mở ca khi đơn vị vận tải đang tạm ngừng | Không cho; ca đã mở thì chạy hết và đối soát bình thường ([company-onboarding](company-onboarding.md)) |
 | Mở ca khi đang có ca mở khác (cùng tài khoản) | Không cho; phải kết ca cũ |
-| Máy POS hỏng/mất giữa ca khi còn lượt chưa đồng bộ | Không thể kết ca trên POS; Quản lý đơn vị **đóng ca cưỡng bức** trên Web Admin (bắt buộc ghi lý do, ghi `AuditLogs`), ca chuyển thẳng `DISCREPANCY` để đối soát tay và nhân viên mở được ca mới trên máy dự phòng |
+| Máy POS hỏng/mất giữa ca khi còn lượt chưa đồng bộ | Không kết ca trên POS được; làm theo mục "Đóng ca cưỡng bức" |
 | Máy POS hết pin giữa ca | Ca vẫn `OPEN`; mở lại máy thì tiếp tục ca cũ |
 | Kết ca khi còn lượt chưa đồng bộ | Không cho, POS báo số lượt còn lại |
 | Nhập nhầm `cash_received` | Không sửa; ca thành `DISCREPANCY`, Quản lý đơn vị ghi lý do kèm số đúng, có audit log |
 | Người nhận chính là người nộp (kiêm hai vai trò) | Không cho; phải là Thu ngân khác hoặc Quản lý đơn vị |
 
 ## Tiêu chí nghiệm thu
+- Đóng cưỡng bức: nhân viên mở được ca mới ngay; tiền ca cũ vẫn phải nộp; máy cũ gửi nốt lượt sau đó thì không trùng, không mất, tiền phải nộp được tính lại.
 - Bán N vé lẻ trong ca (cả offline) → màn kết ca và `cash_collected` đúng N × giá; phiếu in ra không có số tiền.
 - Nhập tiền thực nhận thiếu → ca `DISCREPANCY` xuất hiện trong báo cáo đối soát.
 - Hệ thống không hiện số phải nộp cho người nhận (kể cả trong phản hồi API) trước khi họ xác nhận số đếm được.

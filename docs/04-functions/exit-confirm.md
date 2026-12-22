@@ -41,6 +41,7 @@ Xe là xe của lượt lên đang ghép. So theo giờ đo (đã chỉnh lệch
 | **Không có** (xe mất mạng, không có GPS, vị trí cũ quá 60 giây hoặc sai số trên 50 m) | **Chỉ dùng GPS điện thoại**: hai lần đo đạt thì hoàn, ghi `PHONE_ONLY` |
 
 - Khách đi bộ khỏi trạm khi xe còn đỗ cũng tính là đã tách: chỉ hai lần đo đầu phải ở gần trạm.
+- **Chuyến lên xe bị sự cố:** khách đã sang xe khác nên không so với xe cũ; chỉ dùng GPS điện thoại, ghi `PHONE_ONLY`, không đánh dấu nghi vấn. Ở đầu đọc cửa ra của xe thay thế thì ghép theo tài khoản, bỏ điều kiện cùng biển số.
 - Trạm cuối tuyến: không cần chờ tách, vì đã đi hết tuyến nên không lợi được gì.
 - **Nguồn vị trí xe:** đầu đọc cửa ra nếu xe có (gắn cố định), không thì POS. Chỉ gửi khi có mạng, đang trong chuyến, tuyến theo số trạm có bật `APP`; 15 giây một lần. Mất mạng thì bỏ, không xếp vào hàng đợi, không vào chuỗi băm.
 - Vị trí xe giữ 35 ngày (khớp hạn khiếu nại 30 ngày + dư 5 ngày, cấu hình được). Kết quả so (`THREE_WAY` hoặc `PHONE_ONLY`, khoảng cách tới xe) ghi vào lượt xuống để xử lý khiếu nại về sau.
@@ -67,5 +68,6 @@ Xe là xe của lượt lên đang ghép. So theo giờ đo (đã chỉnh lệch
 - Đứng gần trạm đủ thời gian → hoàn đúng chênh lệch; đi khỏi trạm trước lần đo 2 → không hoàn.
 - Ngồi trên xe đang dừng lâu ở trạm rồi bấm: không hoàn; xe chạy tiếp cùng điện thoại vẫn không hoàn.
 - Xuống thật, xe chạy đi: hoàn trong vài chục giây. Tắt mạng máy trên xe: vẫn hoàn theo GPS điện thoại, lượt ghi `PHONE_ONLY`.
+- Xe hỏng giữa chuyến, khách sang xe khác rồi xuống: vẫn được hoàn chênh, không bị nghi vấn.
 - Tắt `APP`: nút không hiện và API từ chối; tắt `READER`: đầu đọc báo không áp dụng; tắt cả hai: không lượt mới nào được hoàn.
 - Chuyến lên xe trước khi tắt vẫn hoàn được.

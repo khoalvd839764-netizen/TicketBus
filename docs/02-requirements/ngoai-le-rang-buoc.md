@@ -17,7 +17,7 @@ Chi tiết: [scan-ticket](../04-functions/scan-ticket.md), [online-offline](../0
 | Chụp màn hình QR gửi người khác | Mã quá 90 giây bị từ chối; dùng trong 90 giây thì trừ vào chủ tài khoản và đánh dấu nghi vấn |
 | Một thẻ quẹt trên hai xe gần như cùng lúc | Khóa thẻ, chuyển Quản lý Trung tâm xem xét |
 | Có người xóa bớt lượt trong máy POS | Server thấy đứt chuỗi, đánh dấu máy nghi vấn, không tự đối soát ca đó |
-| Máy POS hỏng trước khi gửi hết | Mất các lượt chưa gửi (**chấp nhận rủi ro**); Quản lý đơn vị đóng ca cưỡng bức (ghi lý do, chuyển ca sang `DISCREPANCY`) để nhân viên mở ca mới trên máy dự phòng |
+| Máy POS hỏng trước khi gửi hết | Mất các lượt chưa gửi (**chấp nhận rủi ro**); Quản lý đơn vị đóng ca cưỡng bức để nhân viên mở ca mới trên máy dự phòng; tiền vẫn phải nộp và luôn được Quản lý đơn vị xem lại |
 
 ### Tiền
 Chi tiết: [đặc tả mục 4, 5](../00-dac-ta-tong-quan.md), [shift-reconciliation](../04-functions/shift-reconciliation.md), [complaint](../04-functions/complaint.md).
@@ -41,7 +41,7 @@ Chi tiết: [exit-confirm](../04-functions/exit-confirm.md), [card-lifecycle](..
 | Bấm xuống xe khi vẫn ngồi trên xe | Vị trí điện thoại không tách khỏi xe thì không hoàn |
 | Xe mất mạng hoặc không có GPS | Chỉ dùng GPS điện thoại; **chấp nhận rủi ro** |
 | Mất thẻ | Khóa thẻ; tiền vẫn còn trong ví |
-| Trả thẻ mà số tiền hoàn vượt quỹ ca quầy hoặc hạn mức hoàn tiền mặt | Chặn chi âm quỹ; hoàn tại quầy trong hạn mức (mặc định 200.000đ), phần vượt do Trung tâm chi trả |
+| Trả thẻ mà số tiền hoàn vượt quỹ ca quầy hoặc hạn mức hoàn tiền mặt | Chặn chi âm quỹ; hoàn tại quầy trong hạn mức (mặc định 200.000đ), phần vượt giữ trong ví của khách |
 | Thẻ tự hỏng | Đổi miễn phí, giữ cọc cũ, có nhật ký |
 | CCCD mờ, không quét được | Nhân viên xem thẻ thật, ghi lượt miễn vé kèm lý do |
 | Ví phụ huynh hết tiền khi con đi một mình | Vẫn cho trẻ lên, ghi nợ phụ huynh |
@@ -56,7 +56,7 @@ Chi tiết: [timetable-dispatch](../04-functions/timetable-dispatch.md), [device
 | Quên bấm kết thúc chuyến | Tự đóng sau 3 giờ |
 | Đăng nhập App Soát vé, App Quầy trên máy lạ hoặc máy cá nhân | Máy chờ duyệt, chưa mở ca được tới khi IT đơn vị duyệt |
 | Mất máy POS | Thu hồi máy; lượt gửi sau thời điểm thu hồi bị từ chối |
-| Xe hỏng giữa ca | Kết ca, mở ca mới trên xe khác; khách chuyển sang xe thay thế ghi `MANUAL_FREE` lý do "Chuyển xe do sự cố" |
+| Xe hỏng giữa ca | Kết ca, mở ca mới trên xe khác; khách chuyển sang xe thay thế ghi `MANUAL_FREE` lý do "Chuyển xe do sự cố", không tính vào sản lượng; xuống xe vẫn được hoàn chênh |
 | Nhân viên nghỉ đột xuất | Gợi ý người thay còn rảnh |
 
 ### Đơn vị vận tải

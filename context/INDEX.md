@@ -20,7 +20,7 @@
 | Endpoint, hợp đồng dữ liệu | `docs/06-api/` |
 | Màn hình, luồng người dùng, prototype Figma | `docs/07-ui-ux/` |
 | Xác thực, dữ liệu nhạy cảm | `docs/08-security/` |
-| Môi trường, deploy, vận hành | `docs/09-deployment/` |
+| Môi trường, deploy, vận hành; **kế hoạch Docker** | `docs/09-deployment/`, `docs/09-deployment/docker.md` |
 | Sơ đồ UML, ERD, kiến trúc | `docs/diagrams/` (usecase, erd, sequence, architecture) |
 | Nguồn báo chí, tham khảo | `docs/tham-khao.md` |
 | Bản đề xuất PDF hiện hành và script build | `~/Downloads/TicketBus-De-xuat-2026-12-22.pdf` (đã chuyển ra ngoài repo), dựng lại vào `docs/` bằng `docs/src/build_de_xuat_2026_12_22.py` |
@@ -28,6 +28,7 @@
 | Dữ liệu OSM thô, truy vấn Overpass, ETL | `data/raw/`, `data/processed/`, `data/etl/` |
 | Demo bản đồ | `demo/index.html`, `demo/all-routes.html`, `demo/metro.html` |
 | **Kế hoạch, thứ tự làm, gói frontend / backend / database / test / tài liệu** | `handoff-docs/README.md` |
+| **Nhận việc, thứ tự làm, đợt nào tiếp theo** | `context/handoffs/2026-12-22-timeline-cong-viec.md` |
 | Yêu cầu (FR, NFR) nào do gói nào làm, kiểm ở đâu | `handoff-docs/do-phu.md` |
 | Việc đang làm, ai làm tới đâu | `context/PACKAGES.md`, `context/handoffs/README.md` |
 | Kỹ năng theo lĩnh vực | `skills/README.md` |
@@ -39,10 +40,17 @@ Quan hệ giữa đặc tả và `docs/0x-*`: đặc tả là bản tóm tắt �
 | Việc | Lệnh |
 |---|---|
 | Nhập MapTiler key vào `config.js` | `bash setup.sh` |
+| Tạo `.env`, rồi bật database | `bash scripts/tb.sh init`, `bash scripts/tb.sh dev` |
+| Xem mọi lệnh Docker của dự án | `bash scripts/tb.sh help` |
 | Chạy demo bản đồ | `python3 -m http.server 8000` rồi mở `http://localhost:8000/demo/` |
 | Build lại `demo/all-routes.html` từ OSM | `python3 data/etl/build_demo.py` |
+| Sinh lại dữ liệu 5 tuyến demo để nạp database | `python3 data/etl/build_seed_routes.py` |
 | Build lại `demo/metro.html` | `python3 data/etl/build_metro.py` |
 | Vẽ lại sơ đồ Use Case (cần `rsvg-convert`) | `python3 docs/src/build_usecase.py` |
 | Sinh lại từ điển dữ liệu sau khi sửa ERD | `python3 docs/src/build_tu_dien.py` |
 | Build PDF đề xuất (cần Chrome hoặc Chromium) | `python3 docs/src/build_de_xuat_2026_12_22.py` |
-| Backend, mobile, web admin, test | TODO: mới có khung thư mục rỗng (`.gitkeep`), chưa có mã nguồn |
+| Backend, mobile, web admin, test | Xem bảng lệnh Đợt 1 ngay dưới |
+| Chạy test backend trên `db_test` | `bash scripts/tb.sh test` |
+| Cài đặt & kiểm kiểu/lint frontend | `npm install --legacy-peer-deps`, `npm run typecheck`, `npm run lint` |
+| Chạy Web Admin (dev / build) | `npm run web:dev` (mở `http://localhost:5173`), `npm run web:build` |
+| Chạy app mobile (Android emulator) | `cd mobile/passenger && npx expo run:android` (tương tự `mobile/pos`), đặt `ANDROID_HOME=~/Android/Sdk` |

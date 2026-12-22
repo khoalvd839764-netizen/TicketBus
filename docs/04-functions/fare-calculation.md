@@ -29,7 +29,7 @@ Thứ tự 7 bước, giá trị mặc định, nơi tính (online / offline): [
 | Nhiều ưu đãi cùng lúc (thấp điểm + đối tượng) | Cộng dồn theo thứ tự bước, làm tròn xuống 1.000đ sau mỗi bước ([đặc tả mục 5](../00-dac-ta-tong-quan.md)) |
 | Không xác nhận xuống | Giữ giá đã trừ khi lên, không phạt |
 | Lượt xuống có `stop_seq_off <= stop_seq_on` (quên kết thúc chuyến chạy ngược chiều hoặc sai GPS) | Không tính số trạm âm; giữ giá đã trừ khi lên và đánh dấu nghi vấn để kiểm tra |
-| Xác nhận xuống | Ghép với lượt lên chưa ghép gần nhất của cùng tài khoản trong 3 giờ trước đó (đầu đọc cửa ra: thêm điều kiện cùng biển số; app: trạm xuống phải thuộc tuyến và chiều của lượt lên); số trạm = `seq` xuống − `seq` lên; chạy lại bước 1–6 với bậc thực đi, ghi bút toán hoàn chênh (không sửa lượt lên) |
+| Xác nhận xuống | Ghép với lượt lên chưa ghép gần nhất của cùng tài khoản trong 3 giờ trước đó (đầu đọc cửa ra: thêm điều kiện cùng biển số, trừ chuyến lên bị sự cố; app: trạm xuống phải thuộc tuyến và chiều của lượt lên); số trạm = `seq` xuống − `seq` lên; chạy lại bước 1–6 với bậc thực đi, ghi bút toán hoàn chênh (không sửa lượt lên) |
 | Xác nhận xuống không ghép được | Không hoàn, chỉ ghi lượt |
 | Trạm POS báo lệch trạm theo GPS quá 3 trạm | Vẫn tính theo GPS, đánh dấu nghi vấn cho Quản lý Trung tâm |
 | Không có GPS | Dùng `stop_seq` POS gửi |

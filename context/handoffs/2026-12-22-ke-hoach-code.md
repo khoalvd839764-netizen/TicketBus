@@ -127,3 +127,15 @@ Tên khung đọc trực tiếp từ Figma. Script kiểm: phụ thuộc không 
   - `VehiclePositions` giữ **35 ngày** (thay 7 ngày) để khớp hạn khiếu nại 30 ngày (`exit-confirm.md`, `erd.md`, `tu-dien-du-lieu.md`).
   - Chặn `stop_seq_off <= stop_seq_on` (không tính số trạm âm, giữ giá tối đa + đánh dấu nghi vấn; `fare-calculation.md`), cảnh báo sớm khi xe rời trạm cuối ngược chiều chưa kết thúc chuyến, xác nhận khi bán > 1 vé lẻ, thêm lý do `MANUAL_FREE` "Chuyển xe do sự cố" (`scan-ticket.md`, `timetable-dispatch.md`).
   - Tính công theo khung giờ giao nhau từng chuyến (`staff-app.md`) và nhấn mạnh Cách 1 duyệt máy là quy trình chuẩn cho máy dự phòng (`device-enrollment.md`).
+
+## Dữ liệu tuyến demo và vá quy tắc vận hành
+- Ngày: 2026-12-22 · Gói: P01–P06, P08–P10, P13 · Trạng thái: xong, Figma chưa vẽ (`.temp/chinh-figma.md` mục 9)
+- **Không nạp trạm từ `data/processed/routes.json`**: thứ tự trạm sai ở 8/10 chiều (sai từ OSM) và không có tên. Dùng `data/processed/seed_routes.json`, sinh bằng `data/etl/build_seed_routes.py`; script tự dừng nếu trạm xa đường chạy, nhảy quá 5 km hoặc lệch hai đầu tuyến.
+- Quy tắc sửa so với bản 7 điều chỉnh: ca đóng cưỡng bức vẫn qua bước nộp tiền; trả thẻ vượt hạn mức thì chi một phần, phần còn lại ở ví; tính công theo lúc chuyến bắt đầu; quyền với tuyến xét theo hợp đồng tại ngày của ca; xe hỏng thì hoàn chênh không so với xe cũ, lượt chuyển xe không tính sản lượng.
+- AI tự chọn, chưa được phản hồi riêng: cảnh báo 15 phút trước khi đóng cưỡng bức, thu hồi máy cũ khi đóng, chuyến sự cố phải trong 3 giờ mới ghi `VEHICLE_TRANSFER` mà không bị nghi vấn.
+- Kiểm tra: 10 chiều đều qua ngưỡng, chiều dài đường chim bay qua các trạm bằng 86–94% đường chạy. Chưa đối chiếu với lộ trình thật của từng tuyến.
+
+## Kế hoạch Docker
+- Ngày: 2026-12-22 · Gói: P02 · Trạng thái: xong phần database và `tb.sh`; phần còn lại theo từng gói
+- `docs/09-deployment/docker.md`. AI tự chọn, chưa được phản hồi riêng: PostgreSQL 17, cổng 8080, script `scripts/tb.sh` thay cho nhớ lệnh Docker.
+- Kiểm tra: chạy thật mọi lệnh đã có. Tài khoản backend không sửa, xóa, tạo bảng, tự cấp quyền được; tài khoản báo cáo không ghi được; sai mật khẩu bị từ chối; khôi phục file hỏng không ảnh hưởng dữ liệu; hủy `reset` không mất gì. Chưa thử trên máy khác.

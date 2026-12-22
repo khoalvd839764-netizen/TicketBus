@@ -20,8 +20,9 @@ TicketBus/
 ├── .gitignore                 ✅ bỏ qua config.js, .env
 ├── config.js                  ✅ MapTiler key cho demo (gitignore, tạo bằng setup.sh)
 ├── setup.sh                   ✅ nhập MapTiler key vào config.js
-├── docker-compose.yml         ⬜ chưa tạo (P02)
-├── .env.example               ⬜ chưa tạo, chỉ ghi tên biến (P02)
+├── docker-compose.yml         ✅ mới có database (P02), kèm docker-compose.dev.yml; kế hoạch: docs/09-deployment/docker.md
+├── scripts/                   ✅ tb.sh – lệnh chạy, dừng, sao lưu
+├── .env.example               ✅ chỉ ghi tên biến (P02)
 │
 ├── backend/                   ⬜ FastAPI + SQLAlchemy, Modular Monolith (P03–P06, P10)
 │   ├── app/
@@ -55,13 +56,14 @@ TicketBus/
 │
 ├── gateway/                   ⬜ nginx.conf – API Gateway (P02)
 ├── db/
+│   ├── init/                  ✅ tạo ba tài khoản database
 │   ├── migrations/            ⬜ (P02)
 │   └── seed/                  ⬜ dữ liệu demo: 5–10 tuyến 01, 08, 19, 53, 150 (P02)
 │
 ├── data/                      ✅ dữ liệu OpenStreetMap (P06)
 │   ├── raw/                   ✅ hcm_bus_raw.json, hcm_metro_raw.json, truy vấn Overpass q.txt, q_metro.txt
-│   ├── processed/             ✅ routes.json – tuyến/trạm đã rút gọn
-│   └── etl/                   ✅ build_demo.py, build_metro.py, all_routes_template.html
+│   ├── processed/             ✅ routes.json – hình tuyến rút gọn cho demo; seed_routes.json – 5 tuyến demo, trạm đúng thứ tự, để nạp database
+│   └── etl/                   ✅ build_demo.py, build_metro.py, build_seed_routes.py, all_routes_template.html
 │
 ├── demo/                      ✅ demo bản đồ tĩnh, sinh từ data/etl (trừ index.html)
 │   ├── index.html             ✅ chọn từng tuyến (dữ liệu nhúng sẵn)

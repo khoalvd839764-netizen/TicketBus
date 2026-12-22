@@ -22,28 +22,9 @@ Phạm vi là toàn hệ thống ([đặc tả 8.9](../docs/00-dac-ta-tong-quan.
 | 3. Đủ app | App Quầy, đầu đọc cửa ra, App Nhân viên | TS05 |
 
 ## Thứ tự làm
-Trong mỗi mốc, ưu tiên làm frontend trước. Backend theo hợp đồng API ở `FE01` (mốc 1) và `FE08` (mốc 2–3) nên không phải chờ hết frontend. Các gói cùng một bước không chờ nhau.
+Các gói được gom thành đợt theo chức năng, làm lần lượt: [timeline công việc](../context/handoffs/2026-12-22-timeline-cong-viec.md). Giao việc cho AI khác cũng theo đợt, lời giao có sẵn ở đó.
 
-**Mốc 1**
-1. FE00, TL01, DB01
-2. FE01, BE00
-3. FE02, FE03, FE06, BE01
-4. FE04, FE07, BE02
-5. FE05, BE03, TS01
-6. BE04
-7. BE05 → BE06, TS02
-8. TS03
-- TL02, TL03: không cần code, xen vào lúc nào cũng được sau TL01; phần Tuần tự & Trạng thái của TL02 nên xong trước BE03, BE04.
-
-**Mốc 2**
-1. DB02, DB03, FE08
-2. FE09, BE07, BE09
-3. FE10, BE08, BE13
-4. BE10 → TS04
-
-**Mốc 3**
-1. FE11, FE12, BE11, BE12
-2. TS05 → TL04
+Backend và frontend cùng theo hợp đồng API ở `FE01` (mốc 1) và `FE08` (mốc 2–3).
 
 **Rủi ro đã kéo lên thử sớm:** ký bằng khóa trong Android Keystore thử ngay trong `FE00` (không đợi tới `FE05`); gọi backend từ điện thoại thật qua Wi-Fi thử ngay trong `BE00`.
 
@@ -57,7 +38,7 @@ Trong mỗi mốc, ưu tiên làm frontend trước. Backend theo hợp đồng 
 ## Frontend
 | Gói | Việc | Mốc | Thuộc | Cần trước | Trạng thái | Đang giữ |
 |---|---|---|---|---|---|---|
-| [FE00](frontend/FE00-khung-token-spike-keystore.md) | Khung dự án, token/component và thử nghiệm Keystore | 1 | P07–P10, P13 |  | chưa làm | |
+| [FE00](frontend/FE00-khung-token-spike-keystore.md) | Khung dự án, token/component và thử nghiệm Keystore | 1 | P07–P10, P13 |  | chờ review | chờ máy thật (Keystore phần cứng) |
 | [FE01](frontend/FE01-hop-dong-api-moc-1.md) | Hợp đồng API và dữ liệu giả lập (Mốc 1) | 1 | P01, P07, P08, P10 | FE00, TL01 | chưa làm | |
 | [FE02](frontend/FE02-app-hanh-khach-loi.md) | App Hành khách, phần lõi | 1 | P07 | FE00, FE01 | chưa làm | |
 | [FE03](frontend/FE03-app-soat-ve-giao-dien.md) | App Soát vé, giao diện | 1 | P08 | FE00, FE01 | chưa làm | |
@@ -74,7 +55,7 @@ Trong mỗi mốc, ưu tiên làm frontend trước. Backend theo hợp đồng 
 ## Backend
 | Gói | Việc | Mốc | Thuộc | Cần trước | Trạng thái | Đang giữ |
 |---|---|---|---|---|---|---|
-| [BE00](backend/BE00-khung-dang-nhap-tai-khoan.md) | Khung backend, gateway, đăng nhập, phiên và tài khoản | 1 | P02, P03 | DB01 | chưa làm | |
+| [BE00](backend/BE00-khung-dang-nhap-tai-khoan.md) | Khung backend, gateway, đăng nhập, phiên và tài khoản | 1 | P02, P03 | DB01 | xong | |
 | [BE01](backend/BE01-thiet-bi-qr-tuyen-tram.md) | Chứng chỉ thiết bị, QR động và tuyến/trạm | 1 | P03, P06 | BE00 | chưa làm | |
 | [BE02](backend/BE02-vi-so-cai-tinh-gia-co-ban.md) | Ví, sổ cái, nạp tiền giả lập và tính giá cơ bản | 1 | P04 | BE01 | chưa làm | |
 | [BE03](backend/BE03-ca-chuyen-quet-online.md) | Phân ca, mở ca, chuyến, quét online và bán vé lẻ | 1 | P05 | BE01, BE02 | chưa làm | |
@@ -92,7 +73,7 @@ Trong mỗi mốc, ưu tiên làm frontend trước. Backend theo hợp đồng 
 ## Database
 | Gói | Việc | Mốc | Thuộc | Cần trước | Trạng thái | Đang giữ |
 |---|---|---|---|---|---|---|
-| [DB01](database/DB01-postgres-bang-du-lieu-moc-1.md) | PostgreSQL, bảng mốc 1 và dữ liệu mẫu | 1 | P02 |  | chưa làm | |
+| [DB01](database/DB01-postgres-bang-du-lieu-moc-1.md) | PostgreSQL, bảng mốc 1 và dữ liệu mẫu | 1 | P02 |  | xong | |
 | [DB02](database/DB02-bang-du-lieu-moc-2-3.md) | Bảng và dữ liệu mẫu mốc 2–3 | 2 | P02 | DB01 | chưa làm | |
 | [DB03](database/DB03-chi-muc-do-truy-van.md) | Chỉ mục và đo truy vấn | 2 | P02 | DB01, BE04 | chưa làm | |
 
@@ -108,7 +89,7 @@ Trong mỗi mốc, ưu tiên làm frontend trước. Backend theo hợp đồng 
 ## Tài liệu
 | Gói | Việc | Mốc | Thuộc | Cần trước | Trạng thái | Đang giữ |
 |---|---|---|---|---|---|---|
-| [TL01](tai-lieu/TL01-dac-ta-con-thieu.md) | Ba đặc tả chức năng còn thiếu | 1 | P01 |  | chưa làm | |
+| [TL01](tai-lieu/TL01-dac-ta-con-thieu.md) | Ba đặc tả chức năng còn thiếu | 1 | P01 |  | xong | |
 | [TL02](tai-lieu/TL02-so-do-uml-thiet-ke.md) | Sơ đồ UML thiết kế (Tuần tự, Trạng thái, Lớp, Thành phần, Triển khai, Hoạt động) | 1 | P01 | TL01 | chưa làm | |
 | [TL03](tai-lieu/TL03-bfd-dfd-use-case.md) | BFD, DFD, đặc tả Use Case còn lại và đối chiếu từ điển dữ liệu | 1 | P01 | TL01 | chưa làm | |
 | [TL04](tai-lieu/TL04-bao-cao-tai-lieu-nop.md) | Bảng ca kiểm thử, báo cáo và tài liệu nộp | 3 | P11 | TL02, TL03, TS05 | chưa làm | |

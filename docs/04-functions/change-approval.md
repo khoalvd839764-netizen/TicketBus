@@ -8,7 +8,7 @@ Vì sao có luồng này: [đặc tả 8.17](../00-dac-ta-tong-quan.md). Ai đư
 | `kind` | Nội dung |
 |---|---|
 | `FARE` | Nhóm giá, bậc số trạm, giá vé kỳ, khung giờ |
-| `POLICY` | Ưu đãi, trần, chuyển tuyến, cọc thẻ, mức nạp tối thiểu, ngưỡng hoàn tiền, cách xác nhận xuống mặc định và tham số GPS |
+| `POLICY` | Ưu đãi, trần, chuyển tuyến, cọc thẻ, hạn mức hoàn tiền mặt khi trả thẻ, mức nạp tối thiểu, ngưỡng hoàn tiền, cách xác nhận xuống mặc định và tham số GPS |
 | `ROUTE` | Thêm/đổi tuyến, danh sách trạm, cách tính giá, cách xác nhận xuống của tuyến |
 | `COMPANY` | Hồ sơ, hợp đồng, giao tuyến, mở lại, chấm dứt đơn vị vận tải ([company-onboarding](company-onboarding.md)) |
 | `REFUND` | Hoàn tiền khiếu nại vượt ngưỡng |

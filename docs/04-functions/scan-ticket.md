@@ -42,6 +42,11 @@ Quy tắc chuyển Online/Offline, ghi nhận khi offline, thẻ NFC: [online-of
 
 **Lượt thủ công:** chọn lý do chuẩn (vd trẻ dưới 6 tuổi, người cao tuổi xem VNeID, chuyển xe do sự cố) → ghi `MANUAL_FREE`, 0đ.
 
+**Chuyển xe do sự cố:** khách của chuyến bị sự cố lên xe thay thế thì ghi `MANUAL_FREE`, lý do `VEHICLE_TRANSFER`, 0đ, không quét lại vé.
+- Lượt này **không tính vào sản lượng** của báo cáo trợ giá, vì khách đã được đếm ở xe cũ; không tính vào tỷ lệ lượt thủ công bất thường.
+- Phải có một chuyến sự cố cùng tuyến, cùng chiều trong 3 giờ trước đó; không có thì vẫn ghi nhưng đánh dấu nghi vấn.
+- Khách xuống từ xe thay thế vẫn được hoàn chênh theo lượt lên ở xe cũ ([exit-confirm](exit-confirm.md)).
+
 **Vị trí trạm ([đặc tả 8.15](../00-dac-ta-tong-quan.md)):**
 - Bảng LED màn quét có dòng "Trạm kế · <tên> · còn N trạm"; bấm tên trạm mở màn Sơ đồ lộ trình.
 - Vị trí theo GPS (trạm gần nhất theo chiều chạy). GPS chậm thì tiếp viên bấm "Đã đến ✓": tiến 1 trạm, hiện "Đã tới <trạm> · Hoàn tác" trong 5 giây, khóa nút 2 giây chống bấm đúp. Sơ đồ lộ trình có "Lùi 1 trạm" / "Tới trạm kế".

@@ -15,6 +15,10 @@ Sau đó thêm một dòng vào bảng dưới (mới nhất ở trên).
 
 | Ngày | Gói | Tóm tắt một dòng | File |
 |---|---|---|---|
+| 2026-12-22 | P01–P03, P07–P10 | Đợt 1 (DB01, TL01, FE00 chờ máy thật, BE00): schema 25 bảng, 3 đặc tả, workspace/UI/Keystore emulator, backend identity + gateway | `2026-12-22-dot-1.md` |
+| 2026-12-22 | P01–P13 | **Timeline công việc: 39 gói gom thành 12 đợt, kèm lời giao cho AI khác** | `2026-12-22-timeline-cong-viec.md` |
+| 2026-12-22 | P02 | Kế hoạch Docker: dịch vụ, cổng, lệnh `tb.sh`, chia về DB01, BE00, FE06, BE06 | `2026-12-22-ke-hoach-code.md` |
+| 2026-12-22 | P01–P06, P08–P10, P13 | Script sắp đúng thứ tự trạm 5 tuyến demo; vá 5 quy tắc vận hành (đóng ca cưỡng bức, xe hỏng, trả thẻ, phân ca trước, tính công) | `2026-12-22-ke-hoach-code.md` |
 | 2026-12-22 | P01, P04, P05, P08–P10 | Bổ sung 7 quy tắc vận hành thực tế (đóng ca cưỡng bức, phân ca trước khi `PENDING`, chặn âm quỹ quầy, giữ vị trí xe 35 ngày) | `2026-12-22-ke-hoach-code.md` |
 | 2026-12-22 | P01, P04, P05, P07 | Chốt thẻ lạ khi offline, QR không cần eKYC, trần giá, hoàn và phạm vi vé kỳ (đặc tả mục 4, 5, 8.7) | `2026-12-22-ke-hoach-code.md` |
 | 2026-12-22 | P01–P11, P13 | Rà bản 38 gói: sửa điều kiện xong bị vòng, tách BE13 (39 gói), thêm bảng mã gói cũ sang mới | `2026-12-22-ke-hoach-code.md` |
