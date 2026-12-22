@@ -1,0 +1,23 @@
+@startuml
+title Nhân viên xe và Thu ngân (App Nhân viên)
+left to right direction
+actor "Nhân viên" as A0
+actor "Nhân viên xe" as A1
+actor "Thu ngân" as A2
+actor "Quản lý đơn vị" as A3
+actor "IT đơn vị" as A4
+rectangle "Hệ thống TicketBus" {
+  usecase "Xem lịch làm, lương tạm tính" as UC29
+  usecase "Xin nghỉ" as UC30
+  usecase "Gửi yêu cầu hỗ trợ" as UC31
+  usecase "Duyệt đơn nghỉ" as UC35
+  usecase "Xử lý yêu cầu hỗ trợ" as UC41
+}
+A0 -- UC29
+A0 -- UC30
+A0 -- UC31
+A3 -- UC35
+A4 -- UC41
+A1 --|> A0
+A2 --|> A0
+@enduml

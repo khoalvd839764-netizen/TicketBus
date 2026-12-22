@@ -1,0 +1,169 @@
+"""Sinh docs/05-database/tu-dien-du-lieu.md từ ERD.
+
+Kiểu, khóa và ghi chú lấy từ docs/diagrams/erd/erd.md; ý nghĩa cột không có ghi chú và cột được để trống khai báo ở dưới.
+Cột không có mô tả hoặc khai báo thừa thì script báo lỗi, để từ điển không lệch ERD.
+"""
+import pathlib
+import re
+import sys
+
+DOCS = pathlib.Path(__file__).resolve().parents[1]
+ERD = DOCS / "diagrams/erd/erd.md"
+OUT = DOCS / "05-database/tu-dien-du-lieu.md"
+
+TYPES = {"uuid": "uuid", "string": "text", "int": "integer", "bigint": "bigint", "bytes": "bytea", "json": "jsonb",
+         "bool": "boolean", "float": "double precision", "date": "date", "time": "time", "timestamptz": "timestamptz"}
+
+GROUPS = [
+    ("Đơn vị, người, thiết bị (`identity`)", {
+        "TransportCompanies": "Đơn vị vận tải", "Users": "Mọi người dùng: khách, nhân viên, quản lý", "UserRoles": "Vai trò của từng người",
+        "Devices": "Điện thoại khách, POS, đầu đọc cửa ra, máy quầy, điện thoại nhân viên", "Sessions": "Phiên đăng nhập",
+        "OtpChallenges": "Mã OTP đã gửi", "Notifications": "Thông báo trong app", "SupportTickets": "Yêu cầu hỗ trợ kỹ thuật"}),
+    ("Tuyến, trạm, độ đông (`route_crowding`)", {
+        "Routes": "Tuyến xe buýt", "Stops": "Trạm", "RouteStops": "Thứ tự trạm trên từng chiều của tuyến",
+        "CompanyContracts": "Hợp đồng giữa Trung tâm và đơn vị vận tải", "ContractRoutes": "Tuyến được giao theo hợp đồng",
+        "TripOccupancy": "Số lượt lên, xuống của chuyến, để ước tính độ đông", "TripRatings": "Khách đánh giá sau chuyến"}),
+    ("Ví, giá, vé, thẻ (`fare_wallet`)", {
+        "Wallets": "Ví, mỗi người một ví", "WalletTransactions": "Sổ cái, chỉ thêm; số dư là tổng các dòng", "PaymentOrders": "Lệnh nạp qua cổng thanh toán giả lập",
+        "PhysicalCards": "Thẻ NFC, chỉ là mã định danh", "Passes": "Vé ngày, tuần, tháng", "PassRoutes": "Tuyến mà vé kỳ được đi",
+        "ChildPasses": "Mã QR in cho trẻ em", "CardApplications": "Hồ sơ ưu đãi học sinh, sinh viên", "FareGroups": "Nhóm giá và giá gốc",
+        "FareStopBands": "Bậc giá theo số trạm", "TimeBands": "Khung giờ thấp điểm", "FarePolicies": "Tham số chính sách giá", "Blacklist": "Thẻ, tài khoản, máy, mã trẻ em bị chặn"}),
+    ("Xe, lịch, phân ca (`scheduling`)", {
+        "Vehicles": "Xe của đơn vị", "Timetables": "Lịch chạy theo tuyến, chiều, loại ngày", "PlannedTrips": "Chuyến dự kiến",
+        "ShiftAssignments": "Ca được phân", "ShiftAssignmentTrips": "Chuyến dự kiến của ca", "StaffAbsences": "Đơn xin nghỉ", "PayRates": "Đơn giá lương", "OpsSettings": "Ngưỡng vận hành"}),
+    ("Ca, lượt đi, khiếu nại (`pos_ops`)", {
+        "Shifts": "Ca thực tế trên POS hoặc quầy", "Trips": "Chuyến đã chạy", "VehiclePositions": "Vị trí xe, giữ 7 ngày", "ScanLogs": "Từng lượt lên, xuống xe; chỉ thêm",
+        "ReviewFlags": "Dấu hiệu nghi vấn cần xem", "Complaints": "Khiếu nại trừ tiền sai", "ComplaintScans": "Lượt bị khiếu nại"}),
+    ("Dùng chung (`core`)", {"ChangeRequests": "Thay đổi chờ Admin duyệt", "AuditLogs": "Nhật ký thao tác, chỉ thêm"}),
+]
+
+# Ý nghĩa chung theo tên cột
+COMMON = {
+    "id": "Khóa chính", "created_at": "Lúc tạo", "reviewed_at": "Lúc duyệt hoặc từ chối", "reviewed_by": "Người duyệt", "handled_by": "Người xử lý",
+    "resolved_at": "Lúc xử lý xong", "closed_at": "Lúc đóng", "valid_from": "Ngày bắt đầu hiệu lực", "valid_to": "Ngày hết hiệu lực; rỗng = chưa có hạn",
+    "status": "Trạng thái", "reason": "Lý do", "reject_reason": "Lý do từ chối", "description": "Mô tả của người gửi", "name": "Tên", "kind": "Loại",
+    "user_id": "Người dùng", "company_id": "Đơn vị vận tải", "route_id": "Tuyến", "stop_id": "Trạm", "device_id": "Máy", "wallet_id": "Ví", "trip_id": "Chuyến",
+    "shift_id": "Ca", "pass_id": "Vé kỳ", "contract_id": "Hợp đồng", "complaint_id": "Khiếu nại", "scan_log_id": "Lượt đi", "timetable_id": "Lịch chạy",
+    "fare_group_id": "Nhóm giá", "shift_assignment_id": "Ca được phân", "planned_trip_id": "Chuyến dự kiến", "card_id": "Thẻ NFC", "created_by": "Người tạo hoặc soạn",
+    "expires_at": "Lúc hết hạn", "revoked_at": "Lúc thu hồi; rỗng = còn dùng", "revoked_by": "Người thu hồi", "vehicle_plate": "Biển số xe, chụp lại lúc ghi",
+    "lat": "Vĩ độ", "lng": "Kinh độ", "accuracy_m": "Sai số GPS, mét", "started_at": "Lúc bắt đầu", "ended_at": "Lúc kết thúc", "document_url": "Đường dẫn tệp, chỉ tải qua API có kiểm quyền",
+    "before": "Giá trị cũ", "after": "Giá trị mới", "value": "Giá trị, đọc theo `key`", "resolution": "Cách xử lý", "idempotency_key": "Mã chống ghi trùng khi gửi lại",
+}
+
+# Ý nghĩa riêng: Bảng.cột
+OWN = {
+    "OtpChallenges.phone": "Số nhận mã", "OtpChallenges.code_hash": "Mã OTP dạng băm", "OtpChallenges.attempts": "Số lần nhập sai", "OtpChallenges.used_at": "Lúc dùng; mỗi mã một lần",
+    "Sessions.refresh_hash": "Refresh token dạng băm", "Sessions.last_seen_at": "Lần dùng gần nhất",
+    "Notifications.kind": "Loại thông báo", "Notifications.title": "Tiêu đề", "Notifications.body": "Nội dung", "Notifications.read_at": "Lúc đọc",
+    "PaymentOrders.amount": "Số tiền nạp, đồng", "PaymentOrders.settled_at": "Lúc cổng trả kết quả",
+    "ReviewFlags.target_id": "Mã đối tượng, theo `target_type`; không có khóa ngoại", "ReviewFlags.evidence": "Số liệu làm căn cứ", "ReviewFlags.conclusion": "Kết luận của người xem",
+    "TripOccupancy.updated_at": "Lần cập nhật gần nhất", "ChildPasses.guardian_user_id": "Phụ huynh, chủ ví bị trừ", "ChildPasses.display_name": "Tên gọi của con; không in lên QR", "ChildPasses.birth_date": "Ngày sinh, để tính hạn",
+    "TransportCompanies.name": "Tên đơn vị", "TransportCompanies.address": "Địa chỉ", "TransportCompanies.legal_representative": "Người đại diện pháp luật", "TransportCompanies.license_issued_at": "Ngày cấp giấy phép",
+    "TransportCompanies.license_issuer": "Nơi cấp giấy phép", "TransportCompanies.license_document_url": "Bản chụp giấy phép, chỉ tải qua API có kiểm quyền", "TransportCompanies.status_reason": "Lý do tạm ngừng hoặc chấm dứt",
+    "CompanyContracts.contract_no": "Số hợp đồng", "CompanyContracts.starts_on": "Ngày bắt đầu", "CompanyContracts.ends_on": "Ngày kết thúc", "Vehicles.seats": "Số chỗ", "Vehicles.badge_expires_on": "Ngày hết hạn phù hiệu",
+    "PayRates.rate": "Đơn giá, đồng", "Users.pending_phone_by": "Người nhập số mới", "Users.full_name": "Họ tên; rỗng khi quầy chỉ tạo bằng số điện thoại", "Users.birth_year": "Năm sinh, để tính ưu đãi", "Users.ekyc_verified": "Đã xác thực danh tính (giả lập)",
+    "Devices.approved_at": "Lúc duyệt", "Devices.enrolled_at": "Lúc máy gửi khóa công khai", "Devices.last_used_at": "Lần dùng gần nhất", "Devices.cert_expires_at": "Hạn chứng chỉ; rỗng khi chưa duyệt",
+    "PhysicalCards.managed_by_user_id": "Người thân quản lý hộ", "PhysicalCards.expiry_date": "Hạn thẻ", "PhysicalCards.deposit_amount": "Tiền cọc đã thu, đồng", "PhysicalCards.locked_at": "Lúc khóa; lượt sau lúc này không tính cho khách",
+    "Passes.price": "Giá lúc mua, đồng", "Passes.purchased_at": "Lúc mua", "Passes.activated_at": "Lúc lượt đầu tiên; rỗng = chưa dùng", "Passes.valid_until": "Hạn dùng, tính từ lúc kích hoạt",
+    "Routes.ref": "Số hiệu tuyến", "Stops.osm_id": "Mã trên OpenStreetMap", "FareGroups.base_fare": "Giá gốc vé lượt, đồng",
+    "FareStopBands.from_stops": "Từ số trạm", "FareStopBands.fare": "Giá của bậc, đồng", "TimeBands.start_time": "Giờ bắt đầu", "TimeBands.end_time": "Giờ kết thúc",
+    "ShiftAssignments.work_date": "Ngày làm", "ShiftAssignments.start_at": "Giờ bắt đầu dự kiến", "ShiftAssignments.end_at": "Giờ kết thúc dự kiến",
+    "Shifts.opened_at": "Lúc mở ca", "Shifts.closed_at": "Lúc kết ca", "Shifts.clock_offset_ms": "Độ lệch giờ máy so với server lúc mở ca, mili giây", "Shifts.discrepancy_reason": "Lý do lệch tiền",
+    "PlannedTrips.departure_time": "Giờ xuất bến", "StaffAbsences.from_date": "Nghỉ từ ngày", "StaffAbsences.to_date": "Nghỉ tới ngày",
+    "ScanLogs.prev_hmac": "HMAC của sự kiện trước; rỗng với APP_GPS", "ScanLogs.user_id": "Tài khoản bị trừ tiền; rỗng với vé lẻ, CCCD, lượt thủ công",
+    "ScanLogs.confirm_lng": "APP_GPS: kinh độ lần đo 2", "ScanLogs.fare_rule_applied": "Bước quyết định giá, vd `PASS`, `TRANSFER`", "ScanLogs.synced_at": "Lúc server nhận", "ScanLogs.qr_issued_at": "Giờ ghi trong mã QR",
+    "Blacklist.target_id": "Mã đối tượng, theo `target_type`; không có khóa ngoại", "Blacklist.removed_at": "Lúc gỡ; rỗng = đang chặn",
+    "CardApplications.school": "Tên trường", "CardApplications.school_year": "Năm học", "Complaints.reason": "Lý do khách chọn", "Complaints.reply": "Trả lời cho khách",
+    "Complaints.due_at": "Hạn xử lý", "Complaints.refund_amount": "Tiền hoàn, đồng", "AuditLogs.actor_id": "Người thao tác; rỗng = hệ thống", "AuditLogs.action": "Việc đã làm", "AuditLogs.entity": "Loại đối tượng", "AuditLogs.entity_id": "Mã đối tượng", "AuditLogs.at": "Lúc thao tác",
+}
+
+# Cột được để trống
+NULLABLE = {
+    "TransportCompanies": "status_reason", "Users": "username password_hash pending_phone pending_phone_by full_name company_id cccd_hash birth_year concession_until created_by approved_by",
+    "UserRoles": "scope", "Devices": "name approved_by approved_at decision_note last_used_at hmac_key_enc user_id company_id vehicle_plate counter_location cert_expires_at revoked_at last_seq last_hmac revoke_version",
+    "Sessions": "device_id device_label refresh_hash revoked_at revoked_by", "OtpChallenges": "user_id used_at", "Notifications": "data read_at", "SupportTickets": "device_id handled_by resolution resolved_at",
+    "Routes": "company_id exit_methods", "Stops": "osm_id", "RouteStops": "valid_to", "CompanyContracts": "decision_no", "ContractRoutes": "valid_to", "TripRatings": "stars",
+    "WalletTransactions": "scan_log_id shift_id complaint_id payment_order_id pass_id", "PaymentOrders": "settled_at", "PhysicalCards": "managed_by_user_id expiry_date locked_at", "Passes": "activated_at valid_until",
+    "CardApplications": "received_by reviewed_by reject_reason reviewed_at", "FareGroups": "valid_to", "FareStopBands": "to_stops valid_to", "TimeBands": "valid_to", "FarePolicies": "valid_to", "Blacklist": "child_qr_version removed_at",
+    "Timetables": "headway_rules valid_to", "PlannedTrips": "arrival_time", "ShiftAssignments": "route_id vehicle_plate duty counter_location override_reason", "StaffAbsences": "reason reviewed_by reject_reason reviewed_at", "PayRates": "valid_to",
+    "Shifts": "route_id vehicle_plate closed_at opening_cash cash_collected cash_received received_by received_in_shift_id resolved_by resolution discrepancy_reason", "Trips": "planned_trip_id ended_at", "VehiclePositions": "trip_id accuracy_m",
+    "ScanLogs": "device_seq prev_hmac trip_id vehicle_plate stop_seq stop_source matched_on_id user_id card_id raw_card_uid child_pass_id companion_of_id cccd_hash manual_reason receipt_no qr_nonce qr_issued_at lat lng confirm_lat confirm_lng gps_check bus_distance_m exit_methods pos_result fare_charged fare_rule_applied loss_reason",
+    "ReviewFlags": "scan_log_id conclusion reviewed_by reviewed_at", "Complaints": "description reply due_at refund_amount handled_by closed_at",
+    "ChangeRequests": "complaint_id company_id before decision_no effective_from reviewed_by reject_reason reviewed_at", "AuditLogs": "actor_id entity_id before after reason reference",
+}
+
+# Khóa ngoại không suy được từ tên cột
+FK = {"user": "Users", "device": "Devices", "company": "TransportCompanies", "route": "Routes", "stop": "Stops", "wallet": "Wallets", "trip": "Trips", "shift": "Shifts", "pass": "Passes",
+      "contract": "CompanyContracts", "complaint": "Complaints", "scan_log": "ScanLogs", "timetable": "Timetables", "fare_group": "FareGroups", "shift_assignment": "ShiftAssignments",
+      "planned_trip": "PlannedTrips", "card": "PhysicalCards", "payment_order": "PaymentOrders", "child_pass": "ChildPasses", "matched_on": "ScanLogs", "companion_of": "ScanLogs",
+      "received_in_shift": "Shifts", "guardian_user": "Users", "owner_user": "Users", "managed_by_user": "Users", "actor": "Users"}
+
+RULES = """## Ràng buộc nhiều cột
+Đặt ở database, không chỉ ở code. Quy tắc gốc nằm ở docs được dẫn; ở đây chỉ nói ràng buộc đặt vào bảng nào.
+
+| Bảng | Ràng buộc | Quy tắc gốc |
+|---|---|---|
+| `Users` | `approved_by` khác `created_by` | [03-rbac](../03-rbac/README.md) |
+| `UserRoles` | `scope` bắt buộc với `MANAGER`, rỗng với vai trò khác | [03-rbac](../03-rbac/README.md) |
+| `Routes` | (`network`, `ref`) không trùng | [05-database](README.md) |
+| `RouteStops`, `ContractRoutes` | Khoảng ngày không chồng nhau trên cùng tuyến (và chiều, thứ tự) | [company-onboarding](../04-functions/company-onboarding.md) |
+| `Shifts` | Mỗi người tối đa một ca `OPEN`; `received_by` khác `user_id`; `resolved_by` khác `received_by` và `user_id` | [shift-reconciliation](../04-functions/shift-reconciliation.md) |
+| `ShiftAssignments` | Mỗi xe, mỗi khung giờ đúng một `pos_holder` | [staff-app](../04-functions/staff-app.md) |
+| `ScanLogs` | (`device_id`, `device_seq`) không trùng; chỉ `matched_on_id` được sửa | [offline-sync](../04-functions/offline-sync.md) |
+| `ChangeRequests` | `reviewed_by` khác `created_by`; mỗi `target_key` tối đa một yêu cầu `PENDING` | [change-approval](../04-functions/change-approval.md) |
+| `CardApplications` | `reviewed_by` khác `received_by` | [concession-application](../04-functions/concession-application.md) |
+| `Devices` | Mỗi xe tối đa một `EXIT_READER` đang `ACTIVE`; mỗi khách tối đa một `PASSENGER_PHONE` đang `ACTIVE` | [device-enrollment](../04-functions/device-enrollment.md), [dynamic-qr](../04-functions/dynamic-qr.md) |
+| `ComplaintScans` | Mỗi lượt tối đa một khiếu nại đang mở (kiểm ở code trong cùng giao dịch, vì phụ thuộc trạng thái ở bảng khác) | [complaint](../04-functions/complaint.md) |
+| Mọi cột tiền | Số nguyên, đồng; chỉ `WalletTransactions.amount` được âm | [05-database](README.md) |
+"""
+
+
+def main():
+    erd = ERD.read_text(encoding="utf-8")
+    tables = {}
+    for name, body in re.findall(r"^    ([A-Z]\w+) \{\n(.*?)^    \}", erd, re.M | re.S):
+        tables[name] = [re.match(r'(\w+) (\w+)((?: ?(?:PK|FK|UK),?)*)(?: "(.*)")?$', l.strip()).groups() for l in body.strip().split("\n")]
+    errors, used_own, listed = [], set(), [t for _, g in GROUPS for t in g]
+    errors += [f"bảng chưa có nhóm: {t}" for t in tables if t not in listed] + [f"nhóm có bảng lạ: {t}" for t in listed if t not in tables]
+    for t, cols in NULLABLE.items():
+        have = {c[1] for c in tables.get(t, [])}
+        errors += [f"NULLABLE lạ: {t}.{c}" for c in cols.split() if c not in have]
+    total = sum(len(c) for c in tables.values())
+    out = ["# Từ điển dữ liệu", "",
+           "Sinh từ [ERD](../diagrams/erd/erd.md) bằng `python3 docs/src/build_tu_dien.py`; không sửa tay. Sai kiểu, khóa, ghi chú thì sửa ERD; sai ý nghĩa thì sửa trong script.", "",
+           f"{len(tables)} bảng, {total} cột. PK: khóa chính (nhiều cột PK là khóa ghép). FK: khóa ngoại. UK: không trùng. Cột \"Trống\": có được để trống không.", ""]
+    for title, group in GROUPS:
+        out += [f"## {title}", ""]
+        for t, purpose in group.items():
+            if t not in tables:
+                continue
+            out += [f"### `{t}`", f"{purpose}.", "", "| Cột | Kiểu | Khóa | Trống | Ý nghĩa, giá trị |", "|---|---|---|---|---|"]
+            nullable = set(NULLABLE.get(t, "").split())
+            for typ, col, keys, note in tables[t]:
+                keys = [k for k in re.split(r"[ ,]+", keys or "") if k]
+                own = OWN.get(f"{t}.{col}")
+                if own:
+                    used_own.add(f"{t}.{col}")
+                base = own or COMMON.get(col)
+                if not base and not note:
+                    errors.append(f"cột chưa có mô tả: {t}.{col}")
+                text = ". ".join(x for x in (base, note) if x)
+                if "FK" in keys:
+                    ref = FK.get(col[:-3]) if col.endswith("_id") else "Users"
+                    if not ref:
+                        errors.append(f"không biết khóa ngoại: {t}.{col}")
+                    keys[keys.index("FK")] = f"FK → `{ref}`"
+                if "PK" in keys and col in nullable:
+                    errors.append(f"khóa chính để trống: {t}.{col}")
+                text = text.replace(" | ", ", ").replace("|", "/")
+                out.append(f"| `{col}` | {TYPES[typ]} | {', '.join(keys)} | {'có' if col in nullable else 'không'} | {text} |")
+            out.append("")
+    errors += [f"OWN thừa: {k}" for k in OWN if k not in used_own]
+    if errors:
+        sys.exit("\n".join(errors))
+    OUT.write_text("\n".join(out) + "\n" + RULES, encoding="utf-8")
+    print(f"{OUT.name}: {len(tables)} bảng, {total} cột")
+
+
+if __name__ == "__main__":
+    main()

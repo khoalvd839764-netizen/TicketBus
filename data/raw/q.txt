@@ -1,0 +1,7 @@
+[out:json][timeout:180];
+area["name"="Thành phố Hồ Chí Minh"]["admin_level"="4"]->.hcm;
+(
+  rel(area.hcm)["route"="bus"];
+  node(area.hcm)["highway"="bus_stop"];
+);
+out geom;

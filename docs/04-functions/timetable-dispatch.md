@@ -1,0 +1,55 @@
+# Tài khoản, lịch chạy và điều độ (`timetable-dispatch`)
+
+Tính năng: F5 (mở rộng) · Gói: P01, P10 (P05 phần phân công cho POS) · Trạng thái: đặc tả đã viết (2026-12-21).
+
+Quyết định và phạm vi code: [đặc tả 8.16](../00-dac-ta-tong-quan.md). Quy tắc ca (một vai trò, một tuyến, một xe; đổi xe thì kết ca, mở ca mới): [đặc tả mục 3](../00-dac-ta-tong-quan.md). Mở ca trên POS: [shift-reconciliation](shift-reconciliation.md).
+
+## 1. Tài khoản nhân viên
+- IT đơn vị tạo tài khoản `CREW`, `CASHIER` của đơn vị mình; Admin tạo tài khoản `MANAGER`, `IT`, `ADMIN`. Xác nhận bởi Admin thứ hai, chuyển đơn vị: [03-rbac](../03-rbac/README.md).
+- Quản lý đơn vị chỉ xem và khóa khẩn cấp (bắt buộc ghi lý do, IT đơn vị nhận thông báo); mở khóa do IT đơn vị làm. Khóa không tự gỡ ca sắp tới, Quản lý đơn vị xếp người thay ở màn điều độ.
+- Tạo, gán vai trò (tổ hợp được phép: [03-rbac](../03-rbac/README.md)), khóa/mở khóa; lịch sử đăng nhập (giờ, thiết bị).
+- Đặt lại mật khẩu: gửi link/OTP tới số điện thoại nhân viên. Người quản trị không bao giờ thấy hay nhập mật khẩu.
+- Không tự khóa tài khoản đang dùng. Mọi thay đổi ghi `AuditLogs`.
+
+## 2. Lịch chạy (chỉ Quản lý Trung tâm)
+- Quản lý đơn vị không mở lịch chạy; chỉ nhận chuyến dự kiến khi sinh ca (mục 3).
+- Theo tuyến × chiều (đi/về) × loại ngày (`WEEKDAY`, `SATURDAY`, `SUNDAY_HOLIDAY`).
+- Nhập theo tần suất (giờ đầu, giờ cuối, số phút mỗi chuyến, có thể khác ở khung cao điểm) hoặc danh sách giờ xuất bến. Hệ thống sinh `PlannedTrips` (giờ xuất bến, giờ đến ước tính).
+- Có phiên bản, ngày hiệu lực trong tương lai, so sánh cũ/mới, audit log (như bảng giá).
+- Nhập/xuất GTFS (`trips.txt`, `stop_times.txt`, `calendar.txt`) để dùng công cụ ngoài; dữ liệu OSM chỉ có tuyến và trạm, không có giờ.
+
+## 3. Ca từ lịch chạy (Quản lý đơn vị)
+- Một ca (`ShiftAssignments`) = 1 xe + 1 tuyến + khung giờ + danh sách chuyến dự kiến (đi/về xen kẽ). Xe có cả tài xế và tiếp viên thì hai phân công, một người giữ POS ([staff-app](staff-app.md)).
+- "Sinh ca": chia chuyến dự kiến của tuyến trong ngày thành các ca theo số xe nhập vào; sửa tay được (chuyển chuyến sang ca khác).
+- Tuyến theo số trạm có bật `READER` mà xe chưa có đầu đọc cửa ra → cảnh báo, vẫn phân được ([exit-confirm](exit-confirm.md)).
+- Không tối ưu tự động số xe/số người (ngoài phạm vi).
+
+## 4. Phân ca tuần (Quản lý đơn vị)
+- Lưới nhân viên × ngày; gán ca vào ô.
+- Ràng buộc (ngưỡng do Quản lý Trung tâm cấu hình ở `OpsSettings`, không cố định trong code): trùng giờ; vượt giờ làm tối đa trong ngày; nghỉ giữa hai ca dưới mức tối thiểu; sai vai trò (ca POS cần `CREW`, ca quầy cần `CASHIER`); xe hết hạn phù hiệu hoặc ngày ngoài hợp đồng ([company-onboarding](company-onboarding.md)); nhân viên đang nghỉ (`StaffAbsences` đã duyệt).
+- Vi phạm cứng (trùng giờ, sai vai trò, xe, hợp đồng) → không cho lưu; vi phạm mềm (giờ làm, nghỉ giữa ca) → cảnh báo, lưu được kèm lý do.
+
+## 5. Điều độ hôm nay (Quản lý đơn vị)
+- Bảng ca trong ngày: nhân viên, xe, tuyến, trạng thái (Chưa mở / Đang chạy / Đã kết).
+- Đánh dấu vắng, hoặc duyệt đơn xin nghỉ ([staff-app](staff-app.md)) → gợi ý người thay (cùng vai trò, rảnh trong khung giờ, không vi phạm ràng buộc cứng) → chọn → ca đổi người. Chỉ đổi được ca chưa mở.
+- Xe hỏng khi ca đang chạy → không sửa ca đang mở: tiếp viên kết ca (khi hàng đợi đã đồng bộ), Quản lý đơn vị tạo ca mới trên xe thay thế cho các chuyến còn lại.
+- POS nhận phân công mới ở lần đăng nhập sau. Mọi thay đổi ghi audit log.
+
+## 6. Kế hoạch so với thực tế
+- Ghép `Trips` (tiếp viên bấm "Bắt đầu chuyến") với `PlannedTrips` của ca: cùng chiều, chuyến dự kiến gần nhất chưa ghép, lệch tối đa 30 phút (mặc định ban đầu, chỉnh trong `OpsSettings`).
+- Kết quả: đúng giờ / trễ N phút / bỏ chuyến (dự kiến không có chuyến thực) / ngoài lịch (chuyến thực không ghép được). Báo cáo tỷ lệ thực hiện theo tuyến, ngày.
+- POS: màn "Lịch trình chuyến" hiện chuyến dự kiến của ca; màn Bắt đầu chuyến hiện "Chuyến kế: 07:24 chiều đi" và số phút trễ. Danh sách chuyến dự kiến tải xuống khi mở ca, xem được khi offline.
+
+## Trường hợp lỗi
+| Tình huống | Xử lý |
+|---|---|
+| Đổi lịch chạy khi đã có ca sinh từ bản cũ | Ca đã sinh giữ nguyên; bản mới áp từ ngày hiệu lực, Quản lý đơn vị sinh lại ca cho các ngày sau đó |
+| Nhân viên đăng nhập POS nhưng ca đã bị đổi người | POS báo "Bạn chưa được phân ca hôm nay" |
+| Không có người thay phù hợp | Cảnh báo chuyến có nguy cơ bỏ; vẫn cho gán thủ công nếu chỉ vi phạm ràng buộc mềm |
+| Tiếp viên chạy chuyến không có trong lịch | Vẫn soát vé bình thường; báo cáo ghi "ngoài lịch" |
+
+## Tiêu chí nghiệm thu (đặc tả)
+- Sinh ca từ lịch chạy ra đúng số chuyến; mỗi chuyến dự kiến thuộc đúng một ca.
+- Gán trùng giờ hoặc sai vai trò không lưu được.
+- Đánh dấu vắng gợi ý được người thay hợp lệ; ca đang mở không đổi được người.
+- Báo cáo kế hoạch so với thực tế khớp với `Trips` đã chạy.

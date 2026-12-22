@@ -1,0 +1,33 @@
+@startuml
+title Quản lý đơn vị và IT đơn vị (Web Admin)
+left to right direction
+actor "Quản lý đơn vị" as A0
+actor "IT đơn vị" as A1
+rectangle "Hệ thống TicketBus" {
+  usecase "Quản lý xe" as UC32
+  usecase "Phân ca" as UC33
+  usecase "Điều độ trong ngày" as UC34
+  usecase "Xếp người thay" as UC57
+  usecase "Duyệt đơn nghỉ" as UC35
+  usecase "Đối soát ca, xử lý lệch tiền" as UC36
+  usecase "Đặt đơn giá lương" as UC37
+  usecase "Khóa, thu hồi khẩn cấp" as UC38
+  usecase "Xem, xuất báo cáo" as UC51
+  usecase "Quản lý nhân viên" as UC39
+  usecase "Quản lý thiết bị, phiên" as UC40
+  usecase "Xử lý yêu cầu hỗ trợ" as UC41
+}
+A0 -- UC32
+A0 -- UC33
+A0 -- UC34
+A0 -- UC35
+A0 -- UC36
+A0 -- UC37
+A0 -- UC38
+A0 -- UC51
+A1 -- UC39
+A1 -- UC40
+A1 -- UC41
+UC57 ..> UC34 : <<extend>>
+UC57 ..> UC35 : <<extend>>
+@enduml

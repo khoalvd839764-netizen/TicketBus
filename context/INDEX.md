@@ -1,0 +1,48 @@
+# Chỉ mục
+
+Đọc file này trước, sau đó chỉ mở những gì task cần.
+
+| Khi cần | Đọc |
+|---|---|
+| **Đặc tả đã chốt (nguồn chuẩn)** | `docs/00-dac-ta-tong-quan.md` |
+| Cấu trúc thư mục repo | `README.md` (mục Cây thư mục) |
+| Hiểu dự án làm gì, thuật ngữ | `docs/01-overview/` |
+| Công nghệ, kiến trúc, quyết định đã chốt | `docs/00-architecture/` |
+| Online/offline, đồng bộ, ghi nhận khi offline | `docs/00-architecture/online-offline.md` |
+| Yêu cầu chức năng và phi chức năng | `docs/02-requirements/` |
+| Vai trò, quyền | `docs/03-rbac/` |
+| Đơn vị vận tải: tham gia, hợp đồng, xe, tạm ngừng | `docs/04-functions/company-onboarding.md` |
+| **Bản tóm tắt cho báo cáo** (bài toán, phạm vi, người dùng, luồng) | `docs/01-overview/` mục "File con" |
+| Bản cho báo cáo: phân quyền · ngoại lệ, ràng buộc · dữ liệu · kiến trúc | `docs/03-rbac/duoc-lam-khong-duoc-lam.md` · `docs/02-requirements/ngoai-le-rang-buoc.md` · `docs/05-database/mo-hinh-cot-loi.md` · `docs/00-architecture/kien-truc-tech-stack.md` |
+| Logo, icon, màu, hình dùng khi code | `docs/07-ui-ux/README.md` mục "Tài nguyên đã xuất từ Figma" |
+| Chi tiết từng chức năng | `docs/04-functions/` |
+| Bảng, quan hệ, từ điển dữ liệu, SQLite trên POS | `docs/05-database/`, ERD ở `docs/diagrams/erd/erd.md` |
+| Endpoint, hợp đồng dữ liệu | `docs/06-api/` |
+| Màn hình, luồng người dùng, prototype Figma | `docs/07-ui-ux/` |
+| Xác thực, dữ liệu nhạy cảm | `docs/08-security/` |
+| Môi trường, deploy, vận hành | `docs/09-deployment/` |
+| Sơ đồ UML, ERD, kiến trúc | `docs/diagrams/` (usecase, erd, sequence, architecture) |
+| Nguồn báo chí, tham khảo | `docs/tham-khao.md` |
+| Bản đề xuất PDF hiện hành và script build | `~/Downloads/TicketBus-De-xuat-2026-12-22.pdf` (đã chuyển ra ngoài repo), dựng lại vào `docs/` bằng `docs/src/build_de_xuat_2026_12_22.py` |
+| Bản đề xuất PDF cũ (lỗi thời) | `docs/TicketBus-De-xuat.pdf`, `docs/src/build_de_xuat_pdf.py` |
+| Dữ liệu OSM thô, truy vấn Overpass, ETL | `data/raw/`, `data/processed/`, `data/etl/` |
+| Demo bản đồ | `demo/index.html`, `demo/all-routes.html`, `demo/metro.html` |
+| **Kế hoạch, thứ tự làm, gói frontend / backend / database / test / tài liệu** | `handoff-docs/README.md` |
+| Yêu cầu (FR, NFR) nào do gói nào làm, kiểm ở đâu | `handoff-docs/do-phu.md` |
+| Việc đang làm, ai làm tới đâu | `context/PACKAGES.md`, `context/handoffs/README.md` |
+| Kỹ năng theo lĩnh vực | `skills/README.md` |
+
+Quan hệ giữa đặc tả và `docs/0x-*`: đặc tả là bản tóm tắt đã chốt; các mục số chứa chi tiết và link về đặc tả, không chép lại. Đổi quyết định đã chốt thì sửa đặc tả trước.
+
+## Lệnh của dự án
+
+| Việc | Lệnh |
+|---|---|
+| Nhập MapTiler key vào `config.js` | `bash setup.sh` |
+| Chạy demo bản đồ | `python3 -m http.server 8000` rồi mở `http://localhost:8000/demo/` |
+| Build lại `demo/all-routes.html` từ OSM | `python3 data/etl/build_demo.py` |
+| Build lại `demo/metro.html` | `python3 data/etl/build_metro.py` |
+| Vẽ lại sơ đồ Use Case (cần `rsvg-convert`) | `python3 docs/src/build_usecase.py` |
+| Sinh lại từ điển dữ liệu sau khi sửa ERD | `python3 docs/src/build_tu_dien.py` |
+| Build PDF đề xuất (cần Chrome hoặc Chromium) | `python3 docs/src/build_de_xuat_2026_12_22.py` |
+| Backend, mobile, web admin, test | TODO: mới có khung thư mục rỗng (`.gitkeep`), chưa có mã nguồn |

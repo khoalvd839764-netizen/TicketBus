@@ -1,0 +1,579 @@
+# ERD (server, PostgreSQL)
+
+Trạng thái: bản đầu đủ cột (2026-12-20); đổi `FareZones` sang `FareStopBands`, thêm đầu đọc cửa ra và cột quẹt xuống (2026-12-21); đơn vị vận tải, vai trò mới, duyệt thay đổi, đơn giá lương (2026-12-22); phiên, OTP, thông báo, lệnh nạp, nghi vấn, độ đông theo giao diện (2026-12-22). rà lại khóa chính, quan hệ và cột còn thiếu (2026-12-22). Từng cột nghĩa là gì: [từ điển dữ liệu](../../05-database/tu-dien-du-lieu.md). Danh sách bảng và quyết định: [đặc tả mục 7](../../00-dac-ta-tong-quan.md); ghi chú thiết kế: [05-database](../../05-database/README.md).
+
+Quy ước: khóa chính `id` (UUID; `ScanLogs.id` là UUIDv7 do POS sinh); tiền là số nguyên (đồng); thời gian `timestamptz`.
+
+```mermaid
+erDiagram
+    Users ||--|| Wallets : "có"
+    Users ||--o{ UserRoles : "giữ"
+    Users ||--o{ Devices : "đăng ký (điện thoại)"
+    Users ||--o{ PhysicalCards : "sở hữu"
+    Users |o--o{ PhysicalCards : "quản lý hộ"
+    Users ||--o{ Passes : "mua"
+    Users ||--o{ CardApplications : "nộp"
+    Users ||--o{ Complaints : "gửi"
+    Wallets ||--o{ WalletTransactions : "sổ cái"
+    Devices ||--o{ Shifts : "mở ca trên"
+    Users ||--o{ ShiftAssignments : "được phân"
+    Routes |o--o{ ShiftAssignments : ""
+    Users ||--o{ Shifts : "làm"
+    Routes |o--o{ Shifts : ""
+    Shifts ||--o{ Trips : "gồm"
+    Trips |o--o{ ScanLogs : "gồm"
+    Trips |o--o{ VehiclePositions : "vị trí xe"
+    Shifts |o--o{ WalletTransactions : "thu chi tiền mặt"
+    PhysicalCards |o--o{ ScanLogs : ""
+    Users |o--o{ ScanLogs : ""
+    ScanLogs |o--o{ WalletTransactions : "sinh bút toán"
+    Complaints ||--o{ ComplaintScans : "gồm"
+    ScanLogs ||--o{ ComplaintScans : "bị khiếu nại"
+    Users ||--o{ Sessions : "đăng nhập"
+    Devices |o--o{ Sessions : "trên máy"
+    Users |o--o{ OtpChallenges : "xác nhận"
+    Users ||--o{ Notifications : "nhận"
+    Wallets ||--o{ PaymentOrders : "nạp qua cổng"
+    PaymentOrders |o--o| WalletTransactions : "thành công thì ghi sổ"
+    ReviewFlags }o--o| ScanLogs : "lượt nghi vấn"
+    ShiftAssignments |o--o| Shifts : "mở thành ca"
+    Trips ||--o| TripOccupancy : "độ đông"
+    ScanLogs |o--o| TripRatings : "khách đánh giá"
+    Complaints |o--o| WalletTransactions : "hoàn tiền"
+    FareGroups ||--o{ Routes : "nhóm giá"
+    FareGroups ||--o{ FareStopBands : "bậc số trạm"
+    Routes ||--o{ RouteStops : ""
+    Stops ||--o{ RouteStops : ""
+    ScanLogs |o--o{ ScanLogs : "lượt xuống ghép lượt lên"
+    Passes ||--o{ PassRoutes : "phủ"
+    Routes ||--o{ PassRoutes : ""
+    Routes ||--o{ Timetables : "lịch chạy"
+    Timetables ||--o{ PlannedTrips : "sinh"
+    ShiftAssignments ||--o{ ShiftAssignmentTrips : ""
+    PlannedTrips ||--o{ ShiftAssignmentTrips : ""
+    PlannedTrips |o--o{ Trips : "kế hoạch so với thực tế"
+    Users ||--o{ StaffAbsences : "nghỉ"
+    Users ||--o{ SupportTickets : "báo lỗi"
+    Devices |o--o{ SupportTickets : "máy liên quan"
+    TransportCompanies |o--o{ Users : "nhân viên"
+    TransportCompanies ||--o{ CompanyContracts : "ký"
+    CompanyContracts ||--o{ ContractRoutes : "giao tuyến"
+    Routes ||--o{ ContractRoutes : ""
+    TransportCompanies ||--o{ Vehicles : "có xe"
+    TransportCompanies |o--o{ ChangeRequests : "hồ sơ"
+    TransportCompanies ||--o{ Routes : "khai thác"
+    TransportCompanies |o--o{ Devices : "sở hữu"
+    TransportCompanies ||--o{ Shifts : "của đơn vị"
+    Devices ||--o{ ScanLogs : "ghi"
+    Passes |o--o| WalletTransactions : "mua"
+    TransportCompanies ||--o{ ShiftAssignments : "của đơn vị"
+    TransportCompanies ||--o{ PayRates : "đơn giá"
+    Users ||--o{ ChangeRequests : "soạn"
+    Users |o--o{ ChangeRequests : "duyệt"
+    Complaints |o--o| ChangeRequests : "hoàn vượt ngưỡng"
+    Shifts |o--o{ Shifts : "nhận bàn giao"
+
+    Users ||--o{ ChildPasses : "phụ huynh tạo"
+    ChildPasses |o--o{ ScanLogs : "lượt của trẻ"
+    ScanLogs |o--o{ ScanLogs : "trẻ đi kèm"
+
+    Sessions {
+        uuid id PK "mã phiên trong JWT"
+        uuid user_id FK
+        uuid device_id FK "rỗng với trình duyệt"
+        string client "passenger | pos | counter | staff | admin"
+        string device_label "vd Chrome trên Windows"
+        bytes refresh_hash
+        timestamptz created_at
+        timestamptz last_seen_at
+        timestamptz expires_at
+        timestamptz revoked_at
+        uuid revoked_by FK
+    }
+    OtpChallenges {
+        uuid id PK
+        uuid user_id FK "rỗng khi đăng ký mới"
+        string phone
+        string purpose "LOGIN | RESET_PASSWORD | CHANGE_DEVICE | REPORT_LOST"
+        bytes code_hash
+        int attempts
+        timestamptz expires_at
+        timestamptz used_at
+    }
+    Notifications {
+        uuid id PK
+        uuid user_id FK
+        string kind
+        string title
+        string body
+        json data "màn cần mở"
+        timestamptz created_at
+        timestamptz read_at
+    }
+    PaymentOrders {
+        uuid id PK
+        string code UK "mã giao dịch hiện cho khách"
+        uuid wallet_id FK
+        string gateway "MOMO | VNPAY"
+        int amount
+        string status "PENDING | SUCCEEDED | FAILED"
+        timestamptz created_at
+        timestamptz settled_at
+    }
+    VehiclePositions {
+        uuid id PK
+        uuid trip_id FK "rỗng nếu đầu đọc gửi mà chưa biết chuyến"
+        uuid device_id FK "đầu đọc cửa ra hoặc POS"
+        string vehicle_plate
+        float lat
+        float lng
+        float accuracy_m
+        timestamptz recorded_at "đã chỉnh lệch giờ; xóa sau 7 ngày"
+    }
+    ReviewFlags {
+        uuid id PK
+        string kind "CARD_TWO_BUSES | QR_TWO_BUSES | CCCD_TWO_BUSES | CHILD_TWO_BUSES | MANUAL_HIGH | CHAIN_GAP | APP_REFUND_HIGH | STOP_MISMATCH | EXIT_NOT_ON_ROUTE"
+        string target_type "CARD | USER | DEVICE | SHIFT | CHILD_PASS"
+        uuid target_id
+        uuid scan_log_id FK "có thể rỗng"
+        json evidence
+        string status "OPEN | DISMISSED | CONFIRMED"
+        string conclusion
+        uuid reviewed_by FK
+        timestamptz created_at
+        timestamptz reviewed_at
+    }
+    ComplaintScans {
+        uuid complaint_id PK, FK
+        uuid scan_log_id PK, FK
+    }
+    TripOccupancy {
+        uuid trip_id PK, FK
+        uuid route_id FK
+        string direction "OUT | BACK"
+        int boarded "số lượt lên"
+        int exited "số lượt xác nhận xuống"
+        timestamptz updated_at
+    }
+    TripRatings {
+        uuid scan_log_id PK, FK
+        string crowd "LOW | MEDIUM | HIGH"
+        int stars "1-5, có thể rỗng"
+        timestamptz created_at
+    }
+    ChildPasses {
+        uuid id PK
+        uuid guardian_user_id FK
+        string display_name
+        date birth_date
+        int qr_version "tăng khi đổi mã"
+        string status "ACTIVE | LOCKED | EXPIRED"
+        date valid_until "sinh nhật 16 tuổi"
+    }
+    TransportCompanies {
+        uuid id PK
+        string name
+        string business_code UK "mã số doanh nghiệp"
+        string address
+        string legal_representative
+        string license_no UK "giấy phép kinh doanh vận tải"
+        date license_issued_at
+        string license_issuer
+        string license_document_url
+        string status "PENDING | ACTIVE | SUSPENDED | TERMINATED"
+        string status_reason
+    }
+    CompanyContracts {
+        uuid id PK
+        uuid company_id FK
+        string contract_no UK
+        string award_type "TENDER | ORDER"
+        string decision_no "quyết định trúng thầu hoặc đặt hàng"
+        date starts_on
+        date ends_on
+        string document_url
+    }
+    ContractRoutes {
+        uuid contract_id PK, FK
+        uuid route_id PK, FK
+        date valid_from PK
+        date valid_to "không chồng ngày với hợp đồng khác trên cùng tuyến"
+    }
+    Vehicles {
+        uuid id PK
+        uuid company_id FK
+        string plate UK "biển số"
+        int seats
+        string badge_no "phù hiệu XE BUÝT"
+        date badge_expires_on
+        string status "ACTIVE | INACTIVE"
+    }
+    ChangeRequests {
+        uuid id PK
+        string kind "FARE | POLICY | ROUTE | REFUND | COMPANY"
+        uuid complaint_id FK "chỉ REFUND"
+        uuid company_id FK "chỉ COMPANY"
+        string target_key "mục bị sửa, để không gửi hai yêu cầu chồng nhau"
+        json before
+        json after
+        string reason
+        string decision_no "số quyết định của thành phố"
+        date effective_from "rỗng với REFUND"
+        uuid created_by FK
+        uuid reviewed_by FK "khác created_by"
+        string status "DRAFT | PENDING | APPROVED | REJECTED | CANCELLED"
+        string reject_reason
+        timestamptz created_at
+        timestamptz reviewed_at
+    }
+    PayRates {
+        uuid id PK
+        uuid company_id FK
+        string duty "DRIVER | ATTENDANT | CASHIER"
+        string unit "TRIP | HOUR"
+        int rate
+        date valid_from
+        date valid_to
+    }
+
+    Users {
+        uuid id PK
+        string phone UK "bắt buộc"
+        string username UK "chỉ nhân viên, quản lý"
+        string password_hash "rỗng với khách (đăng nhập OTP)"
+        string pending_phone "chờ Quản lý đơn vị xác nhận"
+        uuid pending_phone_by FK
+        string full_name
+        uuid company_id FK "nhân viên của đơn vị; rỗng: khách, người của Trung tâm"
+        string cccd_hash UK "có thể rỗng"
+        int birth_year
+        string concession "NONE | ELDERLY | STUDENT"
+        date concession_until "HSSV: 30/9"
+        bool ekyc_verified
+        string status "PENDING (chờ Admin thứ hai) | ACTIVE | LOCKED | DELETED (ẩn danh)"
+        uuid created_by FK
+        uuid approved_by FK "khác created_by"
+        timestamptz created_at
+    }
+    UserRoles {
+        uuid user_id PK, FK
+        string role PK "PASSENGER | CREW | CASHIER | MANAGER | IT | ADMIN"
+        string scope "COMPANY | CENTER, chỉ MANAGER"
+    }
+    Devices {
+        uuid id PK
+        string kind "PASSENGER_PHONE | POS | EXIT_READER | COUNTER | STAFF_PHONE"
+        string name "vd POS-014"
+        string status "PENDING | ACTIVE | REJECTED | REVOKED; máy khách và App Nhân viên: ACTIVE ngay"
+        uuid approved_by FK "IT đơn vị; Quản lý đơn vị khi khẩn cấp"
+        timestamptz approved_at
+        string decision_note "bắt buộc khi từ chối hoặc duyệt khẩn cấp"
+        timestamptz enrolled_at
+        timestamptz last_used_at
+        bytes hmac_key_enc "POS, EXIT_READER; mã hóa"
+        uuid user_id FK "PASSENGER_PHONE, STAFF_PHONE"
+        uuid company_id FK "rỗng với điện thoại cá nhân"
+        string vehicle_plate "chỉ EXIT_READER (POS cầm tay không gắn xe)"
+        string counter_location "chỉ COUNTER"
+        bytes public_key "ECDSA P-256, máy tự sinh khi đăng nhập lần đầu"
+        timestamptz cert_expires_at
+        timestamptz revoked_at
+        bool suspicious "chuỗi băm đứt"
+        bigint last_seq "số thứ tự sự kiện cuối"
+        bytes last_hmac "HMAC của sự kiện cuối, để kiểm chuỗi"
+        bigint revoke_version "đồng bộ danh sách thu hồi xuống POS"
+    }
+    Wallets {
+        uuid id PK
+        uuid user_id FK, UK
+        int debt_balance "cache, tính từ sổ cái"
+    }
+    WalletTransactions {
+        uuid id PK
+        uuid wallet_id FK
+        string type "TOPUP | CASH_TOPUP | FARE | FARE_ADJUST_REFUND | FARE_ADJUST_CHARGE (thu lại, tính lại) | DEBT | DEBT_REPAY | COMPLAINT_REFUND | CARD_DEPOSIT | DEPOSIT_REFUND | CARD_RETURN_REFUND | PASS_PURCHASE"
+        int amount "âm = trừ"
+        uuid scan_log_id FK
+        uuid shift_id FK "giao dịch tiền mặt"
+        uuid complaint_id FK
+        uuid payment_order_id FK "TOPUP"
+        uuid pass_id FK "PASS_PURCHASE"
+        string idempotency_key UK
+        timestamptz created_at
+    }
+    PhysicalCards {
+        uuid id PK
+        string uid UK "mã thẻ, là mã định danh"
+        uuid owner_user_id FK "bắt buộc"
+        uuid managed_by_user_id FK
+        string card_type "STANDARD | CONCESSION"
+        date expiry_date
+        int deposit_amount
+        string status "ACTIVE | LOCKED | RETURNED"
+        timestamptz locked_at
+    }
+    Passes {
+        uuid id PK
+        uuid user_id FK
+        string kind "DAY | WEEK | MONTH_ROUTE | MONTH_ALL"
+        int price
+        timestamptz purchased_at
+        timestamptz activated_at
+        timestamptz activate_before "mua + 30 ngày"
+        timestamptz valid_until
+    }
+    PassRoutes {
+        uuid pass_id PK, FK
+        uuid route_id PK, FK
+    }
+    Routes {
+        uuid id PK
+        string network "khóa cùng ref"
+        string ref
+        string name
+        uuid company_id FK "đơn vị đang khai thác, theo ContractRoutes còn hạn"
+        uuid fare_group_id FK
+        string fare_mode "FLAT | STOP_COUNT"
+        string exit_methods "tập con của APP, READER; NONE = tắt hết; rỗng = theo mặc định"
+    }
+    Stops {
+        uuid id PK
+        string osm_id
+        string name
+        float lat
+        float lng
+    }
+    RouteStops {
+        uuid route_id PK, FK
+        uuid stop_id FK
+        string direction PK "OUT | BACK"
+        int seq PK "dùng để đếm số trạm"
+        date valid_from PK
+        date valid_to
+    }
+    FareGroups {
+        uuid id PK
+        string name "Nội thành, Ngoại thành..."
+        int base_fare
+        date valid_from
+        date valid_to
+    }
+    FareStopBands {
+        uuid id PK
+        uuid fare_group_id FK
+        int from_stops
+        int to_stops "rỗng = trở lên"
+        int fare
+        date valid_from
+        date valid_to
+    }
+    TimeBands {
+        uuid id PK
+        time start_time
+        time end_time
+        int discount_percent "thấp điểm -20%"
+        date valid_from
+        date valid_to
+    }
+    FarePolicies {
+        uuid id PK
+        string key "TRANSFER_MINUTES | CAP_DAY_RIDES | CAP_WEEK_RIDES | STUDENT_PERCENT | CARD_DEPOSIT | MIN_TOPUP | REFUND_APPROVAL_LIMIT | CHILD_FARE | ELDERLY_FARE | INFANT_MAX_AGE | CHILD_MAX_AGE | ELDERLY_MIN_AGE | CHILD_QR_ENABLED | CHILD_DAILY_LIMIT | CHILD_NO_BALANCE_ACTION | EXIT_METHODS | EXIT_WAIT_SECONDS | EXIT_RADIUS_M | EXIT_MAX_ACCURACY_M | ..."
+        string value
+        date valid_from
+        date valid_to
+    }
+    ShiftAssignments {
+        uuid id PK
+        uuid user_id FK
+        uuid route_id FK
+        uuid company_id FK "chụp lại, để nhân viên chuyển đơn vị không lộ ca cũ"
+        string vehicle_plate "ca POS"
+        date work_date
+        string role "CREW | CASHIER"
+        string duty "DRIVER | ATTENDANT, chỉ CREW"
+        bool pos_holder "đúng một người mỗi xe, mỗi khung giờ"
+        timestamptz start_at
+        timestamptz end_at
+        string counter_location "ca quầy"
+        string status "DRAFT | PUBLISHED | OPEN | DONE | NEEDS_REPLACEMENT | CANCELLED"
+        string override_reason "vi phạm ràng buộc mềm"
+    }
+    Shifts {
+        uuid id PK
+        uuid user_id FK
+        uuid device_id FK
+        uuid route_id FK "ca POS"
+        string vehicle_plate "ca POS, từ phân công"
+        string role "CREW | CASHIER"
+        uuid company_id FK "chụp lại lúc mở ca"
+        timestamptz opened_at
+        timestamptz closed_at
+        int clock_offset_ms
+        int opening_cash "ca quầy"
+        int cash_collected "hệ thống tính"
+        int cash_received "người nhận bàn giao nhập"
+        uuid received_by FK "khác user_id"
+        uuid shift_assignment_id FK
+        uuid received_in_shift_id FK "ca quầy nhận tiền, có thể rỗng"
+        uuid resolved_by FK "xử lý lệch, khác received_by"
+        string resolution "PAID_BACK | MISCOUNT | COMPANY_BEARS"
+        string discrepancy_reason
+        string status "OPEN | CLOSED | RECONCILED | DISCREPANCY"
+    }
+    Timetables {
+        uuid id PK
+        uuid route_id FK
+        string direction "OUT | BACK"
+        string day_type "WEEKDAY | SATURDAY | SUNDAY_HOLIDAY"
+        string mode "HEADWAY | LIST"
+        json headway_rules "giờ đầu, giờ cuối, phút/chuyến theo khung"
+        date valid_from
+        date valid_to
+    }
+    PlannedTrips {
+        uuid id PK
+        uuid timetable_id FK
+        time departure_time
+        time arrival_time "ước tính"
+    }
+    ShiftAssignmentTrips {
+        uuid shift_assignment_id PK, FK
+        uuid planned_trip_id PK, FK
+    }
+    StaffAbsences {
+        uuid id PK
+        uuid user_id FK
+        uuid company_id FK "chụp lại"
+        date from_date
+        date to_date
+        string kind "ANNUAL | SICK | PERSONAL"
+        string reason
+        bool urgent "gửi dưới 24 giờ"
+        string status "PENDING | APPROVED | REJECTED | CANCELLED | EXPIRED"
+        uuid reviewed_by FK
+        string reject_reason
+        timestamptz created_at "tính mốc 24 giờ"
+        timestamptz reviewed_at
+    }
+    SupportTickets {
+        uuid id PK
+        uuid user_id FK "người gửi"
+        uuid company_id FK
+        uuid device_id FK "có thể rỗng"
+        string kind "ACCOUNT | DEVICE | NETWORK | OTHER"
+        string description
+        bool during_shift "server đánh dấu"
+        string status "OPEN | IN_PROGRESS | WAITING_MANAGER | RESOLVED"
+        uuid handled_by FK
+        string resolution
+        timestamptz created_at
+        timestamptz resolved_at
+    }
+    OpsSettings {
+        string key PK "MAX_WORK_HOURS_DAY | MIN_REST_HOURS | LEAVE_NOTICE_HOURS | TRIP_MATCH_MINUTES"
+        string value
+    }
+    Trips {
+        uuid id PK
+        uuid shift_id FK
+        uuid planned_trip_id FK "có thể rỗng: ngoài lịch"
+        string direction "OUT | BACK"
+        timestamptz started_at
+        timestamptz ended_at
+        bool auto_closed "quên bấm, tự đóng sau 3 giờ"
+    }
+    ScanLogs {
+        uuid id PK "UUIDv7 từ POS, hoặc từ app với APP_GPS"
+        uuid device_id FK "máy ghi lượt; APP_GPS: điện thoại khách"
+        bigint device_seq "rỗng với APP_GPS"
+        bytes prev_hmac
+        uuid trip_id FK "rỗng với lượt quẹt xuống"
+        string tap "ON | OFF"
+        string vehicle_plate "OFF ở đầu đọc: biển số của đầu đọc"
+        int stop_seq "trạm POS báo"
+        string stop_source "GPS | MANUAL"
+        uuid matched_on_id FK "OFF: lượt lên được ghép"
+        string method "QR | NFC | CCCD | CASH | MANUAL_FREE | APP_GPS | COMPANION | CHILD_QR"
+        uuid user_id FK
+        uuid card_id FK
+        string raw_card_uid "chỉ khi mã thẻ chưa đăng ký"
+        uuid child_pass_id FK "chỉ CHILD_QR"
+        uuid companion_of_id FK "COMPANION: lượt của phụ huynh"
+        string cccd_hash "chỉ CCCD"
+        string manual_reason "chỉ MANUAL_FREE"
+        string receipt_no "vé lẻ"
+        string qr_nonce "QR: phát hiện một mã dùng trên hai xe"
+        timestamptz qr_issued_at
+        timestamptz scanned_at "đã chỉnh lệch giờ"
+        float lat
+        float lng
+        float confirm_lat "APP_GPS: lần đo 2"
+        float confirm_lng
+        string gps_check "APP_GPS: THREE_WAY | PHONE_ONLY"
+        int bus_distance_m "APP_GPS: khoảng cách tới xe; rỗng với PHONE_ONLY"
+        string exit_methods "ON: cách xuống được bật lúc lên"
+        string mode "ONLINE | OFFLINE | PENDING"
+        string pos_result "GREEN | RED | YELLOW"
+        int fare_charged "server, đủ 6 bước"
+        string fare_rule_applied
+        string loss_reason "UNKNOWN_CARD | DELETED_ACCOUNT | CARD_LOCKED | CHILD_OVER_LIMIT; rỗng = không thất thu"
+        timestamptz synced_at
+    }
+    Blacklist {
+        uuid id PK
+        string target_type "CARD | USER | DEVICE | CHILD_PASS"
+        uuid target_id
+        int child_qr_version "chỉ CHILD_PASS: chặn từ phiên bản này trở về trước"
+        string reason "LOST | DEBT | SUSPECTED_CLONE | RETURNED | REPLACED | LOCKED_BY_OWNER"
+        bigint version "đồng bộ xuống POS"
+        timestamptz created_at
+        timestamptz removed_at
+    }
+    CardApplications {
+        uuid id PK
+        uuid user_id FK
+        string kind "STUDENT"
+        string school
+        string school_year
+        string document_url
+        uuid received_by FK "quầy, có thể rỗng"
+        uuid reviewed_by FK "khác người tiếp nhận"
+        string status "SUBMITTED | APPROVED | REJECTED"
+        string reject_reason
+        timestamptz created_at
+        timestamptz reviewed_at
+    }
+    Complaints {
+        uuid id PK
+        int number UK "số hiện cho người dùng"
+        uuid user_id FK
+        string channel "APP | COUNTER"
+        string reason
+        string description
+        string status "OPEN | WAITING_ADMIN | ACCEPTED | REJECTED"
+        string reply
+        timestamptz due_at
+        int refund_amount
+        uuid handled_by FK
+        timestamptz created_at
+        timestamptz closed_at
+    }
+    AuditLogs {
+        uuid id PK
+        uuid actor_id FK
+        string action
+        string entity
+        uuid entity_id
+        json before
+        json after
+        string reason "bắt buộc với tra cứu khách, khóa, điều chỉnh"
+        string reference "mã khiếu nại, yêu cầu hỗ trợ..."
+        timestamptz at
+    }
+```
+
+## Khác với danh sách bảng ở đặc tả
+- Thêm `Devices` (chứng chỉ thiết bị cho điện thoại khách, POS, máy quầy), `UserRoles`, `ShiftAssignments` (phân ca), `AuditLogs`, bảng nối `PassRoutes`.
+- Khóa chính ghép (nhiều cột ghi `PK` trong một bảng) dùng cho bảng nối; `OpsSettings` lấy `key` làm khóa.
+- Không có `Tickets`: [mo-hinh-cot-loi](../../05-database/mo-hinh-cot-loi.md).
+- `ScanLogs` không có khóa ngoại tới `Shifts` trực tiếp, đi qua `Trips`.

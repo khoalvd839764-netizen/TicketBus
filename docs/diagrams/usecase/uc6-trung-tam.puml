@@ -1,0 +1,29 @@
+@startuml
+title Quản lý Trung tâm và Admin (Web Admin)
+left to right direction
+actor "Quản lý Trung tâm" as A0
+actor "Admin" as A1
+rectangle "Hệ thống TicketBus" {
+  usecase "Quản lý đơn vị vận tải" as UC42
+  usecase "Soạn thay đổi tuyến, giá, chính sách" as UC43
+  usecase "Xử lý khiếu nại" as UC46
+  usecase "Đặt lịch chạy" as UC44
+  usecase "Duyệt hồ sơ ưu đãi" as UC45
+  usecase "Xử lý thẻ chặn, nợ, lượt nghi vấn" as UC47
+  usecase "Xem, xuất báo cáo" as UC51
+  usecase "Duyệt thay đổi" as UC48
+  usecase "Quản lý tài khoản quản lý" as UC49
+  usecase "Xem nhật ký thay đổi" as UC50
+}
+A0 -- UC42
+A0 -- UC43
+A0 -- UC46
+A0 -- UC44
+A0 -- UC45
+A0 -- UC47
+A0 -- UC51
+A1 -- UC48
+A1 -- UC49
+A1 -- UC50
+A1 -- UC51
+@enduml

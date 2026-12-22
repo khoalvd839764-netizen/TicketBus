@@ -1,0 +1,59 @@
+# Handoff
+
+## Chia file (AI tự chọn theo lượng context của task)
+- Task lớn: một task một file `YYYY-MM-DD-<slug>.md`.
+- Task trung bình: tối đa 2 task liên quan trong một file.
+- Task nhỏ: gộp nhiều task vào `YYYY-MM-small-<chủ-đề>.md`.
+
+Viết theo `_TEMPLATE.md`, theo mục "Ghi tài liệu có chọn lọc" trong `AGENTS.md`:
+- Handoff ghi **điều người sau cần biết**, không phải nhật ký. Quyết định đã ghi vào docs thì chỉ link tới mục docs đó.
+- Mục nào không có gì thì bỏ. Task nhỏ có thể chỉ 3–5 dòng.
+- Khi ghi vào file đã có: đọc lại ngay trước khi ghi, chỉ nối vào cuối, không sửa phần của AI khác.
+Sau đó thêm một dòng vào bảng dưới (mới nhất ở trên).
+
+## Danh sách
+
+| Ngày | Gói | Tóm tắt một dòng | File |
+|---|---|---|---|
+| 2026-12-22 | P01, P02 | Rà ERD (45 bảng), thêm từ điển dữ liệu và đặc tả SQLite trên POS; còn 2 câu hỏi về lưu giá | `2026-12-22-ke-hoach-code.md` |
+| 2026-12-22 | P01–P03, P10 | Kiểm quyền nhiều lớp: ba tài khoản database, API mặc định từ chối, báo cáo bắt buộc có phạm vi (`docs/08-security/`) | `2026-12-22-ke-hoach-code.md` |
+| 2026-12-22 | P01, P07, P08 | Hướng dẫn đưa mã QR vào camera trên POS và đầu đọc, hai mức (`scan-ticket.md`) | `2026-12-22-ke-hoach-code.md` |
+| 2026-12-22 | P01, P04, P07, P08 | Hoàn tiền xuống xe: so vị trí điện thoại, trạm, xe; xe không có vị trí thì chỉ dùng GPS điện thoại (đặc tả 8.20) | `2026-12-22-ke-hoach-code.md` |
+| 2026-12-22 | P01, P03, P08–P10 | Máy POS, máy quầy mới phải được IT đơn vị duyệt (đặc tả 8.19), chặn máy cá nhân; Figma chưa vẽ. NFC: có code, chưa có thiết bị thử (đặc tả 8.4) | `2026-12-22-ke-hoach-code.md` |
+| 2026-12-22 | P01–P11, P13 | Hoàn thiện kế hoạch: 58 gói, thêm nhóm tài liệu, QR ký thật, đóng gói demo; bảng độ phủ yêu cầu | `2026-12-22-ke-hoach-code.md` |
+| 2026-12-22 | P01, P11 | 7 sơ đồ Use Case, đặc tả 15 use case chính | `2026-12-22-kien-truc-backend.md` |
+| 2026-12-22 | P12 | Figma thêm 27 khung theo quyền mới, đơn vị vận tải, xe; xuất logo, icon, màu về `docs/07-ui-ux/` | `2026-12-22-kien-truc-backend.md` |
+| 2026-12-22 | P01–P13 | Phạm vi code thành toàn hệ thống; backend 6 module, phiên lưu ở server; thêm đơn vị vận tải; kế hoạch 3 mốc, 43 gói | `2026-12-22-kien-truc-backend.md` |
+| 2026-12-22 | P02–P11 | Thêm `handoff-docs/`: kế hoạch và 30 gói frontend, backend, database, test; làm frontend trước | `2026-12-22-ke-hoach-code.md` |
+| 2026-12-22 | P12, P03 | Đăng nhập Web Admin, thẻ phiên theo đơn vị, danh sách phiên đang mở (đề xuất) | `2026-12-22-de-xuat-pdf.md` |
+| 2026-12-22 | P12, P13 | App Nhân viên chia theo vai trò: nhân viên xe, thu ngân, kiêm hai vai trò | `2026-12-22-de-xuat-pdf.md` |
+| 2026-12-22 | P12, P10 | Web Admin: mỗi vai trò một kiểu thanh menu, thêm 57 khung để mục menu và tab con nào cũng có màn | `2026-12-22-de-xuat-pdf.md` |
+| 2026-12-22 | P11, P12 | PDF đề xuất mới 20 trang theo 6 vai trò, 26 màn; bản cũ còn giữ, chờ người dùng quyết | `2026-12-22-de-xuat-pdf.md` |
+| 2026-12-22 | P01, P10, P12, P13 | Thêm vai trò IT đơn vị (đặc tả 8.22, `support-ticket.md`), menu và màn cho IT, App Nhân viên có báo lỗi; sửa logo bị chìm trên nền xanh | `2026-12-20-figma-prototype.md` |
+| 2026-12-22 | P12, P10 | Web Admin thêm 3 khung cấp tài khoản và chọn vai trò (AA5, AD5, AD6) | `2026-12-20-figma-prototype.md` |
+| 2026-12-22 | P12 | Chọn hướng "Kính trước", áp cho 111 khung của 6 phần, nối prototype, xóa bản phác cũ | `2026-12-20-figma-prototype.md` |
+| 2026-12-22 | P12, P08, P01 | Phác lại UI theo đặc tả mới trên file Figma mới: POS tạm xong (bỏ mã kích hoạt máy, bỏ đối chiếu CCCD, thêm luồng bán vé lẻ), các phần còn lại (Hành khách, đầu đọc cửa ra, Nhân viên, Quầy, Web Admin) có bản phác 1 chờ góp ý | `2026-12-20-figma-prototype.md` |
+| 2026-12-22 | P01, P13 | Chốt 5 vai trò, chủ hệ thống là Trung tâm; thêm bàn giao tiền, duyệt thay đổi, App Nhân viên riêng (xin nghỉ), đăng ký máy bằng mã kích hoạt, hoàn chênh bằng GPS trên app, xác minh người cao tuổi và trẻ em không cần thẻ | `2026-12-22-roles.md` |
+| 2026-12-21 | P01, P05, P10, P12 | Web Admin: tài khoản, lịch chạy, sinh ca, phân ca tuần, điều độ, kế hoạch so với thực tế (docs); Make khôi phục sau sự cố backend, hết credit | `2026-12-21-pos-route-exit-reader.md` |
+| 2026-12-21 | P01, P09, P12 | App Quầy: tra cứu theo chuyến, gợi ý nạp theo số dư tối thiểu, đổi thẻ lỗi miễn phí, phiếu hướng dẫn | `2026-12-21-pos-route-exit-reader.md` |
+| 2026-12-21 | P01, P04, P07, P12 | Ưu đãi cộng dồn; tuyến theo số trạm thu khi lên theo giá đã áp ưu đãi; Make bổ sung xem trước giá, nạp tiền, đánh giá chuyến | `2026-12-21-pos-route-exit-reader.md` |
+| 2026-12-21 | P01, P07 | Chốt 8 gợi ý App Hành khách cũ vào đặc tả mục 4 (lịch sử, nợ, đổi máy, xem trước giá, nạp tiền, đánh giá, cache, trần) | `2026-12-21-pos-route-exit-reader.md` |
+| 2026-12-21 | P01, P07, P12 | App Hành khách: số dư tối thiểu, thẻ Chuyến đang đi, lịch sử ghép lượt lên/xuống | `2026-12-21-pos-route-exit-reader.md` |
+| 2026-12-21 | P01, P04, P05, P08, P10, P12 | POS cầm tay + đầu đọc cửa ra, giá bậc số trạm thay vùng, sơ đồ lộ trình; demo Figma Make | `2026-12-21-pos-route-exit-reader.md` |
+| 2026-12-20 | P12 | Làm lại giao diện prototype theo hướng biển báo xe buýt (LED, biển số tuyến) | `2026-12-20-figma-prototype.md` |
+| 2026-12-20 | P12 | Prototype Figma 17 màn + 4 trạng thái quét POS, token/component, 67 tương tác | `2026-12-20-figma-prototype.md` |
+| 2026-12-20 | P01, P04, P05, P07, P08 | Đổi sang "Ghi nhận khi offline": bỏ vé offline giữ tiền, số dư chip, con dấu; thẻ là mã định danh | `2026-12-small-design.md` |
+| 2026-12-20 | P01, P04, P05, P09, P10 | Viết 5 chức năng còn lại (thẻ, vé offline, ưu đãi, khiếu nại, đối soát ca) và ERD đủ cột | `2026-12-small-design.md` |
+| 2026-12-20 | P01, P04, P05, P08 | Grill 9 đợt (thẻ NFC, con dấu 72h, ca/chuyến, ưu đãi, kỹ thuật); viết 4 chức năng cốt lõi | `2026-12-small-design.md` |
+| 2026-12-20 | P01, P09 | Quầy đổi sang App Quầy Android riêng, bỏ Web Quầy và NFC Bridge | `2026-12-small-design.md` |
+| 2026-12-20 | P01, P08, P09 | Vé lẻ chỉ bán trên POS (in biên lai), quầy chỉ bán thẻ và nạp tiền | `2026-12-small-design.md` |
+| 2026-12-20 | P01, P08 | Hạn chờ server 700 ms, Circuit Breaker N = 3, health check 10 giây | `2026-12-small-design.md` |
+| 2026-12-16 | P01 | README thành nguồn chuẩn cây thư mục; đặc tả mục 9 chỉ link | `2026-12-small-setup.md` |
+| 2026-12-16 | P01, P02 | Sắp lại cây thư mục: module backend đủ 4 tầng, khung rỗng, demo/data dời chỗ | `2026-12-small-setup.md` |
+| 2026-12-16 | P01 | Sửa lệch "6 bước", README gốc; đính chính NFC Bridge và vé lẻ đã chốt | `2026-12-small-design.md` |
+| 2026-12-16 | P01 | Chỉ làm xe buýt, Metro là hướng mở rộng; 8 gợi ý App Hành khách chờ chốt | `2026-12-small-design.md` |
+| 2026-12-16 | P01 | Grill: phương pháp, vé lẻ, vai trò, Admin 2 cấp, số liệu giá, phạm vi code F1–F5 | `2026-12-small-design.md` |
+| 2026-12-16 | P01 | Chốt Online-First/Offline Fallback và vé offline giữ tiền trước | `2026-12-small-design.md` |
+| 2026-12-16 | (chung) | Thêm luật ghi tài liệu có chọn lọc; rút gọn mẫu handoff | `2026-12-small-design.md` |
+| 2026-12-16 | P01, P09 | Chốt quầy là Web Quầy + NFC Bridge (đầu đọc USB); cập nhật đặc tả và docs | `2026-12-small-design.md` |
+| 2026-12-16 | P01 | Dựng khung skills/docs/context; dọn file trùng ở gốc | `2026-12-small-setup.md` |

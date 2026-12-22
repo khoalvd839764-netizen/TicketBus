@@ -1,0 +1,28 @@
+# Hồ sơ và ưu đãi đối tượng (`concession-application`)
+
+Tính năng: F9 · Gói: P03, P07, P09, P10 · Trạng thái: đặc tả đã viết (2026-12-20).
+
+Quy tắc đối tượng (người cao tuổi, HSSV, hạn 30/9, không in ảnh): [đặc tả mục 5](../00-dac-ta-tong-quan.md). Xác minh khi lên xe (CCCD, trẻ em): [age-verification](age-verification.md); không cần hồ sơ.
+
+## Người cao tuổi có tài khoản (không bắt buộc, không qua duyệt)
+Để dùng QR trên app hoặc thẻ NFC thay cho CCCD:
+- **Tại quầy:** nhân viên xem CCCD gốc, quét QR CCCD → server tính tuổi từ năm sinh, lưu mã băm số CCCD + năm sinh → gắn ưu đãi "cao tuổi" (không hạn) vào tài khoản; mọi thẻ và QR của tài khoản đều được áp.
+- **Trên app:** eKYC (mock) trả năm sinh → áp ưu đãi cho tài khoản (QR và thẻ liên kết).
+- Một số CCCD chỉ gắn với một tài khoản.
+
+## HSSV (2 người kiểm soát)
+1. **Nộp:** App Hành khách (chụp thẻ SV / giấy xác nhận) hoặc quầy chụp hộ → `CardApplications` trạng thái `SUBMITTED`, kèm trường, năm học.
+2. **Duyệt:** Quản lý Trung tâm xem ảnh giấy tờ trên Web Admin → `APPROVED` hoặc `REJECTED` (bắt buộc ghi lý do). Người duyệt khác người tiếp nhận.
+3. **Áp ưu đãi:** duyệt xong thì tài khoản có ưu đãi HSSV đến 30/9 năm học đó, áp cho mọi thẻ và QR của tài khoản; không cần ra quầy.
+4. **Thông báo trong app:** duyệt/từ chối; 14 ngày trước 30/9 nhắc nộp lại hồ sơ.
+5. **Hết hạn:** từ 1/10 tính giá thường; hồ sơ năm mới đi lại từ bước 1.
+
+## Trường hợp lỗi
+| Tình huống | Xử lý |
+|---|---|
+| Ảnh giấy tờ mờ, thiếu thông tin | `REJECTED` với lý do, khách nộp lại |
+| CCCD đã gắn tài khoản khác | Từ chối, quầy hướng dẫn khách gửi yêu cầu tới Trung tâm |
+
+## Tiêu chí nghiệm thu (đặc tả)
+- Sơ đồ tuần tự luồng HSSV có 2 tác nhân khác nhau (quầy/khách nộp, Quản lý Trung tâm duyệt).
+- Ưu đãi áp đúng ở bước 4 tính giá ([fare-calculation](fare-calculation.md)), kể cả lượt offline (server áp khi đồng bộ).

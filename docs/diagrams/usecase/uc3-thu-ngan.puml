@@ -1,0 +1,30 @@
+@startuml
+title Thu ngân (App Quầy)
+left to right direction
+actor "Thu ngân" as A0
+actor "Khách hàng" as A1
+rectangle "Hệ thống TicketBus" {
+  usecase "Mở, kết ca quầy" as UC22
+  usecase "Làm thẻ mới" as UC24
+  usecase "Xác thực OTP" as UC53
+  usecase "Nạp tiền mặt" as UC26
+  usecase "Đổi, trả, khóa thẻ" as UC25
+  usecase "Nhận hồ sơ ưu đãi" as UC27
+  usecase "Gửi khiếu nại" as UC12
+  usecase "Tra cứu khách" as UC23
+  usecase "Nhận bàn giao tiền ca" as UC28
+}
+A0 -- UC22
+A0 -- UC24
+A0 -- UC26
+A0 -- UC25
+A0 -- UC27
+A0 -- UC12
+A0 -- UC28
+A1 -- UC53
+UC24 ..> UC53 : <<include>>
+UC26 ..> UC23 : <<include>>
+UC25 ..> UC23 : <<include>>
+UC27 ..> UC23 : <<include>>
+UC12 ..> UC23 : <<include>>
+@enduml

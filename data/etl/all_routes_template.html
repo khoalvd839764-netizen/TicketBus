@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TicketBus – Toàn bộ tuyến xe buýt TP.HCM</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="../config.js" onerror="window.CONFIG={}"></script>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.4 system-ui, sans-serif; display: flex; height: 100vh; color: #1d2433; }
+  #side { width: 340px; display: flex; flex-direction: column; border-right: 1px solid #dde1e8; background: #fafbfc; }
+  #map { flex: 1; }
+  header { padding: 14px 16px 10px; border-bottom: 1px solid #dde1e8; }
+  h1 { font-size: 17px; margin: 0 0 8px; }
+  .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .stat { background: #fff; border: 1px solid #e3e6ec; border-radius: 6px; padding: 6px 8px; }
+  .stat b { display: block; font-size: 18px; }
+  .stat span { font-size: 12px; color: #5b6475; }
+  .src { font-size: 11px; color: #5b6475; margin-top: 8px; }
+  .controls { padding: 10px 16px; border-bottom: 1px solid #dde1e8; display: flex; flex-direction: column; gap: 8px; }
+  input[type=search] { width: 100%; padding: 7px 9px; border: 1px solid #c9ced8; border-radius: 6px; font: inherit; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  button { padding: 5px 10px; border: 1px solid #c9ced8; background: #fff; border-radius: 6px; cursor: pointer; font: inherit; }
+  button:hover { background: #f0f2f5; }
+  #list { flex: 1; overflow-y: auto; margin: 0; padding: 0; list-style: none; }
+  #list li { padding: 7px 16px; border-bottom: 1px solid #eef0f3; cursor: pointer; display: flex; gap: 8px; align-items: flex-start; }
+  #list li:hover { background: #eef3fb; }
+  #list li.active { background: #dde8fa; }
+  .ref { min-width: 46px; text-align: center; font-weight: 600; color: #fff; border-radius: 4px; padding: 1px 4px; font-size: 12px; }
+  .meta { font-size: 12px; color: #5b6475; }
+  .warn { color: #b3261e; font-size: 11px; }
+  #info { padding: 10px 16px; border-top: 1px solid #dde1e8; background: #fff; font-size: 13px; display: none; }
+  #info h2 { font-size: 14px; margin: 0 0 4px; }
+</style>
+</head>
+<body>
+<aside id="side">
+  <header>
+    <h1>Toàn bộ tuyến xe buýt TP.HCM</h1>
+    <div class="stats" id="stats"></div>
+    <div class="src" id="src"></div>
+  </header>
+  <div class="controls">
+    <input type="search" id="q" placeholder="Tìm số tuyến hoặc tên (vd: 08, Bến Thành)">
+    <div class="row">
+      <button id="all">Hiện tất cả tuyến</button>
+      <label><input type="checkbox" id="showStops"> Hiện tất cả trạm</label>
+      <label><input type="checkbox" id="showMetro" checked> Metro số 1</label>
+    </div>
+  </div>
+  <ul id="list"></ul>
+  <div id="info"></div>
+</aside>
+<div id="map"></div>
+<script>
+const DATA = __DATA__;
+const { routes, stops, stats } = DATA;
+
+const map = L.map('map', { preferCanvas: true }).setView([10.78, 106.68], 11);
+const KEY = (window.CONFIG && window.CONFIG.MAPTILER_KEY) || '';
+if (KEY) {
+  L.tileLayer('https://api.maptiler.com/maps/streets-v2/{z}/{x}/{y}.png?key=' + KEY,
+    { tileSize: 512, zoomOffset: -1, maxZoom: 20, attribution: '© MapTiler © OpenStreetMap contributors' }).addTo(map);
+} else {
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+    { maxZoom: 19, attribution: '© OpenStreetMap contributors' }).addTo(map);
+}
+
+const colorOf = (r, i) => r.colour || `hsl(${(i * 47) % 360} 70% 45%)`;
+const fmt = n => n.toLocaleString('vi-VN');
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+routes.forEach(r => { for (const k of ['ref','name','operator','charge','interval','hours','colour']) r[k] = esc(r[k]); r.stops.forEach(st => st[2] = esc(st[2])); });
+stops.forEach(st => st[2] = esc(st[2]));
+
+document.getElementById('stats').innerHTML = [
+  [stats.refs, 'số tuyến'],
+  [stats.relations, 'lượt đi/về'],
+  [stats.stops, 'trạm dừng'],
+  [stats.with_charge, 'lượt có giá vé'],
+].map(([n, l]) => `<div class="stat"><b>${fmt(n)}</b><span>${l}</span></div>`).join('');
+document.getElementById('src').textContent =
+  `Nguồn: OpenStreetMap, cập nhật ${stats.timestamp.slice(0, 10)} · ${stats.one_direction} tuyến chỉ có 1 chiều`;
+
+// Lớp tất cả tuyến
+const allLayer = L.layerGroup().addTo(map);
+const routeLayers = routes.map((r, i) => {
+  const g = L.featureGroup(r.lines.map(l =>
+    L.polyline(l, { color: colorOf(r, i), weight: 2, opacity: 0.6 })));
+  g.on('click', () => select(i));
+  g.bindTooltip(`${r.ref} · ${r.name}`, { sticky: true });
+  allLayer.addLayer(g);
+  return g;
+});
+map.fitBounds(allLayer.getLayers().reduce((b, g) => b.extend(g.getBounds()), L.latLngBounds([])));
+
+// Lớp metro: vẽ trên pane riêng để luôn nằm trên các tuyến buýt
+map.createPane('metro').style.zIndex = 450;
+const metroSvg = L.svg({ pane: 'metro' });
+const metroLayer = L.layerGroup().addTo(map);
+for (const [color, weight] of [['#fff', 11], ['#e6007e', 6]])
+  DATA.metro.lines.forEach(l =>
+    L.polyline(l, { color, weight, renderer: metroSvg, pane: 'metro', interactive: false }).addTo(metroLayer));
+DATA.metro.stations.forEach(([lat, lon, name]) =>
+  L.circleMarker([lat, lon], { radius: 7, color: '#e6007e', weight: 3, fillColor: '#fff', fillOpacity: 1,
+    renderer: metroSvg, pane: 'metro' }).bindTooltip('Ga metro ' + esc(name)).addTo(metroLayer));
+document.getElementById('showMetro').onchange = e =>
+  e.target.checked ? metroLayer.addTo(map) : metroLayer.remove();
+
+// Lớp tất cả trạm
+const stopsLayer = L.layerGroup(stops.map(([lat, lon, name]) =>
+  L.circleMarker([lat, lon], { radius: 2.5, color: '#1d4ed8', weight: 1, fillOpacity: 0.8 })
+    .bindTooltip(name || '(trạm chưa có tên)')));
+document.getElementById('showStops').onchange = e =>
+  e.target.checked ? stopsLayer.addTo(map) : stopsLayer.remove();
+
+// Lớp tuyến đang chọn
+const selLayer = L.layerGroup().addTo(map);
+const info = document.getElementById('info');
+let activeLi = null;
+
+function showAll() {
+  selLayer.clearLayers();
+  allLayer.addTo(map);
+  info.style.display = 'none';
+  if (activeLi) activeLi.classList.remove('active');
+  activeLi = null;
+}
+
+function select(i) {
+  const r = routes[i];
+  selLayer.clearLayers();
+  allLayer.remove();
+  const color = colorOf(r, i);
+  const lines = r.lines.map(l => L.polyline(l, { color, weight: 5, opacity: 0.9 }).addTo(selLayer));
+  r.stops.forEach(([lat, lon, name], k) =>
+    L.circleMarker([lat, lon], { radius: 6, color: '#fff', weight: 2, fillColor: '#1d4ed8', fillOpacity: 1 })
+      .bindTooltip(`${k + 1}. ${name || '(chưa có tên)'}`).addTo(selLayer));
+  map.fitBounds(L.featureGroup(lines).getBounds(), { padding: [30, 30] });
+
+  info.style.display = 'block';
+  info.innerHTML = `<h2>Tuyến ${r.ref}: ${r.name}</h2>
+    <div>${r.stops.length} trạm · Giá vé: <b>${r.charge || '<span class="warn">chưa có</span>'}</b></div>
+    <div class="meta">Giờ chạy: ${r.hours || '—'} · Giãn cách: ${r.interval || '—'}</div>
+    <div class="meta">Đơn vị: ${r.operator || '—'}</div>`;
+
+  if (activeLi) activeLi.classList.remove('active');
+  activeLi = document.querySelector(`#list li[data-i="${i}"]`);
+  if (activeLi) { activeLi.classList.add('active'); activeLi.scrollIntoView({ block: 'nearest' }); }
+}
+
+// Danh sách
+const list = document.getElementById('list');
+const dirCount = routes.reduce((m, r) => (m[r.ref] = (m[r.ref] || 0) + 1, m), {});
+list.innerHTML = routes.map((r, i) => {
+  const warns = [];
+  if (!r.charge) warns.push('thiếu giá vé');
+  if (dirCount[r.ref] === 1) warns.push('chỉ 1 chiều');
+  return `<li data-i="${i}" data-q="${(r.ref + ' ' + r.name).toLowerCase()}">
+    <span class="ref" style="background:${colorOf(r, i)}">${r.ref}</span>
+    <div><div>${r.name}</div>
+    <div class="meta">${r.stops.length} trạm · ${r.charge || '—'}</div>
+    ${warns.length ? `<div class="warn">${warns.join(' · ')}</div>` : ''}</div></li>`;
+}).join('');
+list.onclick = e => { const li = e.target.closest('li'); if (li) select(+li.dataset.i); };
+
+document.getElementById('q').oninput = e => {
+  const q = e.target.value.trim().toLowerCase();
+  list.querySelectorAll('li').forEach(li => li.style.display = li.dataset.q.includes(q) ? '' : 'none');
+};
+document.getElementById('all').onclick = showAll;
+</script>
+</body>
+</html>

@@ -1,0 +1,24 @@
+# API
+
+Trạng thái: quy ước đã chốt (2026-12-20); danh sách endpoint chưa viết.
+
+Nguồn chuẩn kiến trúc: [../00-dac-ta-tong-quan.md – mục 6](../00-dac-ta-tong-quan.md).
+
+## Đã chốt
+- RESTful, đi qua nginx gateway; xác thực JWT kèm phiên ([08-security](../08-security/README.md)).
+- Endpoint đồng bộ từ POS phải idempotent.
+- Tiền tố `/api/v1/<client>/...`, `<client>` ∈ `passenger`, `pos`, `counter`, `staff`, `admin` (đường dẫn chia theo loại client, RBAC ở server).
+- Lỗi theo RFC 9457 (`application/problem+json`): `type`, `title`, `status`, `detail`, thêm `code` (mã lỗi nghiệp vụ, vd `INSUFFICIENT_BALANCE`).
+- Xem tuyến, trạm, giá, độ đông (`/api/v1/passenger/public/...`) không cần đăng nhập, giới hạn số lần gọi ở nginx. Mọi endpoint khác phải có phiên.
+- Bản ghi của đơn vị khác trả 404, không trả 403 ([03-rbac](../03-rbac/README.md)).
+- Tra cứu khách ở quầy bắt buộc có trường lý do; thiếu thì từ chối.
+- Số điện thoại khách mặc định trả dạng che; endpoint xem đủ số là endpoint riêng, có nhật ký.
+- Phân trang dạng cursor (`?cursor=&limit=`), trả `next_cursor`.
+
+## Cần trả lời
+- TODO: danh sách endpoint theo 6 module, request/response.
+- FastAPI tự sinh OpenAPI; file này ghi quy ước và các endpoint quan trọng, không chép lại toàn bộ schema.
+
+## File con
+
+(chưa có)

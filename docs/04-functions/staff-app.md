@@ -1,0 +1,43 @@
+# App Nhân viên: ca, chuyến, lương, xin nghỉ (`staff-app`)
+
+Tính năng: F5 (mở rộng) · Gói: P13, P10 · Trạng thái: đặc tả đã viết (2026-12-22).
+
+Quyết định: [đặc tả 8.18](../00-dac-ta-tong-quan.md). Dùng cho `CREW` và `CASHIER`, trên điện thoại cá nhân, cần mạng (lịch đã tải vẫn xem được khi mất mạng). App không có chức năng soát vé, bán vé hay thu tiền.
+
+## Màn hình
+- **Lịch làm việc:** ca hôm nay và trong tuần (giờ, tuyến, xe hoặc quầy, nhiệm vụ, người đi cùng); thông báo ca mới, ca bị đổi, kết quả đơn nghỉ (hiện khi mở app, không có thông báo đẩy).
+- **Chuyến & lương:** chuyến đã chạy so với dự kiến ([timetable-dispatch mục 6](timetable-dispatch.md)); lương tạm tính theo tháng, liệt kê từng ca, số chuyến hoặc số giờ, đơn giá, thành tiền; luôn ghi "Tạm tính, số chính thức theo bảng lương của đơn vị".
+- **Xin nghỉ:** gửi đơn, xem trạng thái, rút đơn khi chưa duyệt.
+- **Tài khoản & Báo lỗi:** gửi và theo dõi yêu cầu hỗ trợ cho IT đơn vị ([support-ticket](support-ticket.md)); đổi mật khẩu, đăng xuất.
+
+## Luồng xin nghỉ
+1. Nhân viên chọn ngày hoặc khoảng ngày, loại nghỉ (phép, ốm, việc riêng), ghi lý do → `StaffAbsences` `PENDING`. App hiện các ca bị ảnh hưởng trước khi gửi.
+2. Quản lý đơn vị nhận thông báo trên Web Admin, xem đơn, ca bị ảnh hưởng và gợi ý người thay ([timetable-dispatch mục 5](timetable-dispatch.md)).
+3. Duyệt → `APPROVED`: ca bị ảnh hưởng thành "Cần người thay". Từ chối → `REJECTED`, bắt buộc ghi lý do.
+4. Báo kết quả cho người gửi; người thay nhận thông báo ca mới.
+
+**Quy tắc:**
+- Chưa được duyệt thì ca vẫn của người gửi.
+- Gửi trước ca đầu tiên bị ảnh hưởng ít nhất 24 giờ (`OpsSettings`, chỉnh được). Nghỉ ốm gửi lúc nào cũng được, dưới 24 giờ thì đánh dấu "Gấp".
+- Ca đang mở thì không xin nghỉ qua app, phải gọi điều hành.
+- Hệ thống không tính số ngày phép còn lại (thuộc nhân sự của đơn vị).
+
+## Tính công
+- Xe có cả tài xế và tiếp viên: hai `ShiftAssignments` cùng xe, cùng khung giờ, khác `duty`; đúng một người có `pos_holder` và mở ca POS. Xe một người: tài xế là `pos_holder`.
+- Chuyến của ca POS được tính công cho mọi người trong phân công cùng xe, cùng khung giờ (trừ người vắng hoặc đã được duyệt nghỉ).
+- Lương tạm tính = số chuyến (hoặc số giờ ca) × `PayRates` đang hiệu lực của đơn vị theo nhiệm vụ; thu ngân tính theo giờ. Tính khi xem, không lưu thành bảng lương.
+
+## Trường hợp lỗi
+| Tình huống | Xử lý |
+|---|---|
+| Đơn trùng ngày với đơn đang chờ hoặc đã duyệt | Không cho gửi |
+| Đến giờ ca mà đơn chưa được xử lý | Đơn hết hạn (`EXPIRED`); ca vẫn của người gửi |
+| Nhân viên muốn rút đơn đã duyệt | Không rút trên app; liên hệ Quản lý đơn vị vì có thể đã có người thay |
+| Chuyến tự đóng do quên bấm "Kết thúc chuyến" | Vẫn tính công, ghi "Chờ xác nhận" để Quản lý đơn vị kiểm tra |
+| Đổi đơn giá giữa tháng | Mỗi ca áp đơn giá hiệu lực vào ngày của ca |
+| Ca chưa đồng bộ hết | Chuyến chưa hiện, ghi "Đang chờ đồng bộ" |
+
+## Tiêu chí nghiệm thu (đặc tả)
+- Token của App Nhân viên gọi API soát vé, bán vé, mở ca bị từ chối.
+- Nhân viên chỉ xem được ca, lương, đơn nghỉ của mình.
+- Đơn được duyệt thì ca liên quan hiện "Cần người thay" ở màn điều độ.

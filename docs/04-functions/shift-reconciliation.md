@@ -1,0 +1,46 @@
+# Ca làm việc và đối soát ca (`shift-reconciliation`)
+
+Tính năng: F5 · Gói: P05, P08, P10 (ca quầy: P09) · Trạng thái: đặc tả đã viết (2026-12-20); bàn giao tiền cho Thu ngân (2026-12-22).
+
+Quy tắc ca (một vai trò, một tuyến, một xe; nộp tiền cho Thu ngân cùng đơn vị; chỉ kết ca khi đồng bộ hết): [đặc tả mục 3](../00-dac-ta-tong-quan.md).
+
+## Ca soát vé (POS)
+1. **Mở ca:** đăng nhập trên máy POS cầm tay đã đăng ký (cần mạng) → server trả ca được phân công trong ngày (tuyến, xe; Quản lý đơn vị phân ca trên Web Admin) → nhân viên xác nhận, không tự chọn tuyến hay xe ([đặc tả 8.13](../00-dac-ta-tong-quan.md)) → tải dữ liệu tham chiếu, ghi lệch giờ ([offline-sync](offline-sync.md)). Chưa được phân ca → không mở ca. Tuyến theo số trạm: màn xác nhận ghi thêm đầu đọc cửa ra của xe, hoặc cảnh báo xe chưa có đầu đọc (người dùng thẻ NFC không được hoàn chênh) nếu tuyến bật cách `READER` ([exit-confirm](exit-confirm.md)).
+2. **Trong ca:** Bắt đầu / Kết thúc chuyến ([đặc tả 8.10](../00-dac-ta-tong-quan.md)).
+3. **Kết ca:** hàng đợi phải trống → POS tính `cash_collected` = tổng vé lẻ `CASH` của ca → hiện trên màn hình cho tiếp viên: số lượt theo phương thức, số vé lẻ, tiền mặt phải nộp, số chuyến → in phiếu kết ca: người nộp, tuyến, xe, giờ ca, mã ca. **Phiếu không in tiền mặt phải nộp và số vé lẻ** (2026-12-22), vì người nhận quét mã ngay trên phiếu, thấy số trước thì bước đếm mất tác dụng.
+4. **Bàn giao và đối soát:** theo mục "Bàn giao tiền".
+
+## Ca quầy
+1. **Mở ca:** đăng nhập trên máy quầy đã đăng ký, nhập tiền mặt đầu ca (tiền lẻ để thối).
+2. **Trong ca:** mọi thu chi tiền mặt gắn `shift_id`: thu cọc, nạp tiền; chi hoàn cọc, hoàn số dư khi trả thẻ ([card-lifecycle](card-lifecycle.md)).
+3. **Kết ca:** `cash_collected` = tiền đầu ca + thu − chi + tiền nhận bàn giao từ ca khác; in phiếu kết ca, cũng không in số tiền.
+4. **Bàn giao:** cho Thu ngân ca sau, hoặc cho Quản lý đơn vị để nộp ngân hàng (việc nộp ngân hàng ngoài hệ thống).
+
+## Bàn giao tiền (2026-12-22)
+1. Người nhận là Thu ngân cùng đơn vị đang mở ca, khác người nộp. Mở "Nhận bàn giao", chọn ca `CLOSED` (quét mã trên phiếu kết ca hoặc chọn trong danh sách).
+2. Đếm tiền và nhập số đếm được **trước khi** hệ thống hiện số phải nộp, để không ai nhập theo số có sẵn. Xác nhận xong không sửa được.
+3. Hệ thống ghi `cash_received`, `received_by`, `received_in_shift_id` rồi so với `cash_collected`:
+   - Khớp → `RECONCILED`.
+   - Lệch → `DISCREPANCY`; Quản lý đơn vị ghi lý do, cách xử lý (`resolved_by`), khác người đã nhận tiền.
+   - Máy POS bị đánh dấu nghi vấn (chuỗi băm đứt) → không tự đối soát, Quản lý Trung tâm xem từng lượt.
+4. Tiền thực nhận (`cash_received`) cộng vào `cash_collected` của ca quầy, nên thiếu ở khâu sau thì thuộc người nhận.
+
+**Dự phòng (không có quầy đang mở):** Quản lý đơn vị nhập tiền thực nhận trên Web Admin, cũng nhập trước khi thấy số phải nộp. Lệch thì Quản lý đơn vị khác xử lý ([03-rbac](../03-rbac/README.md)).
+
+## Trạng thái ca
+`OPEN` → `CLOSED` (đã kết, chờ nhập tiền thực nhận) → `RECONCILED` hoặc `DISCREPANCY`.
+
+## Trường hợp lỗi
+| Tình huống | Xử lý |
+|---|---|
+| Mở ca khi đơn vị vận tải đang tạm ngừng | Không cho; ca đã mở thì chạy hết và đối soát bình thường ([company-onboarding](company-onboarding.md)) |
+| Mở ca khi đang có ca mở khác (cùng tài khoản) | Không cho; phải kết ca cũ |
+| Máy POS hết pin giữa ca | Ca vẫn `OPEN`; mở lại máy thì tiếp tục ca cũ |
+| Kết ca khi còn lượt chưa đồng bộ | Không cho, POS báo số lượt còn lại |
+| Nhập nhầm `cash_received` | Không sửa; ca thành `DISCREPANCY`, Quản lý đơn vị ghi lý do kèm số đúng, có audit log |
+| Người nhận chính là người nộp (kiêm hai vai trò) | Không cho; phải là Thu ngân khác hoặc Quản lý đơn vị |
+
+## Tiêu chí nghiệm thu
+- Bán N vé lẻ trong ca (cả offline) → màn kết ca và `cash_collected` đúng N × giá; phiếu in ra không có số tiền.
+- Nhập tiền thực nhận thiếu → ca `DISCREPANCY` xuất hiện trong báo cáo đối soát.
+- Hệ thống không hiện số phải nộp cho người nhận (kể cả trong phản hồi API) trước khi họ xác nhận số đếm được.

@@ -1,0 +1,27 @@
+@startuml
+title Nhân viên xe (App Soát vé)
+left to right direction
+actor "Nhân viên xe" as A0
+rectangle "Hệ thống TicketBus" {
+  usecase "Mở ca soát vé" as UC14
+  usecase "Bắt đầu, kết thúc chuyến" as UC15
+  usecase "Soát vé" as UC16
+  usecase "Tính giá và trừ ví" as UC52
+  usecase "Soát vé khi mất mạng" as UC17
+  usecase "Thêm trẻ em đi cùng" as UC21
+  usecase "Bán vé lẻ" as UC20
+  usecase "Ghi lượt miễn vé" as UC58
+  usecase "Kết ca soát vé" as UC19
+  usecase "Đồng bộ lượt đã ghi" as UC18
+}
+A0 -- UC14
+A0 -- UC15
+A0 -- UC16
+A0 -- UC20
+A0 -- UC58
+A0 -- UC19
+UC16 ..> UC52 : <<include>>
+UC19 ..> UC18 : <<include>>
+UC17 ..> UC16 : <<extend>>
+UC21 ..> UC16 : <<extend>>
+@enduml

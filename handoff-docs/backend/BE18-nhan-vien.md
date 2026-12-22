@@ -1,0 +1,7 @@
+# BE18 · API App Nhân viên
+
+Thuộc: P13 · Cần trước: BE14, BE15 · Quy tắc chung: [README](README.md)
+
+- Làm: lịch ca, chuyến đã chạy, lương tạm tính, gửi và rút đơn nghỉ, thông báo cho nhân viên ([staff-app](../../docs/04-functions/staff-app.md)). Yêu cầu hỗ trợ dùng API của [BE15](BE15-thong-bao-ho-tro-do-dong.md); duyệt đơn ở [BE14](BE14-lich-chay-dieu-do.md).
+- Token riêng của App Nhân viên, phạm vi hẹp ([08-security](../../docs/08-security/README.md)).
+- Xong khi: đạt tiêu chí của staff-app; token này gọi API soát vé, bán vé, mở ca bị từ chối; đổi đơn giá giữa tháng thì mỗi ca tính theo đơn giá của ngày đó.

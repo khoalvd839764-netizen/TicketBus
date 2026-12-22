@@ -1,0 +1,55 @@
+@startuml
+title Use Case tổng quát
+left to right direction
+actor "Khách vãng lai" as A0
+actor "Khách hàng" as A1
+actor "Nhân viên xe" as A2
+actor "Thu ngân" as A3
+actor "IT đơn vị" as A4
+actor "Dịch vụ định danh" as A5
+actor "Cổng thanh toán" as A6
+actor "Quản lý Trung tâm" as A7
+actor "Admin" as A8
+actor "Quản lý đơn vị" as A9
+rectangle "Hệ thống TicketBus" {
+  usecase "Tra cứu tuyến, giá vé" as Ga
+  usecase "Đăng ký, đăng nhập" as Gb
+  usecase "Quản lý ví, vé kỳ, thẻ" as Gc
+  usecase "Đi xe" as Gd
+  usecase "Khiếu nại, hồ sơ ưu đãi" as Ge
+  usecase "Soát vé, bán vé lẻ" as Gf
+  usecase "Quản lý ca, đối soát tiền" as Gg
+  usecase "Phục vụ khách tại quầy" as Gh
+  usecase "Lịch làm, lương, xin nghỉ" as Gi
+  usecase "Quản lý nhân viên, thiết bị, hỗ trợ" as Gj
+  usecase "Quản lý đơn vị vận tải" as Gk
+  usecase "Quản lý tuyến, giá, lịch chạy" as Gl
+  usecase "Duyệt thay đổi" as Gm
+  usecase "Quản lý tài khoản, nhật ký" as Gn
+  usecase "Báo cáo" as Go
+  usecase "Phân ca, điều độ, xe" as Gp
+}
+A0 -- Ga
+A0 -- Gb
+A1 -- Gc
+A1 -- Gd
+A1 -- Ge
+A2 -- Gf
+A2 -- Gg
+A3 -- Gg
+A3 -- Gh
+A3 -- Gi
+A2 -- Gi
+A4 -- Gj
+A5 -- Gb
+A6 -- Gc
+A7 -- Gk
+A7 -- Gl
+A7 -- Go
+A8 -- Gm
+A8 -- Gn
+A8 -- Go
+A9 -- Go
+A9 -- Gp
+A1 --|> A0
+@enduml
