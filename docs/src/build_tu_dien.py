@@ -68,7 +68,7 @@ OWN = {
     "Routes.ref": "Số hiệu tuyến", "Stops.osm_id": "Mã trên OpenStreetMap", "FareGroupPrices.base_fare": "Giá gốc vé lượt, đồng", "PassPrices.price": "Giá bán, đồng",
     "FareStopBands.from_stops": "Từ số trạm", "FareStopBands.fare": "Giá của bậc, đồng", "TimeBands.start_time": "Giờ bắt đầu", "TimeBands.end_time": "Giờ kết thúc",
     "ShiftAssignments.work_date": "Ngày làm", "ShiftAssignments.start_at": "Giờ bắt đầu dự kiến", "ShiftAssignments.end_at": "Giờ kết thúc dự kiến",
-    "Shifts.opened_at": "Lúc mở ca", "Shifts.closed_at": "Lúc kết ca", "Shifts.clock_offset_ms": "Độ lệch giờ máy so với server lúc mở ca, mili giây", "Shifts.discrepancy_reason": "Lý do lệch tiền",
+    "Shifts.opened_at": "Lúc mở ca", "Shifts.closed_at": "Lúc kết ca", "Shifts.clock_offset_ms": "Độ lệch giờ máy so với server lúc mở ca, mili giây", "Shifts.force_close_reason": "Lý do đóng cưỡng bức, bắt buộc khi có người đóng", "Shifts.discrepancy_reason": "Lý do lệch tiền",
     "PlannedTrips.departure_time": "Giờ xuất bến", "StaffAbsences.from_date": "Nghỉ từ ngày", "StaffAbsences.to_date": "Nghỉ tới ngày",
     "ScanLogs.prev_hmac": "HMAC của sự kiện trước; rỗng với APP_GPS", "ScanLogs.user_id": "Tài khoản bị trừ tiền; rỗng với vé lẻ, CCCD, lượt thủ công",
     "ScanLogs.confirm_lng": "APP_GPS: kinh độ lần đo 2", "ScanLogs.fare_rule_applied": "Bước quyết định giá, vd `PASS`, `TRANSFER`", "ScanLogs.synced_at": "Lúc server nhận", "ScanLogs.qr_issued_at": "Giờ ghi trong mã QR",
@@ -86,7 +86,7 @@ NULLABLE = {
     "WalletTransactions": "scan_log_id shift_id complaint_id payment_order_id pass_id", "PaymentOrders": "settled_at", "PhysicalCards": "managed_by_user_id expiry_date locked_at", "Passes": "activated_at valid_until fare_group_id cancelled_at",
     "CardApplications": "received_by reviewed_by reject_reason reviewed_at", "FareGroupPrices": "valid_to", "PassPrices": "fare_group_id valid_to", "FareStopBands": "to_stops valid_to", "TimeBands": "valid_to", "FarePolicies": "valid_to", "Blacklist": "child_qr_version removed_at",
     "Timetables": "headway_rules valid_to", "PlannedTrips": "arrival_time", "ShiftAssignments": "route_id vehicle_plate duty counter_location override_reason", "StaffAbsences": "reason reviewed_by reject_reason reviewed_at", "PayRates": "valid_to",
-    "Shifts": "route_id vehicle_plate closed_at opening_cash cash_collected cash_received received_by received_in_shift_id resolved_by resolution discrepancy_reason", "Trips": "planned_trip_id ended_at", "VehiclePositions": "trip_id accuracy_m",
+    "Shifts": "route_id vehicle_plate closed_at opening_cash cash_collected cash_received received_by received_in_shift_id resolved_by resolution discrepancy_reason force_closed_by force_close_reason", "Trips": "planned_trip_id ended_at", "VehiclePositions": "trip_id accuracy_m",
     "ScanLogs": "device_seq prev_hmac trip_id vehicle_plate stop_seq stop_source matched_on_id user_id card_id raw_card_uid child_pass_id companion_of_id cccd_hash manual_reason receipt_no qr_nonce qr_issued_at lat lng confirm_lat confirm_lng gps_check bus_distance_m exit_methods pos_result fare_charged fare_rule_applied loss_reason",
     "ReviewFlags": "scan_log_id conclusion reviewed_by reviewed_at", "Complaints": "description reply due_at refund_amount handled_by closed_at",
     "ChangeRequests": "complaint_id company_id before decision_no effective_from reviewed_by reject_reason reviewed_at", "AuditLogs": "actor_id entity_id before after reason reference",
@@ -110,7 +110,7 @@ RULES = """## Ràng buộc nhiều cột
 | `RouteVersions`, `FareGroupPrices`, `FareStopBands`, `PassPrices`, `TimeBands`, `FarePolicies`, `PayRates` | Khoảng ngày không chồng nhau trên cùng đối tượng; bản đã tới ngày hiệu lực thì chỉ được đóng `valid_to`, không sửa giá trị | [change-approval](../04-functions/change-approval.md) |
 | `PassPrices` | `fare_group_id` bắt buộc với `MONTH_ROUTE`; loại khác được để trống | [đặc tả mục 5](../00-dac-ta-tong-quan.md) |
 | `Passes` | `cancelled_at` và `activated_at` không cùng có giá trị; mỗi vé tối đa một bút toán `PASS_REFUND` | [đặc tả mục 5](../00-dac-ta-tong-quan.md) |
-| `Shifts` | Mỗi người tối đa một ca `OPEN`; `received_by` khác `user_id`; `resolved_by` khác `received_by` và `user_id` | [shift-reconciliation](../04-functions/shift-reconciliation.md) |
+| `Shifts` | Mỗi người tối đa một ca `OPEN`; `received_by` khác `user_id`; `resolved_by` khác `received_by` và `user_id`; có `force_closed_by` thì phải có `force_close_reason` và không được `RECONCILED` | [shift-reconciliation](../04-functions/shift-reconciliation.md) |
 | `ShiftAssignments` | Mỗi xe, mỗi khung giờ đúng một `pos_holder` | [staff-app](../04-functions/staff-app.md) |
 | `ScanLogs` | (`device_id`, `device_seq`) không trùng; chỉ `matched_on_id` được sửa | [offline-sync](../04-functions/offline-sync.md) |
 | `ChangeRequests` | `reviewed_by` khác `created_by`; mỗi `target_key` tối đa một yêu cầu `PENDING` | [change-approval](../04-functions/change-approval.md) |

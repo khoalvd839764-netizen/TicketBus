@@ -15,10 +15,9 @@ Nguồn chuẩn: [../00-dac-ta-tong-quan.md – mục 6, 9](../00-dac-ta-tong-qu
 - Demo bản đồ tĩnh: `python3 -m http.server 8000` (cấu hình `demo` trong `.claude/launch.json`), mở `http://localhost:8000/demo/`.
 
 ## Cần làm
-- TODO: `docker-compose.yml`, `.env.example` (chỉ tên biến), `gateway/nginx.conf`.
+- Dựng Docker theo [docker.md](docker.md).
 - TODO: cách build APK (EAS hay build local) và cấu hình địa chỉ gateway cho máy thật trong mạng LAN.
-- TODO: lệnh seed DB cho demo.
 
 ## File con
 
-(chưa có)
+- [docker.md](docker.md): các dịch vụ, cổng, lệnh chạy, sao lưu, chia việc theo gói.

@@ -98,6 +98,7 @@ CREATE TABLE trips (                 -- mã do POS sinh, vì bấm bắt đầu 
   started_at   INTEGER NOT NULL,
   ended_at     INTEGER,
   auto_closed  INTEGER NOT NULL DEFAULT 0,
+  incident     INTEGER NOT NULL DEFAULT 0,  -- xe gặp sự cố giữa chuyến
   current_seq  INTEGER NOT NULL DEFAULT 1,  -- trạm hiện tại
   stop_source  TEXT NOT NULL DEFAULT 'GPS' CHECK (stop_source IN ('GPS','MANUAL'))
 );

@@ -2,7 +2,7 @@
 
 Sinh từ [ERD](../diagrams/erd/erd.md) bằng `python3 docs/src/build_tu_dien.py`; không sửa tay. Sai kiểu, khóa, ghi chú thì sửa ERD; sai ý nghĩa thì sửa trong script.
 
-48 bảng, 417 cột. PK: khóa chính (nhiều cột PK là khóa ghép). FK: khóa ngoại. UK: không trùng. Cột "Trống": có được để trống không.
+48 bảng, 420 cột. PK: khóa chính (nhiều cột PK là khóa ghép). FK: khóa ngoại. UK: không trùng. Cột "Trống": có được để trống không.
 
 ## Đơn vị, người, thiết bị (`identity`)
 
@@ -415,7 +415,7 @@ Tham số chính sách giá.
 | Cột | Kiểu | Khóa | Trống | Ý nghĩa, giá trị |
 |---|---|---|---|---|
 | `id` | uuid | PK | không | Khóa chính |
-| `key` | text |  | không | TRANSFER_MINUTES, CAP_DAY_ENABLED, CAP_WEEK_ENABLED, CAP_DAY_RIDES, CAP_WEEK_RIDES, PASS_ACTIVATE_DAYS, STUDENT_PERCENT, CARD_DEPOSIT, MIN_TOPUP, REFUND_APPROVAL_LIMIT, CHILD_FARE, ELDERLY_FARE, INFANT_MAX_AGE, CHILD_MAX_AGE, ELDERLY_MIN_AGE, CHILD_QR_ENABLED, CHILD_DAILY_LIMIT, CHILD_NO_BALANCE_ACTION, EXIT_METHODS, EXIT_WAIT_SECONDS, EXIT_RADIUS_M, EXIT_MAX_ACCURACY_M, ... |
+| `key` | text |  | không | TRANSFER_MINUTES, CAP_DAY_ENABLED, CAP_WEEK_ENABLED, CAP_DAY_RIDES, CAP_WEEK_RIDES, PASS_ACTIVATE_DAYS, STUDENT_PERCENT, CARD_DEPOSIT, CARD_CASH_REFUND_LIMIT, MIN_TOPUP, REFUND_APPROVAL_LIMIT, CHILD_FARE, ELDERLY_FARE, INFANT_MAX_AGE, CHILD_MAX_AGE, ELDERLY_MIN_AGE, CHILD_QR_ENABLED, CHILD_DAILY_LIMIT, CHILD_NO_BALANCE_ACTION, EXIT_METHODS, EXIT_WAIT_SECONDS, EXIT_RADIUS_M, EXIT_MAX_ACCURACY_M, ... |
 | `value` | text |  | không | Giá trị, đọc theo `key` |
 | `valid_from` | date |  | không | Ngày bắt đầu hiệu lực |
 | `valid_to` | date |  | có | Ngày hết hiệu lực; rỗng = chưa có hạn |
@@ -567,6 +567,8 @@ Ca thực tế trên POS hoặc quầy.
 | `resolved_by` | uuid | FK → `Users` | có | xử lý lệch, khác received_by |
 | `resolution` | text |  | có | Cách xử lý. PAID_BACK, MISCOUNT, COMPANY_BEARS |
 | `discrepancy_reason` | text |  | có | Lý do lệch tiền |
+| `force_closed_by` | uuid | FK → `Users` | có | Quản lý đơn vị đóng ca cưỡng bức; rỗng = kết ca bình thường |
+| `force_close_reason` | text |  | có | Lý do đóng cưỡng bức, bắt buộc khi có người đóng |
 | `status` | text |  | không | Trạng thái. OPEN, CLOSED, RECONCILED, DISCREPANCY |
 
 ### `Trips`
@@ -581,6 +583,7 @@ Chuyến đã chạy.
 | `started_at` | timestamptz |  | không | Lúc bắt đầu |
 | `ended_at` | timestamptz |  | có | Lúc kết thúc |
 | `auto_closed` | boolean |  | không | quên bấm, tự đóng sau 3 giờ |
+| `incident` | boolean |  | không | xe hỏng giữa chuyến, khách chuyển sang xe khác |
 
 ### `VehiclePositions`
 Vị trí xe, giữ 35 ngày.
@@ -618,7 +621,7 @@ Từng lượt lên, xuống xe; chỉ thêm.
 | `child_pass_id` | uuid | FK → `ChildPasses` | có | chỉ CHILD_QR |
 | `companion_of_id` | uuid | FK → `ScanLogs` | có | COMPANION: lượt của phụ huynh |
 | `cccd_hash` | text |  | có | chỉ CCCD |
-| `manual_reason` | text |  | có | chỉ MANUAL_FREE |
+| `manual_reason` | text |  | có | chỉ MANUAL_FREE: UNDER_AGE, ELDERLY_VNEID, CCCD_UNREADABLE, VEHICLE_TRANSFER (không tính sản lượng), OTHER |
 | `receipt_no` | text |  | có | vé lẻ |
 | `qr_nonce` | text |  | có | QR: phát hiện một mã dùng trên hai xe |
 | `qr_issued_at` | timestamptz |  | có | Giờ ghi trong mã QR |
@@ -733,7 +736,7 @@ Nhật ký thao tác, chỉ thêm.
 | `RouteVersions`, `FareGroupPrices`, `FareStopBands`, `PassPrices`, `TimeBands`, `FarePolicies`, `PayRates` | Khoảng ngày không chồng nhau trên cùng đối tượng; bản đã tới ngày hiệu lực thì chỉ được đóng `valid_to`, không sửa giá trị | [change-approval](../04-functions/change-approval.md) |
 | `PassPrices` | `fare_group_id` bắt buộc với `MONTH_ROUTE`; loại khác được để trống | [đặc tả mục 5](../00-dac-ta-tong-quan.md) |
 | `Passes` | `cancelled_at` và `activated_at` không cùng có giá trị; mỗi vé tối đa một bút toán `PASS_REFUND` | [đặc tả mục 5](../00-dac-ta-tong-quan.md) |
-| `Shifts` | Mỗi người tối đa một ca `OPEN`; `received_by` khác `user_id`; `resolved_by` khác `received_by` và `user_id` | [shift-reconciliation](../04-functions/shift-reconciliation.md) |
+| `Shifts` | Mỗi người tối đa một ca `OPEN`; `received_by` khác `user_id`; `resolved_by` khác `received_by` và `user_id`; có `force_closed_by` thì phải có `force_close_reason` và không được `RECONCILED` | [shift-reconciliation](../04-functions/shift-reconciliation.md) |
 | `ShiftAssignments` | Mỗi xe, mỗi khung giờ đúng một `pos_holder` | [staff-app](../04-functions/staff-app.md) |
 | `ScanLogs` | (`device_id`, `device_seq`) không trùng; chỉ `matched_on_id` được sửa | [offline-sync](../04-functions/offline-sync.md) |
 | `ChangeRequests` | `reviewed_by` khác `created_by`; mỗi `target_key` tối đa một yêu cầu `PENDING` | [change-approval](../04-functions/change-approval.md) |

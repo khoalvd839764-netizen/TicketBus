@@ -402,7 +402,7 @@ erDiagram
     }
     FarePolicies {
         uuid id PK
-        string key "TRANSFER_MINUTES | CAP_DAY_ENABLED | CAP_WEEK_ENABLED | CAP_DAY_RIDES | CAP_WEEK_RIDES | PASS_ACTIVATE_DAYS | STUDENT_PERCENT | CARD_DEPOSIT | MIN_TOPUP | REFUND_APPROVAL_LIMIT | CHILD_FARE | ELDERLY_FARE | INFANT_MAX_AGE | CHILD_MAX_AGE | ELDERLY_MIN_AGE | CHILD_QR_ENABLED | CHILD_DAILY_LIMIT | CHILD_NO_BALANCE_ACTION | EXIT_METHODS | EXIT_WAIT_SECONDS | EXIT_RADIUS_M | EXIT_MAX_ACCURACY_M | ..."
+        string key "TRANSFER_MINUTES | CAP_DAY_ENABLED | CAP_WEEK_ENABLED | CAP_DAY_RIDES | CAP_WEEK_RIDES | PASS_ACTIVATE_DAYS | STUDENT_PERCENT | CARD_DEPOSIT | CARD_CASH_REFUND_LIMIT | MIN_TOPUP | REFUND_APPROVAL_LIMIT | CHILD_FARE | ELDERLY_FARE | INFANT_MAX_AGE | CHILD_MAX_AGE | ELDERLY_MIN_AGE | CHILD_QR_ENABLED | CHILD_DAILY_LIMIT | CHILD_NO_BALANCE_ACTION | EXIT_METHODS | EXIT_WAIT_SECONDS | EXIT_RADIUS_M | EXIT_MAX_ACCURACY_M | ..."
         string value
         date valid_from
         date valid_to
@@ -443,6 +443,8 @@ erDiagram
         uuid resolved_by FK "xử lý lệch, khác received_by"
         string resolution "PAID_BACK | MISCOUNT | COMPANY_BEARS"
         string discrepancy_reason
+        uuid force_closed_by FK "Quản lý đơn vị đóng ca cưỡng bức; rỗng = kết ca bình thường"
+        string force_close_reason
         string status "OPEN | CLOSED | RECONCILED | DISCREPANCY"
     }
     Timetables {
@@ -506,6 +508,7 @@ erDiagram
         timestamptz started_at
         timestamptz ended_at
         bool auto_closed "quên bấm, tự đóng sau 3 giờ"
+        bool incident "xe hỏng giữa chuyến, khách chuyển sang xe khác"
     }
     ScanLogs {
         uuid id PK "UUIDv7 từ POS, hoặc từ app với APP_GPS"
@@ -525,7 +528,7 @@ erDiagram
         uuid child_pass_id FK "chỉ CHILD_QR"
         uuid companion_of_id FK "COMPANION: lượt của phụ huynh"
         string cccd_hash "chỉ CCCD"
-        string manual_reason "chỉ MANUAL_FREE"
+        string manual_reason "chỉ MANUAL_FREE: UNDER_AGE | ELDERLY_VNEID | CCCD_UNREADABLE | VEHICLE_TRANSFER (không tính sản lượng) | OTHER"
         string receipt_no "vé lẻ"
         string qr_nonce "QR: phát hiện một mã dùng trên hai xe"
         timestamptz qr_issued_at
