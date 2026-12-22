@@ -1,6 +1,6 @@
 # Functions
 
-Trạng thái: đã viết đặc tả cho mọi chức năng chính (2026-12-20); đăng ký/eKYC, mua vé kỳ, bản đồ chưa có file riêng.
+Trạng thái: đã viết đặc tả cho mọi chức năng chính (2026-12-22, đã bổ sung đăng ký/eKYC, mua vé kỳ, bản đồ tuyến & độ đông).
 
 Nguồn chuẩn: [../00-dac-ta-tong-quan.md – mục 2, 4, 5](../00-dac-ta-tong-quan.md).
 
@@ -33,9 +33,10 @@ Nguồn chuẩn: [../00-dac-ta-tong-quan.md – mục 2, 4, 5](../00-dac-ta-tong
 ## Mỗi chức năng một file
 Tên `docs/04-functions/<slug>.md`, gồm: đầu vào, đầu ra, luồng chính, trường hợp lỗi, tiêu chí nghiệm thu. Sơ đồ tuần tự đặt ở `docs/diagrams/sequence/`.
 
-TODO: file riêng cho đăng ký/eKYC, mua vé kỳ, bản đồ tuyến & độ đông.
-
 ## File con
+- [auth-ekyc.md](auth-ekyc.md): đăng ký, đăng nhập (OTP / mật khẩu / phiên), đổi máy, đặt lại mật khẩu và eKYC giả lập.
+- [pass-purchase.md](pass-purchase.md): mua vé ngày/tuần/tháng, kích hoạt, hủy hoàn 100% và lượt offline về sau.
+- [route-map-crowding.md](route-map-crowding.md): tra cứu tuyến, bản đồ, ngưỡng độ đông Vắng/Vừa/Đông và đánh giá chuyến.
 - [scan-ticket.md](scan-ticket.md): soát vé trên POS (QR, NFC, CCCD, vé lẻ, lượt thủ công).
 - [offline-sync.md](offline-sync.md): đồng bộ xuống/lên, server xử lý sự kiện, phát hiện gian lận.
 - [fare-calculation.md](fare-calculation.md): tính giá một lượt, trường hợp biên.
