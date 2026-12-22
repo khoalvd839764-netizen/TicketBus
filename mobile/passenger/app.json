@@ -1,0 +1,17 @@
+{
+  "expo": {
+    "name": "TicketBus Hành khách",
+    "slug": "ticketbus-passenger",
+    "version": "0.1.0",
+    "scheme": "ticketbus-passenger",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "android": {
+      "package": "vn.ticketbus.passenger",
+      "adaptiveIcon": {
+        "backgroundColor": "#075B3C"
+      }
+    },
+    "plugins": ["expo-router"]
+  }
+}

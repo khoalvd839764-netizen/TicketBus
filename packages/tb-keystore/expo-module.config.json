@@ -1,0 +1,6 @@
+{
+  "platforms": ["android"],
+  "android": {
+    "modules": ["vn.ticketbus.keystore.TbKeystoreModule"]
+  }
+}

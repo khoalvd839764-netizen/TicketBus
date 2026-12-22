@@ -81,4 +81,4 @@ Font tải riêng: Be Vietnam Pro, Saira SemiCondensed, Barlow. Mã QR trên Fig
 
 ## File con
 
-(chưa có)
+- [tuong-phan-wcag.md](tuong-phan-wcag.md): kết quả đo tương phản WCAG 2.1 (`NFR15`) cho bảng màu `packages/tokens`.

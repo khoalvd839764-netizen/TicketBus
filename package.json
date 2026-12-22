@@ -1,0 +1,27 @@
+{
+  "name": "ticketbus-workspace",
+  "private": true,
+  "workspaces": [
+    "packages/*",
+    "mobile/passenger",
+    "mobile/pos",
+    "web/admin"
+  ],
+  "scripts": {
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "lint": "eslint packages web/admin/src mobile/passenger/src mobile/pos/src --ext .ts,.tsx",
+    "format": "prettier --write \"packages/**/*.{ts,tsx,json}\" \"web/admin/src/**/*.{ts,tsx,css}\" \"mobile/*/src/**/*.{ts,tsx}\"",
+    "web:dev": "npm --workspace=web/admin run dev",
+    "web:build": "npm --workspace=web/admin run build"
+  },
+  "devDependencies": {
+    "@typescript-eslint/eslint-plugin": "^8.18.0",
+    "@typescript-eslint/parser": "^8.18.0",
+    "eslint": "^8.57.1",
+    "prettier": "^3.4.2",
+    "typescript": "^5.7.2"
+  },
+  "dependencies": {
+    "query-string": "^7.1.3"
+  }
+}

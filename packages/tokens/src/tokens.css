@@ -1,0 +1,38 @@
+:root {
+  --mau-xanh-xe-buyt: #075B3C;
+  --mau-xanh-dong-co: #06281C;
+  --mau-vang-dong: #E9B44C;
+  --mau-trang-nga: #FFFDF7;
+  --mau-muc: #13241B;
+  --mau-chu-phu: #4D5F55;
+  --mau-duong-ke: #CBD6CD;
+  --mau-khoi-nen: #EDF3EC;
+  --mau-hop-le: #15803D;
+  --mau-tu-choi: #B91C1C;
+  --mau-da-quet: #FACC15;
+  --mau-mat-mang: #59646B;
+  --nhan-tot-nen: #DCF3E3;
+  --nhan-tot-chu: #15803D;
+  --nhan-cho-nen: #FDEEC8;
+  --nhan-cho-chu: #7A4F00;
+  --nhan-xau-nen: #FBE0DF;
+  --nhan-xau-chu: #B91C1C;
+  --nhan-trung-tinh-nen: #EDF3EC;
+  --nhan-trung-tinh-chu: #4D5F55;
+  --font-chu: "Be Vietnam Pro", sans-serif;
+  --font-so: "Saira SemiCondensed", sans-serif;
+  --font-thuong-hieu: "Barlow", sans-serif;
+  --cach-4: 4px;
+  --cach-8: 8px;
+  --cach-12: 12px;
+  --cach-16: 16px;
+  --cach-20: 20px;
+  --cach-24: 24px;
+  --bo-kinh: 52px;
+  --bo-tam-noi-dung: 32px;
+  --bo-nut: 18px;
+  --bo-o-nhap: 16px;
+  --bo-bang-so-tuyen: 10px;
+  --bo-nhan: 10px;
+  --vien-kinh: linear-gradient(135deg, #F7D180, #B88033, #F5C975);
+}

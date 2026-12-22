@@ -1,0 +1,17 @@
+{
+  "expo": {
+    "name": "TicketBus Soát vé POS",
+    "slug": "ticketbus-pos",
+    "version": "0.1.0",
+    "scheme": "ticketbus-pos",
+    "orientation": "portrait",
+    "userInterfaceStyle": "dark",
+    "android": {
+      "package": "vn.ticketbus.pos",
+      "adaptiveIcon": {
+        "backgroundColor": "#06281C"
+      }
+    },
+    "plugins": ["expo-router"]
+  }
+}

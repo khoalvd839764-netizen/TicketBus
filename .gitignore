@@ -1,2 +1,19 @@
-config.js
+# TicketBus Frontend Workspaces (FE00)
+# Ignore build outputs, caches, local env
 .env
+config.js
+backups/
+node_modules/
+dist/
+.expo/
+/mobile/*/android/
+/mobile/*/ios/
+packages/*/android/build/
+packages/*/android/.gradle/
+*.apk
+*.aab
+.turbo/
+coverage/
+__pycache__/
+*.pyc
+.pytest_cache/
