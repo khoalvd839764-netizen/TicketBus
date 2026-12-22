@@ -1,0 +1,5380 @@
+{
+ "attribution": "© OpenStreetMap contributors (ODbL)",
+ "routes": [
+  {
+   "network": "Xe buýt Thành phố Hồ Chí Minh",
+   "ref": "01",
+   "direction": "OUT",
+   "osm_relation_id": 13753989,
+   "from": "Ga Ba Son",
+   "to": "Bến xe buýt Chợ Lớn",
+   "length_km": 8.3,
+   "stops": [
+    {
+     "seq": 1,
+     "osm_id": 13619847101,
+     "name": "Điểm đầu cuối Nguyễn Siêu",
+     "name_from_osm": true,
+     "lat": 10.7799853,
+     "lng": 106.706441,
+     "km": 0.0
+    },
+    {
+     "seq": 2,
+     "osm_id": 13619847102,
+     "name": "Ngô Văn Năm",
+     "name_from_osm": true,
+     "lat": 10.7798383,
+     "lng": 106.707644,
+     "km": 0.213
+    },
+    {
+     "seq": 3,
+     "osm_id": 3016612589,
+     "name": "Bảo tàng Tôn Đức Thắng",
+     "name_from_osm": true,
+     "lat": 10.7776675,
+     "lng": 106.7070246,
+     "km": 0.462
+    },
+    {
+     "seq": 4,
+     "osm_id": 3124681592,
+     "name": "Bến Bạch Đằng",
+     "name_from_osm": true,
+     "lat": 10.7733704,
+     "lng": 106.7063876,
+     "km": 1.025
+    },
+    {
+     "seq": 5,
+     "osm_id": 7520799030,
+     "name": "Cục Hải quan Thành phố",
+     "name_from_osm": true,
+     "lat": 10.7708759,
+     "lng": 106.7055179,
+     "km": 1.387
+    },
+    {
+     "seq": 6,
+     "osm_id": 9468454790,
+     "name": "Chợ Cũ",
+     "name_from_osm": true,
+     "lat": 10.7709914,
+     "lng": 106.7030831,
+     "km": 1.654
+    },
+    {
+     "seq": 7,
+     "osm_id": 9468454791,
+     "name": "Trường Cao đẳng Kỹ thuật Cao Thắng",
+     "name_from_osm": true,
+     "lat": 10.7710549,
+     "lng": 106.7018406,
+     "km": 1.79
+    },
+    {
+     "seq": 8,
+     "osm_id": 9402954187,
+     "name": "Trạm trung chuyển Hàm Nghi",
+     "name_from_osm": true,
+     "lat": 10.771049,
+     "lng": 106.6994948,
+     "km": 2.048
+    },
+    {
+     "seq": 9,
+     "osm_id": 11753277684,
+     "name": "Trường Ernst Thälmann",
+     "name_from_osm": true,
+     "lat": 10.7687864,
+     "lng": 106.6959537,
+     "km": 2.578
+    },
+    {
+     "seq": 10,
+     "osm_id": 5423964121,
+     "name": "Ký túc xá Trần Hưng Đạo",
+     "name_from_osm": true,
+     "lat": 10.7674317,
+     "lng": 106.6947718,
+     "km": 2.776
+    },
+    {
+     "seq": 11,
+     "osm_id": 5423964222,
+     "name": "Rạp phim Trần Hưng Đạo",
+     "name_from_osm": true,
+     "lat": 10.7658046,
+     "lng": 106.6933395,
+     "km": 3.014
+    },
+    {
+     "seq": 12,
+     "osm_id": 11753277685,
+     "name": "Bệnh viện Răng Hàm Mặt",
+     "name_from_osm": true,
+     "lat": 10.7639299,
+     "lng": 106.6917049,
+     "km": 3.288
+    },
+    {
+     "seq": 13,
+     "osm_id": 9468454792,
+     "name": "Trần Đình Xu",
+     "name_from_osm": true,
+     "lat": 10.762287,
+     "lng": 106.6902514,
+     "km": 3.53
+    },
+    {
+     "seq": 14,
+     "osm_id": 6315671616,
+     "name": "Tổng Công ty Samco",
+     "name_from_osm": true,
+     "lat": 10.7594652,
+     "lng": 106.6877808,
+     "km": 3.942
+    },
+    {
+     "seq": 15,
+     "osm_id": 6315672801,
+     "name": "Chợ Nancy",
+     "name_from_osm": true,
+     "lat": 10.7574579,
+     "lng": 106.6860184,
+     "km": 4.236
+    },
+    {
+     "seq": 16,
+     "osm_id": 3124681921,
+     "name": "Nguyễn Biểu",
+     "name_from_osm": true,
+     "lat": 10.7558691,
+     "lng": 106.6828285,
+     "km": 4.644
+    },
+    {
+     "seq": 17,
+     "osm_id": 3124681597,
+     "name": "Trường Cao đẳng Kinh Tế Đối ngoại",
+     "name_from_osm": true,
+     "lat": 10.7555901,
+     "lng": 106.6818025,
+     "km": 4.76
+    },
+    {
+     "seq": 18,
+     "osm_id": 3124681595,
+     "name": "Trần Bình Trọng",
+     "name_from_osm": true,
+     "lat": 10.7550599,
+     "lng": 106.6798312,
+     "km": 4.983
+    },
+    {
+     "seq": 19,
+     "osm_id": 11753277686,
+     "name": "Bệnh viện Chấn thương Chỉnh hình",
+     "name_from_osm": true,
+     "lat": 10.754642,
+     "lng": 106.6782626,
+     "km": 5.161
+    },
+    {
+     "seq": 20,
+     "osm_id": 9470342579,
+     "name": "Rạp Đồng Tháp",
+     "name_from_osm": true,
+     "lat": 10.7540721,
+     "lng": 106.6761356,
+     "km": 5.402
+    },
+    {
+     "seq": 21,
+     "osm_id": 11753277687,
+     "name": "Rạp Đống Đa",
+     "name_from_osm": true,
+     "lat": 10.7535845,
+     "lng": 106.6743347,
+     "km": 5.606
+    },
+    {
+     "seq": 22,
+     "osm_id": 3160548762,
+     "name": "Đồng Khánh",
+     "name_from_osm": true,
+     "lat": 10.7529592,
+     "lng": 106.6716225,
+     "km": 5.912
+    },
+    {
+     "seq": 23,
+     "osm_id": 3150110712,
+     "name": "Nhà Văn hóa Quận 5",
+     "name_from_osm": true,
+     "lat": 10.7530168,
+     "lng": 106.6685648,
+     "km": 6.336
+    },
+    {
+     "seq": 24,
+     "osm_id": 9470342578,
+     "name": "Ngô Quyền",
+     "name_from_osm": true,
+     "lat": 10.7524656,
+     "lng": 106.6661778,
+     "km": 6.616
+    },
+    {
+     "seq": 25,
+     "osm_id": 3160545659,
+     "name": "Đường Tản Đà",
+     "name_from_osm": true,
+     "lat": 10.7522729,
+     "lng": 106.6637774,
+     "km": 6.879
+    },
+    {
+     "seq": 26,
+     "osm_id": 9470667880,
+     "name": "Triệu Quang Phục",
+     "name_from_osm": true,
+     "lat": 10.7520828,
+     "lng": 106.6604464,
+     "km": 7.245
+    },
+    {
+     "seq": 27,
+     "osm_id": 4614188879,
+     "name": "Bưu điện Quận 5",
+     "name_from_osm": true,
+     "lat": 10.7512547,
+     "lng": 106.6589339,
+     "km": 7.502
+    },
+    {
+     "seq": 28,
+     "osm_id": 9042277025,
+     "name": "Hải Thượng Lãn Ông",
+     "name_from_osm": true,
+     "lat": 10.7509397,
+     "lng": 106.658553,
+     "km": 7.603
+    },
+    {
+     "seq": 29,
+     "osm_id": 9042277026,
+     "name": "Chợ Kim Biên",
+     "name_from_osm": true,
+     "lat": 10.7511239,
+     "lng": 106.6550492,
+     "km": 7.987
+    },
+    {
+     "seq": 30,
+     "osm_id": 11753277688,
+     "name": "Bến xe buýt Chợ Lớn",
+     "name_from_osm": true,
+     "lat": 10.7513403,
+     "lng": 106.6526763,
+     "km": 8.29
+    }
+   ]
+  },
+  {
+   "network": "Xe buýt Thành phố Hồ Chí Minh",
+   "ref": "01",
+   "direction": "BACK",
+   "osm_relation_id": 13754241,
+   "from": "Bến xe Chợ Lớn",
+   "to": "Ga Ba Son",
+   "length_km": 10.5,
+   "stops": [
+    {
+     "seq": 1,
+     "osm_id": 11753277688,
+     "name": "Bến xe buýt Chợ Lớn",
+     "name_from_osm": true,
+     "lat": 10.7513403,
+     "lng": 106.6526763,
+     "km": 0.0
+    },
+    {
+     "seq": 2,
+     "osm_id": 9042278313,
+     "name": "Chu Văn An",
+     "name_from_osm": true,
+     "lat": 10.7501907,
+     "lng": 106.6524502,
+     "km": 0.466
+    },
+    {
+     "seq": 3,
+     "osm_id": 9042278316,
+     "name": "Chợ Kim Biên",
+     "name_from_osm": true,
+     "lat": 10.750686,
+     "lng": 106.6550066,
+     "km": 0.755
+    },
+    {
+     "seq": 4,
+     "osm_id": 4614188880,
+     "name": "Bưu điện Quận 5",
+     "name_from_osm": true,
+     "lat": 10.7512714,
+     "lng": 106.6591885,
+     "km": 1.297
+    },
+    {
+     "seq": 5,
+     "osm_id": 2392398232,
+     "name": "Rạp Đại Quang",
+     "name_from_osm": true,
+     "lat": 10.7524128,
+     "lng": 106.6589436,
+     "km": 1.429
+    },
+    {
+     "seq": 6,
+     "osm_id": 9470667882,
+     "name": "Lương Nhữ Học",
+     "name_from_osm": true,
+     "lat": 10.7529576,
+     "lng": 106.6604011,
+     "km": 1.673
+    },
+    {
+     "seq": 7,
+     "osm_id": 3116339930,
+     "name": "Triệu Quang Phục",
+     "name_from_osm": true,
+     "lat": 10.7530923,
+     "lng": 106.6620547,
+     "km": 1.854
+    },
+    {
+     "seq": 8,
+     "osm_id": 11753277690,
+     "name": "Đại học Sư phạm Thể dục thể thao",
+     "name_from_osm": true,
+     "lat": 10.753366,
+     "lng": 106.6635247,
+     "km": 2.018
+    },
+    {
+     "seq": 9,
+     "osm_id": 3116339932,
+     "name": "Siêu thị Điện máy Chợ Lớn",
+     "name_from_osm": true,
+     "lat": 10.753628,
+     "lng": 106.6648542,
+     "km": 2.166
+    },
+    {
+     "seq": 10,
+     "osm_id": 9470667885,
+     "name": "Ngô Quyền",
+     "name_from_osm": true,
+     "lat": 10.7540079,
+     "lng": 106.6668707,
+     "km": 2.39
+    },
+    {
+     "seq": 11,
+     "osm_id": 3116339937,
+     "name": "Chung cư Nguyễn Trãi",
+     "name_from_osm": true,
+     "lat": 10.7542703,
+     "lng": 106.6681713,
+     "km": 2.535
+    },
+    {
+     "seq": 12,
+     "osm_id": 11811380965,
+     "name": "Bệnh viện Nguyễn Tri Phương",
+     "name_from_osm": true,
+     "lat": 10.7546862,
+     "lng": 106.6701618,
+     "km": 2.758
+    },
+    {
+     "seq": 13,
+     "osm_id": 4621858713,
+     "name": "Trần Phú",
+     "name_from_osm": true,
+     "lat": 10.7552328,
+     "lng": 106.6729689,
+     "km": 3.071
+    },
+    {
+     "seq": 14,
+     "osm_id": 4621858714,
+     "name": "Bệnh viện Nguyễn Trãi",
+     "name_from_osm": true,
+     "lat": 10.7559022,
+     "lng": 106.6751923,
+     "km": 3.325
+    },
+    {
+     "seq": 15,
+     "osm_id": 3160548850,
+     "name": "Bệnh viện Chấn thương Chỉnh Hình",
+     "name_from_osm": true,
+     "lat": 10.7544485,
+     "lng": 106.6781909,
+     "km": 3.857
+    },
+    {
+     "seq": 16,
+     "osm_id": 9470667888,
+     "name": "Trần Bình Trọng",
+     "name_from_osm": true,
+     "lat": 10.7551551,
+     "lng": 106.68083,
+     "km": 4.156
+    },
+    {
+     "seq": 17,
+     "osm_id": 3160554145,
+     "name": "Nguyễn Biểu",
+     "name_from_osm": true,
+     "lat": 10.7560844,
+     "lng": 106.6843556,
+     "km": 4.555
+    },
+    {
+     "seq": 18,
+     "osm_id": 3160554147,
+     "name": "Chợ Nancy",
+     "name_from_osm": true,
+     "lat": 10.757051,
+     "lng": 106.68587,
+     "km": 4.758
+    },
+    {
+     "seq": 19,
+     "osm_id": 4884593221,
+     "name": "Tổng Công ty Samco",
+     "name_from_osm": true,
+     "lat": 10.7596994,
+     "lng": 106.6881941,
+     "km": 5.145
+    },
+    {
+     "seq": 20,
+     "osm_id": 9470667889,
+     "name": "Phòng Cảnh sát Phòng cháy Chữa cháy",
+     "name_from_osm": true,
+     "lat": 10.760673,
+     "lng": 106.6890393,
+     "km": 5.287
+    },
+    {
+     "seq": 21,
+     "osm_id": 5417843026,
+     "name": "Hồ Hào Hớn",
+     "name_from_osm": true,
+     "lat": 10.7624011,
+     "lng": 106.6905879,
+     "km": 5.543
+    },
+    {
+     "seq": 22,
+     "osm_id": 11753277693,
+     "name": "Bệnh viện Răng Hàm Mặt",
+     "name_from_osm": true,
+     "lat": 10.7636355,
+     "lng": 106.6916529,
+     "km": 5.722
+    },
+    {
+     "seq": 23,
+     "osm_id": 12212047755,
+     "name": "Rạp Trần Hưng Đạo",
+     "name_from_osm": true,
+     "lat": 10.7648329,
+     "lng": 106.6926828,
+     "km": 5.896
+    },
+    {
+     "seq": 24,
+     "osm_id": 11753277694,
+     "name": "Ký túc xã Trần Hưng Đạo",
+     "name_from_osm": true,
+     "lat": 10.7671569,
+     "lng": 106.6947089,
+     "km": 6.235
+    },
+    {
+     "seq": 25,
+     "osm_id": 6315351599,
+     "name": "Nguyễn Kim",
+     "name_from_osm": true,
+     "lat": 10.7683789,
+     "lng": 106.6957937,
+     "km": 6.415
+    },
+    {
+     "seq": 26,
+     "osm_id": 9402954176,
+     "name": "Trạm trung chuyển Hàm Nghi",
+     "name_from_osm": true,
+     "lat": 10.7709257,
+     "lng": 106.7008574,
+     "km": 7.128
+    },
+    {
+     "seq": 27,
+     "osm_id": 9470667890,
+     "name": "Nam Kỳ Khởi Nghĩa",
+     "name_from_osm": true,
+     "lat": 10.7708611,
+     "lng": 106.7015057,
+     "km": 7.199
+    },
+    {
+     "seq": 28,
+     "osm_id": 6315672832,
+     "name": "Giao lộ Hàm Nghi - Tôn Thất Đạm",
+     "name_from_osm": true,
+     "lat": 10.7707776,
+     "lng": 106.7030582,
+     "km": 7.369
+    },
+    {
+     "seq": 29,
+     "osm_id": 7520799016,
+     "name": "Hồ Tùng Mậu",
+     "name_from_osm": true,
+     "lat": 10.7707209,
+     "lng": 106.7040322,
+     "km": 7.476
+    },
+    {
+     "seq": 30,
+     "osm_id": 5416310315,
+     "name": "Bến Bạch Đằng",
+     "name_from_osm": true,
+     "lat": 10.774068,
+     "lng": 106.7066444,
+     "km": 8.294
+    },
+    {
+     "seq": 31,
+     "osm_id": 11793308592,
+     "name": "Bảo tàng Tôn Đức Thắng",
+     "name_from_osm": true,
+     "lat": 10.7772275,
+     "lng": 106.707092,
+     "km": 8.649
+    },
+    {
+     "seq": 32,
+     "osm_id": 11775484747,
+     "name": "Ba Son",
+     "name_from_osm": true,
+     "lat": 10.7818263,
+     "lng": 106.7071024,
+     "km": 9.219
+    },
+    {
+     "seq": 33,
+     "osm_id": 11771724348,
+     "name": "TTTM Sài Gòn",
+     "name_from_osm": true,
+     "lat": 10.7842885,
+     "lng": 106.7043223,
+     "km": 9.629
+    },
+    {
+     "seq": 34,
+     "osm_id": 11775511384,
+     "name": "TTTM Sài Gòn",
+     "name_from_osm": true,
+     "lat": 10.7838212,
+     "lng": 106.7043628,
+     "km": 9.85
+    },
+    {
+     "seq": 35,
+     "osm_id": 11775484746,
+     "name": "Ba Son",
+     "name_from_osm": true,
+     "lat": 10.7815207,
+     "lng": 106.7068305,
+     "km": 10.222
+    },
+    {
+     "seq": 36,
+     "osm_id": 13619847101,
+     "name": "Điểm đầu cuối Nguyễn Siêu",
+     "name_from_osm": true,
+     "lat": 10.7799853,
+     "lng": 106.706441,
+     "km": 10.473
+    }
+   ]
+  },
+  {
+   "network": "Xe buýt Thành phố Hồ Chí Minh",
+   "ref": "08",
+   "direction": "OUT",
+   "osm_relation_id": 17376396,
+   "from": "Bến xe Quận 8",
+   "to": "Đại học Quốc gia",
+   "length_km": 34.9,
+   "stops": [
+    {
+     "seq": 1,
+     "osm_id": 9593196272,
+     "name": "Bến xe buýt Quận 8",
+     "name_from_osm": true,
+     "lat": 10.7338571,
+     "lng": 106.6566796,
+     "km": 0.0
+    },
+    {
+     "seq": 2,
+     "osm_id": 3116882960,
+     "name": "Bùi Minh Trực",
+     "name_from_osm": true,
+     "lat": 10.7363198,
+     "lng": 106.6562656,
+     "km": 0.331
+    },
+    {
+     "seq": 3,
+     "osm_id": 3116882962,
+     "name": "Cầu Nhị Thiên Đường",
+     "name_from_osm": true,
+     "lat": 10.7386398,
+     "lng": 106.6563329,
+     "km": 0.588
+    },
+    {
+     "seq": 4,
+     "osm_id": 11755528581,
+     "name": "Tùng Thiện Vương",
+     "name_from_osm": true,
+     "lat": 10.7445746,
+     "lng": 106.6568379,
+     "km": 1.334
+    },
+    {
+     "seq": 5,
+     "osm_id": 3116882966,
+     "name": "Chợ Xóm Củi",
+     "name_from_osm": true,
+     "lat": 10.7461307,
+     "lng": 106.6597469,
+     "km": 1.696
+    },
+    {
+     "seq": 6,
+     "osm_id": 4614188880,
+     "name": "Bưu điện Quận 5",
+     "name_from_osm": true,
+     "lat": 10.7512714,
+     "lng": 106.6591885,
+     "km": 2.723
+    },
+    {
+     "seq": 7,
+     "osm_id": 2392398232,
+     "name": "Rạp Đại Quang",
+     "name_from_osm": true,
+     "lat": 10.7524128,
+     "lng": 106.6589436,
+     "km": 2.855
+    },
+    {
+     "seq": 8,
+     "osm_id": 4615972579,
+     "name": "Bệnh viện Chợ Rẫy",
+     "name_from_osm": true,
+     "lat": 10.7545142,
+     "lng": 106.6590882,
+     "km": 3.163
+    },
+    {
+     "seq": 9,
+     "osm_id": 3116882975,
+     "name": "Bệnh viện Hùng Vương",
+     "name_from_osm": true,
+     "lat": 10.7575239,
+     "lng": 106.6618809,
+     "km": 3.801
+    },
+    {
+     "seq": 10,
+     "osm_id": 3116882976,
+     "name": "CoopMart Lý Thường Kiệt",
+     "name_from_osm": true,
+     "lat": 10.7595951,
+     "lng": 106.661237,
+     "km": 4.04
+    },
+    {
+     "seq": 11,
+     "osm_id": 3116882980,
+     "name": "Điện lực Phú Thọ",
+     "name_from_osm": true,
+     "lat": 10.7651927,
+     "lng": 106.6596828,
+     "km": 4.683
+    },
+    {
+     "seq": 12,
+     "osm_id": 9751137180,
+     "name": "Nhà thi đấu Phú Thọ",
+     "name_from_osm": true,
+     "lat": 10.7674497,
+     "lng": 106.6590935,
+     "km": 4.941
+    },
+    {
+     "seq": 13,
+     "osm_id": 3116882983,
+     "name": "Bệnh viện Trưng Vương",
+     "name_from_osm": true,
+     "lat": 10.7697048,
+     "lng": 106.6584645,
+     "km": 5.2
+    },
+    {
+     "seq": 14,
+     "osm_id": 5242148773,
+     "name": "Đại học Bách Khoa",
+     "name_from_osm": true,
+     "lat": 10.772539,
+     "lng": 106.6576534,
+     "km": 5.526
+    },
+    {
+     "seq": 15,
+     "osm_id": 3116882987,
+     "name": "Bưu điện Phú Thọ",
+     "name_from_osm": true,
+     "lat": 10.7765172,
+     "lng": 106.6565248,
+     "km": 5.983
+    },
+    {
+     "seq": 16,
+     "osm_id": 3116882988,
+     "name": "Ngã ba Thành Thái",
+     "name_from_osm": true,
+     "lat": 10.7786848,
+     "lng": 106.6559366,
+     "km": 6.231
+    },
+    {
+     "seq": 17,
+     "osm_id": 11755528589,
+     "name": "Siêu thị Nguyễn Kim - CMC Tân Bình",
+     "name_from_osm": true,
+     "lat": 10.781002,
+     "lng": 106.6552549,
+     "km": 6.498
+    },
+    {
+     "seq": 18,
+     "osm_id": 3116882992,
+     "name": "Cây xăng Đôi",
+     "name_from_osm": true,
+     "lat": 10.7838332,
+     "lng": 106.6544474,
+     "km": 6.823
+    },
+    {
+     "seq": 19,
+     "osm_id": 3116882994,
+     "name": "Chợ Tân Bình",
+     "name_from_osm": true,
+     "lat": 10.786201,
+     "lng": 106.6537713,
+     "km": 7.095
+    },
+    {
+     "seq": 20,
+     "osm_id": 3116882996,
+     "name": "Bệnh viện Chỉnh hình và Phục hồi Chức năng",
+     "name_from_osm": true,
+     "lat": 10.7886183,
+     "lng": 106.6530875,
+     "km": 7.373
+    },
+    {
+     "seq": 21,
+     "osm_id": 3116882997,
+     "name": "Bệnh viện Thống Nhất",
+     "name_from_osm": true,
+     "lat": 10.7920819,
+     "lng": 106.6530411,
+     "km": 8.0
+    },
+    {
+     "seq": 22,
+     "osm_id": 3116882999,
+     "name": "Bệnh viện Quận Tân Bình",
+     "name_from_osm": true,
+     "lat": 10.794588,
+     "lng": 106.6550469,
+     "km": 8.773
+    },
+    {
+     "seq": 23,
+     "osm_id": 3116883004,
+     "name": "Nhà hàng Đông Phương",
+     "name_from_osm": true,
+     "lat": 10.7985489,
+     "lng": 106.6592306,
+     "km": 9.407
+    },
+    {
+     "seq": 24,
+     "osm_id": 3372672461,
+     "name": "Bảo tàng Miền Đông",
+     "name_from_osm": true,
+     "lat": 10.8002063,
+     "lng": 106.6665198,
+     "km": 10.304
+    },
+    {
+     "seq": 25,
+     "osm_id": 1171615088,
+     "name": "Siêu thị Big C",
+     "name_from_osm": true,
+     "lat": 10.7999475,
+     "lng": 106.6695734,
+     "km": 10.639
+    },
+    {
+     "seq": 26,
+     "osm_id": 11755528596,
+     "name": "Khách sạn Tân Sơn Nhất",
+     "name_from_osm": true,
+     "lat": 10.7998508,
+     "lng": 106.6709416,
+     "km": 10.789
+    },
+    {
+     "seq": 27,
+     "osm_id": 1171615062,
+     "name": "Công an Quận Phú Nhuận",
+     "name_from_osm": true,
+     "lat": 10.7996024,
+     "lng": 106.6737425,
+     "km": 11.096
+    },
+    {
+     "seq": 28,
+     "osm_id": 1271240171,
+     "name": "Ngã tư Phú Nhuận",
+     "name_from_osm": true,
+     "lat": 10.7991173,
+     "lng": 106.6791544,
+     "km": 11.69
+    },
+    {
+     "seq": 29,
+     "osm_id": 1171615063,
+     "name": "Ngã tư Phan Xích Long",
+     "name_from_osm": true,
+     "lat": 10.8004303,
+     "lng": 106.6817073,
+     "km": 12.023
+    },
+    {
+     "seq": 30,
+     "osm_id": 1171615064,
+     "name": "Ngã tư Thích Quảng Đức",
+     "name_from_osm": true,
+     "lat": 10.8026388,
+     "lng": 106.6839835,
+     "km": 12.372
+    },
+    {
+     "seq": 31,
+     "osm_id": 1171615073,
+     "name": "Trường Đại học Văn Hiến",
+     "name_from_osm": true,
+     "lat": 10.8039006,
+     "lng": 106.6860951,
+     "km": 12.66
+    },
+    {
+     "seq": 32,
+     "osm_id": 3141309028,
+     "name": "Bệnh viện Phước An",
+     "name_from_osm": true,
+     "lat": 10.8036475,
+     "lng": 106.6879046,
+     "km": 12.86
+    },
+    {
+     "seq": 33,
+     "osm_id": 1226457739,
+     "name": "Công viên Văn hóa Phú Nhuận",
+     "name_from_osm": true,
+     "lat": 10.8033459,
+     "lng": 106.6903903,
+     "km": 13.134
+    },
+    {
+     "seq": 34,
+     "osm_id": 3141309629,
+     "name": "Uỷ ban Nhân dân Quận Bình Thạnh",
+     "name_from_osm": true,
+     "lat": 10.8026975,
+     "lng": 106.6951454,
+     "km": 13.658
+    },
+    {
+     "seq": 35,
+     "osm_id": 4989081996,
+     "name": "Lăng Ông Bà Chiểu",
+     "name_from_osm": true,
+     "lat": 10.8024452,
+     "lng": 106.6971084,
+     "km": 13.875
+    },
+    {
+     "seq": 36,
+     "osm_id": 1226457742,
+     "name": "Chợ Bà Chiểu",
+     "name_from_osm": true,
+     "lat": 10.8029565,
+     "lng": 106.6994287,
+     "km": 14.14
+    },
+    {
+     "seq": 37,
+     "osm_id": 3116339962,
+     "name": "Tòa án Nhân dân Quận Bình Thạnh",
+     "name_from_osm": true,
+     "lat": 10.8036395,
+     "lng": 106.7011521,
+     "km": 14.343
+    },
+    {
+     "seq": 38,
+     "osm_id": 3116339964,
+     "name": "Chùa Bồ Đề",
+     "name_from_osm": true,
+     "lat": 10.8033062,
+     "lng": 106.7039798,
+     "km": 14.663
+    },
+    {
+     "seq": 39,
+     "osm_id": 1226494771,
+     "name": "Nhà thờ Hàng Xanh",
+     "name_from_osm": true,
+     "lat": 10.8030956,
+     "lng": 106.7067035,
+     "km": 14.961
+    },
+    {
+     "seq": 40,
+     "osm_id": 8995301271,
+     "name": "Chợ Hàng Xanh",
+     "name_from_osm": true,
+     "lat": 10.8027818,
+     "lng": 106.7105476,
+     "km": 15.383
+    },
+    {
+     "seq": 41,
+     "osm_id": 8995806246,
+     "name": "Ngã ba Hàng Xanh",
+     "name_from_osm": true,
+     "lat": 10.8040152,
+     "lng": 106.7115472,
+     "km": 15.609
+    },
+    {
+     "seq": 42,
+     "osm_id": 8995806250,
+     "name": "Đài Liệt sĩ",
+     "name_from_osm": true,
+     "lat": 10.8087344,
+     "lng": 106.7119251,
+     "km": 16.137
+    },
+    {
+     "seq": 43,
+     "osm_id": 11755528608,
+     "name": "Cổng ra - Bến xe Miền Đông 3",
+     "name_from_osm": true,
+     "lat": 10.8116472,
+     "lng": 106.7125132,
+     "km": 16.466
+    },
+    {
+     "seq": 44,
+     "osm_id": 11755528610,
+     "name": "Ngã tư Bình Triệu",
+     "name_from_osm": true,
+     "lat": 10.8260563,
+     "lng": 106.7156157,
+     "km": 18.163
+    },
+    {
+     "seq": 45,
+     "osm_id": 3116353269,
+     "name": "Đường số 20",
+     "name_from_osm": true,
+     "lat": 10.8278653,
+     "lng": 106.7209914,
+     "km": 18.796
+    },
+    {
+     "seq": 46,
+     "osm_id": 11755528611,
+     "name": "Chùa Ưu Đàm",
+     "name_from_osm": true,
+     "lat": 10.8306327,
+     "lng": 106.7247451,
+     "km": 19.307
+    },
+    {
+     "seq": 47,
+     "osm_id": 3116353273,
+     "name": "Cá sấu Hoa Cà",
+     "name_from_osm": true,
+     "lat": 10.8335557,
+     "lng": 106.7283443,
+     "km": 19.816
+    },
+    {
+     "seq": 48,
+     "osm_id": 3116353274,
+     "name": "Trường Trung học Cơ sở Ngô Chí Quốc",
+     "name_from_osm": true,
+     "lat": 10.8355389,
+     "lng": 106.7307817,
+     "km": 20.161
+    },
+    {
+     "seq": 49,
+     "osm_id": 3116353275,
+     "name": "Chùa An Lạc",
+     "name_from_osm": true,
+     "lat": 10.8375756,
+     "lng": 106.7335202,
+     "km": 20.543
+    },
+    {
+     "seq": 50,
+     "osm_id": 11755528612,
+     "name": "Cầu Gò Dưa",
+     "name_from_osm": true,
+     "lat": 10.8398164,
+     "lng": 106.7405593,
+     "km": 21.358
+    },
+    {
+     "seq": 51,
+     "osm_id": 3116353277,
+     "name": "Trạm xăng 27-7",
+     "name_from_osm": true,
+     "lat": 10.8412457,
+     "lng": 106.7462659,
+     "km": 22.024
+    },
+    {
+     "seq": 52,
+     "osm_id": 11755528615,
+     "name": "Công an Phường Linh Đông",
+     "name_from_osm": true,
+     "lat": 10.8448054,
+     "lng": 106.7496364,
+     "km": 22.563
+    },
+    {
+     "seq": 53,
+     "osm_id": 3116353278,
+     "name": "Trạm Cầu Ngang",
+     "name_from_osm": true,
+     "lat": 10.8474307,
+     "lng": 106.7520671,
+     "km": 22.959
+    },
+    {
+     "seq": 54,
+     "osm_id": 2984717728,
+     "name": "Chợ Thủ Đức",
+     "name_from_osm": true,
+     "lat": 10.8502204,
+     "lng": 106.7544266,
+     "km": 23.36
+    },
+    {
+     "seq": 55,
+     "osm_id": 2984717727,
+     "name": "Ngã ba Chương Dương",
+     "name_from_osm": true,
+     "lat": 10.8504492,
+     "lng": 106.7608358,
+     "km": 24.137
+    },
+    {
+     "seq": 56,
+     "osm_id": 2984717726,
+     "name": "Trường Cao đẳng Xây dựng",
+     "name_from_osm": true,
+     "lat": 10.8506564,
+     "lng": 106.7644654,
+     "km": 24.546
+    },
+    {
+     "seq": 57,
+     "osm_id": 2984717721,
+     "name": "Siêu thị Nguyễn Kim",
+     "name_from_osm": true,
+     "lat": 10.8496577,
+     "lng": 106.7691092,
+     "km": 25.085
+    },
+    {
+     "seq": 58,
+     "osm_id": 2984717719,
+     "name": "Trường Đại học Công nghệ Kỹ thuật Thành phố",
+     "name_from_osm": true,
+     "lat": 10.8495912,
+     "lng": 106.7717702,
+     "km": 25.377
+    },
+    {
+     "seq": 59,
+     "osm_id": 11755184272,
+     "name": "Công an Quận 9",
+     "name_from_osm": true,
+     "lat": 10.8497868,
+     "lng": 106.7750322,
+     "km": 25.795
+    },
+    {
+     "seq": 60,
+     "osm_id": 11755528617,
+     "name": "Chợ Chiều",
+     "name_from_osm": true,
+     "lat": 10.8534343,
+     "lng": 106.7805143,
+     "km": 26.52
+    },
+    {
+     "seq": 61,
+     "osm_id": 11755184273,
+     "name": "HUTECH - Khu Công nghệ Cao",
+     "name_from_osm": true,
+     "lat": 10.8562546,
+     "lng": 106.7853363,
+     "km": 27.132
+    },
+    {
+     "seq": 62,
+     "osm_id": 2984625915,
+     "name": "Khu Công nghệ cao Quận 9",
+     "name_from_osm": true,
+     "lat": 10.8583246,
+     "lng": 106.7888257,
+     "km": 27.578
+    },
+    {
+     "seq": 63,
+     "osm_id": 11755528618,
+     "name": "Cầu vượt Trạm 2",
+     "name_from_osm": true,
+     "lat": 10.8636283,
+     "lng": 106.7977191,
+     "km": 28.715
+    },
+    {
+     "seq": 64,
+     "osm_id": 7183291637,
+     "name": "Suối Tiên",
+     "name_from_osm": true,
+     "lat": 10.8660736,
+     "lng": 106.802198,
+     "km": 29.28
+    },
+    {
+     "seq": 65,
+     "osm_id": 11755528619,
+     "name": "Nghĩa trang Liệt sĩ Thành phố",
+     "name_from_osm": true,
+     "lat": 10.8735896,
+     "lng": 106.8094987,
+     "km": 30.443
+    },
+    {
+     "seq": 66,
+     "osm_id": 6543789617,
+     "name": "Vành đại Đại học Quốc gia Thành phố",
+     "name_from_osm": true,
+     "lat": 10.8743732,
+     "lng": 106.807006,
+     "km": 30.998
+    },
+    {
+     "seq": 67,
+     "osm_id": 6543789616,
+     "name": "Ký túc xá Khu A Đại học Quốc gia Thành phố",
+     "name_from_osm": true,
+     "lat": 10.8757817,
+     "lng": 106.8050696,
+     "km": 31.278
+    },
+    {
+     "seq": 68,
+     "osm_id": 6742385295,
+     "name": "Đại học Quốc tế",
+     "name_from_osm": true,
+     "lat": 10.8766409,
+     "lng": 106.8024518,
+     "km": 31.586
+    },
+    {
+     "seq": 69,
+     "osm_id": 3148967611,
+     "name": "Nhà văn hóa sinh viên",
+     "name_from_osm": true,
+     "lat": 10.8746518,
+     "lng": 106.7998046,
+     "km": 32.015
+    },
+    {
+     "seq": 70,
+     "osm_id": 4838067292,
+     "name": "Đại học Khoa học Xã hội và Nhân văn",
+     "name_from_osm": true,
+     "lat": 10.873447,
+     "lng": 106.8023132,
+     "km": 32.325
+    },
+    {
+     "seq": 71,
+     "osm_id": 13095375548,
+     "name": "KTX Khu A ĐHQG",
+     "name_from_osm": true,
+     "lat": 10.8777851,
+     "lng": 106.8058612,
+     "km": 33.135
+    },
+    {
+     "seq": 72,
+     "osm_id": 12437038503,
+     "name": "Đại học Bách khoa - ĐHQG",
+     "name_from_osm": true,
+     "lat": 10.8799439,
+     "lng": 106.8072998,
+     "km": 33.421
+    },
+    {
+     "seq": 73,
+     "osm_id": 13625136114,
+     "name": "Tòa AH4- KTX Khu A",
+     "name_from_osm": true,
+     "lat": 10.8808181,
+     "lng": 106.8106757,
+     "km": 34.097
+    },
+    {
+     "seq": 74,
+     "osm_id": 13625136115,
+     "name": "Bến xe buýt Khu A",
+     "name_from_osm": true,
+     "lat": 10.8761658,
+     "lng": 106.8075095,
+     "km": 34.717
+    },
+    {
+     "seq": 75,
+     "osm_id": 11755528621,
+     "name": "Bến xe buýt Khu A - Đại học Quốc gia Thành phố Hồ Chí Minh",
+     "name_from_osm": true,
+     "lat": 10.8748302,
+     "lng": 106.8077896,
+     "km": 34.89
+    }
+   ]
+  },
+  {
+   "network": "Xe buýt Thành phố Hồ Chí Minh",
+   "ref": "08",
+   "direction": "BACK",
+   "osm_relation_id": 17376397,
+   "from": "Đại học Quốc gia",
+   "to": "Bến xe Quận 8",
+   "length_km": 33.9,
+   "stops": [
+    {
+     "seq": 1,
+     "osm_id": 11755528621,
+     "name": "Bến xe buýt Khu A - Đại học Quốc gia Thành phố Hồ Chí Minh",
+     "name_from_osm": true,
+     "lat": 10.8748302,
+     "lng": 106.8077896,
+     "km": 0.0
+    },
+    {
+     "seq": 2,
+     "osm_id": 13625136112,
+     "name": "Bến xe buýt Khu A",
+     "name_from_osm": true,
+     "lat": 10.8760037,
+     "lng": 106.8076377,
+     "km": 0.156
+    },
+    {
+     "seq": 3,
+     "osm_id": 13625136113,
+     "name": "Tòa AH4- KTX Khu A",
+     "name_from_osm": true,
+     "lat": 10.8807194,
+     "lng": 106.810797,
+     "km": 0.782
+    },
+    {
+     "seq": 4,
+     "osm_id": 12450644878,
+     "name": "Đại học Bách khoa - ĐHQG",
+     "name_from_osm": true,
+     "lat": 10.8800484,
+     "lng": 106.8071284,
+     "km": 1.501
+    },
+    {
+     "seq": 5,
+     "osm_id": 11787220794,
+     "name": "Kí túc xá Khu A Đại học Quốc gia Thành phố Hồ Chí Minh",
+     "name_from_osm": true,
+     "lat": 10.8777772,
+     "lng": 106.8056438,
+     "km": 1.8
+    },
+    {
+     "seq": 6,
+     "osm_id": 6742385295,
+     "name": "Đại học Quốc tế",
+     "name_from_osm": true,
+     "lat": 10.8766409,
+     "lng": 106.8024518,
+     "km": 2.264
+    },
+    {
+     "seq": 7,
+     "osm_id": 3148967611,
+     "name": "Nhà văn hóa sinh viên",
+     "name_from_osm": true,
+     "lat": 10.8746518,
+     "lng": 106.7998046,
+     "km": 2.693
+    },
+    {
+     "seq": 8,
+     "osm_id": 4838067292,
+     "name": "Đại học Khoa học Xã hội và Nhân văn",
+     "name_from_osm": true,
+     "lat": 10.873447,
+     "lng": 106.8023132,
+     "km": 3.003
+    },
+    {
+     "seq": 9,
+     "osm_id": 11755528620,
+     "name": "Vành đại Đại học Quốc gia Thành phố",
+     "name_from_osm": true,
+     "lat": 10.8746139,
+     "lng": 106.8062491,
+     "km": 3.55
+    },
+    {
+     "seq": 10,
+     "osm_id": 11755528622,
+     "name": "Đại học An ninh Nhân dân",
+     "name_from_osm": true,
+     "lat": 10.8716254,
+     "lng": 106.8067183,
+     "km": 4.091
+    },
+    {
+     "seq": 11,
+     "osm_id": 6841128309,
+     "name": "Trường Giáo dục Quốc phòng",
+     "name_from_osm": true,
+     "lat": 10.8692156,
+     "lng": 106.8047079,
+     "km": 4.439
+    },
+    {
+     "seq": 12,
+     "osm_id": 7183291636,
+     "name": "Khu du lịch Suối Tiên",
+     "name_from_osm": true,
+     "lat": 10.8660108,
+     "lng": 106.8009432,
+     "km": 5.001
+    },
+    {
+     "seq": 13,
+     "osm_id": 11755528623,
+     "name": "Cầu vượt Trạm 2",
+     "name_from_osm": true,
+     "lat": 10.8639288,
+     "lng": 106.7974502,
+     "km": 5.447
+    },
+    {
+     "seq": 14,
+     "osm_id": 11755184279,
+     "name": "Khu Công nghệ cao Quận 9",
+     "name_from_osm": true,
+     "lat": 10.8599964,
+     "lng": 106.7908142,
+     "km": 6.294
+    },
+    {
+     "seq": 15,
+     "osm_id": 11755184280,
+     "name": "Xa lộ Hà Nội",
+     "name_from_osm": true,
+     "lat": 10.8587025,
+     "lng": 106.7886598,
+     "km": 6.569
+    },
+    {
+     "seq": 16,
+     "osm_id": 3148967606,
+     "name": "Công ty Coca-Cola",
+     "name_from_osm": true,
+     "lat": 10.8568575,
+     "lng": 106.7855236,
+     "km": 6.973
+    },
+    {
+     "seq": 17,
+     "osm_id": 2984717715,
+     "name": "Trường Đại học Công nghệ Kỹ thuật Thành phố",
+     "name_from_osm": true,
+     "lat": 10.8498838,
+     "lng": 106.7724218,
+     "km": 8.644
+    },
+    {
+     "seq": 18,
+     "osm_id": 2984717720,
+     "name": "Siêu thị Nguyễn Kim",
+     "name_from_osm": true,
+     "lat": 10.8497947,
+     "lng": 106.7688098,
+     "km": 9.047
+    },
+    {
+     "seq": 19,
+     "osm_id": 11755528624,
+     "name": "Nhà Thiếu nhi Thủ Đức",
+     "name_from_osm": true,
+     "lat": 10.8505055,
+     "lng": 106.7668515,
+     "km": 9.29
+    },
+    {
+     "seq": 20,
+     "osm_id": 3116282957,
+     "name": "Trường Cao đẳng Xây dựng",
+     "name_from_osm": true,
+     "lat": 10.8507903,
+     "lng": 106.764113,
+     "km": 9.591
+    },
+    {
+     "seq": 21,
+     "osm_id": 2984717730,
+     "name": "Ngã ba Chương Dương",
+     "name_from_osm": true,
+     "lat": 10.8506083,
+     "lng": 106.7601645,
+     "km": 10.034
+    },
+    {
+     "seq": 22,
+     "osm_id": 11755528625,
+     "name": "Chợ Thủ Đức",
+     "name_from_osm": true,
+     "lat": 10.8503348,
+     "lng": 106.75405,
+     "km": 10.766
+    },
+    {
+     "seq": 23,
+     "osm_id": 11755528626,
+     "name": "Trạm Cầu Ngang",
+     "name_from_osm": true,
+     "lat": 10.8471732,
+     "lng": 106.7516351,
+     "km": 11.232
+    },
+    {
+     "seq": 24,
+     "osm_id": 11755528627,
+     "name": "Công an Phường Linh Đông",
+     "name_from_osm": true,
+     "lat": 10.8451112,
+     "lng": 106.7497939,
+     "km": 11.536
+    },
+    {
+     "seq": 25,
+     "osm_id": 11755528628,
+     "name": "Trạm xăng 27-7",
+     "name_from_osm": true,
+     "lat": 10.8416983,
+     "lng": 106.7466137,
+     "km": 12.051
+    },
+    {
+     "seq": 26,
+     "osm_id": 11755528630,
+     "name": "Nút giao Linh Đông - Phạm Văn Đồng",
+     "name_from_osm": true,
+     "lat": 10.8407409,
+     "lng": 106.7426149,
+     "km": 12.568
+    },
+    {
+     "seq": 27,
+     "osm_id": 11755528632,
+     "name": "Chùa An Lạc",
+     "name_from_osm": true,
+     "lat": 10.8370777,
+     "lng": 106.7321579,
+     "km": 13.795
+    },
+    {
+     "seq": 28,
+     "osm_id": 11755528633,
+     "name": "Cá sấu Hoa Cà",
+     "name_from_osm": true,
+     "lat": 10.8335696,
+     "lng": 106.7278234,
+     "km": 14.407
+    },
+    {
+     "seq": 29,
+     "osm_id": 11755528634,
+     "name": "Đường số 20",
+     "name_from_osm": true,
+     "lat": 10.8281975,
+     "lng": 106.7209309,
+     "km": 15.369
+    },
+    {
+     "seq": 30,
+     "osm_id": 11755528635,
+     "name": "Ngã tư Bình Triệu",
+     "name_from_osm": true,
+     "lat": 10.8265688,
+     "lng": 106.7159116,
+     "km": 15.965
+    },
+    {
+     "seq": 31,
+     "osm_id": 8995301261,
+     "name": "Cổng vào Bến xe Miền Đông",
+     "name_from_osm": true,
+     "lat": 10.8165864,
+     "lng": 106.7111727,
+     "km": 17.353
+    },
+    {
+     "seq": 32,
+     "osm_id": 8995301262,
+     "name": "Ngã tư Nguyễn Xí",
+     "name_from_osm": true,
+     "lat": 10.81255,
+     "lng": 106.7091672,
+     "km": 17.849
+    },
+    {
+     "seq": 33,
+     "osm_id": 8995301264,
+     "name": "Ngã tư Chu Văn An",
+     "name_from_osm": true,
+     "lat": 10.8097232,
+     "lng": 106.7090749,
+     "km": 18.16
+    },
+    {
+     "seq": 34,
+     "osm_id": 8995301266,
+     "name": "Cầu Đinh Bộ Lĩnh",
+     "name_from_osm": true,
+     "lat": 10.8068741,
+     "lng": 106.709341,
+     "km": 18.475
+    },
+    {
+     "seq": 35,
+     "osm_id": 8995301267,
+     "name": "Trạm xăng dầu Đinh Bộ Lĩnh",
+     "name_from_osm": true,
+     "lat": 10.804432,
+     "lng": 106.709386,
+     "km": 18.747
+    },
+    {
+     "seq": 36,
+     "osm_id": 1171587740,
+     "name": "Nhà thờ Hàng Xanh",
+     "name_from_osm": true,
+     "lat": 10.8031651,
+     "lng": 106.7080886,
+     "km": 19.043
+    },
+    {
+     "seq": 37,
+     "osm_id": 1204093501,
+     "name": "Chùa Bồ Đề",
+     "name_from_osm": true,
+     "lat": 10.8034539,
+     "lng": 106.7040522,
+     "km": 19.486
+    },
+    {
+     "seq": 38,
+     "osm_id": 1204093498,
+     "name": "Tòa án Nhân dân Quận Bình Thạnh",
+     "name_from_osm": true,
+     "lat": 10.803862,
+     "lng": 106.7011965,
+     "km": 19.804
+    },
+    {
+     "seq": 39,
+     "osm_id": 1204093495,
+     "name": "Chợ Bà Chiểu",
+     "name_from_osm": true,
+     "lat": 10.8031521,
+     "lng": 106.6993614,
+     "km": 20.019
+    },
+    {
+     "seq": 40,
+     "osm_id": 4989081989,
+     "name": "Uỷ ban Nhân dân Quận Bình Thạnh",
+     "name_from_osm": true,
+     "lat": 10.8028571,
+     "lng": 106.6956903,
+     "km": 20.439
+    },
+    {
+     "seq": 41,
+     "osm_id": 1171583923,
+     "name": "Bệnh viện Gia Định",
+     "name_from_osm": true,
+     "lat": 10.8031098,
+     "lng": 106.6934358,
+     "km": 20.687
+    },
+    {
+     "seq": 42,
+     "osm_id": 1171583921,
+     "name": "Phòng cháy Chữa cháy Quận Bình Thạnh",
+     "name_from_osm": true,
+     "lat": 10.8033408,
+     "lng": 106.6916712,
+     "km": 20.882
+    },
+    {
+     "seq": 43,
+     "osm_id": 1171583920,
+     "name": "Bệnh viện Phước An",
+     "name_from_osm": true,
+     "lat": 10.8038785,
+     "lng": 106.6875737,
+     "km": 21.334
+    },
+    {
+     "seq": 44,
+     "osm_id": 1171583911,
+     "name": "Đại học Văn Hiến",
+     "name_from_osm": true,
+     "lat": 10.8040672,
+     "lng": 106.6860864,
+     "km": 21.498
+    },
+    {
+     "seq": 45,
+     "osm_id": 1171583941,
+     "name": "Ngã tư Thích Quảng Đức",
+     "name_from_osm": true,
+     "lat": 10.8025249,
+     "lng": 106.6836428,
+     "km": 21.826
+    },
+    {
+     "seq": 46,
+     "osm_id": 1204093531,
+     "name": "Ngã tư Phan Xích Long",
+     "name_from_osm": true,
+     "lat": 10.8008736,
+     "lng": 106.6819424,
+     "km": 22.087
+    },
+    {
+     "seq": 47,
+     "osm_id": 11755528646,
+     "name": "Ngã tư Phú Nhuận",
+     "name_from_osm": true,
+     "lat": 10.7993212,
+     "lng": 106.6792136,
+     "km": 22.458
+    },
+    {
+     "seq": 48,
+     "osm_id": 11755528647,
+     "name": "Công an Quận Phú Nhuận",
+     "name_from_osm": true,
+     "lat": 10.7997243,
+     "lng": 106.6743351,
+     "km": 22.994
+    },
+    {
+     "seq": 49,
+     "osm_id": 3116902314,
+     "name": "Siêu thị Big C",
+     "name_from_osm": true,
+     "lat": 10.8001274,
+     "lng": 106.6695561,
+     "km": 23.518
+    },
+    {
+     "seq": 50,
+     "osm_id": 1774952214,
+     "name": "Sân vận động Quân khu 7",
+     "name_from_osm": true,
+     "lat": 10.8008567,
+     "lng": 106.6667596,
+     "km": 23.845
+    },
+    {
+     "seq": 51,
+     "osm_id": 1171564036,
+     "name": "Vòng xoay Lăng Cha Cả",
+     "name_from_osm": true,
+     "lat": 10.8016626,
+     "lng": 106.6625885,
+     "km": 24.382
+    },
+    {
+     "seq": 52,
+     "osm_id": 11755528649,
+     "name": "Vòng xoay Lăng Cha Cả",
+     "name_from_osm": true,
+     "lat": 10.7987447,
+     "lng": 106.6591548,
+     "km": 24.901
+    },
+    {
+     "seq": 53,
+     "osm_id": 11755528650,
+     "name": "Công an Quận Tân Bình",
+     "name_from_osm": true,
+     "lat": 10.7970936,
+     "lng": 106.6574889,
+     "km": 25.158
+    },
+    {
+     "seq": 54,
+     "osm_id": 3116883000,
+     "name": "Hội chợ Triển lãm Tân Bình",
+     "name_from_osm": true,
+     "lat": 10.7961028,
+     "lng": 106.6551443,
+     "km": 25.523
+    },
+    {
+     "seq": 55,
+     "osm_id": 11755528651,
+     "name": "Trường Phạm Ngũ Lão",
+     "name_from_osm": true,
+     "lat": 10.7959724,
+     "lng": 106.6540259,
+     "km": 25.682
+    },
+    {
+     "seq": 56,
+     "osm_id": 3116883001,
+     "name": "Cây xăng Đôi",
+     "name_from_osm": true,
+     "lat": 10.794212,
+     "lng": 106.6521699,
+     "km": 25.963
+    },
+    {
+     "seq": 57,
+     "osm_id": 3116882998,
+     "name": "Bệnh viện Thống Nhất",
+     "name_from_osm": true,
+     "lat": 10.7920852,
+     "lng": 106.6528298,
+     "km": 26.325
+    },
+    {
+     "seq": 58,
+     "osm_id": 3116882995,
+     "name": "Bệnh viện Chỉnh hình và Phục hồi Chức năng",
+     "name_from_osm": true,
+     "lat": 10.7887502,
+     "lng": 106.6528625,
+     "km": 26.727
+    },
+    {
+     "seq": 59,
+     "osm_id": 3116882993,
+     "name": "Chợ Tân Bình",
+     "name_from_osm": true,
+     "lat": 10.7861392,
+     "lng": 106.653633,
+     "km": 27.027
+    },
+    {
+     "seq": 60,
+     "osm_id": 3116882991,
+     "name": "Siêu thị Nguyễn Kim - CMC Tân Bình",
+     "name_from_osm": true,
+     "lat": 10.7826742,
+     "lng": 106.6546064,
+     "km": 27.425
+    },
+    {
+     "seq": 61,
+     "osm_id": 11755528657,
+     "name": "Trường Trung học Phổ thông Nguyễn Thái Bình",
+     "name_from_osm": true,
+     "lat": 10.7792841,
+     "lng": 106.6555879,
+     "km": 27.815
+    },
+    {
+     "seq": 62,
+     "osm_id": 3116882986,
+     "name": "Bưu điện Phú Thọ",
+     "name_from_osm": true,
+     "lat": 10.7754041,
+     "lng": 106.656636,
+     "km": 28.259
+    },
+    {
+     "seq": 63,
+     "osm_id": 3116882984,
+     "name": "Đại học Bách Khoa",
+     "name_from_osm": true,
+     "lat": 10.7713016,
+     "lng": 106.6578284,
+     "km": 28.731
+    },
+    {
+     "seq": 64,
+     "osm_id": 3116882982,
+     "name": "Bệnh viện Trung Vương",
+     "name_from_osm": true,
+     "lat": 10.7696052,
+     "lng": 106.6582692,
+     "km": 28.925
+    },
+    {
+     "seq": 65,
+     "osm_id": 5271925721,
+     "name": "Điện lực Phú Thọ",
+     "name_from_osm": true,
+     "lat": 10.7657679,
+     "lng": 106.6593383,
+     "km": 29.365
+    },
+    {
+     "seq": 66,
+     "osm_id": 3116882979,
+     "name": "Chợ Nhật Tảo",
+     "name_from_osm": true,
+     "lat": 10.7617225,
+     "lng": 106.6605194,
+     "km": 29.832
+    },
+    {
+     "seq": 67,
+     "osm_id": 3116882974,
+     "name": "Bệnh viện Hùng Vương",
+     "name_from_osm": true,
+     "lat": 10.7557328,
+     "lng": 106.662165,
+     "km": 30.52
+    },
+    {
+     "seq": 68,
+     "osm_id": 11755184300,
+     "name": "Hùng Vương Plaza",
+     "name_from_osm": true,
+     "lat": 10.7552162,
+     "lng": 106.6609608,
+     "km": 30.694
+    },
+    {
+     "seq": 69,
+     "osm_id": 3116315721,
+     "name": "Bệnh viện Chợ Rẫy",
+     "name_from_osm": true,
+     "lat": 10.7548685,
+     "lng": 106.6594476,
+     "km": 30.863
+    },
+    {
+     "seq": 70,
+     "osm_id": 2392398227,
+     "name": "Rạp Đại Quang",
+     "name_from_osm": true,
+     "lat": 10.752486,
+     "lng": 106.6588045,
+     "km": 31.239
+    },
+    {
+     "seq": 71,
+     "osm_id": 4614188879,
+     "name": "Bưu điện Quận 5",
+     "name_from_osm": true,
+     "lat": 10.7512547,
+     "lng": 106.6589339,
+     "km": 31.381
+    },
+    {
+     "seq": 72,
+     "osm_id": 3116882965,
+     "name": "Tùng Thiện Vương",
+     "name_from_osm": true,
+     "lat": 10.744774,
+     "lng": 106.6568736,
+     "km": 32.392
+    },
+    {
+     "seq": 73,
+     "osm_id": 3116882963,
+     "name": "Chùa Pháp Quang",
+     "name_from_osm": true,
+     "lat": 10.7386092,
+     "lng": 106.6561777,
+     "km": 33.17
+    },
+    {
+     "seq": 74,
+     "osm_id": 3116882961,
+     "name": "Bùi Minh Trực",
+     "name_from_osm": true,
+     "lat": 10.7364818,
+     "lng": 106.6561627,
+     "km": 33.407
+    },
+    {
+     "seq": 75,
+     "osm_id": 9593196272,
+     "name": "Bến xe buýt Quận 8",
+     "name_from_osm": true,
+     "lat": 10.7338571,
+     "lng": 106.6566796,
+     "km": 33.948
+    }
+   ]
+  },
+  {
+   "network": "Xe buýt Thành phố Hồ Chí Minh",
+   "ref": "19",
+   "direction": "OUT",
+   "osm_relation_id": 17384717,
+   "from": "Bến xe Sài Gòn",
+   "to": "Đại học Quốc gia",
+   "length_km": 29.7,
+   "stops": [
+    {
+     "seq": 1,
+     "osm_id": 14144225600,
+     "name": "Làn A - Bến xe buýt Sài Gòn",
+     "name_from_osm": true,
+     "lat": 10.7678704,
+     "lng": 106.690012,
+     "km": 0.0
+    },
+    {
+     "seq": 2,
+     "osm_id": 4616360490,
+     "name": "Tôn Thất Tùng",
+     "name_from_osm": true,
+     "lat": 10.7675939,
+     "lng": 106.6907938,
+     "km": 0.347
+    },
+    {
+     "seq": 3,
+     "osm_id": 6315672385,
+     "name": "Nguyễn Thị Nghĩa",
+     "name_from_osm": true,
+     "lat": 10.768802,
+     "lng": 106.693696,
+     "km": 0.691
+    },
+    {
+     "seq": 4,
+     "osm_id": 6956317386,
+     "name": "Trường Ernst Thälmann",
+     "name_from_osm": true,
+     "lat": 10.7695735,
+     "lng": 106.6956974,
+     "km": 0.926
+    },
+    {
+     "seq": 5,
+     "osm_id": 9402954176,
+     "name": "Trạm trung chuyển Hàm Nghi",
+     "name_from_osm": true,
+     "lat": 10.7709257,
+     "lng": 106.7008574,
+     "km": 1.653
+    },
+    {
+     "seq": 6,
+     "osm_id": 9470667890,
+     "name": "Nam Kỳ Khởi Nghĩa",
+     "name_from_osm": true,
+     "lat": 10.7708611,
+     "lng": 106.7015057,
+     "km": 1.724
+    },
+    {
+     "seq": 7,
+     "osm_id": 9470667891,
+     "name": "Chợ Cũ",
+     "name_from_osm": true,
+     "lat": 10.7708361,
+     "lng": 106.7019523,
+     "km": 1.773
+    },
+    {
+     "seq": 8,
+     "osm_id": 6315672832,
+     "name": "Giao lộ Hàm Nghi - Tôn Thất Đạm",
+     "name_from_osm": true,
+     "lat": 10.7707776,
+     "lng": 106.7030582,
+     "km": 1.894
+    },
+    {
+     "seq": 9,
+     "osm_id": 7520799016,
+     "name": "Hồ Tùng Mậu",
+     "name_from_osm": true,
+     "lat": 10.7707209,
+     "lng": 106.7040322,
+     "km": 2.0
+    },
+    {
+     "seq": 10,
+     "osm_id": 5416310315,
+     "name": "Bến Bạch Đằng",
+     "name_from_osm": true,
+     "lat": 10.774068,
+     "lng": 106.7066444,
+     "km": 2.819
+    },
+    {
+     "seq": 11,
+     "osm_id": 3339195232,
+     "name": "Công trường Mê Linh",
+     "name_from_osm": true,
+     "lat": 10.7760722,
+     "lng": 106.7056997,
+     "km": 3.135
+    },
+    {
+     "seq": 12,
+     "osm_id": 3166179576,
+     "name": "Nhà hát Thành phố",
+     "name_from_osm": true,
+     "lat": 10.7780395,
+     "lng": 106.7035068,
+     "km": 3.459
+    },
+    {
+     "seq": 13,
+     "osm_id": 3166179577,
+     "name": "Bệnh viện Nhi đồng 2",
+     "name_from_osm": true,
+     "lat": 10.7798555,
+     "lng": 106.701527,
+     "km": 3.754
+    },
+    {
+     "seq": 14,
+     "osm_id": 11753277698,
+     "name": "Bưu điện Thành phố",
+     "name_from_osm": true,
+     "lat": 10.7806054,
+     "lng": 106.7006741,
+     "km": 3.879
+    },
+    {
+     "seq": 15,
+     "osm_id": 411921743,
+     "name": "Khách sạn Sofitel",
+     "name_from_osm": true,
+     "lat": 10.784146,
+     "lng": 106.7022474,
+     "km": 4.439
+    },
+    {
+     "seq": 16,
+     "osm_id": 3334248657,
+     "name": "Đại học Khoa học Xã hội Nhân văn",
+     "name_from_osm": true,
+     "lat": 10.7857614,
+     "lng": 106.7025976,
+     "km": 4.682
+    },
+    {
+     "seq": 17,
+     "osm_id": 8995806239,
+     "name": "Thảo Cầm Viên",
+     "name_from_osm": true,
+     "lat": 10.7896064,
+     "lng": 106.7045903,
+     "km": 5.288
+    },
+    {
+     "seq": 18,
+     "osm_id": 8995806240,
+     "name": "Cầu Thị Nghè",
+     "name_from_osm": true,
+     "lat": 10.7907001,
+     "lng": 106.7056329,
+     "km": 5.455
+    },
+    {
+     "seq": 19,
+     "osm_id": 8995806241,
+     "name": "Nhà thờ Thị Nghè",
+     "name_from_osm": true,
+     "lat": 10.7934888,
+     "lng": 106.7082002,
+     "km": 5.871
+    },
+    {
+     "seq": 20,
+     "osm_id": 8995806242,
+     "name": "Trung tâm Dưỡng lão",
+     "name_from_osm": true,
+     "lat": 10.7965675,
+     "lng": 106.7105532,
+     "km": 6.301
+    },
+    {
+     "seq": 21,
+     "osm_id": 8995806243,
+     "name": "Trường Trung học Phổ thông Gia Định",
+     "name_from_osm": true,
+     "lat": 10.7989338,
+     "lng": 106.7111815,
+     "km": 6.571
+    },
+    {
+     "seq": 22,
+     "osm_id": 8995806246,
+     "name": "Ngã ba Hàng Xanh",
+     "name_from_osm": true,
+     "lat": 10.8040152,
+     "lng": 106.7115472,
+     "km": 7.154
+    },
+    {
+     "seq": 23,
+     "osm_id": 8995806250,
+     "name": "Đài Liệt sĩ",
+     "name_from_osm": true,
+     "lat": 10.8087344,
+     "lng": 106.7119251,
+     "km": 7.682
+    },
+    {
+     "seq": 24,
+     "osm_id": 11755528608,
+     "name": "Cổng ra - Bến xe Miền Đông 3",
+     "name_from_osm": true,
+     "lat": 10.8116472,
+     "lng": 106.7125132,
+     "km": 8.011
+    },
+    {
+     "seq": 25,
+     "osm_id": 8995806255,
+     "name": "Trường Tiểu học Bình Triệu",
+     "name_from_osm": true,
+     "lat": 10.8289282,
+     "lng": 106.7143371,
+     "km": 9.954
+    },
+    {
+     "seq": 26,
+     "osm_id": 8995806256,
+     "name": "Trạm xăng dầu - 206 Quốc lộ 13",
+     "name_from_osm": true,
+     "lat": 10.8326872,
+     "lng": 106.714138,
+     "km": 10.37
+    },
+    {
+     "seq": 27,
+     "osm_id": 8995806257,
+     "name": "Cầu Ông Dầu",
+     "name_from_osm": true,
+     "lat": 10.8360741,
+     "lng": 106.7139914,
+     "km": 10.746
+    },
+    {
+     "seq": 28,
+     "osm_id": 8995806258,
+     "name": "Đường Số 3 - Quốc lộ 13",
+     "name_from_osm": true,
+     "lat": 10.8387634,
+     "lng": 106.7152725,
+     "km": 11.093
+    },
+    {
+     "seq": 29,
+     "osm_id": 8995806259,
+     "name": "Đường Số 4 - Quốc lộ 13",
+     "name_from_osm": true,
+     "lat": 10.841058,
+     "lng": 106.7171468,
+     "km": 11.419
+    },
+    {
+     "seq": 30,
+     "osm_id": 11754611895,
+     "name": "Cân Nhơn Hòa",
+     "name_from_osm": true,
+     "lat": 10.8431465,
+     "lng": 106.7183139,
+     "km": 11.683
+    },
+    {
+     "seq": 31,
+     "osm_id": 8995806261,
+     "name": "Ngã ba Hiệp Bình",
+     "name_from_osm": true,
+     "lat": 10.8488972,
+     "lng": 106.7186935,
+     "km": 12.329
+    },
+    {
+     "seq": 32,
+     "osm_id": 8995806262,
+     "name": "Ngã ba Đường Hiệp Bình",
+     "name_from_osm": true,
+     "lat": 10.852923,
+     "lng": 106.7212457,
+     "km": 12.855
+    },
+    {
+     "seq": 33,
+     "osm_id": 9243986571,
+     "name": "Trạm y tế Phường Hiệp Bình Phước",
+     "name_from_osm": true,
+     "lat": 10.8557053,
+     "lng": 106.7224888,
+     "km": 13.191
+    },
+    {
+     "seq": 34,
+     "osm_id": 8995806264,
+     "name": "Uỷ ban Nhân dân Phường Hiệp Bình Phước",
+     "name_from_osm": true,
+     "lat": 10.8587104,
+     "lng": 106.7236422,
+     "km": 13.546
+    },
+    {
+     "seq": 35,
+     "osm_id": 11754611896,
+     "name": "Hồ bơi - 784 Quốc lộ 13",
+     "name_from_osm": true,
+     "lat": 10.8610579,
+     "lng": 106.7245165,
+     "km": 13.823
+    },
+    {
+     "seq": 36,
+     "osm_id": 8995806266,
+     "name": "Ngã tư Bình Phước",
+     "name_from_osm": true,
+     "lat": 10.863854,
+     "lng": 106.7247816,
+     "km": 14.14
+    },
+    {
+     "seq": 37,
+     "osm_id": 9050097831,
+     "name": "Ngã ba Mũi tàu Đường Gò Dưa",
+     "name_from_osm": true,
+     "lat": 10.8668576,
+     "lng": 106.7273824,
+     "km": 14.687
+    },
+    {
+     "seq": 38,
+     "osm_id": 9050097832,
+     "name": "Chợ Đầu mối Nông sản Thủ Đức",
+     "name_from_osm": true,
+     "lat": 10.8682455,
+     "lng": 106.7300739,
+     "km": 15.019
+    },
+    {
+     "seq": 39,
+     "osm_id": 9050097833,
+     "name": "Chợ Tam Bình",
+     "name_from_osm": true,
+     "lat": 10.8708343,
+     "lng": 106.7353288,
+     "km": 15.662
+    },
+    {
+     "seq": 40,
+     "osm_id": 9050097834,
+     "name": "Hồ bơi - 376 Quốc lộ 1",
+     "name_from_osm": true,
+     "lat": 10.8717377,
+     "lng": 106.7396018,
+     "km": 16.143
+    },
+    {
+     "seq": 41,
+     "osm_id": 9050097835,
+     "name": "Chợ Tam Hải",
+     "name_from_osm": true,
+     "lat": 10.8729472,
+     "lng": 106.744198,
+     "km": 16.663
+    },
+    {
+     "seq": 42,
+     "osm_id": 9050097836,
+     "name": "Cầu vượt Sóng Thần",
+     "name_from_osm": true,
+     "lat": 10.8738164,
+     "lng": 106.7469374,
+     "km": 16.977
+    },
+    {
+     "seq": 43,
+     "osm_id": 9050097837,
+     "name": "Bến xe Lam Hồng",
+     "name_from_osm": true,
+     "lat": 10.8756749,
+     "lng": 106.7555501,
+     "km": 17.96
+    },
+    {
+     "seq": 44,
+     "osm_id": 9050097838,
+     "name": "Giày da Thái Bình",
+     "name_from_osm": true,
+     "lat": 10.8753078,
+     "lng": 106.757432,
+     "km": 18.17
+    },
+    {
+     "seq": 45,
+     "osm_id": 12592904945,
+     "name": "Linh Xuân",
+     "name_from_osm": true,
+     "lat": 10.874451,
+     "lng": 106.7609788,
+     "km": 18.57
+    },
+    {
+     "seq": 46,
+     "osm_id": 9050097839,
+     "name": "Cầu vượt Linh Xuân",
+     "name_from_osm": true,
+     "lat": 10.873933,
+     "lng": 106.7625318,
+     "km": 18.75
+    },
+    {
+     "seq": 47,
+     "osm_id": 3164004056,
+     "name": "Vietcombank - Quốc lộ 1",
+     "name_from_osm": true,
+     "lat": 10.8715667,
+     "lng": 106.7695683,
+     "km": 19.563
+    },
+    {
+     "seq": 48,
+     "osm_id": 11760154425,
+     "name": "Nghĩa trang Thành phố",
+     "name_from_osm": true,
+     "lat": 10.8705083,
+     "lng": 106.7729518,
+     "km": 19.951
+    },
+    {
+     "seq": 49,
+     "osm_id": 3107514194,
+     "name": "Đại học Kinh tế Luật",
+     "name_from_osm": true,
+     "lat": 10.8692453,
+     "lng": 106.7767448,
+     "km": 20.388
+    },
+    {
+     "seq": 50,
+     "osm_id": 11760154426,
+     "name": "Công ty Điện tử Samsung",
+     "name_from_osm": true,
+     "lat": 10.8686311,
+     "lng": 106.7786704,
+     "km": 20.61
+    },
+    {
+     "seq": 51,
+     "osm_id": 11760154427,
+     "name": "Đại học Nông Lâm",
+     "name_from_osm": true,
+     "lat": 10.8670764,
+     "lng": 106.7871782,
+     "km": 21.562
+    },
+    {
+     "seq": 52,
+     "osm_id": 11755184278,
+     "name": "Đại học Nông Lâm",
+     "name_from_osm": true,
+     "lat": 10.8668341,
+     "lng": 106.790324,
+     "km": 21.916
+    },
+    {
+     "seq": 53,
+     "osm_id": 11755528618,
+     "name": "Cầu vượt Trạm 2",
+     "name_from_osm": true,
+     "lat": 10.8636283,
+     "lng": 106.7977191,
+     "km": 23.5
+    },
+    {
+     "seq": 54,
+     "osm_id": 7183291637,
+     "name": "Suối Tiên",
+     "name_from_osm": true,
+     "lat": 10.8660736,
+     "lng": 106.802198,
+     "km": 24.065
+    },
+    {
+     "seq": 55,
+     "osm_id": 11755528619,
+     "name": "Nghĩa trang Liệt sĩ Thành phố",
+     "name_from_osm": true,
+     "lat": 10.8735896,
+     "lng": 106.8094987,
+     "km": 25.228
+    },
+    {
+     "seq": 56,
+     "osm_id": 6543789617,
+     "name": "Vành đại Đại học Quốc gia Thành phố",
+     "name_from_osm": true,
+     "lat": 10.8743732,
+     "lng": 106.807006,
+     "km": 25.784
+    },
+    {
+     "seq": 57,
+     "osm_id": 11755528620,
+     "name": "Vành đại Đại học Quốc gia Thành phố",
+     "name_from_osm": true,
+     "lat": 10.8746139,
+     "lng": 106.8062491,
+     "km": 25.869
+    },
+    {
+     "seq": 58,
+     "osm_id": 6543789616,
+     "name": "Ký túc xá Khu A Đại học Quốc gia Thành phố",
+     "name_from_osm": true,
+     "lat": 10.8757817,
+     "lng": 106.8050696,
+     "km": 26.063
+    },
+    {
+     "seq": 59,
+     "osm_id": 4838067292,
+     "name": "Đại học Khoa học Xã hội và Nhân văn",
+     "name_from_osm": true,
+     "lat": 10.873447,
+     "lng": 106.8023132,
+     "km": 26.695
+    },
+    {
+     "seq": 60,
+     "osm_id": 3148967611,
+     "name": "Nhà văn hóa sinh viên",
+     "name_from_osm": true,
+     "lat": 10.8746518,
+     "lng": 106.7998046,
+     "km": 27.032
+    },
+    {
+     "seq": 61,
+     "osm_id": 6742385295,
+     "name": "Đại học Quốc tế",
+     "name_from_osm": true,
+     "lat": 10.8766409,
+     "lng": 106.8024518,
+     "km": 27.435
+    },
+    {
+     "seq": 62,
+     "osm_id": 13095375548,
+     "name": "KTX Khu A ĐHQG",
+     "name_from_osm": true,
+     "lat": 10.8777851,
+     "lng": 106.8058612,
+     "km": 27.92
+    },
+    {
+     "seq": 63,
+     "osm_id": 12437038503,
+     "name": "Đại học Bách khoa - ĐHQG",
+     "name_from_osm": true,
+     "lat": 10.8799439,
+     "lng": 106.8072998,
+     "km": 28.206
+    },
+    {
+     "seq": 64,
+     "osm_id": 13625136114,
+     "name": "Tòa AH4- KTX Khu A",
+     "name_from_osm": true,
+     "lat": 10.8808181,
+     "lng": 106.8106757,
+     "km": 28.882
+    },
+    {
+     "seq": 65,
+     "osm_id": 13625136115,
+     "name": "Bến xe buýt Khu A",
+     "name_from_osm": true,
+     "lat": 10.8761658,
+     "lng": 106.8075095,
+     "km": 29.502
+    },
+    {
+     "seq": 66,
+     "osm_id": 11755528621,
+     "name": "Bến xe buýt Khu A - Đại học Quốc gia Thành phố Hồ Chí Minh",
+     "name_from_osm": true,
+     "lat": 10.8748302,
+     "lng": 106.8077896,
+     "km": 29.741
+    }
+   ]
+  },
+  {
+   "network": "Xe buýt Thành phố Hồ Chí Minh",
+   "ref": "19",
+   "direction": "BACK",
+   "osm_relation_id": 17384718,
+   "from": "Đại học Quốc gia",
+   "to": "Bến xe Sài Gòn",
+   "length_km": 29.0,
+   "stops": [
+    {
+     "seq": 1,
+     "osm_id": 11755528621,
+     "name": "Bến xe buýt Khu A - Đại học Quốc gia Thành phố Hồ Chí Minh",
+     "name_from_osm": true,
+     "lat": 10.8748302,
+     "lng": 106.8077896,
+     "km": 0.0
+    },
+    {
+     "seq": 2,
+     "osm_id": 13625136112,
+     "name": "Bến xe buýt Khu A",
+     "name_from_osm": true,
+     "lat": 10.8760037,
+     "lng": 106.8076377,
+     "km": 0.156
+    },
+    {
+     "seq": 3,
+     "osm_id": 13625136113,
+     "name": "Tòa AH4- KTX Khu A",
+     "name_from_osm": true,
+     "lat": 10.8807194,
+     "lng": 106.810797,
+     "km": 0.782
+    },
+    {
+     "seq": 4,
+     "osm_id": 12450644878,
+     "name": "Đại học Bách khoa - ĐHQG",
+     "name_from_osm": true,
+     "lat": 10.8800484,
+     "lng": 106.8071284,
+     "km": 1.501
+    },
+    {
+     "seq": 5,
+     "osm_id": 11787220794,
+     "name": "Kí túc xá Khu A Đại học Quốc gia Thành phố Hồ Chí Minh",
+     "name_from_osm": true,
+     "lat": 10.8777772,
+     "lng": 106.8056438,
+     "km": 1.8
+    },
+    {
+     "seq": 6,
+     "osm_id": 6742385295,
+     "name": "Đại học Quốc tế",
+     "name_from_osm": true,
+     "lat": 10.8766409,
+     "lng": 106.8024518,
+     "km": 2.264
+    },
+    {
+     "seq": 7,
+     "osm_id": 3148967611,
+     "name": "Nhà văn hóa sinh viên",
+     "name_from_osm": true,
+     "lat": 10.8746518,
+     "lng": 106.7998046,
+     "km": 2.693
+    },
+    {
+     "seq": 8,
+     "osm_id": 4838067292,
+     "name": "Đại học Khoa học Xã hội và Nhân văn",
+     "name_from_osm": true,
+     "lat": 10.873447,
+     "lng": 106.8023132,
+     "km": 3.003
+    },
+    {
+     "seq": 9,
+     "osm_id": 11755528620,
+     "name": "Vành đại Đại học Quốc gia Thành phố",
+     "name_from_osm": true,
+     "lat": 10.8746139,
+     "lng": 106.8062491,
+     "km": 3.55
+    },
+    {
+     "seq": 10,
+     "osm_id": 11755528622,
+     "name": "Đại học An ninh Nhân dân",
+     "name_from_osm": true,
+     "lat": 10.8716254,
+     "lng": 106.8067183,
+     "km": 4.091
+    },
+    {
+     "seq": 11,
+     "osm_id": 6841128309,
+     "name": "Trường Giáo dục Quốc phòng",
+     "name_from_osm": true,
+     "lat": 10.8692156,
+     "lng": 106.8047079,
+     "km": 4.439
+    },
+    {
+     "seq": 12,
+     "osm_id": 7183291636,
+     "name": "Khu du lịch Suối Tiên",
+     "name_from_osm": true,
+     "lat": 10.8660108,
+     "lng": 106.8009432,
+     "km": 5.001
+    },
+    {
+     "seq": 13,
+     "osm_id": 11760154429,
+     "name": "Thảo Nguyên",
+     "name_from_osm": true,
+     "lat": 10.8653239,
+     "lng": 106.793975,
+     "km": 5.84
+    },
+    {
+     "seq": 14,
+     "osm_id": 11755184275,
+     "name": "Đại học Nông Lâm",
+     "name_from_osm": true,
+     "lat": 10.8669653,
+     "lng": 106.7910918,
+     "km": 6.205
+    },
+    {
+     "seq": 15,
+     "osm_id": 11760154430,
+     "name": "Đại học Nông Lâm",
+     "name_from_osm": true,
+     "lat": 10.8674004,
+     "lng": 106.7872515,
+     "km": 6.628
+    },
+    {
+     "seq": 16,
+     "osm_id": 11760154431,
+     "name": "Công ty Điện tử Samsung",
+     "name_from_osm": true,
+     "lat": 10.8678646,
+     "lng": 106.7821055,
+     "km": 7.196
+    },
+    {
+     "seq": 17,
+     "osm_id": 11760154432,
+     "name": "Đại học Kinh tế Luật",
+     "name_from_osm": true,
+     "lat": 10.8694457,
+     "lng": 106.7772175,
+     "km": 7.759
+    },
+    {
+     "seq": 18,
+     "osm_id": 11760154433,
+     "name": "Trung tâm Kho vận Linh Xuân",
+     "name_from_osm": true,
+     "lat": 10.8702358,
+     "lng": 106.774909,
+     "km": 8.026
+    },
+    {
+     "seq": 19,
+     "osm_id": 11760154434,
+     "name": "Nghĩa trang Thành phố",
+     "name_from_osm": true,
+     "lat": 10.8713039,
+     "lng": 106.7716584,
+     "km": 8.4
+    },
+    {
+     "seq": 20,
+     "osm_id": 11760154435,
+     "name": "Công ty Nissan",
+     "name_from_osm": true,
+     "lat": 10.8724235,
+     "lng": 106.7682744,
+     "km": 8.791
+    },
+    {
+     "seq": 21,
+     "osm_id": 9049910392,
+     "name": "Cầu vượt Linh Xuân",
+     "name_from_osm": true,
+     "lat": 10.874442,
+     "lng": 106.7620933,
+     "km": 9.503
+    },
+    {
+     "seq": 22,
+     "osm_id": 9049910393,
+     "name": "Giày Thái Bình - Bình Đường",
+     "name_from_osm": true,
+     "lat": 10.875458,
+     "lng": 106.7587769,
+     "km": 9.883
+    },
+    {
+     "seq": 23,
+     "osm_id": 9049910394,
+     "name": "Giày Thái Bình",
+     "name_from_osm": true,
+     "lat": 10.8757384,
+     "lng": 106.7572607,
+     "km": 10.052
+    },
+    {
+     "seq": 24,
+     "osm_id": 9049910395,
+     "name": "Bến xe Lam Hồng",
+     "name_from_osm": true,
+     "lat": 10.8760632,
+     "lng": 106.7555829,
+     "km": 10.239
+    },
+    {
+     "seq": 25,
+     "osm_id": 9049910396,
+     "name": "Cầu vượt Sóng Thần",
+     "name_from_osm": true,
+     "lat": 10.8740766,
+     "lng": 106.7464994,
+     "km": 11.267
+    },
+    {
+     "seq": 26,
+     "osm_id": 9049910397,
+     "name": "Chợ Tam Hải",
+     "name_from_osm": true,
+     "lat": 10.8733373,
+     "lng": 106.7442409,
+     "km": 11.527
+    },
+    {
+     "seq": 27,
+     "osm_id": 9049910398,
+     "name": "Hồ bơi",
+     "name_from_osm": true,
+     "lat": 10.87216,
+     "lng": 106.7397521,
+     "km": 12.037
+    },
+    {
+     "seq": 28,
+     "osm_id": 9049910399,
+     "name": "Chợ Tam Bình",
+     "name_from_osm": true,
+     "lat": 10.8708706,
+     "lng": 106.7345388,
+     "km": 12.626
+    },
+    {
+     "seq": 29,
+     "osm_id": 9049910400,
+     "name": "Chợ Đầu mối Nông sản Thủ Đức",
+     "name_from_osm": true,
+     "lat": 10.8681598,
+     "lng": 106.7290625,
+     "km": 13.296
+    },
+    {
+     "seq": 30,
+     "osm_id": 8995301239,
+     "name": "Ngã tư Bình Phước",
+     "name_from_osm": true,
+     "lat": 10.8636835,
+     "lng": 106.724551,
+     "km": 14.208
+    },
+    {
+     "seq": 31,
+     "osm_id": 11754611899,
+     "name": "Hồ bơi Mèo Mun",
+     "name_from_osm": true,
+     "lat": 10.8613012,
+     "lng": 106.7243946,
+     "km": 14.488
+    },
+    {
+     "seq": 32,
+     "osm_id": 8995301241,
+     "name": "Uỷ ban Nhân dân Phường Hiệp Bình Phước",
+     "name_from_osm": true,
+     "lat": 10.8596639,
+     "lng": 106.7237283,
+     "km": 14.683
+    },
+    {
+     "seq": 33,
+     "osm_id": 8995301242,
+     "name": "Trạm y tế Hiệp Bình Phước",
+     "name_from_osm": true,
+     "lat": 10.8559634,
+     "lng": 106.7223285,
+     "km": 15.12
+    },
+    {
+     "seq": 34,
+     "osm_id": 8995301243,
+     "name": "Ngã ba Đường Hiệp Bình",
+     "name_from_osm": true,
+     "lat": 10.8526309,
+     "lng": 106.7207558,
+     "km": 15.529
+    },
+    {
+     "seq": 35,
+     "osm_id": 8995301244,
+     "name": "Ngã ba Hiệp Bình",
+     "name_from_osm": true,
+     "lat": 10.8487464,
+     "lng": 106.7183793,
+     "km": 16.031
+    },
+    {
+     "seq": 36,
+     "osm_id": 8995301245,
+     "name": "Cân Nhơn Hòa",
+     "name_from_osm": true,
+     "lat": 10.8445521,
+     "lng": 106.7180911,
+     "km": 16.497
+    },
+    {
+     "seq": 37,
+     "osm_id": 8995301246,
+     "name": "Đường số 4 - Quốc lộ 13",
+     "name_from_osm": true,
+     "lat": 10.8411146,
+     "lng": 106.7168738,
+     "km": 16.923
+    },
+    {
+     "seq": 38,
+     "osm_id": 8995301247,
+     "name": "Đường Số 3 - Quốc lộ 13",
+     "name_from_osm": true,
+     "lat": 10.8387559,
+     "lng": 106.7149185,
+     "km": 17.261
+    },
+    {
+     "seq": 39,
+     "osm_id": 8995301248,
+     "name": "Cầu Ông Dầu",
+     "name_from_osm": true,
+     "lat": 10.8356189,
+     "lng": 106.7138147,
+     "km": 17.639
+    },
+    {
+     "seq": 40,
+     "osm_id": 8995301257,
+     "name": "Trạm xăng dầu - 173-175 Quốc lộ 13",
+     "name_from_osm": true,
+     "lat": 10.8329397,
+     "lng": 106.7139101,
+     "km": 17.936
+    },
+    {
+     "seq": 41,
+     "osm_id": 8995301258,
+     "name": "Uỷ ban Nhân dân Phường Hiệp Bình Chánh",
+     "name_from_osm": true,
+     "lat": 10.830029,
+     "lng": 106.7140456,
+     "km": 18.259
+    },
+    {
+     "seq": 42,
+     "osm_id": 8995301261,
+     "name": "Cổng vào Bến xe Miền Đông",
+     "name_from_osm": true,
+     "lat": 10.8165864,
+     "lng": 106.7111727,
+     "km": 19.858
+    },
+    {
+     "seq": 43,
+     "osm_id": 11757386655,
+     "name": "Ngã năm Liệt sĩ",
+     "name_from_osm": true,
+     "lat": 10.8120692,
+     "lng": 106.7105932,
+     "km": 20.44
+    },
+    {
+     "seq": 44,
+     "osm_id": 11628670569,
+     "name": "Chợ Phường 25",
+     "name_from_osm": true,
+     "lat": 10.8082939,
+     "lng": 106.7146663,
+     "km": 21.053
+    },
+    {
+     "seq": 45,
+     "osm_id": 3184843004,
+     "name": "Trường Đại học Giao thông Vận tải",
+     "name_from_osm": true,
+     "lat": 10.8066342,
+     "lng": 106.7160731,
+     "km": 21.368
+    },
+    {
+     "seq": 46,
+     "osm_id": 11757386656,
+     "name": "Đại học Ngoại Thương",
+     "name_from_osm": true,
+     "lat": 10.8048295,
+     "lng": 106.715886,
+     "km": 21.569
+    },
+    {
+     "seq": 47,
+     "osm_id": 11755184290,
+     "name": "Đại học HUTECH",
+     "name_from_osm": true,
+     "lat": 10.8012487,
+     "lng": 106.7148097,
+     "km": 22.036
+    },
+    {
+     "seq": 48,
+     "osm_id": 11755184291,
+     "name": "Trạm xăng dầu Điện Biên Phủ",
+     "name_from_osm": true,
+     "lat": 10.8016703,
+     "lng": 106.7128909,
+     "km": 22.25
+    },
+    {
+     "seq": 49,
+     "osm_id": 9206593010,
+     "name": "Trường Trung học Phổ thông Gia Định",
+     "name_from_osm": true,
+     "lat": 10.7997458,
+     "lng": 106.7110735,
+     "km": 22.666
+    },
+    {
+     "seq": 50,
+     "osm_id": 8995301276,
+     "name": "Trường Tiểu học Hồng Hà",
+     "name_from_osm": true,
+     "lat": 10.7973383,
+     "lng": 106.71062,
+     "km": 22.94
+    },
+    {
+     "seq": 51,
+     "osm_id": 9052897241,
+     "name": "Ngã ba Nguyễn Cửu Vân",
+     "name_from_osm": true,
+     "lat": 10.7950076,
+     "lng": 106.709413,
+     "km": 23.235
+    },
+    {
+     "seq": 52,
+     "osm_id": 8995301280,
+     "name": "Nhà thờ Thị Nghè",
+     "name_from_osm": true,
+     "lat": 10.7937049,
+     "lng": 106.7081372,
+     "km": 23.436
+    },
+    {
+     "seq": 53,
+     "osm_id": 8995301281,
+     "name": "Thảo Cầm Viên",
+     "name_from_osm": true,
+     "lat": 10.7905929,
+     "lng": 106.7052576,
+     "km": 23.902
+    },
+    {
+     "seq": 54,
+     "osm_id": 11760154436,
+     "name": "Bảo tàng Lịch sử Việt Nam",
+     "name_from_osm": true,
+     "lat": 10.7866918,
+     "lng": 106.7043355,
+     "km": 24.513
+    },
+    {
+     "seq": 55,
+     "osm_id": 11760154437,
+     "name": "Khách sạn Sofitel",
+     "name_from_osm": true,
+     "lat": 10.7842282,
+     "lng": 106.7020227,
+     "km": 24.884
+    },
+    {
+     "seq": 56,
+     "osm_id": 11753290076,
+     "name": "Bệnh viện Nhi đồng 2",
+     "name_from_osm": true,
+     "lat": 10.7793394,
+     "lng": 106.7018959,
+     "km": 25.636
+    },
+    {
+     "seq": 57,
+     "osm_id": 11753290077,
+     "name": "Nhà hát Thành phố",
+     "name_from_osm": true,
+     "lat": 10.7778905,
+     "lng": 106.7035256,
+     "km": 25.876
+    },
+    {
+     "seq": 58,
+     "osm_id": 11753290078,
+     "name": "Công trường Mê Linh",
+     "name_from_osm": true,
+     "lat": 10.7759881,
+     "lng": 106.7056045,
+     "km": 26.186
+    },
+    {
+     "seq": 59,
+     "osm_id": 3124681592,
+     "name": "Bến Bạch Đằng",
+     "name_from_osm": true,
+     "lat": 10.7733704,
+     "lng": 106.7063876,
+     "km": 26.542
+    },
+    {
+     "seq": 60,
+     "osm_id": 7520799030,
+     "name": "Cục Hải quan Thành phố",
+     "name_from_osm": true,
+     "lat": 10.7708759,
+     "lng": 106.7055179,
+     "km": 26.904
+    },
+    {
+     "seq": 61,
+     "osm_id": 9468454790,
+     "name": "Chợ Cũ",
+     "name_from_osm": true,
+     "lat": 10.7709914,
+     "lng": 106.7030831,
+     "km": 27.17
+    },
+    {
+     "seq": 62,
+     "osm_id": 9468454791,
+     "name": "Trường Cao đẳng Kỹ thuật Cao Thắng",
+     "name_from_osm": true,
+     "lat": 10.7710549,
+     "lng": 106.7018406,
+     "km": 27.307
+    },
+    {
+     "seq": 63,
+     "osm_id": 9402954189,
+     "name": "Trạm trung chuyển Hàm Nghi",
+     "name_from_osm": true,
+     "lat": 10.7711007,
+     "lng": 106.6994943,
+     "km": 27.563
+    },
+    {
+     "seq": 64,
+     "osm_id": 6789351748,
+     "name": "Khách sạn New World",
+     "name_from_osm": true,
+     "lat": 10.7709974,
+     "lng": 106.6959714,
+     "km": 27.977
+    },
+    {
+     "seq": 65,
+     "osm_id": 3166133532,
+     "name": "Nguyễn Thị Nghĩa",
+     "name_from_osm": true,
+     "lat": 10.7699494,
+     "lng": 106.6934155,
+     "km": 28.28
+    },
+    {
+     "seq": 66,
+     "osm_id": 3334343861,
+     "name": "Tôn Thất Tùng",
+     "name_from_osm": true,
+     "lat": 10.768731,
+     "lng": 106.6903772,
+     "km": 28.639
+    },
+    {
+     "seq": 67,
+     "osm_id": 14144236601,
+     "name": "Làn C - Bến xe buýt Sài Gòn",
+     "name_from_osm": true,
+     "lat": 10.7678004,
+     "lng": 106.6898703,
+     "km": 28.982
+    }
+   ]
+  },
+  {
+   "network": "Xe buýt Thành phố Hồ Chí Minh",
+   "ref": "53",
+   "direction": "OUT",
+   "osm_relation_id": 17431073,
+   "from": "Đường Lê Hồng Phong",
+   "to": "Đại học Quốc gia",
+   "length_km": 32.5,
+   "stops": [
+    {
+     "seq": 1,
+     "osm_id": 9052922920,
+     "name": "Lê Hồng Phong",
+     "name_from_osm": true,
+     "lat": 10.7612431,
+     "lng": 106.6766547,
+     "km": 0.0
+    },
+    {
+     "seq": 2,
+     "osm_id": 11768103485,
+     "name": "Nhà sách Minh Khai",
+     "name_from_osm": true,
+     "lat": 10.7660683,
+     "lng": 106.6827041,
+     "km": 1.057
+    },
+    {
+     "seq": 3,
+     "osm_id": 11768103486,
+     "name": "Bệnh viện Truyền máu Huyết học",
+     "name_from_osm": true,
+     "lat": 10.7675866,
+     "lng": 106.6849954,
+     "km": 1.359
+    },
+    {
+     "seq": 4,
+     "osm_id": 3160583012,
+     "name": "Chợ Thái Bình",
+     "name_from_osm": true,
+     "lat": 10.7669423,
+     "lng": 106.6875927,
+     "km": 1.679
+    },
+    {
+     "seq": 5,
+     "osm_id": 11782827570,
+     "name": "Trần Hưng Đạo",
+     "name_from_osm": true,
+     "lat": 10.7645395,
+     "lng": 106.6918772,
+     "km": 2.336
+    },
+    {
+     "seq": 6,
+     "osm_id": 11753277694,
+     "name": "Ký túc xã Trần Hưng Đạo",
+     "name_from_osm": true,
+     "lat": 10.7671569,
+     "lng": 106.6947089,
+     "km": 2.791
+    },
+    {
+     "seq": 7,
+     "osm_id": 6315351599,
+     "name": "Nguyễn Kim",
+     "name_from_osm": true,
+     "lat": 10.7683789,
+     "lng": 106.6957937,
+     "km": 2.971
+    },
+    {
+     "seq": 8,
+     "osm_id": 11753277695,
+     "name": "Trạm trung chuyển Hàm Nghi",
+     "name_from_osm": true,
+     "lat": 10.7709376,
+     "lng": 106.700515,
+     "km": 3.647
+    },
+    {
+     "seq": 9,
+     "osm_id": 9470667890,
+     "name": "Nam Kỳ Khởi Nghĩa",
+     "name_from_osm": true,
+     "lat": 10.7708611,
+     "lng": 106.7015057,
+     "km": 3.755
+    },
+    {
+     "seq": 10,
+     "osm_id": 9470667891,
+     "name": "Chợ Cũ",
+     "name_from_osm": true,
+     "lat": 10.7708361,
+     "lng": 106.7019523,
+     "km": 3.804
+    },
+    {
+     "seq": 11,
+     "osm_id": 6315672832,
+     "name": "Giao lộ Hàm Nghi - Tôn Thất Đạm",
+     "name_from_osm": true,
+     "lat": 10.7707776,
+     "lng": 106.7030582,
+     "km": 3.925
+    },
+    {
+     "seq": 12,
+     "osm_id": 7520799016,
+     "name": "Hồ Tùng Mậu",
+     "name_from_osm": true,
+     "lat": 10.7707209,
+     "lng": 106.7040322,
+     "km": 4.032
+    },
+    {
+     "seq": 13,
+     "osm_id": 5416310315,
+     "name": "Bến Bạch Đằng",
+     "name_from_osm": true,
+     "lat": 10.774068,
+     "lng": 106.7066444,
+     "km": 4.851
+    },
+    {
+     "seq": 14,
+     "osm_id": 11793308592,
+     "name": "Bảo tàng Tôn Đức Thắng",
+     "name_from_osm": true,
+     "lat": 10.7772275,
+     "lng": 106.707092,
+     "km": 5.205
+    },
+    {
+     "seq": 15,
+     "osm_id": 11775484747,
+     "name": "Ba Son",
+     "name_from_osm": true,
+     "lat": 10.7818263,
+     "lng": 106.7071024,
+     "km": 5.775
+    },
+    {
+     "seq": 16,
+     "osm_id": 3166140583,
+     "name": "Nguyễn Hữu Cảnh",
+     "name_from_osm": true,
+     "lat": 10.7835232,
+     "lng": 106.7073585,
+     "km": 6.042
+    },
+    {
+     "seq": 17,
+     "osm_id": 3166140582,
+     "name": "Mầm non Hoa Lư",
+     "name_from_osm": true,
+     "lat": 10.7851929,
+     "lng": 106.7087129,
+     "km": 6.277
+    },
+    {
+     "seq": 18,
+     "osm_id": 3166144990,
+     "name": "Hồ bơi Hải Quân",
+     "name_from_osm": true,
+     "lat": 10.7891216,
+     "lng": 106.7107926,
+     "km": 6.78
+    },
+    {
+     "seq": 19,
+     "osm_id": 14346370643,
+     "name": "Cầu Thủ Thiêm",
+     "name_from_osm": true,
+     "lat": 10.7889163,
+     "lng": 106.7155563,
+     "km": 7.321
+    },
+    {
+     "seq": 20,
+     "osm_id": 14346370644,
+     "name": "Chung cư Riverside",
+     "name_from_osm": true,
+     "lat": 10.7897991,
+     "lng": 106.7175491,
+     "km": 7.566
+    },
+    {
+     "seq": 21,
+     "osm_id": 3166144992,
+     "name": "Chung cư Manor",
+     "name_from_osm": true,
+     "lat": 10.793332,
+     "lng": 106.7184473,
+     "km": 7.983
+    },
+    {
+     "seq": 22,
+     "osm_id": 3166144873,
+     "name": "Tân Cảng",
+     "name_from_osm": true,
+     "lat": 10.7965163,
+     "lng": 106.71979,
+     "km": 8.399
+    },
+    {
+     "seq": 23,
+     "osm_id": 11755160658,
+     "name": "Cầu Đen",
+     "name_from_osm": true,
+     "lat": 10.7998702,
+     "lng": 106.7339353,
+     "km": 10.033
+    },
+    {
+     "seq": 24,
+     "osm_id": 11755160659,
+     "name": "Thảo Điền",
+     "name_from_osm": true,
+     "lat": 10.8008158,
+     "lng": 106.7386007,
+     "km": 10.554
+    },
+    {
+     "seq": 25,
+     "osm_id": 11755160660,
+     "name": "Metro Quận 2",
+     "name_from_osm": true,
+     "lat": 10.8014989,
+     "lng": 106.7424132,
+     "km": 10.977
+    },
+    {
+     "seq": 26,
+     "osm_id": 11755160661,
+     "name": "Cát Lái",
+     "name_from_osm": true,
+     "lat": 10.8025627,
+     "lng": 106.748013,
+     "km": 11.608
+    },
+    {
+     "seq": 27,
+     "osm_id": 11755160662,
+     "name": "Xi măng Hà Tiên - Trạm thu phí",
+     "name_from_osm": true,
+     "lat": 10.8191785,
+     "lng": 106.7583252,
+     "km": 13.953
+    },
+    {
+     "seq": 28,
+     "osm_id": 11755160663,
+     "name": "Ngã tư Tây Hòa (RMK)",
+     "name_from_osm": true,
+     "lat": 10.8259513,
+     "lng": 106.7609095,
+     "km": 14.765
+    },
+    {
+     "seq": 29,
+     "osm_id": 11755160664,
+     "name": "Trạm Xây dựng - 354A Xa lộ Hà Nội",
+     "name_from_osm": true,
+     "lat": 10.8301673,
+     "lng": 106.7631907,
+     "km": 15.295
+    },
+    {
+     "seq": 30,
+     "osm_id": 11755160665,
+     "name": "Khu Quản lý Giao thông Đô thị Số 2",
+     "name_from_osm": true,
+     "lat": 10.8330527,
+     "lng": 106.764804,
+     "km": 15.659
+    },
+    {
+     "seq": 31,
+     "osm_id": 11789253345,
+     "name": "Ngã tư Bình Thái",
+     "name_from_osm": true,
+     "lat": 10.836959,
+     "lng": 106.7670251,
+     "km": 16.155
+    },
+    {
+     "seq": 32,
+     "osm_id": 3230448898,
+     "name": "Uỷ ban Nhân dân Quận 9 cũ",
+     "name_from_osm": true,
+     "lat": 10.8405988,
+     "lng": 106.7690587,
+     "km": 16.615
+    },
+    {
+     "seq": 33,
+     "osm_id": 3230448899,
+     "name": "Bê tông Hải Âu",
+     "name_from_osm": true,
+     "lat": 10.8438731,
+     "lng": 106.7709251,
+     "km": 17.03
+    },
+    {
+     "seq": 34,
+     "osm_id": 12451337732,
+     "name": "Ga Metro Thủ Đức",
+     "name_from_osm": true,
+     "lat": 10.8459044,
+     "lng": 106.7720973,
+     "km": 17.29
+    },
+    {
+     "seq": 35,
+     "osm_id": 11789253350,
+     "name": "Đầu đường Lê Văn Chí",
+     "name_from_osm": true,
+     "lat": 10.8505595,
+     "lng": 106.7740717,
+     "km": 17.945
+    },
+    {
+     "seq": 36,
+     "osm_id": 11845929831,
+     "name": "Nhà máy Nước Thủ Đức",
+     "name_from_osm": true,
+     "lat": 10.853871,
+     "lng": 106.7731842,
+     "km": 18.345
+    },
+    {
+     "seq": 37,
+     "osm_id": 3107514190,
+     "name": "Ngã ba Lê Văn Chí",
+     "name_from_osm": true,
+     "lat": 10.8540931,
+     "lng": 106.7719029,
+     "km": 18.546
+    },
+    {
+     "seq": 38,
+     "osm_id": 3107514191,
+     "name": "Tô Vĩnh Diện",
+     "name_from_osm": true,
+     "lat": 10.8546216,
+     "lng": 106.768515,
+     "km": 18.933
+    },
+    {
+     "seq": 39,
+     "osm_id": 12886584086,
+     "name": "UBND Phường Linh Chiểu",
+     "name_from_osm": true,
+     "lat": 10.85668,
+     "lng": 106.7655082,
+     "km": 19.343
+    },
+    {
+     "seq": 40,
+     "osm_id": 3185767532,
+     "name": "Đại Học Ngân Hàng Thành phố Hồ Chí Minh",
+     "name_from_osm": true,
+     "lat": 10.858578,
+     "lng": 106.7629809,
+     "km": 19.712
+    },
+    {
+     "seq": 41,
+     "osm_id": 3185767536,
+     "name": "UBND Phường Linh Trung",
+     "name_from_osm": true,
+     "lat": 10.8640139,
+     "lng": 106.7611956,
+     "km": 20.416
+    },
+    {
+     "seq": 42,
+     "osm_id": 11787220789,
+     "name": "Nhà hàng tiệc cưới Phố Đôi",
+     "name_from_osm": true,
+     "lat": 10.8686879,
+     "lng": 106.763319,
+     "km": 20.987
+    },
+    {
+     "seq": 43,
+     "osm_id": 11787220790,
+     "name": "Cầu vượt Linh Xuân",
+     "name_from_osm": true,
+     "lat": 10.8713161,
+     "lng": 106.7638952,
+     "km": 21.289
+    },
+    {
+     "seq": 44,
+     "osm_id": 3164004056,
+     "name": "Vietcombank - Quốc lộ 1",
+     "name_from_osm": true,
+     "lat": 10.8715667,
+     "lng": 106.7695683,
+     "km": 22.036
+    },
+    {
+     "seq": 45,
+     "osm_id": 11760154425,
+     "name": "Nghĩa trang Thành phố",
+     "name_from_osm": true,
+     "lat": 10.8705083,
+     "lng": 106.7729518,
+     "km": 22.424
+    },
+    {
+     "seq": 46,
+     "osm_id": 3107514194,
+     "name": "Đại học Kinh tế Luật",
+     "name_from_osm": true,
+     "lat": 10.8692453,
+     "lng": 106.7767448,
+     "km": 22.861
+    },
+    {
+     "seq": 47,
+     "osm_id": 11760154426,
+     "name": "Công ty Điện tử Samsung",
+     "name_from_osm": true,
+     "lat": 10.8686311,
+     "lng": 106.7786704,
+     "km": 23.083
+    },
+    {
+     "seq": 48,
+     "osm_id": 11760154427,
+     "name": "Đại học Nông Lâm",
+     "name_from_osm": true,
+     "lat": 10.8670764,
+     "lng": 106.7871782,
+     "km": 24.035
+    },
+    {
+     "seq": 49,
+     "osm_id": 11755184278,
+     "name": "Đại học Nông Lâm",
+     "name_from_osm": true,
+     "lat": 10.8668341,
+     "lng": 106.790324,
+     "km": 24.381
+    },
+    {
+     "seq": 50,
+     "osm_id": 11755528618,
+     "name": "Cầu vượt Trạm 2",
+     "name_from_osm": true,
+     "lat": 10.8636283,
+     "lng": 106.7977191,
+     "km": 25.965
+    },
+    {
+     "seq": 51,
+     "osm_id": 7183291637,
+     "name": "Suối Tiên",
+     "name_from_osm": true,
+     "lat": 10.8660736,
+     "lng": 106.802198,
+     "km": 26.53
+    },
+    {
+     "seq": 52,
+     "osm_id": 11755528619,
+     "name": "Nghĩa trang Liệt sĩ Thành phố",
+     "name_from_osm": true,
+     "lat": 10.8735896,
+     "lng": 106.8094987,
+     "km": 27.693
+    },
+    {
+     "seq": 53,
+     "osm_id": 6543789617,
+     "name": "Vành đại Đại học Quốc gia Thành phố",
+     "name_from_osm": true,
+     "lat": 10.8743732,
+     "lng": 106.807006,
+     "km": 28.248
+    },
+    {
+     "seq": 54,
+     "osm_id": 6741814225,
+     "name": "Đại học Quốc Tế",
+     "name_from_osm": true,
+     "lat": 10.8781334,
+     "lng": 106.8027593,
+     "km": 28.93
+    },
+    {
+     "seq": 55,
+     "osm_id": 11773635256,
+     "name": "Hồ Đá",
+     "name_from_osm": true,
+     "lat": 10.8830755,
+     "lng": 106.8000351,
+     "km": 29.615
+    },
+    {
+     "seq": 56,
+     "osm_id": 11773635257,
+     "name": "Nhà khách Đại học Quốc gia",
+     "name_from_osm": true,
+     "lat": 10.8808558,
+     "lng": 106.7955215,
+     "km": 30.17
+    },
+    {
+     "seq": 57,
+     "osm_id": 11773635258,
+     "name": "Viện Tài nguyên và Môi trường",
+     "name_from_osm": true,
+     "lat": 10.8800038,
+     "lng": 106.7870257,
+     "km": 31.111
+    },
+    {
+     "seq": 58,
+     "osm_id": 11773635259,
+     "name": "Kí túc xá Khu B Đại học Quốc gia",
+     "name_from_osm": true,
+     "lat": 10.8817274,
+     "lng": 106.783085,
+     "km": 31.596
+    },
+    {
+     "seq": 59,
+     "osm_id": 11773635260,
+     "name": "Kí túc xá Khu B Đại học Quốc gia",
+     "name_from_osm": true,
+     "lat": 10.8832477,
+     "lng": 106.7791309,
+     "km": 32.25
+    },
+    {
+     "seq": 60,
+     "osm_id": 11773635263,
+     "name": "Gần Kí túc xá Khu B Đại học Quốc gia",
+     "name_from_osm": false,
+     "lat": 10.8841829,
+     "lng": 106.778731,
+     "km": 32.517
+    }
+   ]
+  },
+  {
+   "network": "Xe buýt Thành phố Hồ Chí Minh",
+   "ref": "53",
+   "direction": "BACK",
+   "osm_relation_id": 17431074,
+   "from": "Đại học Quốc gia",
+   "to": "Đường Lê Hồng Phong",
+   "length_km": 32.6,
+   "stops": [
+    {
+     "seq": 1,
+     "osm_id": 11773635263,
+     "name": "Đại học Quốc gia",
+     "name_from_osm": false,
+     "lat": 10.8841829,
+     "lng": 106.778731,
+     "km": 0.0
+    },
+    {
+     "seq": 2,
+     "osm_id": 11773635265,
+     "name": "Kí túc xá Khu B Đại học Quốc gia",
+     "name_from_osm": true,
+     "lat": 10.88165,
+     "lng": 106.7823312,
+     "km": 0.8
+    },
+    {
+     "seq": 3,
+     "osm_id": 11773635266,
+     "name": "Viện Tài nguyên và Môi trường",
+     "name_from_osm": true,
+     "lat": 10.8797699,
+     "lng": 106.7872136,
+     "km": 1.422
+    },
+    {
+     "seq": 4,
+     "osm_id": 4838067240,
+     "name": "Nhà khách Đại học Quốc gia",
+     "name_from_osm": true,
+     "lat": 10.8806696,
+     "lng": 106.7954711,
+     "km": 2.333
+    },
+    {
+     "seq": 5,
+     "osm_id": 4765854022,
+     "name": "Hồ Đá",
+     "name_from_osm": true,
+     "lat": 10.8829683,
+     "lng": 106.8002698,
+     "km": 2.919
+    },
+    {
+     "seq": 6,
+     "osm_id": 4766201337,
+     "name": "Đại học Quốc Tế",
+     "name_from_osm": true,
+     "lat": 10.8771183,
+     "lng": 106.8028797,
+     "km": 3.672
+    },
+    {
+     "seq": 7,
+     "osm_id": 6742385295,
+     "name": "Đại học Quốc tế",
+     "name_from_osm": true,
+     "lat": 10.8766409,
+     "lng": 106.8024518,
+     "km": 3.82
+    },
+    {
+     "seq": 8,
+     "osm_id": 11787220793,
+     "name": "Nhà văn hóa Sinh viên",
+     "name_from_osm": true,
+     "lat": 10.8744823,
+     "lng": 106.8002135,
+     "km": 4.295
+    },
+    {
+     "seq": 9,
+     "osm_id": 4838067292,
+     "name": "Đại học Khoa học Xã hội và Nhân văn",
+     "name_from_osm": true,
+     "lat": 10.873447,
+     "lng": 106.8023132,
+     "km": 4.559
+    },
+    {
+     "seq": 10,
+     "osm_id": 11755528620,
+     "name": "Vành đại Đại học Quốc gia Thành phố",
+     "name_from_osm": true,
+     "lat": 10.8746139,
+     "lng": 106.8062491,
+     "km": 5.106
+    },
+    {
+     "seq": 11,
+     "osm_id": 11755528622,
+     "name": "Đại học An ninh Nhân dân",
+     "name_from_osm": true,
+     "lat": 10.8716254,
+     "lng": 106.8067183,
+     "km": 5.647
+    },
+    {
+     "seq": 12,
+     "osm_id": 6841128309,
+     "name": "Trường Giáo dục Quốc phòng",
+     "name_from_osm": true,
+     "lat": 10.8692156,
+     "lng": 106.8047079,
+     "km": 5.994
+    },
+    {
+     "seq": 13,
+     "osm_id": 7183291636,
+     "name": "Khu du lịch Suối Tiên",
+     "name_from_osm": true,
+     "lat": 10.8660108,
+     "lng": 106.8009432,
+     "km": 6.557
+    },
+    {
+     "seq": 14,
+     "osm_id": 11760154429,
+     "name": "Thảo Nguyên",
+     "name_from_osm": true,
+     "lat": 10.8653239,
+     "lng": 106.793975,
+     "km": 7.395
+    },
+    {
+     "seq": 15,
+     "osm_id": 11755184275,
+     "name": "Đại học Nông Lâm",
+     "name_from_osm": true,
+     "lat": 10.8669653,
+     "lng": 106.7910918,
+     "km": 7.761
+    },
+    {
+     "seq": 16,
+     "osm_id": 11760154430,
+     "name": "Đại học Nông Lâm",
+     "name_from_osm": true,
+     "lat": 10.8674004,
+     "lng": 106.7872515,
+     "km": 8.185
+    },
+    {
+     "seq": 17,
+     "osm_id": 11760154431,
+     "name": "Công ty Điện tử Samsung",
+     "name_from_osm": true,
+     "lat": 10.8678646,
+     "lng": 106.7821055,
+     "km": 8.753
+    },
+    {
+     "seq": 18,
+     "osm_id": 11760154433,
+     "name": "Trung tâm Kho vận Linh Xuân",
+     "name_from_osm": true,
+     "lat": 10.8702358,
+     "lng": 106.774909,
+     "km": 9.582
+    },
+    {
+     "seq": 19,
+     "osm_id": 11760154434,
+     "name": "Nghĩa trang Thành phố",
+     "name_from_osm": true,
+     "lat": 10.8713039,
+     "lng": 106.7716584,
+     "km": 9.957
+    },
+    {
+     "seq": 20,
+     "osm_id": 11760154435,
+     "name": "Công ty Nissan",
+     "name_from_osm": true,
+     "lat": 10.8724235,
+     "lng": 106.7682744,
+     "km": 10.347
+    },
+    {
+     "seq": 21,
+     "osm_id": 11789253328,
+     "name": "Cầu vượt Linh Xuân",
+     "name_from_osm": true,
+     "lat": 10.8713914,
+     "lng": 106.7637062,
+     "km": 10.993
+    },
+    {
+     "seq": 22,
+     "osm_id": 11789253329,
+     "name": "Nhà hàng tiệc cưới Phố Đôi",
+     "name_from_osm": true,
+     "lat": 10.867785,
+     "lng": 106.7624972,
+     "km": 11.423
+    },
+    {
+     "seq": 23,
+     "osm_id": 12237338976,
+     "name": "UBND Phường Linh Trung",
+     "name_from_osm": true,
+     "lat": 10.8642067,
+     "lng": 106.7611983,
+     "km": 11.877
+    },
+    {
+     "seq": 24,
+     "osm_id": 11789253353,
+     "name": "Đại học Ngân hàng",
+     "name_from_osm": true,
+     "lat": 10.8579777,
+     "lng": 106.7633087,
+     "km": 12.675
+    },
+    {
+     "seq": 25,
+     "osm_id": 12886584087,
+     "name": "UBND Phường Linh Chiểu",
+     "name_from_osm": true,
+     "lat": 10.8566359,
+     "lng": 106.7651089,
+     "km": 12.928
+    },
+    {
+     "seq": 26,
+     "osm_id": 3084820248,
+     "name": "Tô Vĩnh Diện",
+     "name_from_osm": true,
+     "lat": 10.8543195,
+     "lng": 106.7689508,
+     "km": 13.437
+    },
+    {
+     "seq": 27,
+     "osm_id": 11861142604,
+     "name": "Ngã ba Lê Văn Chí",
+     "name_from_osm": true,
+     "lat": 10.8541347,
+     "lng": 106.7722664,
+     "km": 13.804
+    },
+    {
+     "seq": 28,
+     "osm_id": 3107514189,
+     "name": "Nhà máy Nước Thủ Đức",
+     "name_from_osm": true,
+     "lat": 10.8535431,
+     "lng": 106.7732385,
+     "km": 14.001
+    },
+    {
+     "seq": 29,
+     "osm_id": 11789253354,
+     "name": "Đầu đường Lê Văn Chí",
+     "name_from_osm": true,
+     "lat": 10.8507602,
+     "lng": 106.7740327,
+     "km": 14.348
+    },
+    {
+     "seq": 30,
+     "osm_id": 11335586132,
+     "name": "Ngã tư Thủ Đức",
+     "name_from_osm": true,
+     "lat": 10.8483995,
+     "lng": 106.7730954,
+     "km": 14.903
+    },
+    {
+     "seq": 31,
+     "osm_id": 12451337730,
+     "name": "Ga Metro Thủ Đức",
+     "name_from_osm": true,
+     "lat": 10.8455853,
+     "lng": 106.7713827,
+     "km": 15.265
+    },
+    {
+     "seq": 32,
+     "osm_id": 11337172377,
+     "name": "Bê tông Hải Âu",
+     "name_from_osm": true,
+     "lat": 10.8442279,
+     "lng": 106.7707187,
+     "km": 15.435
+    },
+    {
+     "seq": 33,
+     "osm_id": 11337172375,
+     "name": "Đối diện Uỷ ban Nhân dân Quận 9 cũ",
+     "name_from_osm": true,
+     "lat": 10.8407575,
+     "lng": 106.7687314,
+     "km": 15.879
+    },
+    {
+     "seq": 34,
+     "osm_id": 11337172379,
+     "name": "Ngã tư Bình Thái",
+     "name_from_osm": true,
+     "lat": 10.8349107,
+     "lng": 106.7653111,
+     "km": 16.625
+    },
+    {
+     "seq": 35,
+     "osm_id": 11755184285,
+     "name": "Công ty Truyền tải Điện 4",
+     "name_from_osm": true,
+     "lat": 10.8311989,
+     "lng": 106.7632351,
+     "km": 17.094
+    },
+    {
+     "seq": 36,
+     "osm_id": 11337172374,
+     "name": "Ngã tư Tây Hòa (RMK)",
+     "name_from_osm": true,
+     "lat": 10.8254524,
+     "lng": 106.7599977,
+     "km": 17.822
+    },
+    {
+     "seq": 37,
+     "osm_id": 11337172378,
+     "name": "Xi măng Hà Tiên",
+     "name_from_osm": true,
+     "lat": 10.8203721,
+     "lng": 106.7580609,
+     "km": 18.423
+    },
+    {
+     "seq": 38,
+     "osm_id": 11704307870,
+     "name": "Cát Lái",
+     "name_from_osm": true,
+     "lat": 10.8029737,
+     "lng": 106.7479175,
+     "km": 20.851
+    },
+    {
+     "seq": 39,
+     "osm_id": 11755184286,
+     "name": "Siêu thị Mega Market",
+     "name_from_osm": true,
+     "lat": 10.8021604,
+     "lng": 106.7433787,
+     "km": 21.355
+    },
+    {
+     "seq": 40,
+     "osm_id": 13095375534,
+     "name": "Ga An Phú",
+     "name_from_osm": true,
+     "lat": 10.8018341,
+     "lng": 106.74162,
+     "km": 21.551
+    },
+    {
+     "seq": 41,
+     "osm_id": 11755184287,
+     "name": "Thảo Điền",
+     "name_from_osm": true,
+     "lat": 10.8012876,
+     "lng": 106.7387515,
+     "km": 21.87
+    },
+    {
+     "seq": 42,
+     "osm_id": 2673074380,
+     "name": "Ga Thảo Điền",
+     "name_from_osm": true,
+     "lat": 10.8004536,
+     "lng": 106.7342359,
+     "km": 22.372
+    },
+    {
+     "seq": 43,
+     "osm_id": 11627173669,
+     "name": "Công viên Cầu Sài Gòn",
+     "name_from_osm": true,
+     "lat": 10.7989052,
+     "lng": 106.7227973,
+     "km": 24.022
+    },
+    {
+     "seq": 44,
+     "osm_id": 12435545083,
+     "name": "113 Nguyễn Hữu Cảnh",
+     "name_from_osm": true,
+     "lat": 10.795123,
+     "lng": 106.7180798,
+     "km": 25.073
+    },
+    {
+     "seq": 45,
+     "osm_id": 11771724345,
+     "name": "Chung cư Manor",
+     "name_from_osm": true,
+     "lat": 10.7919434,
+     "lng": 106.718007,
+     "km": 25.424
+    },
+    {
+     "seq": 46,
+     "osm_id": 14346370645,
+     "name": "Cầu Thủ Thiêm",
+     "name_from_osm": true,
+     "lat": 10.7893126,
+     "lng": 106.7152278,
+     "km": 25.912
+    },
+    {
+     "seq": 47,
+     "osm_id": 3166144991,
+     "name": "Hồ bơi Hải Quân",
+     "name_from_osm": true,
+     "lat": 10.7894937,
+     "lng": 106.7106287,
+     "km": 26.425
+    },
+    {
+     "seq": 48,
+     "osm_id": 11771724347,
+     "name": "Mầm non Hoa Lư",
+     "name_from_osm": true,
+     "lat": 10.7841719,
+     "lng": 106.7075841,
+     "km": 27.114
+    },
+    {
+     "seq": 49,
+     "osm_id": 11775484746,
+     "name": "Ba Son",
+     "name_from_osm": true,
+     "lat": 10.7815207,
+     "lng": 106.7068305,
+     "km": 27.492
+    },
+    {
+     "seq": 50,
+     "osm_id": 13619847102,
+     "name": "Ngô Văn Năm",
+     "name_from_osm": true,
+     "lat": 10.7798383,
+     "lng": 106.707644,
+     "km": 27.729
+    },
+    {
+     "seq": 51,
+     "osm_id": 3016612589,
+     "name": "Bảo tàng Tôn Đức Thắng",
+     "name_from_osm": true,
+     "lat": 10.7776675,
+     "lng": 106.7070246,
+     "km": 27.978
+    },
+    {
+     "seq": 52,
+     "osm_id": 3124681592,
+     "name": "Bến Bạch Đằng",
+     "name_from_osm": true,
+     "lat": 10.7733704,
+     "lng": 106.7063876,
+     "km": 28.541
+    },
+    {
+     "seq": 53,
+     "osm_id": 7520799030,
+     "name": "Cục Hải quan Thành phố",
+     "name_from_osm": true,
+     "lat": 10.7708759,
+     "lng": 106.7055179,
+     "km": 28.903
+    },
+    {
+     "seq": 54,
+     "osm_id": 9468454790,
+     "name": "Chợ Cũ",
+     "name_from_osm": true,
+     "lat": 10.7709914,
+     "lng": 106.7030831,
+     "km": 29.17
+    },
+    {
+     "seq": 55,
+     "osm_id": 9402954190,
+     "name": "Trạm trung chuyển Hàm Nghi",
+     "name_from_osm": true,
+     "lat": 10.7710925,
+     "lng": 106.6999191,
+     "km": 29.516
+    },
+    {
+     "seq": 56,
+     "osm_id": 6789351748,
+     "name": "Khách sạn New World",
+     "name_from_osm": true,
+     "lat": 10.7709974,
+     "lng": 106.6959714,
+     "km": 29.976
+    },
+    {
+     "seq": 57,
+     "osm_id": 3166133532,
+     "name": "Nguyễn Thị Nghĩa",
+     "name_from_osm": true,
+     "lat": 10.7699494,
+     "lng": 106.6934155,
+     "km": 30.279
+    },
+    {
+     "seq": 58,
+     "osm_id": 3334343861,
+     "name": "Tôn Thất Tùng",
+     "name_from_osm": true,
+     "lat": 10.768731,
+     "lng": 106.6903772,
+     "km": 30.638
+    },
+    {
+     "seq": 59,
+     "osm_id": 11768041164,
+     "name": "Nhà thờ Huyện Sỹ",
+     "name_from_osm": true,
+     "lat": 10.767705,
+     "lng": 106.6886561,
+     "km": 30.86
+    },
+    {
+     "seq": 60,
+     "osm_id": 11768041165,
+     "name": "Chợ Thái Bình",
+     "name_from_osm": true,
+     "lat": 10.7669365,
+     "lng": 106.6877782,
+     "km": 31.029
+    },
+    {
+     "seq": 61,
+     "osm_id": 11754611901,
+     "name": "Gần Chợ Thái Bình",
+     "name_from_osm": false,
+     "lat": 10.7675101,
+     "lng": 106.683581,
+     "km": 31.565
+    },
+    {
+     "seq": 62,
+     "osm_id": 8995419807,
+     "name": "Nhà sách Minh Khai",
+     "name_from_osm": true,
+     "lat": 10.7663406,
+     "lng": 106.6824286,
+     "km": 31.746
+    },
+    {
+     "seq": 63,
+     "osm_id": 8995419808,
+     "name": "Công viên Âu Lạc",
+     "name_from_osm": true,
+     "lat": 10.7650192,
+     "lng": 106.6807248,
+     "km": 31.995
+    },
+    {
+     "seq": 64,
+     "osm_id": 8995419810,
+     "name": "Ngã tư Trần Bình Trọng",
+     "name_from_osm": true,
+     "lat": 10.7638338,
+     "lng": 106.678868,
+     "km": 32.237
+    },
+    {
+     "seq": 65,
+     "osm_id": 8995419812,
+     "name": "Ngã tư Lê Hồng Phong",
+     "name_from_osm": true,
+     "lat": 10.7625574,
+     "lng": 106.6769158,
+     "km": 32.492
+    },
+    {
+     "seq": 66,
+     "osm_id": 9052922920,
+     "name": "Lê Hồng Phong",
+     "name_from_osm": true,
+     "lat": 10.7612431,
+     "lng": 106.6766547,
+     "km": 32.616
+    }
+   ]
+  },
+  {
+   "network": "Xe buýt Thành phố Hồ Chí Minh",
+   "ref": "150",
+   "direction": "OUT",
+   "osm_relation_id": 17540727,
+   "from": "Bến xe Chợ Lớn",
+   "to": "Bến xe Miền Đông mới",
+   "length_km": 26.7,
+   "stops": [
+    {
+     "seq": 1,
+     "osm_id": 11753277688,
+     "name": "Bến xe buýt Chợ Lớn",
+     "name_from_osm": true,
+     "lat": 10.7513403,
+     "lng": 106.6526763,
+     "km": 0.0
+    },
+    {
+     "seq": 2,
+     "osm_id": 9042278313,
+     "name": "Chu Văn An",
+     "name_from_osm": true,
+     "lat": 10.7501907,
+     "lng": 106.6524502,
+     "km": 0.812
+    },
+    {
+     "seq": 3,
+     "osm_id": 3160545656,
+     "name": "Thuần Kiều Plaza",
+     "name_from_osm": true,
+     "lat": 10.7541017,
+     "lng": 106.6567313,
+     "km": 1.595
+    },
+    {
+     "seq": 4,
+     "osm_id": 4615972579,
+     "name": "Bệnh viện Chợ Rẫy",
+     "name_from_osm": true,
+     "lat": 10.7545142,
+     "lng": 106.6590882,
+     "km": 1.857
+    },
+    {
+     "seq": 5,
+     "osm_id": 6315672406,
+     "name": "Đại học Y Dược",
+     "name_from_osm": true,
+     "lat": 10.755264,
+     "lng": 106.6629435,
+     "km": 2.287
+    },
+    {
+     "seq": 6,
+     "osm_id": 9667135118,
+     "name": "Bệnh viện Đại học Y Dược",
+     "name_from_osm": true,
+     "lat": 10.7556384,
+     "lng": 106.6646794,
+     "km": 2.481
+    },
+    {
+     "seq": 7,
+     "osm_id": 3116315718,
+     "name": "Công viên Văn Lang",
+     "name_from_osm": true,
+     "lat": 10.7570831,
+     "lng": 106.6696396,
+     "km": 3.083
+    },
+    {
+     "seq": 8,
+     "osm_id": 11755184303,
+     "name": "Trường Trung học Phổ thông Trần Khai Nguyên",
+     "name_from_osm": true,
+     "lat": 10.7587191,
+     "lng": 106.6692364,
+     "km": 3.269
+    },
+    {
+     "seq": 9,
+     "osm_id": 8995806220,
+     "name": "Trường Khiếm thị Nguyễn Đình Chiểu",
+     "name_from_osm": true,
+     "lat": 10.7606196,
+     "lng": 106.6695472,
+     "km": 3.51
+    },
+    {
+     "seq": 10,
+     "osm_id": 8995806221,
+     "name": "Hòa Hảo",
+     "name_from_osm": true,
+     "lat": 10.7629361,
+     "lng": 106.6711586,
+     "km": 3.821
+    },
+    {
+     "seq": 11,
+     "osm_id": 11868497848,
+     "name": "Đài Tưởng niệm - 105 Ngô Gia Tự",
+     "name_from_osm": true,
+     "lat": 10.7653925,
+     "lng": 106.6727801,
+     "km": 4.147
+    },
+    {
+     "seq": 12,
+     "osm_id": 11757109512,
+     "name": "Ngã bảy Lý Thái Tổ",
+     "name_from_osm": true,
+     "lat": 10.768772,
+     "lng": 106.6752188,
+     "km": 4.634
+    },
+    {
+     "seq": 13,
+     "osm_id": 11813095034,
+     "name": "Cao Thắng",
+     "name_from_osm": true,
+     "lat": 10.7712061,
+     "lng": 106.6773431,
+     "km": 4.991
+    },
+    {
+     "seq": 14,
+     "osm_id": 3116339946,
+     "name": "Cư xá Đô Thành",
+     "name_from_osm": true,
+     "lat": 10.7732529,
+     "lng": 106.6797477,
+     "km": 5.338
+    },
+    {
+     "seq": 15,
+     "osm_id": 11813095035,
+     "name": "Bệnh viện Bình Dân",
+     "name_from_osm": true,
+     "lat": 10.7746603,
+     "lng": 106.6813376,
+     "km": 5.572
+    },
+    {
+     "seq": 16,
+     "osm_id": 3116339948,
+     "name": "Cách mạng Tháng 8",
+     "name_from_osm": true,
+     "lat": 10.777081,
+     "lng": 106.6841548,
+     "km": 5.98
+    },
+    {
+     "seq": 17,
+     "osm_id": 3116339949,
+     "name": "Bệnh viện Mắt Thành phố",
+     "name_from_osm": true,
+     "lat": 10.7782415,
+     "lng": 106.6854428,
+     "km": 6.17
+    },
+    {
+     "seq": 18,
+     "osm_id": 3116339950,
+     "name": "Sở Khoa học Và Công nghệ Thành phố",
+     "name_from_osm": true,
+     "lat": 10.7802465,
+     "lng": 106.6875796,
+     "km": 6.492
+    },
+    {
+     "seq": 19,
+     "osm_id": 3116339951,
+     "name": "Trường Trung học Phổ thông Marie Curie",
+     "name_from_osm": true,
+     "lat": 10.7828454,
+     "lng": 106.690229,
+     "km": 6.9
+    },
+    {
+     "seq": 20,
+     "osm_id": 3116339952,
+     "name": "Phạm Ngọc Thạch",
+     "name_from_osm": true,
+     "lat": 10.7850268,
+     "lng": 106.6924163,
+     "km": 7.24
+    },
+    {
+     "seq": 21,
+     "osm_id": 3116339953,
+     "name": "Công viên Lê Văn Tám",
+     "name_from_osm": true,
+     "lat": 10.7869042,
+     "lng": 106.6941735,
+     "km": 7.523
+    },
+    {
+     "seq": 22,
+     "osm_id": 3116339954,
+     "name": "Đinh Tiên Hoàng",
+     "name_from_osm": true,
+     "lat": 10.7894678,
+     "lng": 106.6967756,
+     "km": 7.924
+    },
+    {
+     "seq": 23,
+     "osm_id": 11757109514,
+     "name": "Cầu Điện Biên Phủ",
+     "name_from_osm": true,
+     "lat": 10.7951078,
+     "lng": 106.702508,
+     "km": 8.82
+    },
+    {
+     "seq": 24,
+     "osm_id": 3162543050,
+     "name": "Trạm điện Nguyễn Cửu Vân",
+     "name_from_osm": true,
+     "lat": 10.797252,
+     "lng": 106.7045256,
+     "km": 9.144
+    },
+    {
+     "seq": 25,
+     "osm_id": 11782827572,
+     "name": "Đại học Hồng Bàng",
+     "name_from_osm": true,
+     "lat": 10.7999266,
+     "lng": 106.7075657,
+     "km": 9.593
+    },
+    {
+     "seq": 26,
+     "osm_id": 11782827573,
+     "name": "Vòng xoay Hàng Xanh",
+     "name_from_osm": true,
+     "lat": 10.8009117,
+     "lng": 106.7099161,
+     "km": 9.879
+    },
+    {
+     "seq": 27,
+     "osm_id": 9585048355,
+     "name": "Đại học HUTECH",
+     "name_from_osm": true,
+     "lat": 10.8008422,
+     "lng": 106.7142581,
+     "km": 10.374
+    },
+    {
+     "seq": 28,
+     "osm_id": 11363404641,
+     "name": "Khu du lịch Văn Thánh",
+     "name_from_osm": true,
+     "lat": 10.7995636,
+     "lng": 106.7174018,
+     "km": 10.757
+    },
+    {
+     "seq": 29,
+     "osm_id": 11363404642,
+     "name": "Cầu Sài Gòn",
+     "name_from_osm": true,
+     "lat": 10.7984179,
+     "lng": 106.7193338,
+     "km": 11.004
+    },
+    {
+     "seq": 30,
+     "osm_id": 11755160658,
+     "name": "Cầu Đen",
+     "name_from_osm": true,
+     "lat": 10.7998702,
+     "lng": 106.7339353,
+     "km": 12.64
+    },
+    {
+     "seq": 31,
+     "osm_id": 11755160659,
+     "name": "Thảo Điền",
+     "name_from_osm": true,
+     "lat": 10.8008158,
+     "lng": 106.7386007,
+     "km": 13.161
+    },
+    {
+     "seq": 32,
+     "osm_id": 11755160660,
+     "name": "Metro Quận 2",
+     "name_from_osm": true,
+     "lat": 10.8014989,
+     "lng": 106.7424132,
+     "km": 13.585
+    },
+    {
+     "seq": 33,
+     "osm_id": 11755160661,
+     "name": "Cát Lái",
+     "name_from_osm": true,
+     "lat": 10.8025627,
+     "lng": 106.748013,
+     "km": 14.216
+    },
+    {
+     "seq": 34,
+     "osm_id": 11755160662,
+     "name": "Xi măng Hà Tiên - Trạm thu phí",
+     "name_from_osm": true,
+     "lat": 10.8191785,
+     "lng": 106.7583252,
+     "km": 16.556
+    },
+    {
+     "seq": 35,
+     "osm_id": 11755160663,
+     "name": "Ngã tư Tây Hòa (RMK)",
+     "name_from_osm": true,
+     "lat": 10.8259513,
+     "lng": 106.7609095,
+     "km": 17.368
+    },
+    {
+     "seq": 36,
+     "osm_id": 11755160664,
+     "name": "Trạm Xây dựng - 354A Xa lộ Hà Nội",
+     "name_from_osm": true,
+     "lat": 10.8301673,
+     "lng": 106.7631907,
+     "km": 17.897
+    },
+    {
+     "seq": 37,
+     "osm_id": 11755160665,
+     "name": "Khu Quản lý Giao thông Đô thị Số 2",
+     "name_from_osm": true,
+     "lat": 10.8330527,
+     "lng": 106.764804,
+     "km": 18.262
+    },
+    {
+     "seq": 38,
+     "osm_id": 11789253345,
+     "name": "Ngã tư Bình Thái",
+     "name_from_osm": true,
+     "lat": 10.836959,
+     "lng": 106.7670251,
+     "km": 18.758
+    },
+    {
+     "seq": 39,
+     "osm_id": 3230448898,
+     "name": "Uỷ ban Nhân dân Quận 9 cũ",
+     "name_from_osm": true,
+     "lat": 10.8405988,
+     "lng": 106.7690587,
+     "km": 19.218
+    },
+    {
+     "seq": 40,
+     "osm_id": 3230448899,
+     "name": "Bê tông Hải Âu",
+     "name_from_osm": true,
+     "lat": 10.8438731,
+     "lng": 106.7709251,
+     "km": 19.633
+    },
+    {
+     "seq": 41,
+     "osm_id": 12451337732,
+     "name": "Ga Metro Thủ Đức",
+     "name_from_osm": true,
+     "lat": 10.8459044,
+     "lng": 106.7720973,
+     "km": 19.893
+    },
+    {
+     "seq": 42,
+     "osm_id": 11771724343,
+     "name": "Ngã tư Thủ Đức",
+     "name_from_osm": true,
+     "lat": 10.847313,
+     "lng": 106.7729745,
+     "km": 20.077
+    },
+    {
+     "seq": 43,
+     "osm_id": 11755184272,
+     "name": "Công an Quận 9",
+     "name_from_osm": true,
+     "lat": 10.8497868,
+     "lng": 106.7750322,
+     "km": 20.438
+    },
+    {
+     "seq": 44,
+     "osm_id": 11755528617,
+     "name": "Chợ Chiều",
+     "name_from_osm": true,
+     "lat": 10.8534343,
+     "lng": 106.7805143,
+     "km": 21.163
+    },
+    {
+     "seq": 45,
+     "osm_id": 11755184273,
+     "name": "HUTECH - Khu Công nghệ Cao",
+     "name_from_osm": true,
+     "lat": 10.8562546,
+     "lng": 106.7853363,
+     "km": 21.775
+    },
+    {
+     "seq": 46,
+     "osm_id": 2984625915,
+     "name": "Khu Công nghệ cao Quận 9",
+     "name_from_osm": true,
+     "lat": 10.8583246,
+     "lng": 106.7888257,
+     "km": 22.221
+    },
+    {
+     "seq": 47,
+     "osm_id": 11755528618,
+     "name": "Cầu vượt Trạm 2",
+     "name_from_osm": true,
+     "lat": 10.8636283,
+     "lng": 106.7977191,
+     "km": 23.358
+    },
+    {
+     "seq": 48,
+     "osm_id": 7183291637,
+     "name": "Suối Tiên",
+     "name_from_osm": true,
+     "lat": 10.8660736,
+     "lng": 106.802198,
+     "km": 23.923
+    },
+    {
+     "seq": 49,
+     "osm_id": 11811380956,
+     "name": "Nghĩa trang Liệt sĩ Thành phố Hồ Chí Minh",
+     "name_from_osm": true,
+     "lat": 10.8713269,
+     "lng": 106.8090956,
+     "km": 24.931
+    },
+    {
+     "seq": 50,
+     "osm_id": 11811380957,
+     "name": "Ngã ba Lâm Viên 1",
+     "name_from_osm": true,
+     "lat": 10.8704038,
+     "lng": 106.8129463,
+     "km": 25.369
+    },
+    {
+     "seq": 51,
+     "osm_id": 11811380958,
+     "name": "Đường Hoàng Hữu Nam",
+     "name_from_osm": true,
+     "lat": 10.8718787,
+     "lng": 106.8145223,
+     "km": 25.701
+    },
+    {
+     "seq": 52,
+     "osm_id": 4765785888,
+     "name": "Bến xe Miền Đông mới",
+     "name_from_osm": true,
+     "lat": 10.8785678,
+     "lng": 106.8149833,
+     "km": 26.666
+    }
+   ]
+  },
+  {
+   "network": "Xe buýt Thành phố Hồ Chí Minh",
+   "ref": "150",
+   "direction": "BACK",
+   "osm_relation_id": 17540728,
+   "from": "Bến xe Miền Đông mới",
+   "to": "Bến xe Chợ Lớn",
+   "length_km": 27.1,
+   "stops": [
+    {
+     "seq": 1,
+     "osm_id": 4765785888,
+     "name": "Bến xe Miền Đông mới",
+     "name_from_osm": true,
+     "lat": 10.8785678,
+     "lng": 106.8149833,
+     "km": 0.0
+    },
+    {
+     "seq": 2,
+     "osm_id": 11793308574,
+     "name": "Đường Hoàng Hữu Nam",
+     "name_from_osm": true,
+     "lat": 10.8710847,
+     "lng": 106.8142267,
+     "km": 1.452
+    },
+    {
+     "seq": 3,
+     "osm_id": 11789305173,
+     "name": "Ngã ba Lâm Viên 1",
+     "name_from_osm": true,
+     "lat": 10.8708173,
+     "lng": 106.8122134,
+     "km": 1.725
+    },
+    {
+     "seq": 4,
+     "osm_id": 11789305174,
+     "name": "Nghĩa trang Liệt sĩ Thành phố Hồ Chí Minh",
+     "name_from_osm": true,
+     "lat": 10.8715041,
+     "lng": 106.8093221,
+     "km": 2.054
+    },
+    {
+     "seq": 5,
+     "osm_id": 11755528619,
+     "name": "Nghĩa trang Liệt sĩ Thành phố",
+     "name_from_osm": true,
+     "lat": 10.8735896,
+     "lng": 106.8094987,
+     "km": 2.389
+    },
+    {
+     "seq": 6,
+     "osm_id": 11755528622,
+     "name": "Đại học An ninh Nhân dân",
+     "name_from_osm": true,
+     "lat": 10.8716254,
+     "lng": 106.8067183,
+     "km": 3.012
+    },
+    {
+     "seq": 7,
+     "osm_id": 6841128309,
+     "name": "Trường Giáo dục Quốc phòng",
+     "name_from_osm": true,
+     "lat": 10.8692156,
+     "lng": 106.8047079,
+     "km": 3.359
+    },
+    {
+     "seq": 8,
+     "osm_id": 7183291636,
+     "name": "Khu du lịch Suối Tiên",
+     "name_from_osm": true,
+     "lat": 10.8660108,
+     "lng": 106.8009432,
+     "km": 3.922
+    },
+    {
+     "seq": 9,
+     "osm_id": 11755528623,
+     "name": "Cầu vượt Trạm 2",
+     "name_from_osm": true,
+     "lat": 10.8639288,
+     "lng": 106.7974502,
+     "km": 4.368
+    },
+    {
+     "seq": 10,
+     "osm_id": 11755184279,
+     "name": "Khu Công nghệ cao Quận 9",
+     "name_from_osm": true,
+     "lat": 10.8599964,
+     "lng": 106.7908142,
+     "km": 5.214
+    },
+    {
+     "seq": 11,
+     "osm_id": 11755184280,
+     "name": "Xa lộ Hà Nội",
+     "name_from_osm": true,
+     "lat": 10.8587025,
+     "lng": 106.7886598,
+     "km": 5.49
+    },
+    {
+     "seq": 12,
+     "osm_id": 3148967606,
+     "name": "Công ty Coca-Cola",
+     "name_from_osm": true,
+     "lat": 10.8568575,
+     "lng": 106.7855236,
+     "km": 5.894
+    },
+    {
+     "seq": 13,
+     "osm_id": 11335586132,
+     "name": "Ngã tư Thủ Đức",
+     "name_from_osm": true,
+     "lat": 10.8483995,
+     "lng": 106.7730954,
+     "km": 7.553
+    },
+    {
+     "seq": 14,
+     "osm_id": 12451337730,
+     "name": "Ga Metro Thủ Đức",
+     "name_from_osm": true,
+     "lat": 10.8455853,
+     "lng": 106.7713827,
+     "km": 7.916
+    },
+    {
+     "seq": 15,
+     "osm_id": 11337172377,
+     "name": "Bê tông Hải Âu",
+     "name_from_osm": true,
+     "lat": 10.8442279,
+     "lng": 106.7707187,
+     "km": 8.085
+    },
+    {
+     "seq": 16,
+     "osm_id": 11337172375,
+     "name": "Đối diện Uỷ ban Nhân dân Quận 9 cũ",
+     "name_from_osm": true,
+     "lat": 10.8407575,
+     "lng": 106.7687314,
+     "km": 8.529
+    },
+    {
+     "seq": 17,
+     "osm_id": 11337172379,
+     "name": "Ngã tư Bình Thái",
+     "name_from_osm": true,
+     "lat": 10.8349107,
+     "lng": 106.7653111,
+     "km": 9.276
+    },
+    {
+     "seq": 18,
+     "osm_id": 11755184285,
+     "name": "Công ty Truyền tải Điện 4",
+     "name_from_osm": true,
+     "lat": 10.8311989,
+     "lng": 106.7632351,
+     "km": 9.745
+    },
+    {
+     "seq": 19,
+     "osm_id": 11337172374,
+     "name": "Ngã tư Tây Hòa (RMK)",
+     "name_from_osm": true,
+     "lat": 10.8254524,
+     "lng": 106.7599977,
+     "km": 10.472
+    },
+    {
+     "seq": 20,
+     "osm_id": 11337172378,
+     "name": "Xi măng Hà Tiên",
+     "name_from_osm": true,
+     "lat": 10.8203721,
+     "lng": 106.7580609,
+     "km": 11.073
+    },
+    {
+     "seq": 21,
+     "osm_id": 11704307870,
+     "name": "Cát Lái",
+     "name_from_osm": true,
+     "lat": 10.8029737,
+     "lng": 106.7479175,
+     "km": 13.501
+    },
+    {
+     "seq": 22,
+     "osm_id": 11755184286,
+     "name": "Siêu thị Mega Market",
+     "name_from_osm": true,
+     "lat": 10.8021604,
+     "lng": 106.7433787,
+     "km": 14.005
+    },
+    {
+     "seq": 23,
+     "osm_id": 13095375534,
+     "name": "Ga An Phú",
+     "name_from_osm": true,
+     "lat": 10.8018341,
+     "lng": 106.74162,
+     "km": 14.201
+    },
+    {
+     "seq": 24,
+     "osm_id": 11755184287,
+     "name": "Thảo Điền",
+     "name_from_osm": true,
+     "lat": 10.8012876,
+     "lng": 106.7387515,
+     "km": 14.52
+    },
+    {
+     "seq": 25,
+     "osm_id": 2673074380,
+     "name": "Ga Thảo Điền",
+     "name_from_osm": true,
+     "lat": 10.8004536,
+     "lng": 106.7342359,
+     "km": 15.023
+    },
+    {
+     "seq": 26,
+     "osm_id": 11755184289,
+     "name": "Cầu Sài Gòn",
+     "name_from_osm": true,
+     "lat": 10.7989394,
+     "lng": 106.719624,
+     "km": 16.675
+    },
+    {
+     "seq": 27,
+     "osm_id": 11625828069,
+     "name": "Khu du lịch Văn Thánh",
+     "name_from_osm": true,
+     "lat": 10.800262,
+     "lng": 106.7172175,
+     "km": 16.979
+    },
+    {
+     "seq": 28,
+     "osm_id": 11755184290,
+     "name": "Đại học HUTECH",
+     "name_from_osm": true,
+     "lat": 10.8012487,
+     "lng": 106.7148097,
+     "km": 17.27
+    },
+    {
+     "seq": 29,
+     "osm_id": 11755184291,
+     "name": "Trạm xăng dầu Điện Biên Phủ",
+     "name_from_osm": true,
+     "lat": 10.8016703,
+     "lng": 106.7128909,
+     "km": 17.484
+    },
+    {
+     "seq": 30,
+     "osm_id": 11782827574,
+     "name": "Vòng xoay Hàng Xanh",
+     "name_from_osm": true,
+     "lat": 10.8014918,
+     "lng": 106.709851,
+     "km": 17.824
+    },
+    {
+     "seq": 31,
+     "osm_id": 1497313167,
+     "name": "Đại học Hồng Bàng",
+     "name_from_osm": true,
+     "lat": 10.7997324,
+     "lng": 106.7062401,
+     "km": 18.264
+    },
+    {
+     "seq": 32,
+     "osm_id": 3162543049,
+     "name": "Trạm điện Nguyễn Cửu Vân",
+     "name_from_osm": true,
+     "lat": 10.796765,
+     "lng": 106.7031914,
+     "km": 18.731
+    },
+    {
+     "seq": 33,
+     "osm_id": 5199014721,
+     "name": "Cầu Điện Biên Phủ",
+     "name_from_osm": true,
+     "lat": 10.795104,
+     "lng": 106.7016883,
+     "km": 18.978
+    },
+    {
+     "seq": 34,
+     "osm_id": 3180486883,
+     "name": "Nguyễn Văn Thủ",
+     "name_from_osm": true,
+     "lat": 10.7912552,
+     "lng": 106.7005492,
+     "km": 19.515
+    },
+    {
+     "seq": 35,
+     "osm_id": 11846011871,
+     "name": "UBND Phường Đakao",
+     "name_from_osm": true,
+     "lat": 10.7888191,
+     "lng": 106.6998278,
+     "km": 19.91
+    },
+    {
+     "seq": 36,
+     "osm_id": 11846011872,
+     "name": "Mạc Đĩnh Chi",
+     "name_from_osm": true,
+     "lat": 10.7869617,
+     "lng": 106.6980755,
+     "km": 20.191
+    },
+    {
+     "seq": 37,
+     "osm_id": 11846011873,
+     "name": "Hai Bà Trưng",
+     "name_from_osm": true,
+     "lat": 10.7852597,
+     "lng": 106.6964717,
+     "km": 20.448
+    },
+    {
+     "seq": 38,
+     "osm_id": 11773317348,
+     "name": "Đại học Kinh tế",
+     "name_from_osm": true,
+     "lat": 10.7828867,
+     "lng": 106.694204,
+     "km": 20.809
+    },
+    {
+     "seq": 39,
+     "osm_id": 11625810073,
+     "name": "Co.opmart Nguyễn Đình Chiểu",
+     "name_from_osm": true,
+     "lat": 10.7807579,
+     "lng": 106.6921965,
+     "km": 21.131
+    },
+    {
+     "seq": 40,
+     "osm_id": 2341633617,
+     "name": "Trương Định",
+     "name_from_osm": true,
+     "lat": 10.7781607,
+     "lng": 106.68974,
+     "km": 21.525
+    },
+    {
+     "seq": 41,
+     "osm_id": 3167004171,
+     "name": "Cách mạng Tháng 8",
+     "name_from_osm": true,
+     "lat": 10.7746712,
+     "lng": 106.6864365,
+     "km": 22.053
+    },
+    {
+     "seq": 42,
+     "osm_id": 3167004172,
+     "name": "Chợ Vườn Chuối",
+     "name_from_osm": true,
+     "lat": 10.7722404,
+     "lng": 106.6841467,
+     "km": 22.42
+    },
+    {
+     "seq": 43,
+     "osm_id": 3167004173,
+     "name": "Cao Thắng",
+     "name_from_osm": true,
+     "lat": 10.7696813,
+     "lng": 106.681737,
+     "km": 22.807
+    },
+    {
+     "seq": 44,
+     "osm_id": 3164261851,
+     "name": "Chợ Bàn Cờ",
+     "name_from_osm": true,
+     "lat": 10.7682516,
+     "lng": 106.6803738,
+     "km": 23.024
+    },
+    {
+     "seq": 45,
+     "osm_id": 3164261850,
+     "name": "Lý Thái Tổ",
+     "name_from_osm": true,
+     "lat": 10.7670943,
+     "lng": 106.6792694,
+     "km": 23.201
+    },
+    {
+     "seq": 46,
+     "osm_id": 6315683491,
+     "name": "Nguyễn Đình Chiểu",
+     "name_from_osm": true,
+     "lat": 10.7666284,
+     "lng": 106.6781449,
+     "km": 23.366
+    },
+    {
+     "seq": 47,
+     "osm_id": 3150775225,
+     "name": "Hồ Thị Kỷ",
+     "name_from_osm": true,
+     "lat": 10.7673926,
+     "lng": 106.6756642,
+     "km": 23.65
+    },
+    {
+     "seq": 48,
+     "osm_id": 11868497851,
+     "name": "Đài tưởng niệm - 66 Ngô Gia Tự",
+     "name_from_osm": true,
+     "lat": 10.7664506,
+     "lng": 106.6734569,
+     "km": 24.024
+    },
+    {
+     "seq": 49,
+     "osm_id": 8995419815,
+     "name": "Hòa Hảo",
+     "name_from_osm": true,
+     "lat": 10.763246,
+     "lng": 106.6711831,
+     "km": 24.459
+    },
+    {
+     "seq": 50,
+     "osm_id": 8995419816,
+     "name": "Trường Khiếm thị Nguyễn Đình Chiểu",
+     "name_from_osm": true,
+     "lat": 10.7608324,
+     "lng": 106.6695123,
+     "km": 24.783
+    },
+    {
+     "seq": 51,
+     "osm_id": 11755184350,
+     "name": "Ngô Gia Tự",
+     "name_from_osm": true,
+     "lat": 10.758785,
+     "lng": 106.668054,
+     "km": 25.087
+    },
+    {
+     "seq": 52,
+     "osm_id": 11755184351,
+     "name": "Trung tâm Giáo dục Thường xuyên",
+     "name_from_osm": true,
+     "lat": 10.7567948,
+     "lng": 106.6665709,
+     "km": 25.36
+    },
+    {
+     "seq": 53,
+     "osm_id": 9667135117,
+     "name": "Bệnh viện Phạm Ngọc Thạch",
+     "name_from_osm": true,
+     "lat": 10.7559701,
+     "lng": 106.6648363,
+     "km": 25.592
+    },
+    {
+     "seq": 54,
+     "osm_id": 11755184300,
+     "name": "Hùng Vương Plaza",
+     "name_from_osm": true,
+     "lat": 10.7552162,
+     "lng": 106.6609608,
+     "km": 26.024
+    },
+    {
+     "seq": 55,
+     "osm_id": 3116315721,
+     "name": "Bệnh viện Chợ Rẫy",
+     "name_from_osm": true,
+     "lat": 10.7548685,
+     "lng": 106.6594476,
+     "km": 26.194
+    },
+    {
+     "seq": 56,
+     "osm_id": 3116315722,
+     "name": "Thuận Kiều Plaza",
+     "name_from_osm": true,
+     "lat": 10.7545775,
+     "lng": 106.6580091,
+     "km": 26.354
+    },
+    {
+     "seq": 57,
+     "osm_id": 11755184301,
+     "name": "Dương Tử Giang",
+     "name_from_osm": true,
+     "lat": 10.754153,
+     "lng": 106.6555509,
+     "km": 26.627
+    },
+    {
+     "seq": 58,
+     "osm_id": 11753277688,
+     "name": "Bến xe buýt Chợ Lớn",
+     "name_from_osm": true,
+     "lat": 10.7513403,
+     "lng": 106.6526763,
+     "km": 27.149
+    }
+   ]
+  }
+ ]
+}
