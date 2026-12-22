@@ -249,9 +249,28 @@ test("phân ca: giờ theo khung, ca đã hủy không hiện", () => {
     role: "CASHIER",
     date: "2026-12-28",
     slot: "AFTERNOON",
+    duty: "ATTENDANT",
+    posHolder: true,
     routeId: "r",
+    plate: "51B-1",
     counter: " Quầy A ",
   });
+  assert.equal(body.vehicle_plate, undefined);
+  assert.equal(body.pos_holder, false);
+  const onBus = buildAssignment({
+    userId: "u",
+    role: "CREW",
+    date: "2026-12-28",
+    slot: "MORNING",
+    duty: "DRIVER",
+    posHolder: false,
+    routeId: "r",
+    plate: " 51b-123.45 ",
+    counter: "",
+  });
+  assert.equal(onBus.vehicle_plate, "51B-123.45");
+  assert.equal(onBus.duty, "DRIVER");
+  assert.equal(onBus.pos_holder, false);
   assert.equal(body.start_at, "2026-12-28T13:30:00+07:00");
   assert.equal(body.route_id, undefined);
   assert.equal(body.counter_location, "Quầy A");

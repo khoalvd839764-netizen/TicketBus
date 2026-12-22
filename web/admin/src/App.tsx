@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { Sidebar } from "./components";
+import { Sidebar, StateView } from "./components";
 import { AuthProvider, useAuth } from "./features/auth/AuthContext";
 import { getRoleMeta } from "./features/auth/roles";
 import { resolveRoute, type PageName } from "./features/auth/routing";
@@ -64,7 +64,7 @@ function Redirect({
 }
 
 function RouterView() {
-  const { adminMe, primaryRole, sessionConfirmed, logout } = useAuth();
+  const { adminMe, primaryRole, sessionConfirmed, restoring, logout } = useAuth();
   const [pathname, setPathname] = useState(() => window.location.pathname || "/");
 
   const navigate = useCallback((next: string, replace = false) => {
@@ -80,6 +80,8 @@ function RouterView() {
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
   }, []);
+
+  if (restoring) return <StateView kind="loading" />;
 
   if (!adminMe || !primaryRole) {
     return pathname === "/forgot-password" ? (

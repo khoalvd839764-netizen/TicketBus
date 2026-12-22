@@ -53,7 +53,10 @@ export function buildAssignment(input: {
   role: "CREW" | "CASHIER";
   date: string;
   slot: Slot;
+  duty: "DRIVER" | "ATTENDANT";
+  posHolder: boolean;
   routeId: string;
+  plate: string;
   counter: string;
 }) {
   const { start, end } = SLOTS[input.slot];
@@ -61,9 +64,10 @@ export function buildAssignment(input: {
   return {
     user_id: input.userId,
     role: input.role,
-    duty: crew ? ("ATTENDANT" as const) : undefined,
-    pos_holder: crew,
+    duty: crew ? input.duty : undefined,
+    pos_holder: crew && input.posHolder,
     route_id: crew ? input.routeId : undefined,
+    vehicle_plate: crew ? input.plate.trim().toUpperCase() : undefined,
     counter_location: crew ? undefined : input.counter.trim(),
     start_at: `${input.date}T${start}:00+07:00`,
     end_at: `${input.date}T${end}:00+07:00`,

@@ -40,8 +40,8 @@ Backend và frontend cùng theo hợp đồng API ở `FE01` (mốc 1) và `FE08
 |---|---|---|---|---|---|---|
 | [FE00](frontend/FE00-khung-token-spike-keystore.md) | Khung dự án, token/component và thử nghiệm Keystore | 1 | P07–P10, P13 |  | chờ review | chờ máy thật (Keystore phần cứng) |
 | [FE01](frontend/FE01-hop-dong-api-moc-1.md) | Hợp đồng API và dữ liệu giả lập (Mốc 1) | 1 | P01, P07, P08, P10 | FE00, TL01 | xong | |
-| [FE02](frontend/FE02-app-hanh-khach-loi.md) | App Hành khách, phần lõi | 1 | P07 | FE00, FE01 | chưa làm | |
-| [FE03](frontend/FE03-app-soat-ve-giao-dien.md) | App Soát vé, giao diện | 1 | P08 | FE00, FE01 | chưa làm | |
+| [FE02](frontend/FE02-app-hanh-khach-loi.md) | App Hành khách, phần lõi | 1 | P07 | FE00, FE01 | xong | |
+| [FE03](frontend/FE03-app-soat-ve-giao-dien.md) | App Soát vé, giao diện | 1 | P08 | FE00, FE01 | xong | |
 | [FE04](frontend/FE04-app-soat-ve-sqlite-mat-mang.md) | App Soát vé, SQLite và chạy khi mất mạng | 1 | P08 | FE03 | chưa làm | |
 | [FE05](frontend/FE05-khoa-thiet-bi-qr-that.md) | Khóa thiết bị, mã QR ký thật và code NFC | 1 | P07, P08 | FE02, FE04, BE01 | chưa làm | |
 | [FE06](frontend/FE06-web-admin-khung-tai-khoan-thiet-bi.md) | Web Admin: khung, đăng nhập, tài khoản, thiết bị, phân ca | 1 | P10 | FE00, FE01 | xong | |
@@ -56,9 +56,9 @@ Backend và frontend cùng theo hợp đồng API ở `FE01` (mốc 1) và `FE08
 | Gói | Việc | Mốc | Thuộc | Cần trước | Trạng thái | Đang giữ |
 |---|---|---|---|---|---|---|
 | [BE00](backend/BE00-khung-dang-nhap-tai-khoan.md) | Khung backend, gateway, đăng nhập, phiên và tài khoản | 1 | P02, P03 | DB01 | xong | |
-| [BE01](backend/BE01-thiet-bi-qr-tuyen-tram.md) | Chứng chỉ thiết bị, QR động và tuyến/trạm | 1 | P03, P06 | BE00 | chờ review | chờ máy thật (chữ ký Keystore) |
-| [BE02](backend/BE02-vi-so-cai-tinh-gia-co-ban.md) | Ví, sổ cái, nạp tiền giả lập và tính giá cơ bản | 1 | P04 | BE01 | chưa làm | |
-| [BE03](backend/BE03-ca-chuyen-quet-online.md) | Phân ca, mở ca, chuyến, quét online và bán vé lẻ | 1 | P05 | BE01, BE02 | chưa làm | |
+| [BE01](backend/BE01-thiet-bi-qr-tuyen-tram.md) | Chứng chỉ thiết bị, QR động và tuyến/trạm | 1 | P03, P06 | BE00 | xong | |
+| [BE02](backend/BE02-vi-so-cai-tinh-gia-co-ban.md) | Ví, sổ cái, nạp tiền giả lập và tính giá cơ bản | 1 | P04 | BE01 | xong | |
+| [BE03](backend/BE03-ca-chuyen-quet-online.md) | Phân ca, mở ca, chuyến, quét online và bán vé lẻ | 1 | P05 | BE01, BE02 | xong | |
 | [BE04](backend/BE04-dong-bo-offline.md) | Đồng bộ lượt offline | 1 | P05 | BE03 | chưa làm | |
 | [BE05](backend/BE05-doi-soat-bao-cao-the-chan.md) | Đối soát ca, báo cáo, thẻ, chặn, nợ và lượt nghi vấn | 1 | P04, P05, P10 | BE04 | chưa làm | |
 | [BE06](backend/BE06-dong-goi-demo.md) | Đóng gói và chạy demo | 1 | P02, P11 | BE05, FE05, FE07 | chưa làm | |
@@ -80,7 +80,7 @@ Backend và frontend cùng theo hợp đồng API ở `FE01` (mốc 1) và `FE08
 ## Test
 | Gói | Việc | Mốc | Thuộc | Cần trước | Trạng thái | Đang giữ |
 |---|---|---|---|---|---|---|
-| [TS01](test/TS01-tien-gia-api-phan-quyen.md) | Kiểm thử tiền, giá, hợp đồng API và phân quyền | 1 | P03–P06 | FE01, BE02 | chưa làm | |
+| [TS01](test/TS01-tien-gia-api-phan-quyen.md) | Kiểm thử tiền, giá, hợp đồng API và phân quyền | 1 | P03–P06 | FE01, BE02 | xong | |
 | [TS02](test/TS02-offline-va-e2e-moc-1.md) | Mất mạng, đồng bộ và E2E Mốc 1 | 1 | P05, P07, P08, P10 | FE05, FE07, BE04, BE05 | chưa làm | |
 | [TS03](test/TS03-nghiem-thu-moc-1-demo.md) | Nghiệm thu Mốc 1 và tập demo | 1 | P11 | TS01, TS02, BE06 | chưa làm | |
 | [TS04](test/TS04-nghiem-thu-moc-2.md) | Luồng nghiệp vụ và nghiệm thu Mốc 2 | 2 | P04–P07, P10 | TS03, DB03, FE08, FE09, FE10, BE07–BE10, BE13 | chưa làm | |

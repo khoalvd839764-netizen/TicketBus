@@ -96,6 +96,9 @@ function WeekBoard({
   const [role, setRole] = useState<"CREW" | "CASHIER">("CREW");
   const [routeId, setRouteId] = useState("");
   const [slot, setSlot] = useState<Slot>("MORNING");
+  const [duty, setDuty] = useState<"DRIVER" | "ATTENDANT">("ATTENDANT");
+  const [posHolder, setPosHolder] = useState(true);
+  const [plate, setPlate] = useState("");
   const [counter, setCounter] = useState("Quầy bến A");
   const [cancel, setCancel] = useState<AdminAssignment | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
@@ -119,7 +122,10 @@ function WeekBoard({
             role,
             date: assign.date,
             slot,
+            duty,
+            posHolder,
             routeId: route,
+            plate,
             counter,
           }),
         );
@@ -266,21 +272,62 @@ function WeekBoard({
               </select>
             </FormField>
             {role === "CREW" ? (
-              <FormField id="assign-route" label="Tuyến">
-                <select
-                  id="assign-route"
-                  className="tb-select"
-                  value={route}
-                  onChange={(e) => setRouteId(e.target.value)}
-                  required
-                >
-                  {data.routes.map((r) => (
-                    <option key={r.id} value={r.id}>
-                      {r.ref} — {r.name}
-                    </option>
-                  ))}
-                </select>
-              </FormField>
+              <>
+                <FormField id="assign-route" label="Tuyến">
+                  <select
+                    id="assign-route"
+                    className="tb-select"
+                    value={route}
+                    onChange={(e) => setRouteId(e.target.value)}
+                    required
+                  >
+                    {data.routes.map((r) => (
+                      <option key={r.id} value={r.id}>
+                        {r.ref} — {r.name}
+                      </option>
+                    ))}
+                  </select>
+                </FormField>
+                <FormField id="assign-plate" label="Biển số xe">
+                  <input
+                    id="assign-plate"
+                    className="tb-input"
+                    value={plate}
+                    onChange={(e) => setPlate(e.target.value)}
+                    placeholder="51B-123.45"
+                    maxLength={32}
+                    pattern=".*\S.*"
+                    title="Nhập biển số xe"
+                    required
+                  />
+                </FormField>
+                <FormField id="assign-duty" label="Nhiệm vụ">
+                  <select
+                    id="assign-duty"
+                    className="tb-select"
+                    value={duty}
+                    onChange={(e) => {
+                      const next = e.target.value as "DRIVER" | "ATTENDANT";
+                      setDuty(next);
+                      setPosHolder(next === "ATTENDANT");
+                    }}
+                  >
+                    <option value="ATTENDANT">Tiếp viên</option>
+                    <option value="DRIVER">Tài xế</option>
+                  </select>
+                </FormField>
+                <FormField id="assign-pos" label="Máy POS">
+                  <select
+                    id="assign-pos"
+                    className="tb-select"
+                    value={posHolder ? "yes" : "no"}
+                    onChange={(e) => setPosHolder(e.target.value === "yes")}
+                  >
+                    <option value="yes">Giữ máy POS trong ca</option>
+                    <option value="no">Không giữ máy</option>
+                  </select>
+                </FormField>
+              </>
             ) : (
               <FormField id="assign-counter" label="Vị trí quầy">
                 <input

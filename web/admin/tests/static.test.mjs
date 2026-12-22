@@ -46,14 +46,20 @@ test("không gõ thẳng mã màu trong src", () => {
   );
 });
 
-test("không dùng localStorage, sessionStorage", () => {
-  for (const f of files(src))
+test("chỉ remembered.ts dùng localStorage, và không lưu token", () => {
+  for (const f of files(src)) {
+    if (f.endsWith("remembered.ts")) {
+      assert.equal(/access_token|refresh_token/.test(read(f)), false, f);
+      continue;
+    }
     assert.equal(/\b(localStorage|sessionStorage)\b/.test(read(f)), false, f);
+  }
 });
 
 test("màn không tự gọi fetch, không nhập thẳng bản giả lập", () => {
   for (const f of files(src)) {
-    assert.equal(/\bfetch\(/.test(read(f)), false, f);
+    // api.ts bọc fetch cho client API, không phải màn
+    if (!f.endsWith("features/auth/api.ts")) assert.equal(/\bfetch\(/.test(read(f)), false, f);
     assert.equal(/api-client\/src\/mock/.test(read(f)), false, f);
   }
 });

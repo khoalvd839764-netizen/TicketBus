@@ -10,11 +10,14 @@ import React, {
 import type { AdminMe, AdminOtpRequired, TokenResponse } from "@ticketbus/api-client";
 import { formatTime } from "../format";
 import { createAdminApi, type AdminApi, type TokenStore } from "./api";
+import { readRemembered, writeRemembered } from "./remembered";
 import { derivePrimaryRole, type PrimaryRole } from "./roles";
 import { INITIAL_SESSION, sessionReducer } from "./session";
 
 export interface AuthContextValue {
   api: AdminApi;
+  /** Đang khôi phục phiên sau khi tải lại trang. */
+  restoring: boolean;
   adminMe: AdminMe | null;
   primaryRole: PrimaryRole | null;
   sessionConfirmed: boolean;
@@ -29,7 +32,7 @@ export interface AuthContextValue {
   ) => Promise<TokenResponse | AdminOtpRequired>;
   confirmSession: () => void;
   logout: () => Promise<void>;
-  /** Server đã tự thu hồi phiên (báo sai đơn vị): chỉ xóa phiên trong bộ nhớ. */
+  /** Server đã tự thu hồi phiên (báo sai đơn vị): chỉ xóa phiên trên trình duyệt. */
   endLocalSession: () => void;
   forceSessionExpired: () => void;
   clearSessionExpired: () => void;
@@ -60,11 +63,19 @@ function friendlyDeviceLabel(ua: string): string {
 }
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
-  // Token chỉ nằm trong bộ nhớ; tải lại trang phải đăng nhập lại.
+  // Access token chỉ nằm trong bộ nhớ; tải lại trang thì xin lại bằng cookie HttpOnly.
   const tokens = useRef<TokenStore["current"]>(null);
   const invalidRef = useRef<() => void>(() => {});
   const [state, dispatch] = useReducer(sessionReducer, INITIAL_SESSION);
-  invalidRef.current = () => dispatch({ type: "expired" });
+  const [restoring, setRestoring] = useState(
+    () => import.meta.env.VITE_API_MODE !== "mock" && readRemembered() !== null,
+  );
+  const restoreStarted = useRef(false);
+  invalidRef.current = () => {
+    writeRemembered(null);
+    // Mở lại trang khi phiên đã hết thì về màn đăng nhập thường
+    if (!restoring) dispatch({ type: "expired" });
+  };
 
   const [api] = useState(() =>
     createAdminApi(
@@ -83,25 +94,49 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       (window as unknown as { __tb?: unknown }).__tb = { api, mock: api.mock };
   }, [api]);
 
+  useEffect(() => {
+    if (!restoring || restoreStarted.current) return;
+    restoreStarted.current = true;
+    const saved = readRemembered();
+    void (async () => {
+      try {
+        await api.refreshToken("admin", "");
+        const me = await api.getAdminMe();
+        dispatch({ type: "signed-in", me, time: saved?.time ?? "" });
+        if (saved?.confirmed) dispatch({ type: "confirm" });
+      } catch {
+        tokens.current = null; // hết phiên hoặc mất mạng: hiện màn đăng nhập
+      } finally {
+        setRestoring(false);
+      }
+    })();
+  }, [api, restoring]);
+
   const loginStep = useCallback(
     async (username: string, password: string, otpCode?: string, challengeId?: string) => {
       dispatch({ type: "attempt", username });
       const label = friendlyDeviceLabel(navigator.userAgent);
       const res = await api.staffLogin("admin", username, password, otpCode, challengeId, label);
       if (!("otp_required" in res)) {
-        tokens.current = { access_token: res.access_token, refresh_token: res.refresh_token };
         const me = await api.getAdminMe();
-        dispatch({ type: "signed-in", me, time: formatTime(new Date().toISOString()) });
+        const time = formatTime(new Date().toISOString());
+        writeRemembered({ confirmed: false, time });
+        dispatch({ type: "signed-in", me, time });
       }
       return res;
     },
     [api],
   );
 
-  const confirmSession = useCallback(() => dispatch({ type: "confirm" }), []);
+  const confirmSession = useCallback(() => {
+    const saved = readRemembered();
+    if (saved) writeRemembered({ ...saved, confirmed: true });
+    dispatch({ type: "confirm" });
+  }, []);
 
   const endLocalSession = useCallback(() => {
     tokens.current = null;
+    writeRemembered(null);
     dispatch({ type: "signed-out" });
   }, []);
 
@@ -117,6 +152,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const forceSessionExpired = useCallback(() => {
     tokens.current = null;
+    writeRemembered(null);
     dispatch({ type: "expired" });
   }, []);
 
@@ -124,6 +160,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const value: AuthContextValue = {
     api,
+    restoring,
     adminMe: state.me,
     primaryRole: state.me ? derivePrimaryRole(state.me.session.roles) : null,
     sessionConfirmed: state.confirmed,
