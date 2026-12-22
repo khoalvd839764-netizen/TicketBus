@@ -1,0 +1,267 @@
+from __future__ import annotations
+
+import hashlib
+import hmac
+import secrets
+import uuid
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
+from typing import Any
+
+import jwt
+from argon2 import PasswordHasher
+from argon2.exceptions import VerifyMismatchError
+from fastapi import Depends, FastAPI, Request
+from fastapi.routing import APIRoute
+from sqlalchemy import text
+from sqlalchemy.orm import Session
+
+from app.core.config import get_settings
+from app.core.database import get_db
+from app.core.errors import ProblemException
+
+_hasher = PasswordHasher()
+
+
+def hash_password(password: str) -> str:
+    return _hasher.hash(password)
+
+
+def verify_password(password_hash: str | None, password: str) -> bool:
+    if not password_hash:
+        return False
+    try:
+        return _hasher.verify(password_hash, password)
+    except VerifyMismatchError:
+        return False
+
+
+def hash_secret(value: str) -> bytes:
+    """Băm OTP và refresh token bằng SHA-256 kèm khóa server."""
+    settings = get_settings()
+    return hmac.new(settings.jwt_secret_key.encode("utf-8"), value.encode("utf-8"), hashlib.sha256).digest()
+
+
+def generate_otp_code() -> str:
+    return f"{secrets.randbelow(1_000_000):06d}"
+
+
+def generate_refresh_token() -> str:
+    return secrets.token_urlsafe(36)
+
+
+def mask_phone(phone: str | None) -> str:
+    if not phone:
+        return ""
+    if len(phone) <= 5:
+        return "***"
+    return f"{phone[:3]}***{phone[-3:]}"
+
+
+def create_access_token(*, session_id: uuid.UUID, user_id: uuid.UUID, client: str) -> str:
+    settings = get_settings()
+    now = datetime.now(timezone.utc)
+    payload = {
+        "sub": str(user_id),
+        "sid": str(session_id),
+        "client": client,
+        "iat": int(now.timestamp()),
+        "exp": int((now + timedelta(seconds=settings.access_token_ttl_seconds)).timestamp()),
+    }
+    return jwt.encode(payload, settings.jwt_secret_key, algorithm=settings.jwt_algorithm)
+
+
+def decode_access_token(token: str) -> dict[str, Any]:
+    settings = get_settings()
+    try:
+        return jwt.decode(token, settings.jwt_secret_key, algorithms=[settings.jwt_algorithm])
+    except jwt.PyJWTError as exc:
+        raise ProblemException(
+            status=401,
+            code="INVALID_TOKEN",
+            title="Phiên không hợp lệ",
+            detail="Token không hợp lệ hoặc đã hết hạn.",
+        ) from exc
+
+
+@dataclass(frozen=True)
+class RoleGrant:
+    role: str
+    scope: str | None = None
+
+    @property
+    def key(self) -> str:
+        return f"{self.role}:{self.scope}" if self.scope else self.role
+
+
+@dataclass(frozen=True)
+class DataScope:
+    """Phạm vi dữ liệu bắt buộc truyền vào repository và reporting."""
+
+    user_id: uuid.UUID
+    session_id: uuid.UUID
+    client: str
+    company_id: uuid.UUID | None
+    roles: tuple[RoleGrant, ...]
+    device_id: uuid.UUID | None = None
+    global_access: bool = False
+
+    def has_role(self, role: str, scope: str | None = None) -> bool:
+        for r in self.roles:
+            if r.role == role and (scope is None or r.scope == scope):
+                return True
+        return False
+
+    @property
+    def role_keys(self) -> set[str]:
+        return {r.key for r in self.roles}
+
+
+def public_endpoint(fn: Callable[..., Any]) -> Callable[..., Any]:
+    """Đánh dấu endpoint công khai để qua kiểm tra khởi động mặc định từ chối."""
+    setattr(fn, "_tb_public", True)
+    return fn
+
+
+def resolve_current_scope(request: Request, db: Session = Depends(get_db)) -> DataScope:
+    auth_header = request.headers.get("Authorization", "")
+    if not auth_header.startswith("Bearer "):
+        raise ProblemException(
+            status=401,
+            code="MISSING_TOKEN",
+            title="Thiếu thông tin xác thực",
+            detail="Vui lòng đăng nhập để truy cập.",
+        )
+    token = auth_header[7:].strip()
+    payload = decode_access_token(token)
+    try:
+        sid = uuid.UUID(str(payload["sid"]))
+        uid = uuid.UUID(str(payload["sub"]))
+    except (KeyError, ValueError) as exc:
+        raise ProblemException(
+            status=401,
+            code="INVALID_TOKEN",
+            title="Phiên không hợp lệ",
+            detail="Mã phiên trong token không hợp lệ.",
+        ) from exc
+
+    row = (
+        db.execute(
+            text(
+                """
+                SELECT s.id AS session_id, s.user_id, s.device_id, s.client,
+                       s.expires_at, s.revoked_at,
+                       u.company_id, u.status AS user_status
+                FROM sessions s
+                JOIN users u ON u.id = s.user_id
+                WHERE s.id = :sid AND s.user_id = :uid
+                """
+            ),
+            {"sid": sid, "uid": uid},
+        )
+        .mappings()
+        .first()
+    )
+    if not row:
+        raise ProblemException(
+            status=401,
+            code="SESSION_NOT_FOUND",
+            title="Phiên không tồn tại",
+            detail="Phiên đăng nhập không còn hiệu lực.",
+        )
+    if row["revoked_at"] is not None:
+        raise ProblemException(
+            status=401,
+            code="SESSION_REVOKED",
+            title="Phiên đã đăng xuất",
+            detail="Phiên đăng nhập đã bị thu hồi.",
+        )
+    if row["expires_at"] <= datetime.now(timezone.utc):
+        raise ProblemException(
+            status=401,
+            code="SESSION_EXPIRED",
+            title="Phiên đã hết hạn",
+            detail="Vui lòng đăng nhập lại.",
+        )
+    if row["user_status"] != "ACTIVE":
+        raise ProblemException(
+            status=401,
+            code="ACCOUNT_NOT_ACTIVE",
+            title="Tài khoản không hoạt động",
+            detail="Tài khoản đang bị khóa hoặc chưa được xác nhận.",
+        )
+
+    role_rows = db.execute(
+        text("SELECT role, scope FROM user_roles WHERE user_id = :uid"),
+        {"uid": uid},
+    ).all()
+    roles = tuple(RoleGrant(role=r[0], scope=r[1]) for r in role_rows)
+
+    db.execute(
+        text("UPDATE sessions SET last_seen_at = now() WHERE id = :sid"),
+        {"sid": sid},
+    )
+
+    global_access = any(r.role == "ADMIN" or (r.role == "MANAGER" and r.scope == "CENTER") for r in roles)
+    return DataScope(
+        user_id=uid,
+        session_id=sid,
+        client=row["client"],
+        company_id=row["company_id"],
+        roles=roles,
+        device_id=row["device_id"],
+        global_access=global_access,
+    )
+
+
+def require_roles(*allowed_role_keys: str) -> Callable[..., DataScope]:
+    """Khai báo quyền bắt buộc cho endpoint. Ví dụ: 'ADMIN', 'MANAGER:COMPANY', 'IT'."""
+    allowed = set(allowed_role_keys)
+
+    def dependency(scope: DataScope = Depends(resolve_current_scope)) -> DataScope:
+        if not allowed:
+            return scope
+        if not (scope.role_keys & allowed):
+            raise ProblemException(
+                status=403,
+                code="FORBIDDEN",
+                title="Không đủ quyền",
+                detail="Bạn không có quyền thực hiện thao tác này.",
+            )
+        return scope
+
+    setattr(dependency, "_tb_rbac_dep", True)
+    return dependency
+
+
+def require_authenticated() -> Callable[..., DataScope]:
+    """Chỉ yêu cầu phiên hợp lệ (ví dụ: logout chính mình)."""
+    return require_roles()
+
+
+def _dep_has_rbac(dependant: Any) -> bool:
+    call = getattr(dependant, "call", None)
+    if call is not None and (getattr(call, "_tb_rbac_dep", False) or call is resolve_current_scope):
+        return True
+    return any(_dep_has_rbac(child) for child in getattr(dependant, "dependencies", []))
+
+
+def verify_default_deny_routes(app: FastAPI) -> None:
+    """Chặn khởi động nếu bất kỳ route /api/... nào chưa đánh dấu công khai hoặc khai báo quyền."""
+    missing: list[str] = []
+    for route in app.routes:
+        if not isinstance(route, APIRoute):
+            continue
+        if not route.path.startswith("/api/"):
+            continue
+        is_public = bool(getattr(route.endpoint, "_tb_public", False))
+        has_rbac = _dep_has_rbac(route.dependant)
+        if not is_public and not has_rbac:
+            methods = ",".join(sorted(route.methods or []))
+            missing.append(f"{methods} {route.path}")
+    if missing:
+        raise RuntimeError(
+            "Từ chối khởi động (mặc định từ chối): các endpoint sau chưa khai báo quyền hoặc @public_endpoint: "
+            + "; ".join(missing)
+        )

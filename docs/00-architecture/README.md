@@ -43,7 +43,7 @@ Lý do chia: [đặc tả 8.23](../00-dac-ta-tong-quan.md).
 
 ## Cần làm chi tiết
 - Khung: `backend/app/modules/<module>/{api,application,domain,infrastructure}`, phần dùng chung ở `backend/app/core/` (cây chi tiết: `README.md` ở gốc).
-- TODO: file mẫu bên trong từng tầng (router, use case, entity, repository) để các module theo.
+- File mẫu 4 tầng (`api → application → domain ← infrastructure`): xem `backend/app/modules/identity/`.
 - TODO: ADR cho các quyết định chính (Modular Monolith thay vì microservices; app native thay PWA; ECDSA ký QR trên thiết bị; App Quầy thay Web Quầy + NFC Bridge).
 - TODO: cách quản lý khóa AES DESFire EV3 khi triển khai thật (không cần cho demo).
 - TODO: quy ước code (lint/format cho Python và TypeScript).
