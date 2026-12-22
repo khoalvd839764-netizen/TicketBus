@@ -15,6 +15,7 @@ Sau đó thêm một dòng vào bảng dưới (mới nhất ở trên).
 
 | Ngày | Gói | Tóm tắt một dòng | File |
 |---|---|---|---|
+| 2026-12-22 | P02, P03 | Nghiệm thu đợt 1: sửa các lỗi bảo mật, phân quyền của BE00; FE01 có bản nháp kiểu dữ liệu | `2026-12-22-dot-1.md` |
 | 2026-12-22 | P12, P07–P10, P13 | Figma thêm 21 khung cho khớp docs; chụp 267 khung kèm số đo về `docs/07-ui-ux/figma/`, gắn vào từng gói | `2026-12-22-dot-1.md` |
 | 2026-12-22 | P07, P08 | Sửa `ui-mobile` cho khớp Figma (font, icon, nút, thanh dưới, mặt kính), màn mẫu G1 và H1 | `2026-12-22-dot-1.md` |
 | 2026-12-22 | P01–P03, P07–P10 | Đợt 1 (DB01, TL01, FE00 chờ máy thật, BE00): schema 25 bảng, 3 đặc tả, workspace/UI/Keystore emulator, backend identity + gateway | `2026-12-22-dot-1.md` |

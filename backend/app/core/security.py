@@ -23,6 +23,15 @@ from app.core.errors import ProblemException
 
 _hasher = PasswordHasher()
 
+# Vai trò dùng được ở từng loại client (docs/04-functions/auth-ekyc.md)
+CLIENT_ALLOWED_ROLES: dict[str, set[str]] = {
+    "passenger": {"PASSENGER"},
+    "pos": {"CREW"},
+    "counter": {"CASHIER"},
+    "staff": {"CREW", "CASHIER"},
+    "admin": {"IT", "MANAGER", "ADMIN"},
+}
+
 
 def hash_password(password: str) -> str:
     return _hasher.hash(password)
@@ -54,9 +63,8 @@ def generate_refresh_token() -> str:
 def mask_phone(phone: str | None) -> str:
     if not phone:
         return ""
-    if len(phone) <= 5:
-        return "***"
-    return f"{phone[:3]}***{phone[-3:]}"
+    # Chỉ hiện 3 số cuối (docs/03-rbac/duoc-lam-khong-duoc-lam.md)
+    return "*" * max(len(phone) - 3, 3) + phone[-3:]
 
 
 def create_access_token(*, session_id: uuid.UUID, user_id: uuid.UUID, client: str) -> str:
@@ -196,7 +204,9 @@ def resolve_current_scope(request: Request, db: Session = Depends(get_db)) -> Da
         text("SELECT role, scope FROM user_roles WHERE user_id = :uid"),
         {"uid": uid},
     ).all()
-    roles = tuple(RoleGrant(role=r[0], scope=r[1]) for r in role_rows)
+    # Chỉ lấy vai trò hợp với client: phiên khách đăng nhập bằng mỗi OTP không được mang quyền quản trị
+    allowed_roles = CLIENT_ALLOWED_ROLES.get(row["client"], set())
+    roles = tuple(RoleGrant(role=r[0], scope=r[1]) for r in role_rows if r[0] in allowed_roles)
 
     db.execute(
         text("UPDATE sessions SET last_seen_at = now() WHERE id = :sid"),

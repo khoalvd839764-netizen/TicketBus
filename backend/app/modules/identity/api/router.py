@@ -195,7 +195,8 @@ def confirm_user(
 def lock_user(
     user_id: uuid.UUID,
     body: ReasonBody,
-    scope: DataScope = Depends(require_roles("ADMIN", "IT")),
+    # Quản lý đơn vị: khóa khẩn cấp, không mở khóa được
+    scope: DataScope = Depends(require_roles("ADMIN", "IT", "MANAGER:COMPANY")),
     db: Session = Depends(get_db),
 ):
     return IdentityService(db).lock_user(scope, user_id, body.reason)

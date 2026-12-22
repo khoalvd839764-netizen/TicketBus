@@ -10,6 +10,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
 
+from app.core.config import get_settings
 from app.core.database import reset_engines
 from app.core.security import hash_password
 from app.main import create_app
@@ -362,3 +363,125 @@ def test_admin_second_confirmation_and_phone_change(client: TestClient, env_data
             text("SELECT count(*) FROM audit_logs WHERE action IN ('USER_CREATE', 'USER_CONFIRM', 'USER_PHONE_CHANGE_CONFIRM')")
         ).scalar_one()
         assert cnt >= 3
+
+
+def _login_passenger(client: TestClient, phone: str) -> dict:
+    otp = client.post("/api/v1/passenger/auth/otp/request", json={"phone": phone}).json()
+    r = client.post(
+        "/api/v1/passenger/auth/otp/verify",
+        json={"phone": phone, "challenge_id": otp["challenge_id"], "code": otp["dev_otp"]},
+    )
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def test_wrong_otp_attempts_are_counted_and_blocked(client: TestClient, env_data):
+    phone = f"{env_data['new_phone_prefix']}10"
+    otp = client.post("/api/v1/passenger/auth/otp/request", json={"phone": phone}).json()
+    wrong = "000000" if otp["dev_otp"] != "000000" else "111111"
+    body = {"phone": phone, "challenge_id": otp["challenge_id"], "code": wrong}
+    for _ in range(get_settings().otp_max_attempts):
+        assert client.post("/api/v1/passenger/auth/otp/verify", json=body).json()["code"] == "OTP_WRONG"
+    # Hết lượt thì mã đúng cũng bị từ chối
+    r = client.post("/api/v1/passenger/auth/otp/verify", json={**body, "code": otp["dev_otp"]})
+    assert (r.status_code, r.json()["code"]) == (429, "OTP_MAX_ATTEMPTS")
+
+
+def test_passenger_session_cannot_use_staff_roles(client: TestClient, env_data):
+    """Đăng nhập App Hành khách chỉ cần OTP, nên không được dùng quyền Admin của cùng tài khoản."""
+    mig = create_engine(_migrate_url(), future=True)
+    with mig.connect() as conn:
+        phone = conn.execute(text("SELECT phone FROM users WHERE id = :id"), {"id": env_data["admin1"]}).scalar_one()
+    token = _login_passenger(client, phone)["access_token"]
+    assert client.get("/api/v1/admin/users", headers=_hdr(token)).status_code == 403
+    # Nhân viên đi xe với tư cách khách thì có vai trò PASSENGER và ví trên cùng tài khoản
+    with mig.connect() as conn:
+        uid = {"id": env_data["admin1"]}
+        assert conn.execute(text("SELECT count(*) FROM wallets WHERE user_id = :id"), uid).scalar_one() == 1
+        roles = set(conn.execute(text("SELECT role FROM user_roles WHERE user_id = :id"), uid).scalars())
+        assert roles == {"ADMIN", "PASSENGER"}
+
+
+def test_unlock_cannot_replace_second_admin_confirmation(client: TestClient, env_data):
+    s, pw = env_data["suffix"], env_data["pw"]
+    tok = _login_admin(client, f"admin1_{s}", pw)["access_token"]
+    created = client.post(
+        "/api/v1/admin/users",
+        json={"phone": f"{env_data['new_phone_prefix']}20", "roles": [{"role": "ADMIN"}]},
+        headers=_hdr(tok),
+    ).json()
+    assert created["status"] == "PENDING"
+    for action in ("unlock", "lock", "unlock"):
+        r = client.post(f"/api/v1/admin/users/{created['id']}/{action}", json={"reason": "x"}, headers=_hdr(tok))
+        assert r.status_code == 409, f"{action}: {r.text}"
+    r = client.get(f"/api/v1/admin/users/{created['id']}", headers=_hdr(tok))
+    assert r.json()["status"] == "PENDING"
+
+
+def test_it_cannot_touch_manager_account(client: TestClient, env_data):
+    tok = _login_admin(client, f"it_a_{env_data['suffix']}", env_data["pw"])["access_token"]
+    for action, body in [
+        ("offboard", {"reason": "x"}),
+        ("phone-change", {"new_phone": f"{env_data['new_phone_prefix']}30", "reason": "x"}),
+    ]:
+        r = client.post(f"/api/v1/admin/users/{env_data['mgr_a']}/{action}", json=body, headers=_hdr(tok))
+        assert r.status_code == 404, f"{action}: {r.text}"
+
+
+def test_phone_change_to_used_number_is_conflict(client: TestClient, env_data):
+    tok = _login_admin(client, f"it_a_{env_data['suffix']}", env_data["pw"])["access_token"]
+    r = client.post(
+        f"/api/v1/admin/users/{env_data['crew_a']}/phone-change",
+        json={"new_phone": env_data["pax_phone"], "reason": "x"},
+        headers=_hdr(tok),
+    )
+    assert (r.status_code, r.json()["code"]) == (409, "PHONE_EXISTS")
+
+
+def test_staff_moves_to_another_company(client: TestClient, env_data):
+    s, pw = env_data["suffix"], env_data["pw"]
+    it_a = _hdr(_login_admin(client, f"it_a_{s}", pw)["access_token"])
+    it_b = _hdr(_login_admin(client, f"it_b_{s}", pw)["access_token"])
+    phone = f"{env_data['new_phone_prefix']}40"
+    new_staff = {"phone": phone, "full_name": "Nhân viên chuyển", "roles": [{"role": "CREW"}]}
+    uid = client.post("/api/v1/admin/users", json=new_staff, headers=it_a).json()["id"]
+
+    r = client.post("/api/v1/admin/users", json=new_staff, headers=it_b)
+    assert (r.status_code, r.json()["code"]) == (409, "PHONE_IN_OTHER_COMPANY")
+
+    assert client.post(f"/api/v1/admin/users/{uid}/offboard", json={"reason": "x"}, headers=it_a).status_code == 200
+    r = client.post("/api/v1/admin/users", json={**new_staff, "roles": [{"role": "CASHIER"}]}, headers=it_b)
+    assert r.status_code == 201, r.text
+    assert r.json()["id"] == uid
+    assert r.json()["company_id"] == str(env_data["company_b"])
+    assert [x["role"] for x in r.json()["roles"]] == ["CASHIER"]
+    assert client.get(f"/api/v1/admin/users/{uid}", headers=it_a).status_code == 404
+
+
+def test_account_scope_follows_rbac_matrix(client: TestClient, env_data):
+    s, pw = env_data["suffix"], env_data["pw"]
+    admin = _hdr(_login_admin(client, f"admin1_{s}", pw)["access_token"])
+    mgr_a = _hdr(_login_admin(client, f"mgr_a_{s}", pw)["access_token"])
+    it_a = _hdr(_login_admin(client, f"it_a_{s}", pw)["access_token"])
+
+    # Admin: chỉ tài khoản cấp quản lý; nhân viên và khách không nằm trong phạm vi
+    listed = {u["id"] for u in client.get("/api/v1/admin/users?limit=200", headers=admin).json()["items"]}
+    assert str(env_data["mgr_a"]) in listed
+    assert not listed & {str(env_data["crew_a"]), str(env_data["pax"])}
+    assert client.get(f"/api/v1/admin/users/{env_data['crew_a']}", headers=admin).status_code == 404
+    new_crew = {
+        "phone": f"{env_data['new_phone_prefix']}60",
+        "company_id": str(env_data["company_a"]),
+        "roles": [{"role": "CREW"}],
+    }
+    assert client.post("/api/v1/admin/users", json=new_crew, headers=admin).json()["code"] == "ADMIN_ROLE_LIMIT"
+    no_company = {"phone": f"{env_data['new_phone_prefix']}61", "roles": [{"role": "IT"}]}
+    assert client.post("/api/v1/admin/users", json=no_company, headers=admin).json()["code"] == "COMPANY_REQUIRED"
+
+    # Quản lý đơn vị khóa khẩn cấp được, mở khóa phải nhờ IT
+    created = client.post("/api/v1/admin/users", json=new_crew, headers=it_a).json()
+    assert created["phone"] == "*******" + new_crew["phone"][-3:]
+    url = f"/api/v1/admin/users/{created['id']}"
+    assert client.post(f"{url}/lock", json={"reason": "x"}, headers=mgr_a).status_code == 200
+    assert client.post(f"{url}/unlock", json={"reason": "x"}, headers=mgr_a).status_code == 403
+    assert client.post(f"{url}/unlock", json={"reason": "x"}, headers=it_a).status_code == 200
