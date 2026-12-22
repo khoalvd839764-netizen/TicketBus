@@ -33,7 +33,7 @@ GROUPS = [
         "ShiftAssignments": "Ca được phân", "ShiftAssignmentTrips": "Chuyến dự kiến của ca", "StaffAbsences": "Đơn xin nghỉ", "PayRates": "Đơn giá lương", "OpsSettings": "Ngưỡng vận hành"}),
     ("Ca, lượt đi, khiếu nại (`pos_ops`)", {
         "Shifts": "Ca thực tế trên POS hoặc quầy", "Trips": "Chuyến đã chạy", "VehiclePositions": "Vị trí xe, giữ 35 ngày", "ScanLogs": "Từng lượt lên, xuống xe; chỉ thêm",
-        "ReviewFlags": "Dấu hiệu nghi vấn cần xem", "Complaints": "Khiếu nại trừ tiền sai", "ComplaintScans": "Lượt bị khiếu nại"}),
+        "PosEvents": "Sự kiện POS gửi lên, kể cả bị từ chối; chỉ thêm", "ReviewFlags": "Dấu hiệu nghi vấn cần xem", "Complaints": "Khiếu nại trừ tiền sai", "ComplaintScans": "Lượt bị khiếu nại"}),
     ("Dùng chung (`core`)", {"ChangeRequests": "Thay đổi chờ Admin duyệt", "AuditLogs": "Nhật ký thao tác, chỉ thêm"}),
 ]
 
@@ -52,10 +52,13 @@ COMMON = {
 
 # Ý nghĩa riêng: Bảng.cột
 OWN = {
+    "PosEvents.event_id": "Khóa chính, chống ghi trùng khi gửi lại", "PosEvents.trip_id": "Chuyến", "PosEvents.seq": "Thứ tự trong chuỗi của máy", "PosEvents.kind": "Loại sự kiện", "PosEvents.payload": "Nội dung JSON máy đã ký",
+    "PosEvents.prev_hmac": "HMAC của sự kiện trước", "PosEvents.hmac": "HMAC của sự kiện này", "PosEvents.result_json": "Trả lại khi máy gửi lại", "PosEvents.reject_code": "Mã từ chối", "PosEvents.occurred_at": "Giờ xảy ra", "PosEvents.received_at": "Lúc server nhận",
+    "Shifts.slip_code": "Mã phiếu", "Shifts.force_close_reason_code": "Nhóm lý do đóng cưỡng bức", "ScanLogs.event_hmac": "Để đối chiếu chuỗi băm",
     "OtpChallenges.phone": "Số nhận mã", "OtpChallenges.code_hash": "Mã OTP dạng băm", "OtpChallenges.attempts": "Số lần nhập sai", "OtpChallenges.used_at": "Lúc dùng; mỗi mã một lần",
     "Sessions.refresh_hash": "Refresh token dạng băm", "Sessions.last_seen_at": "Lần dùng gần nhất",
     "Notifications.kind": "Loại thông báo", "Notifications.title": "Tiêu đề", "Notifications.body": "Nội dung", "Notifications.read_at": "Lúc đọc",
-    "PaymentOrders.amount": "Số tiền nạp, đồng", "PaymentOrders.settled_at": "Lúc cổng trả kết quả",
+    "PaymentOrders.amount": "Số tiền nạp, đồng", "PaymentOrders.gateway_tx_id": "Mã đối chiếu với cổng", "PaymentOrders.failure_reason": "Lý do thất bại", "PaymentOrders.settled_at": "Lúc cổng trả kết quả",
     "ReviewFlags.target_id": "Mã đối tượng, theo `target_type`; không có khóa ngoại", "ReviewFlags.evidence": "Số liệu làm căn cứ", "ReviewFlags.conclusion": "Kết luận của người xem",
     "TripOccupancy.updated_at": "Lần cập nhật gần nhất", "ChildPasses.guardian_user_id": "Phụ huynh, chủ ví bị trừ", "ChildPasses.display_name": "Tên gọi của con; không in lên QR", "ChildPasses.birth_date": "Ngày sinh, để tính hạn",
     "TransportCompanies.name": "Tên đơn vị", "TransportCompanies.address": "Địa chỉ", "TransportCompanies.legal_representative": "Người đại diện pháp luật", "TransportCompanies.license_issued_at": "Ngày cấp giấy phép",
@@ -85,11 +88,12 @@ NULLABLE = {
     "DeviceChallenges": "user_id used_at",
     "Sessions": "device_id device_label refresh_hash revoked_at revoked_by", "OtpChallenges": "user_id used_at", "Notifications": "data read_at", "SupportTickets": "device_id handled_by resolution resolved_at",
     "Routes": "company_id exit_methods_suspended", "RouteVersions": "exit_methods valid_to", "Stops": "osm_id", "RouteStops": "valid_to", "CompanyContracts": "decision_no", "ContractRoutes": "valid_to", "TripRatings": "stars",
-    "WalletTransactions": "scan_log_id shift_id complaint_id payment_order_id pass_id", "PaymentOrders": "settled_at", "PhysicalCards": "managed_by_user_id expiry_date locked_at", "Passes": "activated_at valid_until fare_group_id cancelled_at",
+    "WalletTransactions": "scan_log_id shift_id complaint_id payment_order_id pass_id", "PaymentOrders": "idempotency_key gateway_tx_id failure_reason settled_at", "PhysicalCards": "managed_by_user_id expiry_date locked_at", "Passes": "activated_at valid_until fare_group_id cancelled_at",
     "CardApplications": "received_by reviewed_by reject_reason reviewed_at", "FareGroupPrices": "valid_to", "PassPrices": "fare_group_id valid_to", "FareStopBands": "to_stops valid_to", "TimeBands": "valid_to", "FarePolicies": "valid_to", "Blacklist": "child_qr_version removed_at",
     "Timetables": "headway_rules valid_to", "PlannedTrips": "arrival_time", "ShiftAssignments": "route_id vehicle_plate duty counter_location override_reason", "StaffAbsences": "reason reviewed_by reject_reason reviewed_at", "PayRates": "valid_to",
-    "Shifts": "route_id vehicle_plate closed_at opening_cash cash_collected cash_received received_by received_in_shift_id resolved_by resolution discrepancy_reason force_closed_by force_close_reason", "Trips": "planned_trip_id ended_at", "VehiclePositions": "trip_id accuracy_m",
-    "ScanLogs": "device_seq prev_hmac trip_id vehicle_plate stop_seq stop_source matched_on_id user_id card_id raw_card_uid child_pass_id companion_of_id cccd_hash manual_reason receipt_no qr_nonce qr_issued_at lat lng confirm_lat confirm_lng gps_check bus_distance_m exit_methods pos_result fare_charged fare_rule_applied loss_reason",
+    "Shifts": "route_id vehicle_plate closed_at opening_cash cash_collected cash_received received_by received_in_shift_id resolved_by resolution discrepancy_reason force_closed_by force_close_reason slip_code force_close_reason_code", "Trips": "planned_trip_id ended_at", "VehiclePositions": "trip_id accuracy_m",
+    "PosEvents": "trip_id prev_hmac result_json reject_code",
+    "ScanLogs": "device_seq prev_hmac event_hmac trip_id vehicle_plate stop_seq stop_source matched_on_id user_id card_id raw_card_uid child_pass_id companion_of_id cccd_hash manual_reason receipt_no qr_nonce qr_issued_at lat lng confirm_lat confirm_lng gps_check bus_distance_m exit_methods pos_result fare_charged fare_rule_applied loss_reason",
     "ReviewFlags": "scan_log_id conclusion reviewed_by reviewed_at", "Complaints": "description reply due_at refund_amount handled_by closed_at",
     "ChangeRequests": "complaint_id company_id before decision_no effective_from reviewed_by reject_reason reviewed_at", "AuditLogs": "actor_id entity_id before after reason reference",
 }
@@ -115,6 +119,8 @@ RULES = """## Ràng buộc nhiều cột
 | `Shifts` | Mỗi người tối đa một ca `OPEN`; `received_by` khác `user_id`; `resolved_by` khác `received_by` và `user_id`; có `force_closed_by` thì phải có `force_close_reason` và không được `RECONCILED` | [shift-reconciliation](../04-functions/shift-reconciliation.md) |
 | `ShiftAssignments` | Mỗi xe, mỗi khung giờ đúng một `pos_holder` | [staff-app](../04-functions/staff-app.md) |
 | `ScanLogs` | (`device_id`, `device_seq`) không trùng; chỉ `matched_on_id` được sửa | [offline-sync](../04-functions/offline-sync.md) |
+| `PosEvents` | (`device_id`, `seq`) không trùng; chỉ thêm | [offline-sync](../04-functions/offline-sync.md) |
+| `PaymentOrders` | (`wallet_id`, `idempotency_key`) không trùng | [moc-1](../06-api/moc-1.md) |
 | `ChangeRequests` | `reviewed_by` khác `created_by`; mỗi `target_key` tối đa một yêu cầu `PENDING` | [change-approval](../04-functions/change-approval.md) |
 | `CardApplications` | `reviewed_by` khác `received_by` | [concession-application](../04-functions/concession-application.md) |
 | `Devices` | Mỗi xe tối đa một `EXIT_READER` đang `ACTIVE`; mỗi khách tối đa một `PASSENGER_PHONE` đang `ACTIVE`; mỗi `public_key` tối đa một máy nghiệp vụ (`POS`, `EXIT_READER`, `COUNTER`) chưa thu hồi | [device-enrollment](../04-functions/device-enrollment.md), [dynamic-qr](../04-functions/dynamic-qr.md) |

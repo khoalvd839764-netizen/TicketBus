@@ -52,6 +52,17 @@ class Settings(BaseSettings):
     otp_ttl_seconds: int = 300
     otp_max_attempts: int = 5
 
+    # Nạp tiền & cổng giả lập (BE02)
+    topup_suggested_amounts: str = "20000,50000,100000,200000"
+    mock_gateway_settle_seconds: int = 2
+    topup_max_amount: int = 10_000_000  # trần kỹ thuật mỗi lệnh nạp, đồng
+
+    # Soát vé & đóng ca cưỡng bức (BE03)
+    qr_max_skew_seconds: int = 90
+    qr_refresh_seconds: int = 30
+    force_close_recent_contact_minutes: int = 15
+    vehicle_transfer_window_hours: int = 3  # tìm chuyến sự cố trước lượt chuyển xe
+
     # Lưu tệp ảnh (volume Docker)
     uploads_dir: str = "/app/uploads"
 

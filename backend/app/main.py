@@ -12,8 +12,11 @@ from app.core.database import get_app_engine
 from app.core.errors import register_exception_handlers
 from app.core.scheduler import AdvisoryLockScheduler
 from app.core.security import public_endpoint, verify_default_deny_routes
+from app.modules.fare_wallet.api.router import router as fare_wallet_router
 from app.modules.identity.api.router import router as identity_router
+from app.modules.pos_ops.api.router import router as pos_ops_router
 from app.modules.route_crowding.api.router import router as route_router
+from app.modules.scheduling.api.router import router as scheduling_router
 
 
 def create_app() -> FastAPI:
@@ -60,6 +63,9 @@ def create_app() -> FastAPI:
 
     app.include_router(identity_router)
     app.include_router(route_router)
+    app.include_router(fare_wallet_router)
+    app.include_router(scheduling_router)
+    app.include_router(pos_ops_router)
 
     # Mặc định từ chối: ứng dụng không khởi động nếu có endpoint thiếu khai báo quyền
     verify_default_deny_routes(app)

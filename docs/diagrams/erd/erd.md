@@ -1,6 +1,6 @@
 # ERD (server, PostgreSQL)
 
-Trạng thái: bản đầu đủ cột (2026-12-20); đổi `FareZones` sang `FareStopBands`, thêm đầu đọc cửa ra và cột quẹt xuống (2026-12-21); đơn vị vận tải, vai trò mới, duyệt thay đổi, đơn giá lương (2026-12-22); phiên, OTP, thông báo, lệnh nạp, nghi vấn, độ đông theo giao diện (2026-12-22). rà lại khóa chính, quan hệ và cột còn thiếu (2026-12-22). Từng cột nghĩa là gì: [từ điển dữ liệu](../../05-database/tu-dien-du-lieu.md). Danh sách bảng và quyết định: [đặc tả mục 7](../../00-dac-ta-tong-quan.md); ghi chú thiết kế: [05-database](../../05-database/README.md).
+Trạng thái: bản đầu đủ cột (2026-12-20); đổi `FareZones` sang `FareStopBands`, thêm đầu đọc cửa ra và cột quẹt xuống (2026-12-21); đơn vị vận tải, vai trò mới, duyệt thay đổi, đơn giá lương (2026-12-22); phiên, OTP, thông báo, lệnh nạp, nghi vấn, độ đông theo giao diện (2026-12-22). rà lại khóa chính, quan hệ và cột còn thiếu (2026-12-22); thêm `PosEvents` và cột chống gửi trùng, phiếu kết ca (2026-12-23). Từng cột nghĩa là gì: [từ điển dữ liệu](../../05-database/tu-dien-du-lieu.md). Danh sách bảng và quyết định: [đặc tả mục 7](../../00-dac-ta-tong-quan.md); ghi chú thiết kế: [05-database](../../05-database/README.md).
 
 Quy ước: khóa chính `id` (UUID; `ScanLogs.id` là UUIDv7 do POS sinh); tiền là số nguyên (đồng); thời gian `timestamptz`.
 
@@ -69,6 +69,8 @@ erDiagram
     TransportCompanies |o--o{ Devices : "sở hữu"
     TransportCompanies ||--o{ Shifts : "của đơn vị"
     Devices ||--o{ ScanLogs : "ghi"
+    Devices ||--o{ PosEvents : "gửi"
+    Shifts ||--o{ PosEvents : "gồm sự kiện"
     Passes |o--o{ WalletTransactions : "mua, hoàn"
     TransportCompanies ||--o{ ShiftAssignments : "của đơn vị"
     TransportCompanies ||--o{ PayRates : "đơn giá"
@@ -121,6 +123,9 @@ erDiagram
         string gateway "MOMO | VNPAY"
         int amount
         string status "PENDING | SUCCEEDED | FAILED"
+        string idempotency_key "không trùng trong một ví"
+        string gateway_tx_id UK "mã giao dịch của cổng"
+        string failure_reason
         timestamptz created_at
         timestamptz settled_at
     }
@@ -462,6 +467,8 @@ erDiagram
         string discrepancy_reason
         uuid force_closed_by FK "Quản lý đơn vị đóng ca cưỡng bức; rỗng = kết ca bình thường"
         string force_close_reason
+        string slip_code UK "mã trên phiếu kết ca"
+        string force_close_reason_code "DEVICE_BROKEN | DEVICE_LOST | OTHER"
         string status "OPEN | CLOSED | RECONCILED | DISCREPANCY"
     }
     Timetables {
@@ -532,6 +539,7 @@ erDiagram
         uuid device_id FK "máy ghi lượt; APP_GPS: điện thoại khách"
         bigint device_seq "rỗng với APP_GPS"
         bytes prev_hmac
+        bytes event_hmac "HMAC của sự kiện sinh ra lượt"
         uuid trip_id FK "rỗng với lượt quẹt xuống"
         string tap "ON | OFF"
         string vehicle_plate "OFF ở đầu đọc: biển số của đầu đọc"
@@ -563,6 +571,22 @@ erDiagram
         string fare_rule_applied
         string loss_reason "UNKNOWN_CARD | DELETED_ACCOUNT | CARD_LOCKED | CHILD_OVER_LIMIT; rỗng = không thất thu"
         timestamptz synced_at
+    }
+    PosEvents {
+        uuid event_id PK "UUIDv7 từ POS"
+        uuid device_id FK
+        uuid shift_id FK
+        uuid trip_id "chuyến máy gửi; không có khóa ngoại"
+        bigint seq "số thứ tự sự kiện của máy"
+        string kind "SCAN | TRIP_START | TRIP_END"
+        string payload "đúng chuỗi đã ký"
+        bytes prev_hmac
+        bytes hmac
+        json result_json "kết quả đã trả cho POS"
+        string status "ACCEPTED | REJECTED"
+        string reject_code
+        timestamptz occurred_at "đã chỉnh lệch giờ"
+        timestamptz received_at
     }
     Blacklist {
         uuid id PK
@@ -618,7 +642,7 @@ erDiagram
 ```
 
 ## Khác với danh sách bảng ở đặc tả
-- Thêm `Devices` (chứng chỉ thiết bị cho điện thoại khách, POS, máy quầy), `UserRoles`, `ShiftAssignments` (phân ca), `AuditLogs`, bảng nối `PassRoutes`.
+- Thêm `Devices` (chứng chỉ thiết bị cho điện thoại khách, POS, máy quầy), `UserRoles`, `ShiftAssignments` (phân ca), `AuditLogs`, bảng nối `PassRoutes`, `PosEvents` (sự kiện POS gửi lên, chỉ thêm).
 - Khóa chính ghép (nhiều cột ghi `PK` trong một bảng) dùng cho bảng nối; `OpsSettings` lấy `key` làm khóa.
 - Không có `Tickets`: [mo-hinh-cot-loi](../../05-database/mo-hinh-cot-loi.md).
 - `ScanLogs` không có khóa ngoại tới `Shifts` trực tiếp, đi qua `Trips`.

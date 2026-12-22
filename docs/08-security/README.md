@@ -37,7 +37,7 @@ Một yêu cầu phải qua đủ các lớp; lớp sau không tin lớp trướ
 ## Đăng nhập và phiên theo đơn vị (đã chốt 2026-12-22)
 - Không có ô chọn đơn vị ở bất kỳ màn đăng nhập nào: đơn vị lấy từ `company_id` của tài khoản. Chọn được thì khai gian được.
 - POS, máy quầy: so đơn vị của tài khoản với đơn vị của máy, khác thì từ chối ([device-enrollment](../04-functions/device-enrollment.md)). Máy chưa được duyệt thì không có token. Máy đã duyệt không thêm bước xác nhận nào; thẻ phiên nằm ngay trên màn mở ca.
-- Web Admin: mật khẩu, mã OTP mỗi lần đăng nhập, rồi màn xác nhận phiên (vai trò, đơn vị, thiết bị).
+- Web Admin: mật khẩu, mã OTP mỗi lần đăng nhập, rồi màn xác nhận phiên (vai trò, đơn vị, thiết bị). Tải lại trang hay mở lại trình duyệt trong 8 giờ không phải đăng nhập lại (chốt 2026-12-23): refresh token nằm trong cookie `HttpOnly`, `SameSite=Strict`, chỉ gửi tới `/api/v1/admin/auth`; access token chỉ ở bộ nhớ.
 - App Nhân viên: xác nhận đơn vị một lần ở lần đăng nhập đầu trên điện thoại đó.
 - Phiên đang mở: IT đơn vị xem và đăng xuất từ xa phiên của đơn vị mình; Admin với tài khoản cấp quản lý. Một người có phiên trên hai máy cùng lúc thì đánh dấu để kiểm tra.
 - Đổi mật khẩu thì mọi phiên cũ bị đăng xuất.

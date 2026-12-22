@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import base64
 import secrets
 import uuid
 from datetime import datetime, timedelta, timezone
@@ -327,6 +328,12 @@ class DeviceService:
             },
             "hmac_key": hmac_b64,
             "cccd_hash_key": get_cccd_hash_key_b64(),
+            # Máy mất dữ liệu cục bộ thì đếm tiếp từ đây, không dùng lại seq cũ
+            "event_chain": (
+                {"last_seq": int(dev["last_seq"]), "last_hmac": base64.b64encode(bytes(dev["last_hmac"])).decode("ascii")}
+                if dev.get("last_seq") is not None and dev.get("last_hmac")
+                else None
+            ),
         }
 
     def _pending_response(self, device_id: uuid.UUID, pairing_code: str, user: Any, expires_at: datetime | None):

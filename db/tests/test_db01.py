@@ -47,7 +47,7 @@ EXPECTED_TABLES = {
     "wallets", "wallet_transactions", "payment_orders", "physical_cards",
     "fare_groups", "fare_group_prices", "fare_policies",
     "routes", "route_versions", "stops", "route_stops",
-    "shift_assignments", "shifts", "trips", "scan_logs", "blacklist", "review_flags",
+    "shift_assignments", "shifts", "trips", "scan_logs", "pos_events", "blacklist", "review_flags",
 }
 
 

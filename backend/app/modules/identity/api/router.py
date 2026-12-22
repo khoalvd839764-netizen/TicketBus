@@ -1,12 +1,14 @@
 from __future__ import annotations
 
 import uuid
-from typing import Literal
+from datetime import datetime, timezone
+from typing import Any, Literal
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Cookie, Depends, Query, Response
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
+from app.core.config import get_settings
 from app.core.database import get_db
 from app.core.security import (
     DataScope,
@@ -78,7 +80,7 @@ class ApproveDevicesBody(BaseModel):
 
 
 class RefreshBody(BaseModel):
-    refresh_token: str = Field(min_length=10)
+    refresh_token: str = ""  # Web Admin để trống, token nằm trong cookie
 
 
 class PasswordResetConfirmBody(BaseModel):
@@ -225,14 +227,36 @@ def pos_enrollment_claim(
 
 
 # ---------- Staff / Admin Login, Refresh, Logout ----------
+ADMIN_REFRESH_COOKIE = "tb_admin_refresh"
+ADMIN_COOKIE_PATH = "/api/v1/admin/auth"
+
+
+def _move_refresh_to_cookie(response: Response, client: str, res: dict[str, Any]) -> dict[str, Any]:
+    """Web Admin: refresh token chỉ nằm trong cookie HttpOnly, JavaScript không đọc được."""
+    if client != "admin" or not res.get("refresh_token"):
+        return res
+    expires_at = datetime.fromisoformat(res["session"]["expires_at"])
+    response.set_cookie(
+        ADMIN_REFRESH_COOKIE,
+        res["refresh_token"],
+        max_age=max(0, int((expires_at - datetime.now(timezone.utc)).total_seconds())),
+        path=ADMIN_COOKIE_PATH,
+        httponly=True,
+        samesite="strict",
+        secure=get_settings().app_env.strip().lower() != "dev",
+    )
+    return {**res, "refresh_token": ""}
+
+
 @router.post("/{client}/auth/login")
 @public_endpoint
 def staff_login(
     client: Literal["counter", "staff", "admin"],
     body: StaffLoginBody,
+    response: Response,
     db: Session = Depends(get_db),
 ):
-    return IdentityService(db).staff_login(
+    res = IdentityService(db).staff_login(
         client=client,
         username=body.username,
         password=body.password,
@@ -240,6 +264,7 @@ def staff_login(
         challenge_id=body.challenge_id,
         device_label=body.device_label,
     )
+    return _move_refresh_to_cookie(response, client, res)
 
 
 @router.post("/{client}/auth/refresh")
@@ -247,19 +272,25 @@ def staff_login(
 def refresh_token(
     client: Literal["passenger", "pos", "counter", "staff", "admin"],
     body: RefreshBody,
+    response: Response,
     db: Session = Depends(get_db),
+    admin_refresh: str | None = Cookie(default=None, alias=ADMIN_REFRESH_COOKIE),
 ):
-    return IdentityService(db).refresh_session(client=client, refresh_token=body.refresh_token)
+    token = (admin_refresh or "") if client == "admin" else body.refresh_token
+    res = IdentityService(db).refresh_session(client=client, refresh_token=token)
+    return _move_refresh_to_cookie(response, client, res)
 
 
 @router.post("/{client}/auth/logout")
 def logout(
     client: Literal["passenger", "pos", "counter", "staff", "admin"],
+    response: Response,
     scope: DataScope = Depends(require_authenticated()),
     db: Session = Depends(get_db),
 ):
-    _ = client
     IdentityService(db).logout(scope)
+    if client == "admin":
+        response.delete_cookie(ADMIN_REFRESH_COOKIE, path=ADMIN_COOKIE_PATH, httponly=True, samesite="strict")
     return {"status": "ok"}
 
 

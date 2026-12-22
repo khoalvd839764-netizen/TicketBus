@@ -2,7 +2,7 @@
 
 Sinh từ [ERD](../diagrams/erd/erd.md) bằng `python3 docs/src/build_tu_dien.py`; không sửa tay. Sai kiểu, khóa, ghi chú thì sửa ERD; sai ý nghĩa thì sửa trong script.
 
-49 bảng, 435 cột. PK: khóa chính (nhiều cột PK là khóa ghép). FK: khóa ngoại. UK: không trùng. Cột "Trống": có được để trống không.
+50 bảng, 455 cột. PK: khóa chính (nhiều cột PK là khóa ghép). FK: khóa ngoại. UK: không trùng. Cột "Trống": có được để trống không.
 
 ## Đơn vị, người, thiết bị (`identity`)
 
@@ -301,6 +301,9 @@ Lệnh nạp qua cổng thanh toán giả lập.
 | `gateway` | text |  | không | MOMO, VNPAY |
 | `amount` | integer |  | không | Số tiền nạp, đồng |
 | `status` | text |  | không | Trạng thái. PENDING, SUCCEEDED, FAILED |
+| `idempotency_key` | text |  | có | Mã chống ghi trùng khi gửi lại. không trùng trong một ví |
+| `gateway_tx_id` | text | UK | có | Mã đối chiếu với cổng. mã giao dịch của cổng |
+| `failure_reason` | text |  | có | Lý do thất bại |
 | `created_at` | timestamptz |  | không | Lúc tạo |
 | `settled_at` | timestamptz |  | có | Lúc cổng trả kết quả |
 
@@ -590,6 +593,8 @@ Ca thực tế trên POS hoặc quầy.
 | `discrepancy_reason` | text |  | có | Lý do lệch tiền |
 | `force_closed_by` | uuid | FK → `Users` | có | Quản lý đơn vị đóng ca cưỡng bức; rỗng = kết ca bình thường |
 | `force_close_reason` | text |  | có | Lý do đóng cưỡng bức, bắt buộc khi có người đóng |
+| `slip_code` | text | UK | có | Mã phiếu. mã trên phiếu kết ca |
+| `force_close_reason_code` | text |  | có | Nhóm lý do đóng cưỡng bức. DEVICE_BROKEN, DEVICE_LOST, OTHER |
 | `status` | text |  | không | Trạng thái. OPEN, CLOSED, RECONCILED, DISCREPANCY |
 
 ### `Trips`
@@ -629,6 +634,7 @@ Từng lượt lên, xuống xe; chỉ thêm.
 | `device_id` | uuid | FK → `Devices` | không | Máy. máy ghi lượt; APP_GPS: điện thoại khách |
 | `device_seq` | bigint |  | có | rỗng với APP_GPS |
 | `prev_hmac` | bytea |  | có | HMAC của sự kiện trước; rỗng với APP_GPS |
+| `event_hmac` | bytea |  | có | Để đối chiếu chuỗi băm. HMAC của sự kiện sinh ra lượt |
 | `trip_id` | uuid | FK → `Trips` | có | Chuyến. rỗng với lượt quẹt xuống |
 | `tap` | text |  | không | ON, OFF |
 | `vehicle_plate` | text |  | có | Biển số xe, chụp lại lúc ghi. OFF ở đầu đọc: biển số của đầu đọc |
@@ -660,6 +666,26 @@ Từng lượt lên, xuống xe; chỉ thêm.
 | `fare_rule_applied` | text |  | có | Bước quyết định giá, vd `PASS`, `TRANSFER` |
 | `loss_reason` | text |  | có | UNKNOWN_CARD, DELETED_ACCOUNT, CARD_LOCKED, CHILD_OVER_LIMIT; rỗng = không thất thu |
 | `synced_at` | timestamptz |  | không | Lúc server nhận |
+
+### `PosEvents`
+Sự kiện POS gửi lên, kể cả bị từ chối; chỉ thêm.
+
+| Cột | Kiểu | Khóa | Trống | Ý nghĩa, giá trị |
+|---|---|---|---|---|
+| `event_id` | uuid | PK | không | Khóa chính, chống ghi trùng khi gửi lại. UUIDv7 từ POS |
+| `device_id` | uuid | FK → `Devices` | không | Máy |
+| `shift_id` | uuid | FK → `Shifts` | không | Ca |
+| `trip_id` | uuid |  | có | Chuyến. chuyến máy gửi; không có khóa ngoại |
+| `seq` | bigint |  | không | Thứ tự trong chuỗi của máy. số thứ tự sự kiện của máy |
+| `kind` | text |  | không | Loại sự kiện. SCAN, TRIP_START, TRIP_END |
+| `payload` | text |  | không | Nội dung JSON máy đã ký. đúng chuỗi đã ký |
+| `prev_hmac` | bytea |  | có | HMAC của sự kiện trước |
+| `hmac` | bytea |  | không | HMAC của sự kiện này |
+| `result_json` | jsonb |  | có | Trả lại khi máy gửi lại. kết quả đã trả cho POS |
+| `status` | text |  | không | Trạng thái. ACCEPTED, REJECTED |
+| `reject_code` | text |  | có | Mã từ chối |
+| `occurred_at` | timestamptz |  | không | Giờ xảy ra. đã chỉnh lệch giờ |
+| `received_at` | timestamptz |  | không | Lúc server nhận |
 
 ### `ReviewFlags`
 Dấu hiệu nghi vấn cần xem.
@@ -760,6 +786,8 @@ Nhật ký thao tác, chỉ thêm.
 | `Shifts` | Mỗi người tối đa một ca `OPEN`; `received_by` khác `user_id`; `resolved_by` khác `received_by` và `user_id`; có `force_closed_by` thì phải có `force_close_reason` và không được `RECONCILED` | [shift-reconciliation](../04-functions/shift-reconciliation.md) |
 | `ShiftAssignments` | Mỗi xe, mỗi khung giờ đúng một `pos_holder` | [staff-app](../04-functions/staff-app.md) |
 | `ScanLogs` | (`device_id`, `device_seq`) không trùng; chỉ `matched_on_id` được sửa | [offline-sync](../04-functions/offline-sync.md) |
+| `PosEvents` | (`device_id`, `seq`) không trùng; chỉ thêm | [offline-sync](../04-functions/offline-sync.md) |
+| `PaymentOrders` | (`wallet_id`, `idempotency_key`) không trùng | [moc-1](../06-api/moc-1.md) |
 | `ChangeRequests` | `reviewed_by` khác `created_by`; mỗi `target_key` tối đa một yêu cầu `PENDING` | [change-approval](../04-functions/change-approval.md) |
 | `CardApplications` | `reviewed_by` khác `received_by` | [concession-application](../04-functions/concession-application.md) |
 | `Devices` | Mỗi xe tối đa một `EXIT_READER` đang `ACTIVE`; mỗi khách tối đa một `PASSENGER_PHONE` đang `ACTIVE`; mỗi `public_key` tối đa một máy nghiệp vụ (`POS`, `EXIT_READER`, `COUNTER`) chưa thu hồi | [device-enrollment](../04-functions/device-enrollment.md), [dynamic-qr](../04-functions/dynamic-qr.md) |
