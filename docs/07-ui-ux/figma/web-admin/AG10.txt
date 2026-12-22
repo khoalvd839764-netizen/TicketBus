@@ -1,0 +1,24 @@
+# AG10 Không phải đơn vị của tôi · 1440×900
+
+Đơn vị px của Figma, tính từ góc trên trái khung. Độ đậm chữ, chuyển màu và ảnh nền xem trên file ảnh.
+
+## Chữ
+y | x | rộng | cỡ | màu | nội dung
+251 | 750 | 189 | 34.0 | #13241B | Sai đơn vị?
+303 | 750 | 478 | 17.0 | #4D5F55 | Đơn vị do tài khoản quyết định, không chọn lại ở đây được
+362 | 802 | 372 | 15.0 | #13241B | Tài khoản quanly.012 đang thuộc Đơn vị vận tải A.
+416 | 750 | 145 | 14.0 | #4D5F55 | Bạn thuộc đơn vị nào
+457 | 768 | 122 | 16.0 | #13241B | Đơn vị vận tải B
+530 | 915 | 209 | 17.0 | #FFFDF7 | Báo Admin và đăng xuất
+597 | 188 | 222 | 44.0 | #FFFDF7 | TicketBus
+606 | 984 | 70 | 17.0 | #075B3C | Quay lại
+665 | 192 | 215 | 18.0 | #FFFDF7 | Quản trị xe buýt TP.HCM
+
+## Hình khối (thẻ, nút, ô nhập, đường kẻ)
+y | x | rộng | cao | nền | viền | bo góc
+0 | 600 | 840 | 900 | #FFFDF7 | - | 56
+348 | 750 | 540 | 50 | #FDEEC8 | - | 18
+364 | 778 | 3 | 16 | #7A4F00 | - | -
+442 | 750 | 540 | 53 | #FFFDF7 | - | 16
+514 | 750 | 540 | 56 | #075B3C | - | 18
+590 | 750 | 540 | 56 | #FFFDF7 | - | 18

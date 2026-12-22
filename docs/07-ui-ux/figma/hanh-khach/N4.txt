@@ -1,0 +1,24 @@
+# N4 Thêm con · 360×800
+
+Đơn vị px của Figma, tính từ góc trên trái khung. Độ đậm chữ, chuyển màu và ảnh nền xem trên file ảnh.
+
+## Chữ
+y | x | rộng | cỡ | màu | nội dung
+20 | 54 | 108 | 22.0 | #FFFDF7 | Thêm con
+87 | 22 | 50 | 14.0 | #4D5F55 | Tên gọi
+127 | 40 | 37 | 16.0 | #13241B | Minh
+178 | 22 | 67 | 14.0 | #4D5F55 | Ngày sinh
+219 | 40 | 92 | 16.0 | #13241B | 14/03/2017
+289 | 86 | 197 | 17.0 | #E9B44C | 9 tuổi, 3.000đ mỗi lượt
+320 | 86 | 235 | 14.0 | #FFFDF7 | Tiền trừ vào ví của bạn. Ví hết tiền
+340 | 86 | 216 | 14.0 | #FFFDF7 | thì con vẫn được lên xe, bạn trả
+360 | 86 | 231 | 14.0 | #FFFDF7 | sau. Mã hết hạn khi con đủ 16 tuổi.
+740 | 112 | 135 | 17.0 | #FFFDF7 | Tạo mã cho con
+
+## Hình khối (thẻ, nút, ô nhập, đường kẻ)
+y | x | rộng | cao | nền | viền | bo góc
+64 | 0 | 360 | 736 | #FFFDF7 | - | 32
+112 | 22 | 316 | 53 | #FFFDF7 | - | 16
+203 | 22 | 316 | 54 | #FFFDF7 | - | 16
+271 | 22 | 316 | 127 | #06281C | - | 24
+726 | 22 | 316 | 54 | #075B3C | - | 18

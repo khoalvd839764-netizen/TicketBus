@@ -1,0 +1,22 @@
+# R15 Sai đơn vị · 360×800
+
+Đơn vị px của Figma, tính từ góc trên trái khung. Độ đậm chữ, chuyển màu và ảnh nền xem trên file ảnh.
+
+## Chữ
+y | x | rộng | cỡ | màu | nội dung
+242 | 47 | 266 | 26.0 | #FFFDF7 | TicketBus Nhân viên
+335 | 22 | 111 | 20.0 | #13241B | Sai đơn vị?
+378 | 22 | 306 | 15.0 | #4D5F55 | Đơn vị do tài khoản quyết định, không đổi
+399 | 22 | 87 | 15.0 | #4D5F55 | được ở đây.
+449 | 74 | 246 | 15.0 | #13241B | Tài khoản này đang thuộc Đơn vị
+471 | 74 | 71 | 15.0 | #13241B | vận tải A.
+673 | 144 | 70 | 17.0 | #075B3C | Quay lại
+741 | 94 | 171 | 17.0 | #FFFDF7 | Báo IT và đăng xuất
+
+## Hình khối (thẻ, nút, ô nhập, đường kẻ)
+y | x | rộng | cao | nền | viền | bo góc
+312 | 0 | 360 | 488 | #FFFDF7 | - | 32
+434 | 22 | 316 | 72 | #FDEEC8 | - | 18
+461 | 50 | 3 | 16 | #7A4F00 | - | -
+658 | 22 | 316 | 54 | #FFFDF7 | - | 18
+726 | 22 | 316 | 54 | #075B3C | - | 18

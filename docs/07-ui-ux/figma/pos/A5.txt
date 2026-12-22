@@ -1,0 +1,20 @@
+# A5 Sai đơn vị · 360×800
+
+Đơn vị px của Figma, tính từ góc trên trái khung. Độ đậm chữ, chuyển màu và ảnh nền xem trên file ảnh.
+
+## Chữ
+y | x | rộng | cỡ | màu | nội dung
+20 | 22 | 109 | 22.0 | #FFFDF7 | Sai đơn vị
+354 | 44 | 233 | 24.0 | #FFFDF7 | Máy này của Đơn vị
+384 | 44 | 107 | 24.0 | #FFFDF7 | vận tải A
+423 | 44 | 248 | 16.0 | #FFFDF7 | Tài khoản của bạn thuộc Đơn vị
+446 | 44 | 246 | 16.0 | #FFFDF7 | vận tải B. Hãy lấy máy POS của
+472 | 44 | 93 | 16.0 | #FFFDF7 | đơn vị mình.
+743 | 97 | 165 | 17.0 | #13241B | Quay lại đăng nhập
+
+## Hình khối (thẻ, nút, ô nhập, đường kẻ)
+y | x | rộng | cao | nền | viền | bo góc
+64 | 14 | 332 | 470 | #06281C | - | -
+92 | 35 | 290 | 290 | #1F7D57 | - | 145
+92 | 35 | 290 | 290 | #06281C | - | 145
+730 | 14 | 332 | 54 | #E9B44C | - | 18

@@ -1,0 +1,22 @@
+# F4 Nộp tiền · 360×800
+
+Đơn vị px của Figma, tính từ góc trên trái khung. Độ đậm chữ, chuyển màu và ảnh nền xem trên file ảnh.
+
+## Chữ
+y | x | rộng | cỡ | màu | nội dung
+20 | 22 | 105 | 22.0 | #FFFDF7 | Đã kết ca
+63 | 22 | 273 | 17.0 | #E9B44C | Mang 90.000đ và phiếu đến Thu
+88 | 22 | 149 | 17.0 | #E9B44C | ngân cùng đơn vị.
+149 | 116 | 128 | 18.0 | #13241B | PHIẾU KẾT CA
+184 | 100 | 161 | 13.0 | #13241B | Tuyến 150, xe 51B-123.45
+203 | 86 | 187 | 13.0 | #13241B | 22/12/2026, 05:30 đến 13:30
+420 | 103 | 153 | 15.0 | #13241B | Trần Văn B, tiếp viên
+461 | 83 | 193 | 13.0 | #13241B | Thu ngân quét mã này để nhận
+675 | 134 | 91 | 17.0 | #FFFDF7 | In lại phiếu
+743 | 136 | 89 | 17.0 | #13241B | Đăng xuất
+
+## Hình khối (thẻ, nút, ô nhập, đường kẻ)
+y | x | rộng | cao | nền | viền | bo góc
+130 | 30 | 300 | 372 | #FFFDF7 | - | -
+662 | 30 | 300 | 54 | #06281C | - | 18
+728 | 30 | 300 | 54 | #E9B44C | - | 18

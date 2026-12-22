@@ -1,0 +1,17 @@
+# C3 Đỏ: từ chối · 360×800
+
+Đơn vị px của Figma, tính từ góc trên trái khung. Độ đậm chữ, chuyển màu và ảnh nền xem trên file ảnh.
+
+## Chữ
+y | x | rộng | cỡ | màu | nội dung
+298 | 81 | 197 | 46.0 | #FFFDF7 | TỪ CHỐI
+367 | 80 | 199 | 26.0 | #FFFDF7 | Số dư không đủ
+428 | 22 | 316 | 17.0 | #FFFDF7 | Khách nạp tiền trên app, hoặc mua vé
+453 | 112 | 135 | 17.0 | #FFFDF7 | lẻ bằng tiền mặt
+741 | 142 | 77 | 17.0 | #075B3C | Bán vé lẻ
+
+## Hình khối (thẻ, nút, ô nhập, đường kẻ)
+y | x | rộng | cao | nền | viền | bo góc
+36 | 62 | 236 | 236 | #FFFDF7 16% | - | -
+107 | 133 | 94 | 94 | #FFFDF7 | - | -
+726 | 20 | 320 | 54 | #FFFDF7 | - | 18

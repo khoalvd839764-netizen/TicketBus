@@ -1,0 +1,19 @@
+# AG9 Tài khoản bị khóa · 1440×900
+
+Đơn vị px của Figma, tính từ góc trên trái khung. Độ đậm chữ, chuyển màu và ảnh nền xem trên file ảnh.
+
+## Chữ
+y | x | rộng | cỡ | màu | nội dung
+337 | 750 | 397 | 34.0 | #13241B | Tài khoản đang bị khóa
+390 | 750 | 368 | 17.0 | #4D5F55 | Tài khoản quanly.012 không đăng nhập được
+449 | 802 | 459 | 15.0 | #13241B | Quản lý và IT đơn vị: liên hệ Admin của Trung tâm để mở khóa.
+520 | 937 | 165 | 17.0 | #075B3C | Quay lại đăng nhập
+597 | 188 | 222 | 44.0 | #FFFDF7 | TicketBus
+665 | 192 | 215 | 18.0 | #FFFDF7 | Quản trị xe buýt TP.HCM
+
+## Hình khối (thẻ, nút, ô nhập, đường kẻ)
+y | x | rộng | cao | nền | viền | bo góc
+0 | 600 | 840 | 900 | #FFFDF7 | - | 56
+434 | 750 | 540 | 50 | #FDEEC8 | - | 18
+450 | 778 | 3 | 16 | #7A4F00 | - | -
+504 | 750 | 540 | 56 | #FFFDF7 | - | 18

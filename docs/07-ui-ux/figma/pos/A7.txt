@@ -1,0 +1,19 @@
+# A7 Máy không được duyệt · 360×800
+
+Đơn vị px của Figma, tính từ góc trên trái khung. Độ đậm chữ, chuyển màu và ảnh nền xem trên file ảnh.
+
+## Chữ
+y | x | rộng | cỡ | màu | nội dung
+20 | 22 | 93 | 22.0 | #FFFDF7 | Máy mới
+377 | 44 | 254 | 24.0 | #FFFDF7 | Máy này không được
+405 | 44 | 69 | 24.0 | #FFFDF7 | duyệt
+449 | 44 | 268 | 16.0 | #FFFDF7 | Lý do: không phải máy của đơn vị.
+469 | 44 | 260 | 16.0 | #FFFDF7 | Liên hệ IT đơn vị nếu có nhầm lẫn.
+745 | 136 | 89 | 17.0 | #FFFDF7 | Đăng xuất
+
+## Hình khối (thẻ, nút, ô nhập, đường kẻ)
+y | x | rộng | cao | nền | viền | bo góc
+64 | 14 | 332 | 470 | #06281C | - | -
+92 | 35 | 290 | 290 | #1F7D57 | - | 145
+92 | 35 | 290 | 290 | #06281C | - | 145
+730 | 14 | 332 | 54 | #06281C | - | 18

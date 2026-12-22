@@ -1,0 +1,35 @@
+# V6 Tài khoản của chính mình · 1024×768
+
+Đơn vị px của Figma, tính từ góc trên trái khung. Độ đậm chữ, chuyển màu và ảnh nền xem trên file ảnh.
+
+## Chữ
+y | x | rộng | cỡ | màu | nội dung
+17 | 74 | 96 | 19.0 | #FFFDF7 | TicketBus
+28 | 242 | 349 | 28.0 | #13241B | Đây là tài khoản của bạn
+41 | 74 | 51 | 19.0 | #FFFDF7 | Quầy
+102 | 56 | 89 | 15.0 | #E9B44C | Khách hàng
+150 | 56 | 107 | 15.0 | #FFFDF7 | Nhận bàn giao
+182 | 278 | 640 | 30.0 | #B91C1C | Không thao tác được trên ví, thẻ của chính
+198 | 56 | 90 | 15.0 | #FFFDF7 | Hồ sơ ưu đãi
+220 | 278 | 72 | 30.0 | #B91C1C | mình
+246 | 56 | 76 | 15.0 | #FFFDF7 | Ca của tôi
+271 | 278 | 650 | 18.0 | #13241B | Quy tắc này áp dụng cho mọi nhân viên, để không ai tự kiểm soát việc của
+295 | 278 | 47 | 18.0 | #13241B | mình.
+369 | 242 | 97 | 18.0 | #13241B | Bạn có thể
+427 | 302 | 230 | 17.0 | #13241B | Nhờ thu ngân khác phục vụ.
+499 | 302 | 377 | 17.0 | #13241B | Tự nạp tiền, xem lịch sử trên App Hành khách.
+673 | 26 | 48 | 15.0 | #FFFDF7 | Online
+695 | 26 | 89 | 13.0 | #FFFDF7 | NFC đang bật
+696 | 542 | 148 | 17.0 | #075B3C | Chọn khách khác
+717 | 26 | 138 | 13.0 | #FFFDF7 | Ca 06:00, quầy bến A
+
+## Hình khối (thẻ, nút, ô nhập, đường kẻ)
+y | x | rộng | cao | nền | viền | bo góc
+0 | 0 | 208 | 768 | #075B3C | - | -
+18 | 16 | 48 | 48 | #FFFDF7 | - | 14
+83 | 242 | 748 | 270 | #FBE0DF | - | 36
+92 | 12 | 184 | 42 | #06281C | - | 14
+249 | 28 | 17 | 17 | #FFFDF7 | - | -
+412 | 242 | 748 | 54 | #EDF3EC | - | 20
+484 | 242 | 748 | 54 | #EDF3EC | - | 20
+678 | 242 | 748 | 60 | #FFFDF7 | - | 18

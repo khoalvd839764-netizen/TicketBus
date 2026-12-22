@@ -1,0 +1,21 @@
+# F2 Kết ca, còn lượt chờ · 360×800
+
+Đơn vị px của Figma, tính từ góc trên trái khung. Độ đậm chữ, chuyển màu và ảnh nền xem trên file ảnh.
+
+## Chữ
+y | x | rộng | cỡ | màu | nội dung
+20 | 54 | 71 | 22.0 | #FFFDF7 | Kết ca
+118 | 146 | 68 | 130.0 | #E9B44C | 3
+312 | 115 | 130 | 20.0 | #FFFDF7 | lượt chưa gửi
+430 | 35 | 294 | 16.0 | #FFFDF7 | Đang gửi. Nếu mạng yếu, đưa máy lại
+452 | 105 | 150 | 16.0 | #FFFDF7 | gần Wi-Fi của bến.
+744 | 152 | 55 | 17.0 | #4D5F55 | Kết ca
+
+## Hình khối (thẻ, nút, ô nhập, đường kẻ)
+y | x | rộng | cao | nền | viền | bo góc
+64 | 14 | 332 | 350 | #06281C | - | -
+89 | 30 | 300 | 300 | #1F7D57 | - | 150
+89 | 30 | 300 | 300 | #06281C | - | 150
+361 | 44 | 271 | 8 | #FFFDF7 22% | - | 4
+361 | 44 | 190 | 8 | #E9B44C | - | 4
+730 | 14 | 332 | 54 | #CBD6CD | - | 18

@@ -1,0 +1,21 @@
+# U6 Sai đơn vị · 1024×768
+
+Đơn vị px của Figma, tính từ góc trên trái khung. Độ đậm chữ, chuyển màu và ảnh nền xem trên file ảnh.
+
+## Chữ
+y | x | rộng | cỡ | màu | nội dung
+251 | 500 | 403 | 28.0 | #13241B | Máy này của Đơn vị vận tải A
+306 | 500 | 436 | 16.0 | #4D5F55 | Tài khoản thungan.021 thuộc Đơn vị vận tải B nên không
+328 | 500 | 148 | 16.0 | #4D5F55 | mở được quầy này.
+383 | 552 | 360 | 15.0 | #13241B | Bạn vừa chuyển đơn vị? Đơn vị cũ phải cho nghỉ,
+405 | 552 | 228 | 15.0 | #13241B | rồi IT đơn vị mới thêm bạn vào.
+474 | 634 | 166 | 17.0 | #FFFDF7 | Quay lại đăng nhập
+490 | 86 | 238 | 30.0 | #FFFDF7 | TicketBus Quầy
+538 | 84 | 241 | 16.0 | #FFFDF7 | Máy QUAY-A1, Đơn vị vận tải A
+
+## Hình khối (thẻ, nút, ô nhập, đường kẻ)
+y | x | rộng | cao | nền | viền | bo góc
+0 | 410 | 614 | 768 | #FFFDF7 | - | 44
+368 | 500 | 434 | 72 | #FDEEC8 | - | 18
+396 | 528 | 3 | 16 | #7A4F00 | - | -
+458 | 500 | 434 | 56 | #075B3C | - | 18

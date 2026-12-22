@@ -1,0 +1,48 @@
+# AA20 Duyệt đơn vị vận tải · 1440×900
+
+Đơn vị px của Figma, tính từ góc trên trái khung. Độ đậm chữ, chuyển màu và ảnh nền xem trên file ảnh.
+
+## Chữ
+y | x | rộng | cỡ | màu | nội dung
+27 | 74 | 96 | 19.0 | #FFFDF7 | TicketBus
+31 | 280 | 375 | 30.0 | #13241B | Đơn vị vận tải D tham gia
+72 | 280 | 318 | 16.0 | #4D5F55 | Lê Minh H gửi 22/12, hiệu lực 01/02/2027
+88 | 26 | 48 | 15.0 | #E9B44C | Admin
+109 | 26 | 90 | 13.0 | #FFFDF7 | Toàn hệ thống
+123 | 294 | 29 | 14.0 | #4D5F55 | Mục
+123 | 766 | 61 | 14.0 | #4D5F55 | Nội dung
+162 | 56 | 77 | 15.0 | #FFFDF7 | Tổng quan
+166 | 294 | 211 | 15.0 | #13241B | Giấy phép kinh doanh vận tải
+166 | 766 | 364 | 15.0 | #13241B | Loại hình xe buýt, cấp 05/03/2024, có ảnh chụp
+210 | 56 | 77 | 15.0 | #E9B44C | Chờ duyệt
+211 | 198 | 9 | 13.0 | #13241B | 4
+215 | 294 | 72 | 15.0 | #13241B | Hợp đồng
+215 | 766 | 292 | 15.0 | #13241B | Đấu thầu, 01/02/2027 đến 31/01/2032
+258 | 56 | 62 | 15.0 | #FFFDF7 | Báo cáo
+264 | 294 | 120 | 15.0 | #13241B | Tuyến được giao
+264 | 766 | 229 | 15.0 | #13241B | 33, hiện chưa thuộc đơn vị nào
+306 | 56 | 128 | 15.0 | #FFFDF7 | Tài khoản quản lý
+338 | 304 | 96 | 18.0 | #13241B | Ảnh hưởng
+354 | 56 | 122 | 15.0 | #FFFDF7 | Nhật ký thay đổi
+373 | 304 | 797 | 15.0 | #13241B | Duyệt xong, đơn vị ở trạng thái chờ. Bạn cần tạo 2 Quản lý đơn vị và 1 IT đơn vị để họ chuẩn bị xe và nhân viên.
+433 | 280 | 116 | 14.0 | #4D5F55 | Lý do nếu từ chối
+827 | 26 | 92 | 15.0 | #FFFDF7 | Trần Quốc K
+829 | 950 | 62 | 17.0 | #B91C1C | Từ chối
+829 | 1102 | 267 | 17.0 | #FFFDF7 | Duyệt, tạo tài khoản cho đơn vị
+849 | 26 | 66 | 13.0 | #FFFDF7 | Đăng xuất
+
+## Hình khối (thẻ, nút, ô nhập, đường kẻ)
+y | x | rộng | cao | nền | viền | bo góc
+0 | 0 | 240 | 900 | #06281C | - | -
+18 | 16 | 48 | 48 | #FFFDF7 | - | 14
+151 | 280 | 1120 | 2 | #CBD6CD | - | -
+200 | 12 | 216 | 42 | #075B3C | - | 14
+200 | 280 | 1120 | 2 | #CBD6CD | - | -
+210 | 190 | 26 | 22 | #E9B44C | - | 11
+249 | 280 | 1120 | 2 | #CBD6CD | - | -
+298 | 280 | 1120 | 2 | #CBD6CD | - | -
+319 | 280 | 1120 | 95 | #EDF3EC | - | 28
+357 | 28 | 17 | 17 | #FFFDF7 | - | -
+458 | 280 | 1120 | 53 | #FFFDF7 | - | 16
+814 | 906 | 150 | 54 | #FFFDF7 | - | 18
+814 | 1070 | 330 | 54 | #075B3C | - | 18

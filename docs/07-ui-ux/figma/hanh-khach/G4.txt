@@ -1,0 +1,21 @@
+# G4 Đổi điện thoại · 360×800
+
+Đơn vị px của Figma, tính từ góc trên trái khung. Độ đậm chữ, chuyển màu và ảnh nền xem trên file ảnh.
+
+## Chữ
+y | x | rộng | cỡ | màu | nội dung
+20 | 22 | 219 | 22.0 | #FFFDF7 | Dùng trên máy này?
+233 | 42 | 238 | 22.0 | #FFFDF7 | Mã QR trên máy cũ sẽ
+261 | 42 | 188 | 22.0 | #FFFDF7 | ngừng hoạt động
+303 | 42 | 275 | 16.0 | #FFFDF7 | Tài khoản đang dùng trên một điện
+326 | 42 | 88 | 16.0 | #FFFDF7 | thoại khác.
+438 | 22 | 306 | 16.0 | #FFFDF7 | Số dư, vé tháng và thẻ NFC giữ nguyên.
+744 | 46 | 33 | 17.0 | #FFFDF7 | Hủy
+744 | 140 | 185 | 17.0 | #13241B | Chuyển sang máy này
+
+## Hình khối (thẻ, nút, ô nhập, đường kẻ)
+y | x | rộng | cao | nền | viền | bo góc
+64 | 14 | 332 | 360 | #06281C | - | -
+161 | 130 | 12 | 20 | #E9B44C | - | -
+730 | 14 | 96 | 54 | #06281C | - | 18
+730 | 120 | 226 | 54 | #E9B44C | - | 18

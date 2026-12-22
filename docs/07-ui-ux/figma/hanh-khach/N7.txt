@@ -1,0 +1,31 @@
+# N7 Trợ giúp · 360×800
+
+Đơn vị px của Figma, tính từ góc trên trái khung. Độ đậm chữ, chuyển màu và ảnh nền xem trên file ảnh.
+
+## Chữ
+y | x | rộng | cỡ | màu | nội dung
+20 | 54 | 91 | 22.0 | #FFFDF7 | Trợ giúp
+112 | 78 | 209 | 15.0 | #13241B | Máy không đọc được mã QR
+181 | 78 | 98 | 15.0 | #13241B | Bị trừ tiền sai
+250 | 78 | 206 | 15.0 | #13241B | Quên xác nhận khi xuống xe
+319 | 78 | 93 | 15.0 | #13241B | Mất thẻ NFC
+388 | 78 | 105 | 15.0 | #13241B | Đổi điện thoại
+457 | 78 | 106 | 15.0 | #13241B | Mua thẻ ở đâu
+740 | 22 | 308 | 14.0 | #4D5F55 | Bị trừ tiền sai: vào Lịch sử, chọn chuyến, bấm
+760 | 22 | 116 | 14.0 | #4D5F55 | "Báo trừ tiền sai".
+
+## Hình khối (thẻ, nút, ô nhập, đường kẻ)
+y | x | rộng | cao | nền | viền | bo góc
+64 | 0 | 360 | 736 | #FFFDF7 | - | 32
+101 | 22 | 42 | 42 | #EDF3EC | - | 14
+156 | 22 | 316 | 2 | #CBD6CD | - | -
+170 | 22 | 42 | 42 | #EDF3EC | - | 14
+225 | 22 | 316 | 2 | #CBD6CD | - | -
+239 | 22 | 42 | 42 | #EDF3EC | - | 14
+294 | 22 | 316 | 2 | #CBD6CD | - | -
+308 | 22 | 42 | 42 | #EDF3EC | - | 14
+363 | 22 | 316 | 2 | #CBD6CD | - | -
+377 | 22 | 42 | 42 | #EDF3EC | - | 14
+432 | 22 | 316 | 2 | #CBD6CD | - | -
+446 | 22 | 42 | 42 | #EDF3EC | - | 14
+501 | 22 | 316 | 2 | #CBD6CD | - | -

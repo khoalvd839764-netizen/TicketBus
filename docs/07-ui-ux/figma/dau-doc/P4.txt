@@ -1,0 +1,18 @@
+# P4 Không cần quẹt · 360×800
+
+Đơn vị px của Figma, tính từ góc trên trái khung. Độ đậm chữ, chuyển màu và ảnh nền xem trên file ảnh.
+
+## Chữ
+y | x | rộng | cỡ | màu | nội dung
+23 | 22 | 105 | 18.0 | #FFFDF7 | 08, chiều đi
+25 | 279 | 44 | 14.0 | #FFFDF7 | Online
+457 | 54 | 259 | 32.0 | #FFFDF7 | Không cần quẹt
+497 | 130 | 99 | 32.0 | #FFFDF7 | xuống
+556 | 38 | 288 | 18.0 | #FFFDF7 | Tuyến 08 một giá cho mọi quãng
+582 | 152 | 56 | 18.0 | #FFFDF7 | đường
+
+## Hình khối (thẻ, nút, ô nhập, đường kẻ)
+y | x | rộng | cao | nền | viền | bo góc
+20 | 265 | 73 | 30 | #15803D | - | 15
+203 | 60 | 240 | 240 | #1F7D57 | - | 120
+203 | 60 | 240 | 240 | #06281C | - | 120

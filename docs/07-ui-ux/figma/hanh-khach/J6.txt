@@ -1,0 +1,22 @@
+# J6 Vẫn đang ở gần xe · 360×800
+
+Đơn vị px của Figma, tính từ góc trên trái khung. Độ đậm chữ, chuyển màu và ảnh nền xem trên file ảnh.
+
+## Chữ
+y | x | rộng | cỡ | màu | nội dung
+20 | 22 | 226 | 22.0 | #FFFDF7 | Chưa xác nhận được
+271 | 44 | 217 | 28.0 | #FFFDF7 | Bạn vẫn đang ở
+306 | 44 | 93 | 28.0 | #FFFDF7 | gần xe
+357 | 44 | 272 | 16.0 | #FFFDF7 | Xuống xe rồi bấm lại để được hoàn
+380 | 44 | 257 | 16.0 | #FFFDF7 | tối đa 9.000đ. Chưa xuống thì cứ
+403 | 44 | 165 | 16.0 | #FFFDF7 | đi tiếp, không mất gì.
+744 | 44 | 58 | 17.0 | #FFFDF7 | Để sau
+744 | 216 | 57 | 17.0 | #13241B | Thử lại
+
+## Hình khối (thẻ, nút, ô nhập, đường kẻ)
+y | x | rộng | cao | nền | viền | bo góc
+64 | 14 | 332 | 440 | #06281C | - | -
+142 | 44 | 96 | 96 | #075B3C | - | 48
+176 | 84 | 18 | 18 | #E9B44C | - | -
+730 | 14 | 120 | 54 | #06281C | - | 18
+730 | 144 | 202 | 54 | #E9B44C | - | 18

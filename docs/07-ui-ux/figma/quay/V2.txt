@@ -1,0 +1,43 @@
+# V2 Thông tin khách · 1024×768
+
+Đơn vị px của Figma, tính từ góc trên trái khung. Độ đậm chữ, chuyển màu và ảnh nền xem trên file ảnh.
+
+## Chữ
+y | x | rộng | cỡ | màu | nội dung
+17 | 74 | 96 | 19.0 | #FFFDF7 | TicketBus
+28 | 242 | 191 | 28.0 | #13241B | Nguyễn Văn E
+41 | 74 | 51 | 19.0 | #FFFDF7 | Quầy
+65 | 242 | 513 | 16.0 | #4D5F55 | 0900 000 456, thẻ số cuối 4821. Lần tra cứu này được ghi nhật ký
+102 | 56 | 89 | 15.0 | #E9B44C | Khách hàng
+128 | 274 | 38 | 14.0 | #FFFDF7 | Số dư
+144 | 490 | 19 | 14.0 | #FFFDF7 | Nợ
+144 | 635 | 44 | 14.0 | #FFFDF7 | Ưu đãi
+144 | 866 | 61 | 14.0 | #FFFDF7 | Vé tháng
+150 | 56 | 107 | 15.0 | #FFFDF7 | Nhận bàn giao
+153 | 274 | 136 | 44.0 | #E9B44C | 9.000đ
+167 | 490 | 64 | 24.0 | #FFFDF7 | Không
+167 | 635 | 151 | 24.0 | #FFFDF7 | HSSV đến 30/9
+167 | 866 | 91 | 24.0 | #FFFDF7 | Không có
+198 | 56 | 90 | 15.0 | #FFFDF7 | Hồ sơ ưu đãi
+246 | 56 | 76 | 15.0 | #FFFDF7 | Ca của tôi
+272 | 294 | 392 | 16.0 | #13241B | Hay đi tuyến 150: cần có 7.000đ khi lên. Đang đủ.
+673 | 26 | 48 | 15.0 | #FFFDF7 | Online
+695 | 26 | 89 | 13.0 | #FFFDF7 | NFC đang bật
+696 | 352 | 72 | 17.0 | #FFFDF7 | Nạp tiền
+696 | 580 | 72 | 17.0 | #B91C1C | Báo mất
+696 | 730 | 87 | 17.0 | #075B3C | Đổi thẻ lỗi
+696 | 894 | 61 | 17.0 | #075B3C | Trả thẻ
+717 | 26 | 138 | 13.0 | #FFFDF7 | Ca 06:00, quầy bến A
+
+## Hình khối (thẻ, nút, ô nhập, đường kẻ)
+y | x | rộng | cao | nền | viền | bo góc
+0 | 0 | 208 | 768 | #075B3C | - | -
+18 | 16 | 48 | 48 | #FFFDF7 | - | 14
+92 | 12 | 184 | 42 | #06281C | - | 14
+106 | 242 | 748 | 136 | #06281C | - | -
+249 | 28 | 17 | 17 | #FFFDF7 | - | -
+260 | 242 | 748 | 47 | #FDEEC8 | - | 18
+678 | 242 | 292 | 60 | #075B3C | - | 18
+678 | 546 | 140 | 60 | #FFFDF7 | - | 18
+678 | 698 | 150 | 60 | #FFFDF7 | - | 18
+678 | 860 | 130 | 60 | #FFFDF7 | - | 18

@@ -73,36 +73,36 @@ Quy tắc: `docs/04-functions/company-onboarding.md`.
 - [ ] Đo tương phản chữ và nền, thử đọc ngoài nắng.
 - [x] Cập nhật mục "Cần làm" ở `docs/07-ui-ux/README.md`.
 
-## 5. Duyệt máy mới (thêm 2026-12-22, chưa vẽ)
+## 5. Duyệt máy mới (thêm 2026-12-22, đã vẽ; mã khung ở docs/07-ui-ux/README.md)
 
 Quy tắc: `docs/04-functions/device-enrollment.md`.
-- [ ] **POS và Quầy, khung mới "Máy chờ duyệt":** tên người đăng nhập, loại máy, mã 6 ký tự cỡ lớn, câu "Nhờ IT đơn vị duyệt máy này". Thêm trạng thái "Máy này không được duyệt".
-- [ ] **AF6 Thiết bị:** nhóm "Chờ duyệt" ở đầu, có mã 6 ký tự, người đăng nhập, ô chọn nhiều máy, nút Duyệt, Từ chối (kèm lý do).
-- [ ] **AF8 Đặt tên máy mới:** gộp với bước duyệt.
-- [ ] **AE1 Thiết bị (Quản lý đơn vị):** nút "Duyệt khẩn cấp" kèm lý do.
+- [x] **POS và Quầy, khung mới "Máy chờ duyệt":** tên người đăng nhập, loại máy, mã 6 ký tự cỡ lớn, câu "Nhờ IT đơn vị duyệt máy này". Thêm trạng thái "Máy này không được duyệt".
+- [x] **AF6 Thiết bị:** nhóm "Chờ duyệt" ở đầu, có mã 6 ký tự, người đăng nhập, ô chọn nhiều máy, nút Duyệt, Từ chối (kèm lý do).
+- [x] **AF8 Đặt tên máy mới:** gộp với bước duyệt.
+- [x] **AE1 Thiết bị (Quản lý đơn vị):** nút "Duyệt khẩn cấp" kèm lý do.
 
-## 6. So ba vị trí khi xuống xe (thêm 2026-12-22, chưa vẽ)
+## 6. So ba vị trí khi xuống xe (thêm 2026-12-22, đã vẽ; mã khung ở docs/07-ui-ux/README.md)
 
 Quy tắc: `docs/04-functions/exit-confirm.md` mục "So ba vị trí".
-- [ ] **H4 Xác nhận đã xuống:** thêm trạng thái "Đang chờ xe rời trạm", nhắc giữ app mở.
-- [ ] **J5 Chưa xác nhận được xuống xe:** thêm lý do "Bạn vẫn đang ở gần xe" và "Xe chưa ghé trạm này".
+- [x] **H4 Xác nhận đã xuống:** thêm trạng thái "Đang chờ xe rời trạm", nhắc giữ app mở.
+- [x] **J5 Chưa xác nhận được xuống xe:** thêm lý do "Bạn vẫn đang ở gần xe" và "Xe chưa ghé trạm này".
 
-## 7. Hướng dẫn đưa mã QR (thêm 2026-12-22, chưa vẽ)
+## 7. Hướng dẫn đưa mã QR (thêm 2026-12-22, đã vẽ; mã khung ở docs/07-ui-ux/README.md)
 
 Quy tắc: `docs/04-functions/scan-ticket.md` mục "Hướng dẫn đưa mã vào camera".
-- [ ] **B1, B2 (POS) và P2 (đầu đọc):** khung ngắm, chỗ cho một câu nhắc; ở P2 chữ to. Khung bám màu trắng.
+- [x] **B1, B2 (POS) và P2 (đầu đọc):** khung ngắm, chỗ cho một câu nhắc; ở P2 chữ to. Khung bám màu trắng.
 
-## 8. eKYC không bắt buộc, hủy vé kỳ, chỉnh trần (thêm 2026-12-22, chưa vẽ)
+## 8. eKYC không bắt buộc, hủy vé kỳ, chỉnh trần (thêm 2026-12-22, đã vẽ; mã khung ở docs/07-ui-ux/README.md)
 
-- [ ] **G2:** nối thẳng sang H1. G3, G5, G6 mở từ phần ưu đãi trong Tài khoản, thêm nút "Để sau".
-- [ ] **K3:** vé chưa kích hoạt có nút "Hủy vé, hoàn vào ví" và hộp xác nhận.
-- [ ] **AB3:** công tắc bật/tắt và ô số lượt cho trần ngày, trần tuần. **AB2:** giá vé kỳ, phạm vi (mọi tuyến hoặc một nhóm giá).
+- [x] **G2:** nối thẳng sang H1. G3, G5, G6 mở từ phần ưu đãi trong Tài khoản, thêm nút "Để sau".
+- [x] **K3:** vé chưa kích hoạt có nút "Hủy vé, hoàn vào ví" và hộp xác nhận.
+- [x] **AB3:** công tắc bật/tắt và ô số lượt cho trần ngày, trần tuần. **AB2:** giá vé kỳ, phạm vi (mọi tuyến hoặc một nhóm giá).
 
-## 9. Quy tắc vận hành (thêm 2026-12-22, chưa vẽ)
+## 9. Quy tắc vận hành (thêm 2026-12-22, đã vẽ; mã khung ở docs/07-ui-ux/README.md)
 
-- [ ] **AE2:** nút "Đóng ca cưỡng bức", hộp xác nhận có lý do, cảnh báo máy vừa liên lạc; nhãn "Đóng cưỡng bức" trên ca.
-- [ ] **F1 (POS):** lựa chọn "Xe gặp sự cố". **E3:** lý do "Chuyển xe do sự cố". **D2:** hộp hỏi lại khi bán nhiều vé. **B1, B2:** cảnh báo xe đã chạy ngược chiều mà chưa kết thúc chuyến.
-- [ ] **W4 (Quầy):** số chi tại quầy, số giữ lại trong ví, khách đồng ý.
+- [x] **AE2:** nút "Đóng ca cưỡng bức", hộp xác nhận có lý do, cảnh báo máy vừa liên lạc; nhãn "Đóng cưỡng bức" trên ca.
+- [x] **F1 (POS):** lựa chọn "Xe gặp sự cố". **E3:** lý do "Chuyển xe do sự cố". **D2:** hộp hỏi lại khi bán nhiều vé. **B1, B2:** cảnh báo xe đã chạy ngược chiều mà chưa kết thúc chuyến.
+- [x] **W4 (Quầy):** số chi tại quầy, số giữ lại trong ví, khách đồng ý.
 
 ## Đã xong
 - [x] **AE6 Đối soát, chờ nộp:** bỏ cột "Phải nộp".

@@ -1,0 +1,21 @@
+# J5 Chưa xác nhận được xuống xe · 360×800
+
+Đơn vị px của Figma, tính từ góc trên trái khung. Độ đậm chữ, chuyển màu và ảnh nền xem trên file ảnh.
+
+## Chữ
+y | x | rộng | cỡ | màu | nội dung
+20 | 22 | 226 | 22.0 | #FFFDF7 | Chưa xác nhận được
+288 | 44 | 218 | 28.0 | #FFFDF7 | Bạn đã rời trạm
+340 | 44 | 232 | 16.0 | #FFFDF7 | Lần đo thứ hai không còn gần
+363 | 44 | 263 | 16.0 | #FFFDF7 | Trạm 12. Quay lại gần trạm rồi thử
+386 | 44 | 246 | 16.0 | #FFFDF7 | lại để được hoàn tối đa 9.000đ.
+744 | 44 | 58 | 17.0 | #FFFDF7 | Để sau
+744 | 216 | 57 | 17.0 | #13241B | Thử lại
+
+## Hình khối (thẻ, nút, ô nhập, đường kẻ)
+y | x | rộng | cao | nền | viền | bo góc
+64 | 14 | 332 | 440 | #06281C | - | -
+159 | 44 | 96 | 96 | #075B3C | - | 48
+194 | 84 | 18 | 18 | #E9B44C | - | -
+730 | 14 | 120 | 54 | #06281C | - | 18
+730 | 144 | 202 | 54 | #E9B44C | - | 18

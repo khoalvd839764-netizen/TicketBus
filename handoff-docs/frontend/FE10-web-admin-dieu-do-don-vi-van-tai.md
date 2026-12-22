@@ -2,6 +2,7 @@
 
 Thuộc: P10 · Cần trước: FE07, FE09 · Quy tắc chung: [README](README.md)
 
+- **Đối chiếu:** ảnh và số đo từng khung ở [figma](../../docs/07-ui-ux/figma/README.md), nhóm FE10 (37 khung).
 - Quản lý đơn vị: AD1 (điều độ) · AD9 (chia ca) · ràng buộc ở AD2 · AD3 (đơn nghỉ) · AD4 phần đơn giá, AD10 (lương) · AE5, AE9 (yêu cầu hỗ trợ) · AD13–AD16 (xe, phù hiệu).
 - IT đơn vị: AF1, AF2, AF7 (xử lý yêu cầu hỗ trợ).
 - Báo cáo đúng lịch (AA11, AC11, AE10) và báo cáo mất mạng (AA14, AC14, AE13), dùng lại component báo cáo của [FE07](FE07-web-admin-doi-soat-bao-cao-loi.md).

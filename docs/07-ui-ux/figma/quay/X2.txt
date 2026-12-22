@@ -1,0 +1,34 @@
+# X2 Ưu đãi người cao tuổi · 1024×768
+
+Đơn vị px của Figma, tính từ góc trên trái khung. Độ đậm chữ, chuyển màu và ảnh nền xem trên file ảnh.
+
+## Chữ
+y | x | rộng | cỡ | màu | nội dung
+17 | 74 | 96 | 19.0 | #FFFDF7 | TicketBus
+28 | 242 | 213 | 28.0 | #13241B | Ưu đãi cao tuổi
+41 | 74 | 51 | 19.0 | #FFFDF7 | Quầy
+65 | 242 | 158 | 16.0 | #4D5F55 | Khách 09xx xxx 222
+102 | 56 | 88 | 15.0 | #FFFDF7 | Khách hàng
+150 | 56 | 107 | 15.0 | #FFFDF7 | Nhận bàn giao
+198 | 56 | 91 | 15.0 | #E9B44C | Hồ sơ ưu đãi
+246 | 56 | 76 | 15.0 | #FFFDF7 | Ca của tôi
+259 | 662 | 200 | 68.0 | #15803D | 67 tuổi
+371 | 662 | 126 | 18.0 | #13241B | Sinh năm 1959
+404 | 662 | 225 | 22.0 | #13241B | Đủ điều kiện miễn vé
+464 | 662 | 300 | 16.0 | #13241B | Áp cho QR trên app và mọi thẻ của tài
+478 | 305 | 240 | 20.0 | #FFFDF7 | Quét QR trên CCCD gốc
+487 | 662 | 48 | 16.0 | #13241B | khoản
+673 | 26 | 48 | 15.0 | #FFFDF7 | Online
+695 | 26 | 89 | 13.0 | #FFFDF7 | NFC đang bật
+696 | 510 | 212 | 17.0 | #FFFDF7 | Gắn ưu đãi vào tài khoản
+717 | 26 | 138 | 13.0 | #FFFDF7 | Ca 06:00, quầy bến A
+
+## Hình khối (thẻ, nút, ô nhập, đường kẻ)
+y | x | rộng | cao | nền | viền | bo góc
+0 | 0 | 208 | 768 | #075B3C | - | -
+18 | 16 | 48 | 48 | #FFFDF7 | - | 14
+106 | 242 | 366 | 554 | #06281C | - | -
+106 | 632 | 358 | 554 | #DCF3E3 | - | 32
+188 | 12 | 184 | 42 | #06281C | - | 14
+249 | 28 | 17 | 17 | #FFFDF7 | - | -
+678 | 242 | 748 | 60 | #075B3C | - | 18

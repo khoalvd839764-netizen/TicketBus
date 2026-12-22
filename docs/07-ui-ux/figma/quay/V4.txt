@@ -1,0 +1,46 @@
+# V4 Chọn lý do phục vụ · 1024×768
+
+Đơn vị px của Figma, tính từ góc trên trái khung. Độ đậm chữ, chuyển màu và ảnh nền xem trên file ảnh.
+
+## Chữ
+y | x | rộng | cỡ | màu | nội dung
+17 | 74 | 96 | 19.0 | #FFFDF7 | TicketBus
+28 | 242 | 200 | 28.0 | #13241B | Khách cần gì?
+41 | 74 | 51 | 19.0 | #FFFDF7 | Quầy
+83 | 242 | 460 | 16.0 | #4D5F55 | Chọn lý do trước, rồi mới tìm khách. Lý do được ghi nhật ký.
+102 | 56 | 89 | 15.0 | #E9B44C | Khách hàng
+146 | 332 | 77 | 18.0 | #13241B | Nạp tiền
+146 | 712 | 111 | 18.0 | #13241B | Làm thẻ mới
+150 | 56 | 107 | 15.0 | #FFFDF7 | Nhận bàn giao
+173 | 332 | 141 | 14.0 | #4D5F55 | Cộng tiền mặt vào ví
+173 | 712 | 210 | 14.0 | #4D5F55 | Thu cọc, gắn thẻ vào tài khoản
+198 | 56 | 90 | 15.0 | #FFFDF7 | Hồ sơ ưu đãi
+246 | 56 | 76 | 15.0 | #FFFDF7 | Ca của tôi
+255 | 332 | 111 | 18.0 | #13241B | Báo mất thẻ
+255 | 712 | 92 | 18.0 | #13241B | Đổi thẻ lỗi
+282 | 332 | 152 | 14.0 | #4D5F55 | Khóa thẻ, cần mã OTP
+282 | 712 | 175 | 14.0 | #4D5F55 | Thẻ hỏng không do khách
+364 | 332 | 65 | 18.0 | #13241B | Trả thẻ
+364 | 712 | 111 | 18.0 | #13241B | Hồ sơ ưu đãi
+391 | 332 | 208 | 14.0 | #4D5F55 | Hoàn cọc và số dư, chỉ chủ thẻ
+391 | 712 | 143 | 14.0 | #4D5F55 | HSSV, người cao tuổi
+473 | 332 | 83 | 18.0 | #13241B | Khiếu nại
+500 | 332 | 230 | 14.0 | #4D5F55 | Xem lịch sử chuyến, gửi Trung tâm
+673 | 26 | 48 | 15.0 | #FFFDF7 | Online
+695 | 26 | 89 | 13.0 | #FFFDF7 | NFC đang bật
+717 | 26 | 138 | 13.0 | #FFFDF7 | Ca 06:00, quầy bến A
+
+## Hình khối (thẻ, nút, ô nhập, đường kẻ)
+y | x | rộng | cao | nền | viền | bo góc
+0 | 0 | 208 | 768 | #075B3C | - | -
+18 | 16 | 48 | 48 | #FFFDF7 | - | 14
+92 | 12 | 184 | 42 | #06281C | - | 14
+144 | 264 | 52 | 52 | #EDF3EC | - | 16
+144 | 644 | 52 | 52 | #EDF3EC | - | 16
+249 | 28 | 17 | 17 | #FFFDF7 | - | -
+252 | 264 | 52 | 52 | #EDF3EC | - | 16
+252 | 644 | 52 | 52 | #EDF3EC | - | 16
+362 | 264 | 52 | 52 | #EDF3EC | - | 16
+362 | 644 | 52 | 52 | #EDF3EC | - | 16
+470 | 264 | 52 | 52 | #EDF3EC | - | 16
+487 | 289 | 2 | 18 | #13241B | - | -

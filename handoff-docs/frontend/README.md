@@ -1,5 +1,6 @@
 # Frontend: đưa giao diện Figma về code
 
+- **Hình để đối chiếu có sẵn trong repo:** [docs/07-ui-ux/figma](../../docs/07-ui-ux/figma/README.md), 267 khung, mỗi khung một ảnh và một file số đo, xếp theo gói. Mở ra trước khi dựng màn.
 - Thiết kế: [TicketBus – UI/UX Template](https://www.figma.com/design/XssakBYje1HdOi2Yp0UaGt), mã khung (A1, G1, AA1…) là tên khung trên Figma. Quy tắc giao diện: [07-ui-ux](../../docs/07-ui-ux/README.md).
 - Phạm vi: mọi khung trên Figma ([đặc tả 8.9](../../docs/00-dac-ta-tong-quan.md)). Danh sách gói và thứ tự: [README gốc](../README.md#frontend).
 
@@ -17,4 +18,4 @@
 - Quyền phải kiểm ở server; ẩn menu theo vai trò chỉ để dễ dùng.
 - Phím số để mở trạng thái là mẹo của prototype, không đưa vào code. Trạng thái giả lập đặt trong màn chỉ có ở bản dev.
 
-**Một màn xong khi:** so ảnh chụp với khung Figma cùng kích thước không lệch bố cục, màu, chữ; có đủ trạng thái đang tải, rỗng, lỗi, mất mạng (khung nào Figma chưa vẽ thì dùng component chung); chữ to 130% không vỡ; kiểm kiểu và lint sạch.
+**Một màn xong khi:** đặt ảnh chụp cạnh ảnh khung trong `docs/07-ui-ux/figma` ở cùng kích thước, không lệch bố cục, màu, chữ; có đủ trạng thái đang tải, rỗng, lỗi, mất mạng (khung nào Figma chưa vẽ thì dùng component chung); chữ to 130% không vỡ; kiểm kiểu và lint sạch.

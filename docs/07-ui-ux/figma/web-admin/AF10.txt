@@ -1,0 +1,47 @@
+# AF10 Cho nghỉ việc · 1440×900
+
+Đơn vị px của Figma, tính từ góc trên trái khung. Độ đậm chữ, chuyển màu và ảnh nền xem trên file ảnh.
+
+## Chữ
+y | x | rộng | cỡ | màu | nội dung
+27 | 74 | 96 | 19.0 | #075B3C | TicketBus
+31 | 280 | 355 | 30.0 | #13241B | Cho Hà Thị U nghỉ việc?
+72 | 280 | 309 | 16.0 | #4D5F55 | Thu ngân, Nhân viên xe, Đơn vị vận tải A
+88 | 26 | 64 | 15.0 | #075B3C | IT đơn vị
+109 | 26 | 99 | 13.0 | #4D5F55 | Đơn vị vận tải A
+115 | 280 | 312 | 17.0 | #13241B | Điều kiện, phải đủ mới cho nghỉ được
+145 | 1034 | 180 | 22.0 | #FFFDF7 | Sau khi cho nghỉ
+162 | 56 | 105 | 15.0 | #13241B | Yêu cầu hỗ trợ
+163 | 198 | 9 | 13.0 | #13241B | 4
+168 | 336 | 182 | 16.0 | #13241B | Không còn ca đang mở
+188 | 1066 | 297 | 15.0 | #FFFDF7 | Gỡ vai trò nhân viên, đăng xuất mọi máy.
+210 | 56 | 73 | 15.0 | #FFFDF7 | Nhân viên
+222 | 1066 | 260 | 15.0 | #FFFDF7 | Ca sắp tới bị gỡ, Quản lý đơn vị xếp
+236 | 336 | 286 | 16.0 | #13241B | Đã đăng xuất khỏi POS và máy quầy
+244 | 1066 | 45 | 15.0 | #FFFDF7 | người.
+258 | 56 | 56 | 15.0 | #13241B | Thiết bị
+278 | 1066 | 294 | 15.0 | #FFFDF7 | IT đơn vị mới thêm lại theo số điện thoại.
+304 | 336 | 376 | 16.0 | #13241B | Ca 21/12 chưa đối soát xong, chờ Quản lý đơn vị
+312 | 1066 | 212 | 15.0 | #FFFDF7 | Ví và thẻ cá nhân giữ nguyên.
+355 | 280 | 108 | 14.0 | #4D5F55 | Lý do, bắt buộc
+396 | 298 | 227 | 16.0 | #13241B | Chuyển sang Đơn vị vận tải B
+827 | 26 | 65 | 15.0 | #13241B | Lý Văn N
+828 | 976 | 180 | 17.0 | #075B3C | Khóa tài khoản trước
+828 | 1242 | 116 | 17.0 | #4D5F55 | Cho nghỉ việc
+849 | 26 | 66 | 13.0 | #13241B | Đăng xuất
+
+## Hình khối (thẻ, nút, ô nhập, đường kẻ)
+y | x | rộng | cao | nền | viền | bo góc
+0 | 0 | 240 | 900 | #EDF3EC | - | -
+0 | 239 | 2 | 900 | #CBD6CD | - | -
+18 | 16 | 48 | 48 | #FFFDF7 | - | 14
+82 | 12 | 216 | 54 | #FFFDF7 | - | 14
+115 | 1000 | 400 | 251 | #06281C | - | -
+152 | 280 | 688 | 56 | #FFFDF7 | - | 18
+162 | 190 | 26 | 22 | #E9B44C | - | 11
+200 | 12 | 216 | 42 | #075B3C | - | 14
+220 | 280 | 688 | 56 | #FFFDF7 | - | 18
+288 | 280 | 688 | 56 | #FDEEC8 | - | 18
+380 | 280 | 688 | 54 | #FFFDF7 | - | 16
+814 | 946 | 240 | 54 | #FFFDF7 | - | 18
+814 | 1200 | 200 | 54 | #CBD6CD | - | 18

@@ -1,0 +1,23 @@
+# J4 Điện thoại mất mạng · 360×800
+
+Đơn vị px của Figma, tính từ góc trên trái khung. Độ đậm chữ, chuyển màu và ảnh nền xem trên file ảnh.
+
+## Chữ
+y | x | rộng | cỡ | màu | nội dung
+20 | 22 | 103 | 22.0 | #FFFDF7 | Mã lên xe
+24 | 295 | 43 | 16.0 | #FFFDF7 | Đóng
+78 | 66 | 124 | 16.0 | #FFFDF7 | Không có mạng
+103 | 66 | 214 | 14.0 | #FFFDF7 | Mã vẫn dùng được bình thường.
+468 | 32 | 162 | 17.0 | #E9B44C | Đổi mã mới sau 22 giây
+530 | 51 | 259 | 16.0 | #FFFDF7 | Đưa mã vào khung quét trên máy
+553 | 129 | 101 | 16.0 | #FFFDF7 | của tiếp viên
+744 | 140 | 79 | 17.0 | #FFFDF7 | Xuống xe
+
+## Hình khối (thẻ, nút, ô nhập, đường kẻ)
+y | x | rộng | cao | nền | viền | bo góc
+64 | 14 | 332 | 73 | #06281C | - | 22
+149 | 14 | 332 | 296 | #FFFDF7 | - | -
+457 | 14 | 332 | 59 | #06281C | - | 18
+500 | 32 | 296 | 4 | #FFFDF7 22% | - | 2
+500 | 32 | 216 | 4 | #E9B44C | - | 2
+730 | 14 | 332 | 54 | #06281C | - | 18

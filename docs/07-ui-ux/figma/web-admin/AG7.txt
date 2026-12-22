@@ -1,0 +1,22 @@
+# AG7 Quên mật khẩu · 1440×900
+
+Đơn vị px của Figma, tính từ góc trên trái khung. Độ đậm chữ, chuyển màu và ảnh nền xem trên file ảnh.
+
+## Chữ
+y | x | rộng | cỡ | màu | nội dung
+266 | 750 | 256 | 34.0 | #13241B | Quên mật khẩu
+318 | 750 | 253 | 17.0 | #4D5F55 | Nhập số điện thoại đã đăng ký
+361 | 750 | 91 | 14.0 | #4D5F55 | Số điện thoại
+402 | 768 | 99 | 16.0 | #13241B | 09xx xxx 110
+475 | 929 | 182 | 17.0 | #FFFDF7 | Gửi link đặt mật khẩu
+551 | 937 | 165 | 17.0 | #075B3C | Quay lại đăng nhập
+597 | 188 | 222 | 44.0 | #FFFDF7 | TicketBus
+611 | 750 | 412 | 14.0 | #4D5F55 | Đã đổi số? Quản lý, IT hỏi Admin. Admin hỏi một Admin khác.
+665 | 192 | 215 | 18.0 | #FFFDF7 | Quản trị xe buýt TP.HCM
+
+## Hình khối (thẻ, nút, ô nhập, đường kẻ)
+y | x | rộng | cao | nền | viền | bo góc
+0 | 600 | 840 | 900 | #FFFDF7 | - | 56
+386 | 750 | 540 | 53 | #FFFDF7 | - | 16
+460 | 750 | 540 | 56 | #075B3C | - | 18
+536 | 750 | 540 | 56 | #FFFDF7 | - | 18

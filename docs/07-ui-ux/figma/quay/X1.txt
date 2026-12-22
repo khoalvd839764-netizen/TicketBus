@@ -1,0 +1,41 @@
+# X1 Hồ sơ học sinh, sinh viên · 1024×768
+
+Đơn vị px của Figma, tính từ góc trên trái khung. Độ đậm chữ, chuyển màu và ảnh nền xem trên file ảnh.
+
+## Chữ
+y | x | rộng | cỡ | màu | nội dung
+17 | 74 | 96 | 19.0 | #FFFDF7 | TicketBus
+28 | 242 | 164 | 28.0 | #13241B | Hồ sơ HSSV
+41 | 74 | 51 | 19.0 | #FFFDF7 | Quầy
+65 | 242 | 160 | 16.0 | #4D5F55 | Khách 09xx xxx 456
+102 | 56 | 88 | 15.0 | #FFFDF7 | Khách hàng
+105 | 242 | 49 | 14.0 | #4D5F55 | Trường
+105 | 624 | 61 | 14.0 | #4D5F55 | Năm học
+145 | 260 | 85 | 16.0 | #13241B | Tên trường
+145 | 642 | 101 | 16.0 | #13241B | 2026 - 2027
+150 | 56 | 107 | 15.0 | #FFFDF7 | Nhận bàn giao
+198 | 56 | 91 | 15.0 | #E9B44C | Hồ sơ ưu đãi
+202 | 242 | 242 | 15.0 | #4D5F55 | Thẻ sinh viên hoặc giấy xác nhận
+246 | 56 | 76 | 15.0 | #FFFDF7 | Ca của tôi
+451 | 707 | 199 | 18.0 | #075B3C | Mặt sau, bấm để chụp
+455 | 337 | 174 | 18.0 | #FFFDF7 | Mặt trước, đã chụp
+637 | 242 | 408 | 16.0 | #4D5F55 | Kiểm tra ảnh rõ tên, trường và năm học trước khi gửi.
+673 | 26 | 48 | 15.0 | #FFFDF7 | Online
+695 | 26 | 89 | 13.0 | #FFFDF7 | NFC đang bật
+696 | 529 | 174 | 17.0 | #FFFDF7 | Gửi Trung tâm duyệt
+717 | 26 | 138 | 13.0 | #FFFDF7 | Ca 06:00, quầy bến A
+
+## Hình khối (thẻ, nút, ô nhập, đường kẻ)
+y | x | rộng | cao | nền | viền | bo góc
+0 | 0 | 208 | 768 | #075B3C | - | -
+18 | 16 | 48 | 48 | #FFFDF7 | - | 14
+130 | 242 | 366 | 53 | #FFFDF7 | - | 16
+130 | 624 | 366 | 53 | #FFFDF7 | - | 16
+188 | 12 | 184 | 42 | #06281C | - | 14
+241 | 242 | 364 | 378 | #06281C | - | 28
+241 | 622 | 368 | 378 | #EDF3EC | - | 28
+249 | 28 | 17 | 17 | #FFFDF7 | - | -
+380 | 392 | 64 | 64 | #15803D | - | 32
+402 | 411 | 27 | 21 | #FFFDF7 | - | -
+405 | 796 | 20 | 20 | #075B3C | - | -
+678 | 242 | 748 | 60 | #075B3C | - | 18

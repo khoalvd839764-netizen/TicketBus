@@ -1,0 +1,42 @@
+# W3 Đổi thẻ lỗi miễn phí · 1024×768
+
+Đơn vị px của Figma, tính từ góc trên trái khung. Độ đậm chữ, chuyển màu và ảnh nền xem trên file ảnh.
+
+## Chữ
+y | x | rộng | cỡ | màu | nội dung
+17 | 74 | 96 | 19.0 | #FFFDF7 | TicketBus
+28 | 242 | 143 | 28.0 | #13241B | Đổi thẻ lỗi
+41 | 74 | 51 | 19.0 | #FFFDF7 | Quầy
+65 | 242 | 265 | 16.0 | #4D5F55 | Nguyễn Văn E, thẻ cũ số cuối 4821
+102 | 56 | 89 | 15.0 | #E9B44C | Khách hàng
+106 | 242 | 141 | 16.0 | #4D5F55 | Thẻ hỏng do đâu?
+150 | 56 | 107 | 15.0 | #FFFDF7 | Nhận bàn giao
+166 | 264 | 216 | 18.0 | #13241B | Lỗi thẻ, không do khách
+166 | 646 | 186 | 18.0 | #13241B | Khách làm nứt, cong
+195 | 264 | 144 | 15.0 | #4D5F55 | Miễn phí, giữ cọc cũ
+195 | 646 | 252 | 15.0 | #4D5F55 | Phải làm thẻ mới, thu cọc 20.000đ
+198 | 56 | 90 | 15.0 | #FFFDF7 | Hồ sơ ưu đãi
+246 | 56 | 76 | 15.0 | #FFFDF7 | Ca của tôi
+254 | 242 | 122 | 14.0 | #4D5F55 | Ghi chú, bắt buộc
+294 | 260 | 343 | 16.0 | #13241B | Chạm nhiều lần không nhận, thẻ còn nguyên
+525 | 479 | 274 | 24.0 | #FFFDF7 | Chạm thẻ mới vào máy
+673 | 26 | 48 | 15.0 | #FFFDF7 | Online
+695 | 26 | 89 | 13.0 | #FFFDF7 | NFC đang bật
+696 | 316 | 33 | 17.0 | #075B3C | Hủy
+696 | 682 | 62 | 17.0 | #4D5F55 | Đổi thẻ
+717 | 26 | 138 | 13.0 | #FFFDF7 | Ca 06:00, quầy bến A
+
+## Hình khối (thẻ, nút, ô nhập, đường kẻ)
+y | x | rộng | cao | nền | viền | bo góc
+0 | 0 | 208 | 768 | #075B3C | - | -
+18 | 16 | 48 | 48 | #FFFDF7 | - | 14
+92 | 12 | 184 | 42 | #06281C | - | 14
+147 | 242 | 368 | 90 | #EDF3EC | - | 22
+148 | 624 | 366 | 88 | #FFFDF7 | - | 22
+249 | 28 | 17 | 17 | #FFFDF7 | - | -
+279 | 242 | 748 | 53 | #FFFDF7 | - | 16
+312 | 466 | 300 | 300 | #1F7D57 | - | 150
+312 | 466 | 300 | 300 | #06281C | - | 150
+350 | 242 | 748 | 310 | #06281C | - | -
+678 | 242 | 180 | 60 | #FFFDF7 | - | 18
+678 | 436 | 554 | 60 | #CBD6CD | - | 18

@@ -1,0 +1,14 @@
+# Q1 Đã xuống, có hoàn tiền · 360×800
+
+Đơn vị px của Figma, tính từ góc trên trái khung. Độ đậm chữ, chuyển màu và ảnh nền xem trên file ảnh.
+
+## Chữ
+y | x | rộng | cỡ | màu | nội dung
+426 | 60 | 241 | 26.0 | #FFFDF7 | Đã ghi nhận xuống
+475 | 34 | 293 | 54.0 | #FFFDF7 | Hoàn 5.000đ
+570 | 93 | 175 | 20.0 | #FFFDF7 | Trạm 12, đi 7 trạm
+
+## Hình khối (thẻ, nút, ô nhập, đường kẻ)
+y | x | rộng | cao | nền | viền | bo góc
+152 | 62 | 236 | 236 | #FFFDF7 16% | - | -
+229 | 127 | 109 | 84 | #FFFDF7 | - | -

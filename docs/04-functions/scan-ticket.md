@@ -57,7 +57,7 @@ Quy tắc chuyển Online/Offline, ghi nhận khi offline, thẻ NFC: [online-of
 ## Hướng dẫn đưa mã vào camera
 Áp dụng cho QR trên POS và đầu đọc cửa ra (chốt 2026-12-22). Cần nhất ở đầu đọc, vì khách tự đưa mã, không có nhân viên hướng dẫn.
 
-- **Mức cơ bản (bắt buộc):** khung ngắm cố định và một dòng chữ luôn hiện "Đưa mã vào giữa khung, giữ yên". Không hẹn giờ, vì ở mức này máy không biết khách đã đưa mã vào hay chưa.
+- **Mức cơ bản (bắt buộc):** khung ngắm cố định và một dòng chữ luôn hiện "Đưa mã QR hoặc CCCD vào khung" (khung B1). Không hẹn giờ, vì ở mức này máy không biết khách đã đưa mã vào hay chưa.
 - **Mức đầy đủ (chỉ làm khi thư viện quét báo được vị trí mã chưa đọc được):** khung bám theo mã; thấy mã quá 0,8 giây mà chưa đọc được thì nhắc theo bảng dưới. Thư viện không hỗ trợ thì giữ mức cơ bản, không viết thêm phần native.
 
 | Thấy gì | Câu nhắc |

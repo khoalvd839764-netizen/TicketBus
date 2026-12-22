@@ -1,0 +1,30 @@
+# G3 Xác thực danh tính · 360×800
+
+Đơn vị px của Figma, tính từ góc trên trái khung. Độ đậm chữ, chuyển màu và ảnh nền xem trên file ảnh.
+
+## Chữ
+y | x | rộng | cỡ | màu | nội dung
+20 | 54 | 209 | 22.0 | #FFFDF7 | Xác thực danh tính
+65 | 22 | 296 | 15.0 | #FFFDF7 | Để gắn ưu đãi người cao tuổi. Không bắt
+87 | 22 | 41 | 15.0 | #FFFDF7 | buộc.
+340 | 53 | 254 | 16.0 | #FFFDF7 | Đưa mặt trước CCCD vào khung
+453 | 36 | 7 | 16.0 | #FFFDF7 | 1
+453 | 70 | 125 | 16.0 | #13241B | Chụp mặt trước
+501 | 34 | 11 | 16.0 | #4D5F55 | 2
+501 | 70 | 108 | 16.0 | #4D5F55 | Chụp mặt sau
+549 | 34 | 11 | 16.0 | #4D5F55 | 3
+549 | 70 | 128 | 16.0 | #4D5F55 | Chụp khuôn mặt
+672 | 157 | 45 | 17.0 | #FFFDF7 | Chụp
+740 | 150 | 58 | 17.0 | #075B3C | Để sau
+
+## Hình khối (thẻ, nút, ô nhập, đường kẻ)
+y | x | rộng | cao | nền | viền | bo góc
+120 | 14 | 332 | 290 | #0B1310 | - | -
+226 | 169 | 21 | 21 | #FFFDF7 | - | -
+247 | 160 | 40 | 21 | #FFFDF7 | - | -
+424 | 0 | 360 | 376 | #FFFDF7 | - | 32
+448 | 22 | 34 | 34 | #075B3C | - | 17
+496 | 22 | 34 | 34 | #EDF3EC | - | 17
+544 | 22 | 34 | 34 | #EDF3EC | - | 17
+658 | 22 | 316 | 54 | #075B3C | - | 18
+726 | 22 | 316 | 54 | #EDF3EC | - | 18

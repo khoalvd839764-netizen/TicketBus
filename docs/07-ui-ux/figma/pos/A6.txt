@@ -1,0 +1,20 @@
+# A6 Máy chờ duyệt · 360×800
+
+Đơn vị px của Figma, tính từ góc trên trái khung. Độ đậm chữ, chuyển màu và ảnh nền xem trên file ảnh.
+
+## Chữ
+y | x | rộng | cỡ | màu | nội dung
+20 | 22 | 93 | 22.0 | #FFFDF7 | Máy mới
+296 | 44 | 196 | 48.0 | #E9B44C | K7M 2QX
+374 | 44 | 237 | 24.0 | #FFFDF7 | Nhờ IT đơn vị duyệt
+408 | 44 | 101 | 24.0 | #FFFDF7 | máy này
+446 | 44 | 241 | 16.0 | #FFFDF7 | Trần Văn B, máy soát vé. Được
+472 | 44 | 185 | 16.0 | #FFFDF7 | duyệt thì app tự vào ca.
+745 | 136 | 89 | 17.0 | #FFFDF7 | Đăng xuất
+
+## Hình khối (thẻ, nút, ô nhập, đường kẻ)
+y | x | rộng | cao | nền | viền | bo góc
+64 | 14 | 332 | 470 | #06281C | - | -
+92 | 35 | 290 | 290 | #1F7D57 | - | 145
+92 | 35 | 290 | 290 | #06281C | - | 145
+730 | 14 | 332 | 54 | #06281C | - | 18

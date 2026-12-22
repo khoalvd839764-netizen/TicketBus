@@ -1,0 +1,20 @@
+# H2 Mã QR lên xe · 360×800
+
+Đơn vị px của Figma, tính từ góc trên trái khung. Độ đậm chữ, chuyển màu và ảnh nền xem trên file ảnh.
+
+## Chữ
+y | x | rộng | cỡ | màu | nội dung
+22 | 24 | 103 | 22.0 | #FFFDF7 | Mã lên xe
+27 | 293 | 43 | 16.0 | #FFFDF7 | Đóng
+427 | 32 | 162 | 17.0 | #E9B44C | Đổi mã mới sau 22 giây
+489 | 51 | 259 | 16.0 | #FFFDF7 | Đưa mã vào khung quét trên máy
+513 | 129 | 101 | 16.0 | #FFFDF7 | của tiếp viên
+561 | 93 | 173 | 28.0 | #FFFDF7 | Số dư 48.000đ
+597 | 123 | 114 | 14.0 | #FFFDF7 | Ưu đãi: không có
+
+## Hình khối (thẻ, nút, ô nhập, đường kẻ)
+y | x | rộng | cao | nền | viền | bo góc
+72 | 14 | 332 | 332 | #FFFDF7 | - | -
+418 | 14 | 332 | 52 | #06281C | - | 18
+456 | 32 | 296 | 4 | #FFFDF7 25% | - | 2
+456 | 32 | 217 | 4 | #E9B44C | - | 2

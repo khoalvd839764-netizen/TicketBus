@@ -1,0 +1,14 @@
+# E1 Quét CCCD người cao tuổi · 360×800
+
+Đơn vị px của Figma, tính từ góc trên trái khung. Độ đậm chữ, chuyển màu và ảnh nền xem trên file ảnh.
+
+## Chữ
+y | x | rộng | cỡ | màu | nội dung
+296 | 63 | 233 | 46.0 | #FFFDF7 | CAO TUỔI
+368 | 77 | 205 | 26.0 | #FFFDF7 | 67 tuổi, miễn vé
+429 | 106 | 149 | 17.0 | #FFFDF7 | Miễn vé từ 60 tuổi
+
+## Hình khối (thẻ, nút, ô nhập, đường kẻ)
+y | x | rộng | cao | nền | viền | bo góc
+36 | 62 | 236 | 236 | #FFFDF7 16% | - | -
+113 | 127 | 109 | 84 | #FFFDF7 | - | -

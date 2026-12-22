@@ -1,0 +1,28 @@
+# N3 Mã QR cho con · 360×800
+
+Đơn vị px của Figma, tính từ góc trên trái khung. Độ đậm chữ, chuyển màu và ảnh nền xem trên file ảnh.
+
+## Chữ
+y | x | rộng | cỡ | màu | nội dung
+22 | 54 | 133 | 22.0 | #FFFDF7 | Vé của Minh
+27 | 251 | 73 | 15.0 | #FFFDF7 | Thêm con
+69 | 22 | 276 | 15.0 | #FFFDF7 | 9 tuổi, 3.000đ mỗi lượt, trừ ví của bạn
+347 | 126 | 109 | 20.0 | #075B3C | VÉ TRẺ EM
+451 | 22 | 64 | 15.0 | #4D5F55 | Hôm nay
+451 | 247 | 91 | 15.0 | #13241B | 2 trên 4 lượt
+494 | 22 | 95 | 15.0 | #4D5F55 | Lần gần nhất
+494 | 216 | 122 | 15.0 | #13241B | Tuyến 08, 06:50
+554 | 68 | 60 | 17.0 | #075B3C | Đổi mã
+554 | 224 | 75 | 17.0 | #B91C1C | Khóa mã
+740 | 124 | 113 | 17.0 | #FFFDF7 | Lưu ảnh để in
+
+## Hình khối (thẻ, nút, ô nhập, đường kẻ)
+y | x | rộng | cao | nền | viền | bo góc
+16 | 217 | 121 | 44 | #FFFDF7 12% | - | 22
+102 | 14 | 332 | 300 | #FFFDF7 | - | -
+416 | 0 | 360 | 384 | #FFFDF7 | - | 32
+482 | 22 | 316 | 2 | #CBD6CD | - | -
+525 | 22 | 316 | 2 | #CBD6CD | - | -
+540 | 22 | 153 | 54 | #FFFDF7 | - | 18
+540 | 185 | 153 | 54 | #FFFDF7 | - | 18
+726 | 22 | 316 | 54 | #075B3C | - | 18

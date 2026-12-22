@@ -1,0 +1,32 @@
+# AG5 Phiên của Quản lý Trung tâm · 1440×900
+
+Đơn vị px của Figma, tính từ góc trên trái khung. Độ đậm chữ, chuyển màu và ảnh nền xem trên file ảnh.
+
+## Chữ
+y | x | rộng | cỡ | màu | nội dung
+173 | 750 | 414 | 34.0 | #13241B | Xác nhận phiên làm việc
+226 | 750 | 367 | 17.0 | #4D5F55 | Kiểm tra đúng người, đúng đơn vị rồi mới vào
+295 | 856 | 185 | 26.0 | #FFFDF7 | Toàn hệ thống
+331 | 856 | 154 | 17.0 | #E9B44C | Quản lý Trung tâm
+373 | 780 | 84 | 15.0 | #FFFDF7 | Người dùng
+373 | 1188 | 71 | 15.0 | #FFFDF7 | Lê Minh H
+411 | 780 | 116 | 15.0 | #FFFDF7 | Nhóm nhân viên
+411 | 1118 | 142 | 15.0 | #FFFDF7 | Mọi đơn vị, chỉ xem
+449 | 780 | 55 | 15.0 | #FFFDF7 | Thiết bị
+449 | 1095 | 165 | 15.0 | #FFFDF7 | Chrome trên Windows
+487 | 780 | 55 | 15.0 | #FFFDF7 | Vào lúc
+487 | 1114 | 146 | 15.0 | #FFFDF7 | 22/12/2026, 08:05
+525 | 780 | 115 | 15.0 | #FFFDF7 | Phiên tự hết sau
+525 | 1222 | 37 | 15.0 | #FFFDF7 | 8 giờ
+597 | 188 | 222 | 44.0 | #FFFDF7 | TicketBus
+608 | 938 | 162 | 17.0 | #FFFDF7 | Đúng, vào làm việc
+665 | 192 | 215 | 18.0 | #FFFDF7 | Quản trị xe buýt TP.HCM
+684 | 898 | 245 | 17.0 | #075B3C | Không phải tài khoản của tôi
+
+## Hình khối (thẻ, nút, ô nhập, đường kẻ)
+y | x | rộng | cao | nền | viền | bo góc
+0 | 600 | 840 | 900 | #FFFDF7 | - | 56
+270 | 750 | 540 | 302 | #075B3C | - | 32
+296 | 780 | 60 | 60 | #06281C | - | 18
+592 | 750 | 540 | 56 | #075B3C | - | 18
+668 | 750 | 540 | 56 | #FFFDF7 | - | 18

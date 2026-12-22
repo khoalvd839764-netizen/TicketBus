@@ -78,13 +78,13 @@ Nội dung từng yêu cầu: [danh-sach-yeu-cau](../docs/02-requirements/danh-s
 | NFR18 | BE06 | TS03 |
 
 ## Khung Figma
-246 khung ngày 2026-12-22, mỗi khung thuộc một gói frontend; mã khung ghi trong file gói.
+267 khung ngày 2026-12-22, mỗi khung thuộc một gói frontend; ảnh và số đo: [figma](../docs/07-ui-ux/figma/README.md).
 
 | App | Số khung | Gói |
 |---|---|---|
-| Soát vé (POS) | 28 | FE03 |
-| Hành khách | 35 | FE02 (15), FE08 (20) |
-| Đầu đọc cửa ra | 10 | FE11 |
-| Quầy | 20 | FE11 |
+| Soát vé (POS) | 35 | FE03 |
+| Hành khách | 40 | FE02 (15), FE08 (25) |
+| Đầu đọc cửa ra | 11 | FE11 |
+| Quầy | 23 | FE11 |
 | Nhân viên | 42 | FE12 |
-| Web Admin | 111 | FE06, FE07, FE09, FE10 |
+| Web Admin | 116 | FE06 (32), FE07 (25), FE09 (22), FE10 (37) |

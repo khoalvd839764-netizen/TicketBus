@@ -1,0 +1,14 @@
+# Q3 Đã quẹt rồi · 360×800
+
+Đơn vị px của Figma, tính từ góc trên trái khung. Độ đậm chữ, chuyển màu và ảnh nền xem trên file ảnh.
+
+## Chữ
+y | x | rộng | cỡ | màu | nội dung
+426 | 85 | 190 | 26.0 | #13241B | Đã quẹt xuống
+476 | 92 | 176 | 54.0 | #13241B | Trạm 12
+570 | 88 | 183 | 20.0 | #13241B | Không cần quẹt lại
+
+## Hình khối (thẻ, nút, ô nhập, đường kẻ)
+y | x | rộng | cao | nền | viền | bo góc
+152 | 62 | 236 | 236 | #13241B 16% | - | -
+211 | 172 | 17 | 111 | #13241B | - | -

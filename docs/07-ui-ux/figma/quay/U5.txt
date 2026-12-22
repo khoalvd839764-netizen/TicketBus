@@ -1,0 +1,22 @@
+# U5 Đăng nhập · 1024×768
+
+Đơn vị px của Figma, tính từ góc trên trái khung. Độ đậm chữ, chuyển màu và ảnh nền xem trên file ảnh.
+
+## Chữ
+y | x | rộng | cỡ | màu | nội dung
+209 | 500 | 175 | 32.0 | #13241B | Đăng nhập
+269 | 500 | 304 | 16.0 | #4D5F55 | Dành cho thu ngân của Đơn vị vận tải A
+308 | 500 | 67 | 14.0 | #4D5F55 | Tài khoản
+348 | 518 | 102 | 16.0 | #13241B | thungan.003
+403 | 500 | 64 | 14.0 | #4D5F55 | Mật khẩu
+443 | 518 | 71 | 16.0 | #13241B | ••••••••
+490 | 86 | 238 | 30.0 | #FFFDF7 | TicketBus Quầy
+515 | 670 | 93 | 17.0 | #FFFDF7 | Đăng nhập
+538 | 84 | 241 | 16.0 | #FFFDF7 | Máy QUAY-A1, Đơn vị vận tải A
+
+## Hình khối (thẻ, nút, ô nhập, đường kẻ)
+y | x | rộng | cao | nền | viền | bo góc
+0 | 410 | 614 | 768 | #FFFDF7 | - | 44
+333 | 500 | 434 | 53 | #FFFDF7 | - | 16
+428 | 500 | 434 | 53 | #FFFDF7 | - | 16
+499 | 500 | 434 | 56 | #075B3C | - | 18

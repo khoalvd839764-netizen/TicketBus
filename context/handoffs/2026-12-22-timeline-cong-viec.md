@@ -9,7 +9,7 @@ Trạng thái từng gói nằm ở [handoff-docs](../../handoff-docs/README.md)
 - Đã chạy được: database trong Docker (`bash scripts/tb.sh init`, rồi `dev`), chưa có bảng nào; dữ liệu 5 tuyến demo.
 - Máy ảo Android `Medium_Phone_API_37.2` đã tạo và chạy được, dùng cho hầu hết việc dựng app; `ANDROID_HOME` chưa đặt, SDK ở `~/Android/Sdk`. Từ máy ảo gọi backend bằng `10.0.2.2` hoặc `adb reverse`.
 - **Bắt buộc máy thật**, không thay bằng máy ảo: kết luận Keystore của FE00, tốc độ quét QR, soát vé giữa hai máy, GPS ngoài đường. Chưa có máy thật thì ghi "chưa chạy".
-- Figma còn thiếu một số nút mới: `.temp/chinh-figma.md` mục 5–9. Gói nào cần thì dựng theo component chung, không chờ.
+- **Hình Figma có sẵn trong repo**: `docs/07-ui-ux/figma/README.md`, 267 khung kèm số đo, xếp theo gói. Dựng màn nào thì mở khung đó ra trước, xong thì chụp lại đặt cạnh.
 
 ### Thứ tự
 ```
@@ -20,7 +20,7 @@ Mốc 3:  9 → 10 → B
 
 | Đợt | Chức năng | Mốc | Gói, làm theo thứ tự này | Trạng thái | Đang giữ |
 |---|---|---|---|---|---|
-| 1 | Nền chạy được | 1 | [DB01](../../handoff-docs/database/DB01-postgres-bang-du-lieu-moc-1.md), [TL01](../../handoff-docs/tai-lieu/TL01-dac-ta-con-thieu.md), [FE00](../../handoff-docs/frontend/FE00-khung-token-spike-keystore.md), [BE00](../../handoff-docs/backend/BE00-khung-dang-nhap-tai-khoan.md) | chưa giao | |
+| 1 | Nền chạy được | 1 | [DB01](../../handoff-docs/database/DB01-postgres-bang-du-lieu-moc-1.md), [TL01](../../handoff-docs/tai-lieu/TL01-dac-ta-con-thieu.md), [FE00](../../handoff-docs/frontend/FE00-khung-token-spike-keystore.md), [BE00](../../handoff-docs/backend/BE00-khung-dang-nhap-tai-khoan.md) | chờ review | DB01, TL01, BE00 xong; FE00 chờ kiểm máy thật |
 | 2 | Tài khoản, nhân viên, duyệt máy | 1 | [FE01](../../handoff-docs/frontend/FE01-hop-dong-api-moc-1.md), [FE06](../../handoff-docs/frontend/FE06-web-admin-khung-tai-khoan-thiet-bi.md), [BE01](../../handoff-docs/backend/BE01-thiet-bi-qr-tuyen-tram.md) | chưa giao | |
 | 3 | Ví và đi xe khi có mạng | 1 | [FE02](../../handoff-docs/frontend/FE02-app-hanh-khach-loi.md), [FE03](../../handoff-docs/frontend/FE03-app-soat-ve-giao-dien.md), [BE02](../../handoff-docs/backend/BE02-vi-so-cai-tinh-gia-co-ban.md), [BE03](../../handoff-docs/backend/BE03-ca-chuyen-quet-online.md), [TS01](../../handoff-docs/test/TS01-tien-gia-api-phan-quyen.md) | chưa giao | |
 | 4 | Soát vé khi mất mạng | 1 | [FE04](../../handoff-docs/frontend/FE04-app-soat-ve-sqlite-mat-mang.md), [BE04](../../handoff-docs/backend/BE04-dong-bo-offline.md), [FE05](../../handoff-docs/frontend/FE05-khoa-thiet-bi-qr-that.md) | chưa giao | |

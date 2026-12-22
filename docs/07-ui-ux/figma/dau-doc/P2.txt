@@ -1,0 +1,21 @@
+# P2 Chờ khách quẹt · 360×800
+
+Đơn vị px của Figma, tính từ góc trên trái khung. Độ đậm chữ, chuyển màu và ảnh nền xem trên file ảnh.
+
+## Chữ
+y | x | rộng | cỡ | màu | nội dung
+23 | 22 | 113 | 18.0 | #FFFDF7 | 150, chiều đi
+25 | 279 | 44 | 14.0 | #FFFDF7 | Online
+75 | 148 | 64 | 18.0 | #FFFDF7 | Đang ở
+110 | 76 | 208 | 64.0 | #E9B44C | Trạm 12
+357 | 118 | 124 | 20.0 | #FFFDF7 | QR hoặc thẻ
+553 | 41 | 277 | 31.0 | #FFFDF7 | Quẹt khi xuống xe
+601 | 78 | 204 | 18.0 | #FFFDF7 | Đi ngắn được hoàn tiền
+
+## Hình khối (thẻ, nút, ô nhập, đường kẻ)
+y | x | rộng | cao | nền | viền | bo góc
+20 | 265 | 73 | 30 | #15803D | - | 15
+213 | 14 | 332 | 316 | #06281C | - | -
+227 | 36 | 288 | 288 | #1F7D57 | - | 144
+227 | 36 | 288 | 288 | #06281C | - | 144
+342 | 56 | 249 | 57 | #06281C 88% | - | 24

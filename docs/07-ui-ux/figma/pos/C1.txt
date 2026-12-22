@@ -1,0 +1,17 @@
+# C1 Xanh: hợp lệ · 360×800
+
+Đơn vị px của Figma, tính từ góc trên trái khung. Độ đậm chữ, chuyển màu và ảnh nền xem trên file ảnh.
+
+## Chữ
+y | x | rộng | cỡ | màu | nội dung
+293 | 94 | 173 | 46.0 | #FFFDF7 | HỢP LỆ
+367 | 56 | 248 | 26.0 | #FFFDF7 | Thu tối đa 15.000đ
+428 | 39 | 281 | 17.0 | #FFFDF7 | Khi xuống: bấm nút trên app hoặc
+453 | 59 | 242 | 17.0 | #FFFDF7 | quẹt ở cửa sau để được hoàn
+737 | 110 | 140 | 17.0 | #075B3C | + Trẻ em đi cùng
+
+## Hình khối (thẻ, nút, ô nhập, đường kẻ)
+y | x | rộng | cao | nền | viền | bo góc
+36 | 62 | 236 | 236 | #FFFDF7 16% | - | -
+113 | 127 | 109 | 84 | #FFFDF7 | - | -
+726 | 20 | 320 | 54 | #FFFDF7 | - | 18

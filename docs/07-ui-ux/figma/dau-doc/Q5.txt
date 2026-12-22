@@ -1,0 +1,14 @@
+# Q5 Chưa đọc được · 360×800
+
+Đơn vị px của Figma, tính từ góc trên trái khung. Độ đậm chữ, chuyển màu và ảnh nền xem trên file ảnh.
+
+## Chữ
+y | x | rộng | cỡ | màu | nội dung
+411 | 57 | 246 | 26.0 | #FFFDF7 | Chưa đọc được mã
+461 | 93 | 173 | 54.0 | #FFFDF7 | Quẹt lại
+555 | 24 | 316 | 20.0 | #FFFDF7 | Mở lại mã QR, hoặc bấm "Tôi đã
+584 | 88 | 183 | 20.0 | #FFFDF7 | xuống xe" trên app
+
+## Hình khối (thẻ, nút, ô nhập, đường kẻ)
+y | x | rộng | cao | nền | viền | bo góc
+137 | 62 | 236 | 236 | #FFFDF7 16% | - | -

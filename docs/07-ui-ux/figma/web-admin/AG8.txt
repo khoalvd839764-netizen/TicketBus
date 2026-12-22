@@ -1,0 +1,26 @@
+# AG8 Đặt mật khẩu mới · 1440×900
+
+Đơn vị px của Figma, tính từ góc trên trái khung. Độ đậm chữ, chuyển màu và ảnh nền xem trên file ảnh.
+
+## Chữ
+y | x | rộng | cỡ | màu | nội dung
+229 | 750 | 301 | 34.0 | #13241B | Đặt mật khẩu mới
+282 | 750 | 209 | 17.0 | #4D5F55 | Cho tài khoản quanly.012
+325 | 750 | 93 | 14.0 | #4D5F55 | Mật khẩu mới
+365 | 768 | 89 | 16.0 | #13241B | ••••••••••
+422 | 750 | 153 | 14.0 | #4D5F55 | Nhập lại mật khẩu mới
+462 | 768 | 89 | 16.0 | #13241B | ••••••••••
+535 | 802 | 449 | 15.0 | #13241B | Đổi xong, các máy đang đăng nhập tài khoản này sẽ bị đăng
+557 | 802 | 39 | 15.0 | #13241B | xuất.
+597 | 188 | 222 | 44.0 | #FFFDF7 | TicketBus
+628 | 944 | 150 | 17.0 | #FFFDF7 | Lưu mật khẩu mới
+665 | 192 | 215 | 18.0 | #FFFDF7 | Quản trị xe buýt TP.HCM
+
+## Hình khối (thẻ, nút, ô nhập, đường kẻ)
+y | x | rộng | cao | nền | viền | bo góc
+0 | 600 | 840 | 900 | #FFFDF7 | - | 56
+350 | 750 | 540 | 53 | #FFFDF7 | - | 16
+447 | 750 | 540 | 53 | #FFFDF7 | - | 16
+520 | 750 | 540 | 72 | #FDEEC8 | - | 18
+547 | 778 | 3 | 16 | #7A4F00 | - | -
+612 | 750 | 540 | 56 | #075B3C | - | 18

@@ -1,0 +1,27 @@
+# K5 Vé của tôi · 360×800
+
+Đơn vị px của Figma, tính từ góc trên trái khung. Độ đậm chữ, chuyển màu và ảnh nền xem trên file ảnh.
+
+## Chữ
+y | x | rộng | cỡ | màu | nội dung
+20 | 54 | 111 | 22.0 | #FFFDF7 | Vé của tôi
+104 | 40 | 167 | 18.0 | #FFFDF7 | Vé tuần, mọi tuyến
+111 | 239 | 80 | 22.0 | #E9B44C | 85.000đ
+129 | 40 | 189 | 14.0 | #FFFDF7 | Chưa dùng, hạn 21/01/2027
+199 | 42 | 164 | 18.0 | #13241B | Vé tháng tuyến 08
+206 | 232 | 87 | 22.0 | #13241B | 135.000đ
+223 | 42 | 163 | 14.0 | #4D5F55 | Đang dùng, còn 12 ngày
+294 | 74 | 197 | 15.0 | #13241B | Vé chưa dùng thì hủy được
+319 | 74 | 250 | 14.0 | #4D5F55 | Hoàn đủ tiền vào ví. Đã quẹt lần đầu
+339 | 74 | 105 | 14.0 | #4D5F55 | thì không hoàn.
+672 | 64 | 232 | 17.0 | #B91C1C | Hủy vé tuần, hoàn 85.000đ
+740 | 126 | 107 | 17.0 | #FFFDF7 | Mua vé khác
+
+## Hình khối (thẻ, nút, ô nhập, đường kẻ)
+y | x | rộng | cao | nền | viền | bo góc
+64 | 0 | 360 | 736 | #FFFDF7 | - | 32
+88 | 22 | 316 | 79 | #06281C | - | 22
+181 | 22 | 316 | 82 | #FFFDF7 | - | 22
+277 | 22 | 316 | 98 | #EDF3EC | - | 22
+658 | 22 | 316 | 54 | #FFFDF7 | - | 18
+726 | 22 | 316 | 54 | #075B3C | - | 18

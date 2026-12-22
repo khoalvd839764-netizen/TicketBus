@@ -1,0 +1,26 @@
+# TA8 Đổi mật khẩu, thu ngân · 360×800
+
+Đơn vị px của Figma, tính từ góc trên trái khung. Độ đậm chữ, chuyển màu và ảnh nền xem trên file ảnh.
+
+## Chữ
+y | x | rộng | cỡ | màu | nội dung
+20 | 54 | 146 | 22.0 | #075B3C | Đổi mật khẩu
+86 | 22 | 118 | 14.0 | #4D5F55 | Mật khẩu hiện tại
+127 | 40 | 71 | 16.0 | #13241B | ••••••••
+178 | 22 | 93 | 14.0 | #4D5F55 | Mật khẩu mới
+219 | 40 | 89 | 16.0 | #13241B | ••••••••••
+269 | 22 | 153 | 14.0 | #4D5F55 | Nhập lại mật khẩu mới
+310 | 40 | 89 | 16.0 | #13241B | ••••••••••
+375 | 72 | 243 | 14.0 | #13241B | Mật khẩu này dùng chung cho máy
+396 | 72 | 236 | 14.0 | #13241B | POS và máy quầy. Không ai ngoài
+415 | 72 | 123 | 14.0 | #13241B | bạn biết, kể cả IT.
+741 | 124 | 113 | 17.0 | #FFFDF7 | Đổi mật khẩu
+
+## Hình khối (thẻ, nút, ô nhập, đường kẻ)
+y | x | rộng | cao | nền | viền | bo góc
+64 | 0 | 360 | 736 | #FFFDF7 | - | 32
+112 | 22 | 316 | 53 | #FFFDF7 | - | 16
+203 | 22 | 316 | 54 | #FFFDF7 | - | 16
+295 | 22 | 316 | 53 | #FFFDF7 | - | 16
+362 | 22 | 316 | 88 | #FDEEC8 | - | 18
+726 | 22 | 316 | 54 | #075B3C | - | 18

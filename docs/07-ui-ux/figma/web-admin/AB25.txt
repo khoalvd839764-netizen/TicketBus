@@ -1,0 +1,62 @@
+# AB25 Tạm ngừng đơn vị · 1440×900
+
+Đơn vị px của Figma, tính từ góc trên trái khung. Độ đậm chữ, chuyển màu và ảnh nền xem trên file ảnh.
+
+## Chữ
+y | x | rộng | cỡ | màu | nội dung
+28 | 74 | 96 | 19.0 | #FFFDF7 | TicketBus
+31 | 280 | 426 | 30.0 | #13241B | Tạm ngừng Đơn vị vận tải B?
+72 | 280 | 227 | 16.0 | #4D5F55 | Tuyến 01, 19. 15 ca đang chạy
+88 | 26 | 137 | 15.0 | #075B3C | Quản lý Trung tâm
+109 | 26 | 90 | 13.0 | #4D5F55 | Toàn hệ thống
+116 | 280 | 133 | 17.0 | #13241B | Lý do, bắt buộc
+145 | 1034 | 204 | 22.0 | #FFFDF7 | Sau khi tạm ngừng
+162 | 56 | 77 | 15.0 | #FFFDF7 | Tổng quan
+169 | 336 | 360 | 16.0 | #13241B | Giấy phép bị thu hồi hoặc tước quyền sử dụng
+188 | 1066 | 296 | 15.0 | #FFFDF7 | Không mở được ca mới trên POS và máy
+210 | 56 | 43 | 15.0 | #FFFDF7 | Tuyến
+210 | 1066 | 41 | 15.0 | #FFFDF7 | quầy.
+237 | 336 | 140 | 16.0 | #13241B | Hết hạn hợp đồng
+244 | 1066 | 239 | 15.0 | #FFFDF7 | Admin và đơn vị nhận thông báo.
+258 | 56 | 130 | 15.0 | #FFFDF7 | Giá và chính sách
+278 | 1066 | 289 | 15.0 | #FFFDF7 | Ca đang chạy vẫn chạy hết và nộp tiền.
+305 | 336 | 143 | 16.0 | #13241B | Vi phạm hợp đồng
+306 | 56 | 72 | 15.0 | #FFFDF7 | Lịch chạy
+312 | 1066 | 277 | 15.0 | #FFFDF7 | Cần giao tuyến 01, 19 cho đơn vị khác.
+354 | 56 | 100 | 15.0 | #FFFDF7 | Thẻ, chặn, nợ
+373 | 336 | 86 | 16.0 | #13241B | Lý do khác
+402 | 56 | 90 | 15.0 | #FFFDF7 | Hồ sơ ưu đãi
+424 | 280 | 79 | 14.0 | #4D5F55 | Ghi rõ thêm
+450 | 56 | 67 | 15.0 | #FFFDF7 | Khiếu nại
+465 | 298 | 314 | 16.0 | #13241B | Quyết định thu hồi giấy phép ngày 21/12
+498 | 56 | 100 | 15.0 | #FFFDF7 | Lượt nghi vấn
+546 | 56 | 62 | 15.0 | #FFFDF7 | Báo cáo
+595 | 26 | 48 | 13.0 | #E9B44C | Đối tác
+630 | 56 | 102 | 15.0 | #E9B44C | Đơn vị vận tải
+827 | 26 | 71 | 15.0 | #FFFDF7 | Lê Minh H
+828 | 1224 | 140 | 17.0 | #B91C1C | Tạm ngừng ngay
+829 | 1090 | 33 | 17.0 | #075B3C | Hủy
+849 | 26 | 66 | 13.0 | #FFFDF7 | Đăng xuất
+
+## Hình khối (thẻ, nút, ô nhập, đường kẻ)
+y | x | rộng | cao | nền | viền | bo góc
+0 | 0 | 240 | 900 | #075B3C | - | -
+18 | 16 | 48 | 48 | #FFFDF7 | - | 14
+82 | 12 | 216 | 54 | #FFFDF7 | - | 14
+115 | 1000 | 400 | 251 | #06281C | - | -
+152 | 280 | 688 | 57 | #EDF3EC | - | 18
+164 | 294 | 34 | 34 | #075B3C | - | -
+170 | 300 | 22 | 22 | #FFFDF7 | - | 11
+221 | 280 | 688 | 56 | #FFFDF7 | - | 18
+236 | 298 | 26 | 26 | #4D5F55 | - | -
+238 | 300 | 22 | 22 | #FFFDF7 | - | 11
+289 | 280 | 688 | 56 | #FFFDF7 | - | 18
+304 | 298 | 26 | 26 | #4D5F55 | - | -
+306 | 300 | 22 | 22 | #FFFDF7 | - | 11
+357 | 280 | 688 | 56 | #FFFDF7 | - | 18
+372 | 298 | 26 | 26 | #4D5F55 | - | -
+374 | 300 | 22 | 22 | #FFFDF7 | - | 11
+449 | 280 | 688 | 54 | #FFFDF7 | - | 16
+620 | 12 | 216 | 42 | #06281C | - | 14
+814 | 1036 | 140 | 54 | #FFFDF7 | - | 18
+814 | 1190 | 210 | 54 | #FFFDF7 | - | 18

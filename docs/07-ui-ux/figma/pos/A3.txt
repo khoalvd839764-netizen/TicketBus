@@ -1,0 +1,28 @@
+# A3 Bắt đầu chuyến · 360×800
+
+Đơn vị px của Figma, tính từ góc trên trái khung. Độ đậm chữ, chuyển màu và ảnh nền xem trên file ảnh.
+
+## Chữ
+y | x | rộng | cỡ | màu | nội dung
+20 | 22 | 172 | 22.0 | #FFFDF7 | Bắt đầu chuyến
+64 | 22 | 210 | 16.0 | #FFFDF7 | Chuyến kế: 07:24, chiều đi
+105 | 34 | 101 | 13.0 | #7A4F00 | Đang trễ 3 phút
+167 | 44 | 116 | 28.0 | #E9B44C | Chiều đi
+245 | 44 | 60 | 15.0 | #FFFDF7 | Bến đầu
+245 | 252 | 63 | 15.0 | #FFFDF7 | Bến cuối
+334 | 44 | 121 | 28.0 | #FFFDF7 | Chiều về
+412 | 44 | 63 | 15.0 | #FFFDF7 | Bến cuối
+412 | 256 | 60 | 15.0 | #FFFDF7 | Bến đầu
+677 | 88 | 183 | 17.0 | #FFFDF7 | Xem lịch trình chuyến
+745 | 103 | 154 | 17.0 | #13241B | Bắt đầu chuyến đi
+
+## Hình khối (thẻ, nút, ô nhập, đường kẻ)
+y | x | rộng | cao | nền | viền | bo góc
+101 | 22 | 126 | 26 | #FDEEC8 | - | 10
+141 | 14 | 332 | 154 | #06281C | - | -
+171 | 284 | 32 | 32 | #E9B44C | - | 16
+222 | 66 | 227 | 4 | #E9B44C | - | 2
+309 | 14 | 332 | 152 | #06281C 35% | - | -
+390 | 66 | 229 | 4 | #FFFDF7 | - | 2
+662 | 14 | 332 | 54 | #06281C | - | 18
+730 | 14 | 332 | 54 | #E9B44C | - | 18

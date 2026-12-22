@@ -1,0 +1,20 @@
+# P5 Chưa tải được lịch · 360×800
+
+Đơn vị px của Figma, tính từ góc trên trái khung. Độ đậm chữ, chuyển màu và ảnh nền xem trên file ảnh.
+
+## Chữ
+y | x | rộng | cỡ | màu | nội dung
+23 | 22 | 105 | 18.0 | #FFFDF7 | 51B-123.45
+25 | 276 | 47 | 14.0 | #13241B | Offline
+268 | 118 | 124 | 20.0 | #FFFDF7 | QR hoặc thẻ
+464 | 41 | 277 | 31.0 | #FFFDF7 | Quẹt khi xuống xe
+512 | 19 | 327 | 18.0 | #FFFDF7 | Chưa có lịch hôm nay, tuyến sẽ được
+538 | 124 | 111 | 18.0 | #FFFDF7 | xác định sau
+
+## Hình khối (thẻ, nút, ô nhập, đường kẻ)
+y | x | rộng | cao | nền | viền | bo góc
+20 | 262 | 76 | 30 | #FFFDF7 | - | 15
+124 | 14 | 332 | 316 | #06281C | - | -
+138 | 36 | 288 | 288 | #1F7D57 | - | 144
+138 | 36 | 288 | 288 | #06281C | - | 144
+254 | 56 | 249 | 57 | #06281C 88% | - | 24

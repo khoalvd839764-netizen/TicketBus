@@ -1,0 +1,61 @@
+# AF11 Thêm nhân viên: số đang thuộc đơn vị khác · 1440×900
+
+Đơn vị px của Figma, tính từ góc trên trái khung. Độ đậm chữ, chuyển màu và ảnh nền xem trên file ảnh.
+
+## Chữ
+y | x | rộng | cỡ | màu | nội dung
+27 | 74 | 96 | 19.0 | #075B3C | TicketBus
+31 | 280 | 235 | 30.0 | #13241B | Thêm nhân viên
+72 | 280 | 250 | 16.0 | #4D5F55 | Tài khoản thuộc Đơn vị vận tải A
+88 | 26 | 64 | 15.0 | #075B3C | IT đơn vị
+109 | 26 | 99 | 13.0 | #4D5F55 | Đơn vị vận tải A
+114 | 280 | 45 | 14.0 | #4D5F55 | Họ tên
+114 | 632 | 91 | 14.0 | #4D5F55 | Số điện thoại
+145 | 1034 | 134 | 22.0 | #FFFDF7 | Quyền sẽ có
+155 | 298 | 69 | 16.0 | #13241B | Vũ Văn Y
+155 | 650 | 107 | 16.0 | #13241B | 09xx xxx 205
+162 | 56 | 105 | 15.0 | #13241B | Yêu cầu hỗ trợ
+163 | 198 | 9 | 13.0 | #13241B | 4
+189 | 1034 | 102 | 16.0 | #E9B44C | Nhân viên xe
+209 | 280 | 213 | 17.0 | #13241B | Vai trò, chọn được cả hai
+210 | 56 | 73 | 15.0 | #FFFDF7 | Nhân viên
+227 | 1062 | 283 | 15.0 | #FFFDF7 | Mở ca, soát vé, bán vé lẻ trên máy POS
+258 | 56 | 56 | 15.0 | #13241B | Thiết bị
+263 | 1062 | 184 | 15.0 | #FFFDF7 | Ghi lượt thủ công miễn vé
+268 | 340 | 108 | 17.0 | #13241B | Nhân viên xe
+296 | 340 | 407 | 15.0 | #4D5F55 | Tài xế, tiếp viên. Đăng nhập máy POS và App Nhân viên.
+299 | 1062 | 301 | 15.0 | #FFFDF7 | Xem ca, lương tạm tính, xin nghỉ trên App
+321 | 1062 | 72 | 15.0 | #FFFDF7 | Nhân viên
+356 | 1034 | 264 | 16.0 | #E9B44C | Không có, vì chưa chọn Thu ngân
+369 | 340 | 79 | 17.0 | #13241B | Thu ngân
+394 | 1062 | 300 | 15.0 | #FFFDF7 | Bán thẻ, nạp tiền, khóa thẻ mất trên máy
+396 | 340 | 435 | 15.0 | #4D5F55 | Làm ở quầy bến xe. Đăng nhập máy quầy và App Nhân viên.
+416 | 1062 | 37 | 15.0 | #FFFDF7 | quầy
+452 | 280 | 680 | 15.0 | #4D5F55 | Nhân viên dùng một tài khoản cho mọi app. Người kiêm hai vai trò thì mỗi ca chỉ dùng một vai
+452 | 1062 | 211 | 15.0 | #FFFDF7 | Nhận bàn giao tiền của ca xe
+474 | 280 | 26 | 15.0 | #4D5F55 | trò.
+488 | 1062 | 163 | 15.0 | #FFFDF7 | Tiếp nhận hồ sơ ưu đãi
+759 | 332 | 669 | 15.0 | #13241B | Số này đang thuộc đơn vị khác. Đơn vị cũ phải cho nghỉ việc trước, rồi bạn mới thêm được.
+827 | 26 | 65 | 15.0 | #13241B | Lý Văn N
+828 | 1221 | 117 | 17.0 | #4D5F55 | Tạo tài khoản
+829 | 1060 | 33 | 17.0 | #075B3C | Hủy
+849 | 26 | 66 | 13.0 | #13241B | Đăng xuất
+
+## Hình khối (thẻ, nút, ô nhập, đường kẻ)
+y | x | rộng | cao | nền | viền | bo góc
+0 | 0 | 240 | 900 | #EDF3EC | - | -
+0 | 239 | 2 | 900 | #CBD6CD | - | -
+18 | 16 | 48 | 48 | #FFFDF7 | - | 14
+82 | 12 | 216 | 54 | #FFFDF7 | - | 14
+115 | 1000 | 400 | 427 | #06281C | - | -
+139 | 280 | 336 | 54 | #FFFDF7 | - | 16
+140 | 632 | 336 | 53 | #FFFDF7 | - | 16
+162 | 190 | 26 | 22 | #E9B44C | - | 11
+200 | 12 | 216 | 42 | #075B3C | - | 14
+250 | 280 | 688 | 85 | #EDF3EC | - | 20
+268 | 300 | 24 | 24 | #075B3C | - | 7
+351 | 280 | 688 | 84 | #FFFDF7 | - | 20
+368 | 300 | 24 | 24 | #FFFDF7 | - | 7
+744 | 280 | 1120 | 50 | #FBE0DF | - | 18
+814 | 1006 | 140 | 54 | #FFFDF7 | - | 18
+814 | 1160 | 240 | 54 | #CBD6CD | - | 18

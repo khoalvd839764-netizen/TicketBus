@@ -1,0 +1,13 @@
+# Q4 Không thấy lượt lên · 360×800
+
+Đơn vị px của Figma, tính từ góc trên trái khung. Độ đậm chữ, chuyển màu và ảnh nền xem trên file ảnh.
+
+## Chữ
+y | x | rộng | cỡ | màu | nội dung
+426 | 30 | 301 | 26.0 | #FFFDF7 | Không tìm thấy lượt lên
+475 | 47 | 267 | 54.0 | #FFFDF7 | Không hoàn
+570 | 55 | 250 | 20.0 | #FFFDF7 | Mời xuống xe bình thường
+
+## Hình khối (thẻ, nút, ô nhập, đường kẻ)
+y | x | rộng | cao | nền | viền | bo góc
+152 | 62 | 236 | 236 | #FFFDF7 16% | - | -

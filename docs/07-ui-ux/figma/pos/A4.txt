@@ -1,0 +1,21 @@
+# A4 Chưa được phân ca · 360×800
+
+Đơn vị px của Figma, tính từ góc trên trái khung. Độ đậm chữ, chuyển màu và ảnh nền xem trên file ảnh.
+
+## Chữ
+y | x | rộng | cỡ | màu | nội dung
+20 | 22 | 125 | 22.0 | #FFFDF7 | Chưa có ca
+377 | 44 | 252 | 24.0 | #FFFDF7 | Bạn chưa được phân
+408 | 44 | 137 | 24.0 | #FFFDF7 | ca hôm nay
+449 | 44 | 242 | 16.0 | #FFFDF7 | Liên hệ Quản lý đơn vị để được
+472 | 44 | 185 | 16.0 | #FFFDF7 | phân ca, rồi bấm Tải lại.
+679 | 136 | 89 | 17.0 | #FFFDF7 | Đăng xuất
+745 | 154 | 51 | 17.0 | #13241B | Tải lại
+
+## Hình khối (thẻ, nút, ô nhập, đường kẻ)
+y | x | rộng | cao | nền | viền | bo góc
+64 | 14 | 332 | 470 | #06281C | - | -
+92 | 35 | 290 | 290 | #1F7D57 | - | 145
+92 | 35 | 290 | 290 | #06281C | - | 145
+664 | 14 | 332 | 54 | #06281C | - | 18
+730 | 14 | 332 | 54 | #E9B44C | - | 18

@@ -1,0 +1,25 @@
+# H4 Xác nhận đã xuống · 360×800
+
+Đơn vị px của Figma, tính từ góc trên trái khung. Độ đậm chữ, chuyển màu và ảnh nền xem trên file ảnh.
+
+## Chữ
+y | x | rộng | cỡ | màu | nội dung
+20 | 22 | 165 | 22.0 | #FFFDF7 | Đang xác nhận
+91 | 144 | 71 | 15.0 | #FFFDF7 | Xuống tại
+114 | 125 | 110 | 34.0 | #E9B44C | Trạm 12
+227 | 128 | 103 | 96.0 | #FFFDF7 | 22
+349 | 160 | 39 | 18.0 | #FFFDF7 | giây
+498 | 49 | 263 | 18.0 | #FFFDF7 | Đứng gần trạm và giữ app mở
+530 | 33 | 297 | 15.0 | #FFFDF7 | Không đúng trạm? Hủy rồi bấm lại khi đã
+552 | 145 | 70 | 15.0 | #FFFDF7 | xuống xe.
+744 | 164 | 33 | 17.0 | #FFFDF7 | Hủy
+
+## Hình khối (thẻ, nút, ô nhập, đường kẻ)
+y | x | rộng | cao | nền | viền | bo góc
+64 | 14 | 332 | 420 | #06281C | - | -
+156 | 30 | 300 | 300 | #1F7D57 | - | 150
+156 | 30 | 300 | 300 | #06281C | - | 150
+192 | 65 | 230 | 230 | #FFFDF7 25% | - | 115
+192 | 65 | 230 | 230 | #06281C 80% | - | 115
+192 | 97 | 199 | 232 | #E9B44C | - | -
+730 | 14 | 332 | 54 | #06281C | - | 18

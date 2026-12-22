@@ -26,6 +26,7 @@ Nguồn chuẩn: [../00-dac-ta-tong-quan.md – mục 4](../00-dac-ta-tong-quan.
 - Số liệu và giá trên màn hình là dữ liệu minh họa. Giá thật do Quản lý Trung tâm soạn, Admin duyệt (đặc tả mục 5).
 
 ## Giao diện hiện hành
+- **Bản chụp trong repo để đối chiếu khi code: [figma/](figma/README.md)**, 267 khung kèm số đo, xếp theo gói. Danh sách khung hiện hành ở đó; số khung ghi ở các dòng dưới là lúc vẽ lần đầu (246).
 - File: [TicketBus – UI/UX Template](https://www.figma.com/design/XssakBYje1HdOi2Yp0UaGt) (team "Khoa Project"): `01 · Soát vé POS` (mã A1–F4), `04 · Hành khách` (35 khung, mã G1–N7), `05 · Đầu đọc cửa ra` (mã P1–Q5), `08 · Nhân viên` (42 khung, mã R1–R15, S1–S6, T1–T12, TA1–TA9), `06 · Quầy` (mã U1–X3; đăng nhập U5, U6; V4 chọn lý do là màn đầu khi phục vụ khách), `07 · Web Admin` (111 khung, mã AA1–AF11, đăng nhập AG1–AG11 (bỏ AD8, AD11, AD12, AE4); AF là menu của IT đơn vị; tạo, sửa tài khoản và vai trò ở AA5, AA6, AF4, AF5); `99 · Bản cũ` giữ bản phác POS đầu.
 - Góp ý theo mã khung. Một màn trong đặc tả gồm nhiều khung (trạng thái), nên 246 khung ứng với 28 màn (POS 28, Hành khách 35, đầu đọc 10, Nhân viên 42, Quầy 20, Web Admin 111).
 - Đã áp nhận diện theo logo cho mọi trang (2026-12-22). Bảng màu, chữ, quy tắc: trang `02 · Foundations` và biến màu Figma, collection `TicketBus`.
@@ -42,6 +43,7 @@ Nguồn chuẩn: [../00-dac-ta-tong-quan.md – mục 4](../00-dac-ta-tong-quan.
   - POS, ở B1 hoặc B2: phím 1–5 ra C1–C5, phím 6 ra E1; ở A1: phím 4 ra A4, phím 5 ra A5. Web: ở AG2 phím 2, 3, 4 vào IT, Trung tâm, Admin; ở AG1 phím 9, 0 ra AG9, AG11. Quầy: U5 phím 5 ra U6. Bấm nhãn Online/Offline để đổi B1 và B2.
   - Hành khách: H1 phím 1, 2 ra J1, J2; H2 phím 3, 4 ra J3, J4; G2 phím 4 ra G4; H4 bấm vòng đếm ra J5.
   - Khung thêm 2026-12-22: G5, G6 (eKYC), M4, M5 (chưa đăng nhập), N6, N7; V4–V7; B6; AA19, AA20; AB21–AB25 (đơn vị vận tải); AD13–AD16 (xe); AE14–AE16 (nhận tiền); AF10, AF11. Mở bằng phím: V1 phím 6 ra V6; AE2 phím 5 ra AE14; AD14 phím 5 ra AD15; AB22 phím 5 ra AB23; AF4 phím 9 ra AF11.
+  - Khung thêm lần hai 2026-12-22: A6, A7, B7, B8, D6, E4, F5 (POS); P6 (đầu đọc); U7, U8, W5 (quầy); H6, J6, J7, K5, K6 (hành khách); AB26, AB27, AE17, AE18, AF12 (web). Nằm ở hàng cuối mỗi khu (web: cuối hàng của mục menu); **chưa nối prototype**.
   - Đầu đọc, ở P2: phím 1–5 ra Q1–Q5, phím 6, 7 ra P4, P5.
   - Nhân viên: có flow riêng cho từng vai trò; ở R1 phím 2 vào Thu ngân (qua R14), phím 3 vào kiêm hai vai trò. Quầy: X1 phím 2 ra X2; V1 phím 3 ra X3.
 - Màu kết quả quét (Xanh, Đỏ, Vàng) và mã QR không đổi theo thương hiệu. Bộ màu, font của mục "Prototype 17 màn" ở trên là bản cũ.
@@ -74,7 +76,6 @@ Font tải riêng: Be Vietnam Pro, Saira SemiCondensed, Barlow. Mã QR trên Fig
 - Có thêm so với docs (chưa chốt): lý do "Người cao tuổi từ 60" trong lượt thủ công. Lịch trình chuyến dự kiến trên POS đã chốt ([timetable-dispatch](../04-functions/timetable-dispatch.md)). Xem câu hỏi mở ở handoff `2026-12-21-pos-route-exit-reader.md`.
 
 ## Cần làm
-- TODO: vẽ phần duyệt máy mới, chờ xe rời trạm, hướng dẫn đưa mã QR ([chinh-figma](../../.temp/chinh-figma.md) mục 5, 6, 7).
 - TODO: bấm thử toàn bộ flow bằng Present và chỉnh theo góp ý.
 - TODO: đo tương phản (WCAG AA) và thử ngoài nắng, vì nền xanh đậm là rủi ro chính của hướng "Kính trước".
 - TODO: H1, H2, B1, B2, AA1 phần lớn còn là hình rời, chưa dùng component.

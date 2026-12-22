@@ -18,6 +18,7 @@
 | Chi tiết từng chức năng | `docs/04-functions/` |
 | Bảng, quan hệ, từ điển dữ liệu, SQLite trên POS | `docs/05-database/`, ERD ở `docs/diagrams/erd/erd.md` |
 | Endpoint, hợp đồng dữ liệu | `docs/06-api/` |
+| **Ảnh và số đo từng khung Figma, xếp theo gói** | `docs/07-ui-ux/figma/README.md` |
 | Màn hình, luồng người dùng, prototype Figma | `docs/07-ui-ux/` |
 | Xác thực, dữ liệu nhạy cảm | `docs/08-security/` |
 | Môi trường, deploy, vận hành; **kế hoạch Docker** | `docs/09-deployment/`, `docs/09-deployment/docker.md` |

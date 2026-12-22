@@ -1,0 +1,23 @@
+# J7 Xe chưa ghé trạm này · 360×800
+
+Đơn vị px của Figma, tính từ góc trên trái khung. Độ đậm chữ, chuyển màu và ảnh nền xem trên file ảnh.
+
+## Chữ
+y | x | rộng | cỡ | màu | nội dung
+20 | 22 | 226 | 22.0 | #FFFDF7 | Chưa xác nhận được
+259 | 44 | 254 | 28.0 | #FFFDF7 | Xe chưa ghé trạm
+294 | 44 | 52 | 28.0 | #FFFDF7 | này
+346 | 44 | 255 | 16.0 | #FFFDF7 | Hãy bấm xác nhận ngay tại trạm
+369 | 44 | 260 | 16.0 | #FFFDF7 | bạn vừa xuống. Nếu có nhầm lẫn,
+392 | 44 | 239 | 16.0 | #FFFDF7 | bạn gửi khiếu nại trong Lịch sử
+415 | 44 | 60 | 16.0 | #FFFDF7 | chuyến.
+744 | 44 | 58 | 17.0 | #FFFDF7 | Để sau
+744 | 216 | 57 | 17.0 | #13241B | Thử lại
+
+## Hình khối (thẻ, nút, ô nhập, đường kẻ)
+y | x | rộng | cao | nền | viền | bo góc
+64 | 14 | 332 | 440 | #06281C | - | -
+130 | 44 | 96 | 96 | #075B3C | - | 48
+165 | 84 | 18 | 18 | #E9B44C | - | -
+730 | 14 | 120 | 54 | #06281C | - | 18
+730 | 144 | 202 | 54 | #E9B44C | - | 18

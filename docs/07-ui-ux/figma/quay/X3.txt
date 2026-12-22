@@ -1,0 +1,33 @@
+# X3 Quầy mất mạng · 1024×768
+
+Đơn vị px của Figma, tính từ góc trên trái khung. Độ đậm chữ, chuyển màu và ảnh nền xem trên file ảnh.
+
+## Chữ
+y | x | rộng | cỡ | màu | nội dung
+17 | 74 | 96 | 19.0 | #FFFDF7 | TicketBus
+28 | 242 | 223 | 28.0 | #13241B | Đang mất mạng
+41 | 74 | 51 | 19.0 | #FFFDF7 | Quầy
+102 | 56 | 89 | 15.0 | #E9B44C | Khách hàng
+150 | 56 | 107 | 15.0 | #FFFDF7 | Nhận bàn giao
+182 | 278 | 459 | 30.0 | #B91C1C | Tạm ngừng nạp tiền và làm thẻ
+198 | 56 | 90 | 15.0 | #FFFDF7 | Hồ sơ ưu đãi
+233 | 278 | 551 | 18.0 | #13241B | Đừng nhận tiền của khách lúc này. App tự chạy lại khi có mạng.
+246 | 56 | 76 | 15.0 | #FFFDF7 | Ca của tôi
+308 | 242 | 227 | 18.0 | #13241B | Chỉ khách làm được ngay
+366 | 302 | 429 | 17.0 | #13241B | Nạp tiền trên app bằng mạng của điện thoại khách.
+438 | 302 | 265 | 17.0 | #13241B | Mua vé lẻ bằng tiền mặt trên xe.
+673 | 26 | 75 | 15.0 | #E9B44C | Mất mạng
+695 | 26 | 89 | 13.0 | #FFFDF7 | NFC đang bật
+696 | 556 | 119 | 17.0 | #075B3C | Thử kết nối lại
+717 | 26 | 138 | 13.0 | #FFFDF7 | Ca 06:00, quầy bến A
+
+## Hình khối (thẻ, nút, ô nhập, đường kẻ)
+y | x | rộng | cao | nền | viền | bo góc
+0 | 0 | 208 | 768 | #075B3C | - | -
+18 | 16 | 48 | 48 | #FFFDF7 | - | 14
+83 | 242 | 748 | 209 | #FBE0DF | - | 36
+92 | 12 | 184 | 42 | #06281C | - | 14
+249 | 28 | 17 | 17 | #FFFDF7 | - | -
+351 | 242 | 748 | 54 | #EDF3EC | - | 20
+423 | 242 | 748 | 54 | #EDF3EC | - | 20
+678 | 242 | 748 | 60 | #FFFDF7 | - | 18

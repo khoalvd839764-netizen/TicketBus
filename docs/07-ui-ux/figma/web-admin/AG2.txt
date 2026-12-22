@@ -1,0 +1,24 @@
+# AG2 Nhập mã xác nhận · 1440×900
+
+Đơn vị px của Figma, tính từ góc trên trái khung. Độ đậm chữ, chuyển màu và ảnh nền xem trên file ảnh.
+
+## Chữ
+y | x | rộng | cỡ | màu | nội dung
+261 | 750 | 315 | 34.0 | #13241B | Nhập mã xác nhận
+314 | 750 | 267 | 17.0 | #4D5F55 | Đã gửi mã 6 số đến 09xx xxx 110
+374 | 776 | 20 | 36.0 | #13241B | 4
+374 | 862 | 21 | 36.0 | #13241B | 8
+374 | 949 | 19 | 36.0 | #13241B | 2
+374 | 1034 | 21 | 36.0 | #13241B | 9
+374 | 1124 | 13 | 36.0 | #13241B | 1
+463 | 750 | 140 | 15.0 | #4D5F55 | Gửi lại mã sau 0:42
+520 | 980 | 80 | 17.0 | #FFFDF7 | Xác nhận
+596 | 984 | 70 | 17.0 | #075B3C | Quay lại
+597 | 188 | 222 | 44.0 | #FFFDF7 | TicketBus
+665 | 192 | 215 | 18.0 | #FFFDF7 | Quản trị xe buýt TP.HCM
+
+## Hình khối (thẻ, nút, ô nhập, đường kẻ)
+y | x | rộng | cao | nền | viền | bo góc
+0 | 600 | 840 | 900 | #FFFDF7 | - | 56
+504 | 750 | 540 | 56 | #075B3C | - | 18
+580 | 750 | 540 | 56 | #FFFDF7 | - | 18

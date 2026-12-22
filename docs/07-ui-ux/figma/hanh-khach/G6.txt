@@ -1,0 +1,28 @@
+# G6 Chụp khuôn mặt · 360×800
+
+Đơn vị px của Figma, tính từ góc trên trái khung. Độ đậm chữ, chuyển màu và ảnh nền xem trên file ảnh.
+
+## Chữ
+y | x | rộng | cỡ | màu | nội dung
+20 | 54 | 209 | 22.0 | #FFFDF7 | Xác thực danh tính
+65 | 22 | 231 | 15.0 | #FFFDF7 | Làm một lần để có mã QR đi xe.
+329 | 59 | 242 | 16.0 | #FFFDF7 | Đưa khuôn mặt vào khung tròn
+431 | 36 | 7 | 16.0 | #FFFDF7 | 1
+431 | 70 | 125 | 16.0 | #13241B | Chụp mặt trước
+479 | 34 | 11 | 16.0 | #FFFDF7 | 2
+479 | 70 | 108 | 16.0 | #13241B | Chụp mặt sau
+527 | 34 | 11 | 16.0 | #FFFDF7 | 3
+527 | 70 | 128 | 16.0 | #13241B | Chụp khuôn mặt
+740 | 157 | 45 | 17.0 | #FFFDF7 | Chụp
+
+## Hình khối (thẻ, nút, ô nhập, đường kẻ)
+y | x | rộng | cao | nền | viền | bo góc
+98 | 14 | 332 | 290 | #0B1310 | - | -
+130 | 87 | 186 | 186 | #E9B44C | - | -
+204 | 169 | 21 | 21 | #FFFDF7 | - | -
+225 | 160 | 40 | 21 | #FFFDF7 | - | -
+402 | 0 | 360 | 398 | #FFFDF7 | - | 32
+426 | 22 | 34 | 34 | #075B3C | - | 17
+474 | 22 | 34 | 34 | #075B3C | - | 17
+522 | 22 | 34 | 34 | #075B3C | - | 17
+726 | 22 | 316 | 54 | #075B3C | - | 18

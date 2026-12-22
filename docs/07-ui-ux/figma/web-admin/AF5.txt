@@ -1,0 +1,62 @@
+# AF5 Sửa vai trò nhân viên · 1440×900
+
+Đơn vị px của Figma, tính từ góc trên trái khung. Độ đậm chữ, chuyển màu và ảnh nền xem trên file ảnh.
+
+## Chữ
+y | x | rộng | cỡ | màu | nội dung
+27 | 74 | 96 | 19.0 | #075B3C | TicketBus
+31 | 280 | 126 | 30.0 | #13241B | Hà Thị U
+72 | 280 | 236 | 16.0 | #4D5F55 | 09xx xxx 203, Đơn vị vận tải A
+88 | 26 | 64 | 15.0 | #075B3C | IT đơn vị
+109 | 26 | 99 | 13.0 | #4D5F55 | Đơn vị vận tải A
+116 | 280 | 213 | 17.0 | #13241B | Vai trò, chọn được cả hai
+119 | 894 | 62 | 13.0 | #15803D | Đang làm
+145 | 1034 | 166 | 22.0 | #FFFDF7 | Quyền đang có
+162 | 56 | 105 | 15.0 | #13241B | Yêu cầu hỗ trợ
+163 | 198 | 9 | 13.0 | #13241B | 4
+175 | 340 | 108 | 17.0 | #13241B | Nhân viên xe
+189 | 1034 | 102 | 16.0 | #E9B44C | Nhân viên xe
+203 | 340 | 407 | 15.0 | #4D5F55 | Tài xế, tiếp viên. Đăng nhập máy POS và App Nhân viên.
+210 | 56 | 73 | 15.0 | #FFFDF7 | Nhân viên
+227 | 1062 | 283 | 15.0 | #FFFDF7 | Mở ca, soát vé, bán vé lẻ trên máy POS
+258 | 56 | 56 | 15.0 | #13241B | Thiết bị
+263 | 1062 | 184 | 15.0 | #FFFDF7 | Ghi lượt thủ công miễn vé
+276 | 340 | 79 | 17.0 | #13241B | Thu ngân
+298 | 1034 | 74 | 16.0 | #E9B44C | Thu ngân
+304 | 340 | 435 | 15.0 | #4D5F55 | Làm ở quầy bến xe. Đăng nhập máy quầy và App Nhân viên.
+336 | 1062 | 300 | 15.0 | #FFFDF7 | Bán thẻ, nạp tiền, khóa thẻ mất trên máy
+358 | 1062 | 37 | 15.0 | #FFFDF7 | quầy
+359 | 280 | 172 | 17.0 | #13241B | Đăng nhập gần nhất
+394 | 1062 | 211 | 15.0 | #FFFDF7 | Nhận bàn giao tiền của ca xe
+413 | 280 | 115 | 15.0 | #13241B | Hôm nay 06:00
+413 | 824 | 143 | 15.0 | #4D5F55 | Máy quầy QUAY-A1
+430 | 1062 | 163 | 15.0 | #FFFDF7 | Tiếp nhận hồ sơ ưu đãi
+465 | 1034 | 52 | 16.0 | #E9B44C | Cả hai
+503 | 1062 | 301 | 15.0 | #FFFDF7 | Xem ca, lương tạm tính, xin nghỉ trên App
+525 | 1062 | 72 | 15.0 | #FFFDF7 | Nhân viên
+827 | 26 | 65 | 15.0 | #13241B | Lý Văn N
+828 | 315 | 129 | 17.0 | #B91C1C | Khóa tài khoản
+828 | 526 | 116 | 17.0 | #B91C1C | Cho nghỉ việc
+828 | 730 | 207 | 17.0 | #075B3C | Gửi link đặt lại mật khẩu
+828 | 1236 | 106 | 17.0 | #FFFDF7 | Lưu thay đổi
+849 | 26 | 66 | 13.0 | #13241B | Đăng xuất
+
+## Hình khối (thẻ, nút, ô nhập, đường kẻ)
+y | x | rộng | cao | nền | viền | bo góc
+0 | 0 | 240 | 900 | #EDF3EC | - | -
+0 | 239 | 2 | 900 | #CBD6CD | - | -
+18 | 16 | 48 | 48 | #FFFDF7 | - | 14
+82 | 12 | 216 | 54 | #FFFDF7 | - | 14
+115 | 882 | 86 | 26 | #DCF3E3 | - | 10
+115 | 1000 | 400 | 464 | #06281C | - | -
+157 | 280 | 688 | 85 | #EDF3EC | - | 20
+162 | 190 | 26 | 22 | #E9B44C | - | 11
+175 | 300 | 24 | 24 | #075B3C | - | 7
+200 | 12 | 216 | 42 | #075B3C | - | 14
+258 | 280 | 688 | 85 | #EDF3EC | - | 20
+276 | 300 | 24 | 24 | #075B3C | - | 7
+446 | 280 | 688 | 2 | #CBD6CD | - | -
+814 | 280 | 200 | 54 | #FFFDF7 | - | 18
+814 | 494 | 180 | 54 | #FFFDF7 | - | 18
+814 | 688 | 290 | 54 | #FFFDF7 | - | 18
+814 | 1180 | 220 | 54 | #075B3C | - | 18

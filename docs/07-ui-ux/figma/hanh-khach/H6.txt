@@ -1,0 +1,25 @@
+# H6 Đang chờ xe rời trạm · 360×800
+
+Đơn vị px của Figma, tính từ góc trên trái khung. Độ đậm chữ, chuyển màu và ảnh nền xem trên file ảnh.
+
+## Chữ
+y | x | rộng | cỡ | màu | nội dung
+20 | 22 | 169 | 22.0 | #FFFDF7 | Chờ xe rời trạm
+91 | 144 | 71 | 15.0 | #FFFDF7 | Xuống tại
+114 | 125 | 110 | 34.0 | #E9B44C | Trạm 12
+226 | 128 | 125 | 72.0 | #FFFDF7 | 1:45
+349 | 160 | 59 | 18.0 | #FFFDF7 | còn lại
+498 | 42 | 276 | 18.0 | #FFFDF7 | Xe còn đỗ gần bạn, giữ app mở
+530 | 40 | 284 | 15.0 | #FFFDF7 | Xe đi hoặc bạn đi khỏi xe là được hoàn
+552 | 144 | 72 | 15.0 | #FFFDF7 | tiền ngay.
+744 | 164 | 33 | 17.0 | #FFFDF7 | Hủy
+
+## Hình khối (thẻ, nút, ô nhập, đường kẻ)
+y | x | rộng | cao | nền | viền | bo góc
+64 | 14 | 332 | 420 | #06281C | - | -
+156 | 30 | 300 | 300 | #1F7D57 | - | 150
+156 | 30 | 300 | 300 | #06281C | - | 150
+192 | 65 | 230 | 230 | #FFFDF7 25% | - | 115
+192 | 65 | 230 | 230 | #06281C 80% | - | 115
+192 | 97 | 199 | 232 | #E9B44C | - | -
+730 | 14 | 332 | 54 | #06281C | - | 18

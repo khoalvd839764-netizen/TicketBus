@@ -1,0 +1,23 @@
+# J3 Mã QR khi đang nợ · 360×800
+
+Đơn vị px của Figma, tính từ góc trên trái khung. Độ đậm chữ, chuyển màu và ảnh nền xem trên file ảnh.
+
+## Chữ
+y | x | rộng | cỡ | màu | nội dung
+20 | 22 | 103 | 22.0 | #FFFDF7 | Mã lên xe
+24 | 295 | 43 | 16.0 | #FFFDF7 | Đóng
+78 | 66 | 158 | 16.0 | #B91C1C | Mã này sẽ bị từ chối
+103 | 66 | 116 | 14.0 | #13241B | Đang nợ 6.000đ.
+468 | 32 | 162 | 17.0 | #E9B44C | Đổi mã mới sau 22 giây
+530 | 48 | 263 | 16.0 | #FFFDF7 | Trả nợ xong là dùng lại được ngay
+744 | 122 | 116 | 17.0 | #13241B | Nạp để trả nợ
+
+## Hình khối (thẻ, nút, ô nhập, đường kẻ)
+y | x | rộng | cao | nền | viền | bo góc
+64 | 14 | 332 | 73 | #FBE0DF | - | 22
+81 | 41 | 3 | 18 | #B91C1C | - | -
+149 | 14 | 332 | 296 | #FFFDF7 | - | -
+457 | 14 | 332 | 59 | #06281C | - | 18
+500 | 32 | 296 | 4 | #FFFDF7 22% | - | 2
+500 | 32 | 216 | 4 | #E9B44C | - | 2
+730 | 14 | 332 | 54 | #E9B44C | - | 18

@@ -2,6 +2,7 @@
 
 Thuộc: P07 · Cần trước: FE00, FE01 · Quy tắc chung: [README](README.md)
 
+- **Đối chiếu:** ảnh và số đo từng khung ở [figma](../../docs/07-ui-ux/figma/README.md), nhóm FE02 (15 khung).
 - **Đã có giao diện** G1 và H1, H1 đang dùng số liệu mẫu ở `src/dev/homeSample.ts`. Còn lại: nối G1 sang G2, nối H1 với API rồi xóa số liệu mẫu, bỏ đường mở H1 không cần đăng nhập, và 13 khung khác.
 - Khung (15 khung): G1, G2, G4 · H1, H2 · J1–J4 · K1, K2, K4 · L1, L2 · N1 (tài khoản, đăng xuất).
 - H2: tự tăng sáng khi mở, mã to, nền trắng ([dynamic-qr](../../docs/04-functions/dynamic-qr.md)); vẽ QR từ dữ liệu giả lập, đổi mỗi 30 giây. Khóa và chữ ký thật làm ở [FE05](FE05-khoa-thiet-bi-qr-that.md).

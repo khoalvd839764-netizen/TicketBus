@@ -1,0 +1,17 @@
+# C2 Xanh: mã QR in của trẻ · 360×800
+
+Đơn vị px của Figma, tính từ góc trên trái khung. Độ đậm chữ, chuyển màu và ảnh nền xem trên file ảnh.
+
+## Chữ
+y | x | rộng | cỡ | màu | nội dung
+293 | 93 | 175 | 46.0 | #FFFDF7 | TRẺ EM
+367 | 69 | 223 | 26.0 | #FFFDF7 | Đồng giá 3.000đ
+428 | 113 | 135 | 17.0 | #FFFDF7 | Trừ ví phụ huynh
+453 | 59 | 241 | 17.0 | #FFFDF7 | Nhìn khách có đúng là trẻ em
+
+## Hình khối (thẻ, nút, ô nhập, đường kẻ)
+y | x | rộng | cao | nền | viền | bo góc
+36 | 62 | 236 | 236 | #FFFDF7 16% | - | -
+92 | 130 | 50 | 50 | #FFFDF7 | - | -
+132 | 190 | 43 | 43 | #FFFDF7 | - | -
+176 | 177 | 68 | 40 | #FFFDF7 | - | -

@@ -1,0 +1,23 @@
+# R13 Xác nhận đơn vị, nhân viên xe · 360×800
+
+Đơn vị px của Figma, tính từ góc trên trái khung. Độ đậm chữ, chuyển màu và ảnh nền xem trên file ảnh.
+
+## Chữ
+y | x | rộng | cỡ | màu | nội dung
+242 | 47 | 266 | 26.0 | #FFFDF7 | TicketBus Nhân viên
+335 | 22 | 222 | 20.0 | #13241B | Bạn thuộc đơn vị này?
+391 | 95 | 111 | 16.0 | #13241B | Nguyễn Văn G
+413 | 95 | 154 | 14.0 | #075B3C | Nhân viên xe, Đơn vị A
+433 | 95 | 173 | 13.0 | #4D5F55 | Điện thoại này, giữ 30 ngày
+478 | 22 | 296 | 14.0 | #4D5F55 | Chỉ hỏi ở lần đăng nhập đầu trên điện thoại
+498 | 22 | 29 | 14.0 | #4D5F55 | này.
+673 | 72 | 216 | 17.0 | #075B3C | Không phải đơn vị của tôi
+741 | 118 | 125 | 17.0 | #FFFDF7 | Đúng, vào app
+
+## Hình khối (thẻ, nút, ô nhập, đường kẻ)
+y | x | rộng | cao | nền | viền | bo góc
+312 | 0 | 360 | 488 | #FFFDF7 | - | 32
+378 | 22 | 316 | 86 | #EDF3EC | - | 18
+400 | 39 | 42 | 42 | #06281C | - | 13
+658 | 22 | 316 | 54 | #FFFDF7 | - | 18
+726 | 22 | 316 | 54 | #075B3C | - | 18

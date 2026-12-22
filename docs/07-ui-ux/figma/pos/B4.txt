@@ -1,0 +1,22 @@
+# B4 Menu ca · 360×800
+
+Đơn vị px của Figma, tính từ góc trên trái khung. Độ đậm chữ, chuyển màu và ảnh nền xem trên file ảnh.
+
+## Chữ
+y | x | rộng | cỡ | màu | nội dung
+26 | 20 | 130 | 24.0 | #FFFDF7 | Trần Văn B
+62 | 20 | 240 | 14.0 | #FFFDF7 | Ca 05:30 đến 13:30, xe 51B-123.45
+126 | 76 | 145 | 17.0 | #FFFDF7 | Lịch trình chuyến
+190 | 76 | 113 | 17.0 | #FFFDF7 | Sơ đồ lộ trình
+254 | 76 | 170 | 17.0 | #FFFDF7 | Đồng bộ (0 chờ gửi)
+676 | 84 | 137 | 17.0 | #FFFDF7 | Kết thúc chuyến
+740 | 124 | 55 | 17.0 | #13241B | Kết ca
+
+## Hình khối (thẻ, nút, ô nhập, đường kẻ)
+y | x | rộng | cao | nền | viền | bo góc
+0 | 304 | 56 | 800 | #06281C 75% | - | -
+117 | 20 | 42 | 42 | #FFFDF7 12% | - | 14
+181 | 20 | 42 | 42 | #FFFDF7 12% | - | 14
+245 | 20 | 42 | 42 | #FFFDF7 12% | - | 14
+662 | 20 | 264 | 54 | #06281C | - | 18
+726 | 20 | 264 | 54 | #E9B44C | - | 18
