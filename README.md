@@ -83,12 +83,12 @@ TicketBus/
 │   ├── PACKAGES.md            ✅ gói công việc P01–P13
 │   └── handoffs/              ✅ bàn giao sau mỗi task
 │
-├── handoff-docs/              ✅ kế hoạch, gói công việc và trạng thái từng gói
-│   ├── frontend/              ✅ FE00–FE16
-│   ├── backend/               ✅ BE00–BE20
-│   ├── database/              ✅ DB01–DB06
-│   ├── test/                  ✅ TS01–TS08
-│   ├── tai-lieu/              ✅ TL01–TL06: đặc tả, sơ đồ UML, báo cáo còn thiếu
+├── handoff-docs/              ✅ kế hoạch, gói công việc và trạng thái từng gói (38 gói)
+│   ├── frontend/              ✅ FE00–FE12
+│   ├── backend/               ✅ BE00–BE12
+│   ├── database/              ✅ DB01–DB03
+│   ├── test/                  ✅ TS01–TS05
+│   ├── tai-lieu/              ✅ TL01–TL04: đặc tả, sơ đồ UML, báo cáo còn thiếu
 │   └── do-phu.md              ✅ yêu cầu nào do gói nào làm và kiểm
 │
 ├── .temp/                     ✅ ghi chú tạm: chinh-figma.md (việc cần sửa trên Figma)

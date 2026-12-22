@@ -1,7 +1,0 @@
-# FE11 · App Nhân viên
-
-Thuộc: P13 · Cần trước: FE01, FE02 · Quy tắc chung: [README](README.md)
-
-- Khung (`mobile/staff`): R1–R15 · S1–S6 · T1–T12 · TA1–TA9. Một bộ màn, đổi kiểu theo vai trò của ca; không dựng riêng cho từng vai trò.
-- Quy tắc: [staff-app](../../docs/04-functions/staff-app.md), [support-ticket](../../docs/04-functions/support-ticket.md).
-- Xong khi: gửi đơn nghỉ → Quản lý đơn vị duyệt trên web → người thay thấy ca mới; gửi báo lỗi → IT xử lý → người gửi thấy kết quả.

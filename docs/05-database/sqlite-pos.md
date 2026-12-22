@@ -1,6 +1,6 @@
 # SQLite trên App Soát vé và đầu đọc cửa ra
 
-Trạng thái: đặc tả đã viết (2026-12-22), chưa có code. Gói làm: [DB04](../../handoff-docs/database/DB04-sqlite-pos.md).
+Trạng thái: đặc tả đã viết (2026-12-22), chưa có code. Gói làm: [FE04](../../handoff-docs/frontend/FE04-app-soat-ve-sqlite-mat-mang.md).
 
 Dữ liệu nào tải xuống, khi nào gửi lên: [online-offline](../00-architecture/online-offline.md) mục Đồng bộ, [offline-sync](../04-functions/offline-sync.md). File này chỉ nói lưu vào bảng nào.
 

@@ -64,3 +64,12 @@ Tên khung đọc trực tiếp từ Figma. Script kiểm: phụ thuộc không 
 - POS: bắt đầu, kết thúc chuyến cũng là sự kiện trong chuỗi băm; server chỉ kết luận đứt chuỗi lúc kết ca (`offline-sync.md`).
 - Kiểm tra: ERD vẽ được bằng Mermaid, đủ 48 bảng; SQL trong `sqlite-pos.md` chạy được trên SQLite, chặn đúng trùng mã, trùng số thứ tự, hai chuyến mở. Chưa thử trên máy Android, chưa viết migration PostgreSQL.
 - Người dùng chốt thêm `FareGroupPrices`, `RouteVersions`, `PassPrices` (đặc tả mục 7). AI thêm `Routes.exit_methods_suspended` vì tắt khẩn cấp phải có hiệu lực ngay, còn `RouteVersions` tính theo ngày. Vé ngày, tuần áp cho mọi tuyến hay theo nhóm: TL01 phải trả lời.
+
+
+## Khởi tạo repo GitHub private và gom gọn `handoff-docs/` (58 → 38 gói)
+- Ngày: 2026-12-22 · Gói: P01–P11, P13 · Trạng thái: xong phần tổ chức kế hoạch và đẩy GitHub, chưa có code
+- Repo private: `https://github.com/khoalvd839764-netizen/TicketBus` (đã giữ `config.js`, `.env` ngoài git).
+- Gom 58 gói → **38 gói** (`FE00–FE12`, `BE00–BE12`, `DB01–DB03`, `TS01–TS05`, `TL01–TL04`), vẫn giữ tách riêng phần offline (`FE04`, `BE04`) và bao phủ đủ 48 bảng ERD (gồm `FareGroupPrices`, `RouteVersions`, `PassPrices`).
+- Các thay đổi chính: kéo thử nghiệm Android Keystore lên `FE00`; tách hợp đồng API Mốc 1 (`FE01`) và Mốc 2–3 (`FE08`); tách hàm ghi thông báo khỏi hỗ trợ/độ đông để `BE07` và `BE09` chạy song song; dời đo chỉ mục 1 triệu dòng (`DB03`) sang Mốc 2; bổ sung đủ phụ thuộc ẩn (`FE11`→`FE05, FE08`, `BE11`→`BE10`), link `.temp/chinh-figma.md`, và `Xong khi` cho mọi gói.
+- Kiểm tra: script xác nhận 38/38 file khớp bảng README, 0 vòng lặp/lệch thứ tự/link hỏng, 48/48 bảng ERD, 49/49 FR, 18/18 NFR.
+- Câu hỏi còn mở trước khi code: ở `handoff-docs/README.md` mục "Cần người dùng quyết" (thẻ lạ khi offline, khách chưa eKYC dùng QR, chính sách hủy/phạm vi vé kỳ, DFD).
