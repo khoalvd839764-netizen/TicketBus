@@ -46,8 +46,12 @@ TicketBus/
 │   └── staff/                 ⬜ App Nhân viên: ca, lương, xin nghỉ, báo lỗi (P13)
 │
 ├── web/                       ⬜ React + Vite
-│   ├── admin/                 ⬜ Web Admin, có Leaflet (P10)
-│   └── shared/                ⬜ UI và API client của Web Admin (chỉ còn 1 web)
+│   └── admin/                 ⬜ Web Admin, có Leaflet (P10)
+│
+├── packages/                  ⬜ chưa tạo (FE00): phần dùng chung, npm workspaces
+│   ├── tokens/                ⬜ màu, cỡ chữ, khoảng cách (app và web)
+│   ├── api-client/            ⬜ kiểu dữ liệu, gọi API, bản giả lập (app và web)
+│   └── ui-mobile/             ⬜ component của 4 app
 │
 ├── gateway/                   ⬜ nginx.conf – API Gateway (P02)
 ├── db/
@@ -83,9 +87,9 @@ TicketBus/
 │   ├── PACKAGES.md            ✅ gói công việc P01–P13
 │   └── handoffs/              ✅ bàn giao sau mỗi task
 │
-├── handoff-docs/              ✅ kế hoạch, gói công việc và trạng thái từng gói (38 gói)
+├── handoff-docs/              ✅ kế hoạch, gói công việc và trạng thái từng gói (39 gói)
 │   ├── frontend/              ✅ FE00–FE12
-│   ├── backend/               ✅ BE00–BE12
+│   ├── backend/               ✅ BE00–BE13
 │   ├── database/              ✅ DB01–DB03
 │   ├── test/                  ✅ TS01–TS05
 │   ├── tai-lieu/              ✅ TL01–TL04: đặc tả, sơ đồ UML, báo cáo còn thiếu

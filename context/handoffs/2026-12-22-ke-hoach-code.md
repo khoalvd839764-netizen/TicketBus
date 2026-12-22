@@ -73,3 +73,57 @@ Tên khung đọc trực tiếp từ Figma. Script kiểm: phụ thuộc không 
 - Các thay đổi chính: kéo thử nghiệm Android Keystore lên `FE00`; tách hợp đồng API Mốc 1 (`FE01`) và Mốc 2–3 (`FE08`); tách hàm ghi thông báo khỏi hỗ trợ/độ đông để `BE07` và `BE09` chạy song song; dời đo chỉ mục 1 triệu dòng (`DB03`) sang Mốc 2; bổ sung đủ phụ thuộc ẩn (`FE11`→`FE05, FE08`, `BE11`→`BE10`), link `.temp/chinh-figma.md`, và `Xong khi` cho mọi gói.
 - Kiểm tra: script xác nhận 38/38 file khớp bảng README, 0 vòng lặp/lệch thứ tự/link hỏng, 48/48 bảng ERD, 49/49 FR, 18/18 NFR.
 - Câu hỏi còn mở trước khi code: ở `handoff-docs/README.md` mục "Cần người dùng quyết" (thẻ lạ khi offline, khách chưa eKYC dùng QR, chính sách hủy/phạm vi vé kỳ, DFD).
+
+## Rà lại bản 38 gói, thành 39 gói
+- Ngày: 2026-12-22 · Gói: P01–P11, P13 · Trạng thái: xong, chưa có code
+- Sửa các "Xong khi" không thể đạt vì chờ gói làm sau (BE01, BE04, FE07, FE09, TS01). Quy ước: gói frontend xong với bản giả lập, gói backend xong với test của chính nó; chạy thật cùng nhau thuộc gói TS.
+- `Notifications` và hàm ghi thông báo dời sang DB01, BE00, vì BE04, BE07, BE09 đều cần.
+- Bốn khóa ngoại từ bảng mốc 1 sang bảng mốc 2 để DB02 mới thêm.
+- Tách BE13 khỏi BE07 vì gói quá lớn; dùng mã mới, không đánh số lại.
+
+**Mã gói cũ (bản 58 gói) sang mã hiện hành.** Các mục phía trên và handoff cũ dùng mã cũ; cùng một mã có thể nay là việc khác.
+
+| Cũ | Nay |
+|---|---|
+| FE00, FE01 | FE00 |
+| FE02 | FE01 (mốc 1), FE08 (mốc 2–3) |
+| FE03 · FE04 · FE05 | FE02 · FE03 · FE04 |
+| FE06, FE07 | FE06 |
+| FE08 · FE09 | giữ nguyên mã |
+| FE10, FE13 | FE11 |
+| FE11 · FE12 · FE15 | FE12 · FE05 · FE07 |
+| FE14, FE16 | FE10 |
+| BE00, BE01 | BE00 |
+| BE02, BE05 | BE01 |
+| BE03, BE04 | BE02 |
+| BE06, BE07 | BE03 |
+| BE08 | BE04 |
+| BE09, BE10 | BE05 |
+| BE11 · BE12 · BE13 | BE07 · BE13 · BE08 |
+| BE14, BE15 | BE09 (ghi thông báo: BE00) |
+| BE16, BE19 | BE11 |
+| BE17 · BE18 · BE20 | BE10 · BE12 · BE06 |
+| DB01, DB02, DB03 | DB01 (dữ liệu mẫu mốc 2–3: DB02) |
+| DB04 · DB05 · DB06 | FE04 · DB03 · DB02 |
+| TS01, TS02 | TS01 |
+| TS03, TS04, TS05 | TS02 |
+| TS06 · TS07 · TS08 | TS03 · TS05 · TS04 |
+| TL02, TL03 | TL02 |
+| TL04, TL05 · TL06 | TL03 · TL04 |
+
+## Chốt các điểm mở trước khi code
+- Ngày: 2026-12-22 · Gói: P01, P04, P05, P07, P10 · Trạng thái: docs xong, Figma chưa vẽ (`.temp/chinh-figma.md` mục 8)
+- Người dùng chốt: thẻ lạ khi offline vẫn cho lên; QR chỉ cần OTP; trần theo nhóm giá cao nhất, bên điều hành chỉnh số lượt và bật/tắt; vé kỳ hoàn khi chưa kích hoạt. Ghi ở đặc tả mục 4, 5, 8.7 và `fare-calculation.md` mục "Trần giá".
+- AI tự chọn, chưa được phản hồi riêng: trần tính trên giá sau ưu đãi đối tượng; vé ngày, tuần mặc định đi mọi tuyến và cho bán thêm loại theo nhóm giá; đổi trần tuần có hiệu lực từ thứ Hai; vé kỳ hết hạn kích hoạt thì không hoàn.
+- Người dùng chốt dùng chung `packages/` (đặc tả mục 9). Không còn câu hỏi nào chặn mốc 1; còn câu hỏi DFD chờ giảng viên (TL03).
+
+
+## Chốt quy tắc vận hành thực tế trước khi code
+- Ngày: 2026-12-22 · Gói: P01, P04, P05, P08–P10 · Trạng thái: docs và handoff-docs đã đồng bộ
+- Người dùng đồng ý 7 điều chỉnh vận hành thực tế, đã cập nhật vào nguồn chuẩn (`00-dac-ta-tong-quan.md`, `04-functions/`, `03-rbac`, `02-requirements`, `erd.md`, `tu-dien-du-lieu.md`, `handoff-docs/`):
+  - Đóng ca cưỡng bức (`shift-reconciliation.md`, `BE03`, `FE07`) khi POS hỏng/mất còn lượt chưa gửi → chuyển `DISCREPANCY` để nhân viên mở ca mới.
+  - Đơn vị `PENDING` đã có xe được **phân ca trước** trong khoảng ngày hợp đồng; chỉ chặn mở ca khi chưa `ACTIVE` (`company-onboarding.md`, `BE10`).
+  - Trả thẻ tại quầy không được làm âm quỹ ca và không vượt hạn mức hoàn tiền mặt tại quầy (mặc định 200.000đ, cấu hình được; `card-lifecycle.md`, `BE11`).
+  - `VehiclePositions` giữ **35 ngày** (thay 7 ngày) để khớp hạn khiếu nại 30 ngày (`exit-confirm.md`, `erd.md`, `tu-dien-du-lieu.md`).
+  - Chặn `stop_seq_off <= stop_seq_on` (không tính số trạm âm, giữ giá tối đa + đánh dấu nghi vấn; `fare-calculation.md`), cảnh báo sớm khi xe rời trạm cuối ngược chiều chưa kết thúc chuyến, xác nhận khi bán > 1 vé lẻ, thêm lý do `MANUAL_FREE` "Chuyển xe do sự cố" (`scan-ticket.md`, `timetable-dispatch.md`).
+  - Tính công theo khung giờ giao nhau từng chuyến (`staff-app.md`) và nhấn mạnh Cách 1 duyệt máy là quy trình chuẩn cho máy dự phòng (`device-enrollment.md`).

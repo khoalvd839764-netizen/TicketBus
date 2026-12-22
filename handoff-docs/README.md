@@ -1,6 +1,6 @@
 # handoff-docs: kế hoạch và gói công việc
 
-Mỗi file là một gói đủ để giao cho một phiên làm (đã gom gọn từ 58 gói xuống **38 gói** để giảm thủ tục chuyển phiên nhưng vẫn tách riêng phần offline làm điểm nhấn đề tài). File này là nơi chuẩn của **trạng thái, thứ tự và phụ thuộc của từng gói**; gói lớn P01–P13 ở [context/PACKAGES.md](../context/PACKAGES.md).
+Mỗi file là một gói đủ để giao cho một phiên làm (đã gom gọn từ 58 gói xuống **39 gói** để giảm thủ tục chuyển phiên nhưng vẫn tách riêng phần offline làm điểm nhấn đề tài). File này là nơi chuẩn của **trạng thái, thứ tự và phụ thuộc của từng gói**; gói lớn P01–P13 ở [context/PACKAGES.md](../context/PACKAGES.md).
 
 - Quy tắc chung theo mảng: [frontend/](frontend/README.md) · [backend/](backend/README.md) · [database/](database/README.md) · [test/](test/README.md) · [tai-lieu/](tai-lieu/README.md)
 - Yêu cầu nào do gói nào làm và kiểm: [do-phu.md](do-phu.md)
@@ -38,7 +38,7 @@ Trong mỗi mốc, ưu tiên làm frontend trước. Backend theo hợp đồng 
 **Mốc 2**
 1. DB02, DB03, FE08
 2. FE09, BE07, BE09
-3. FE10, BE08
+3. FE10, BE08, BE13
 4. BE10 → TS04
 
 **Mốc 3**
@@ -50,13 +50,9 @@ Trong mỗi mốc, ưu tiên làm frontend trước. Backend theo hợp đồng 
 ## Cần người dùng quyết
 | Câu hỏi | Chặn gói | Đề xuất |
 |---|---|---|
-| Dùng `packages/` chung cho app và web (thay `web/shared`)? | FE00 | Đồng ý (git đã khởi tạo) |
-| Khách chưa eKYC có dùng được QR không? | TL01, FE02, FE08, BE01, BE07, DB01 | Theo `dynamic-qr`: phải eKYC |
-| Mã thẻ lạ khi POS mất mạng: đặc tả 8.7 và `online-offline` ghi chỉ nhận thẻ đã đăng ký, `scan-ticket` ghi vẫn nhận; POS không tải danh sách thẻ nên không phân biệt được | FE04, BE04 | Theo `scan-ticket`: vẫn nhận, server ghi thất thu (sửa lại đặc tả 8.7 và `online-offline`) |
-| Vé kỳ mua rồi có hủy/hoàn được không? Vé ngày/tuần đi mọi tuyến hay theo nhóm giá? | TL01, BE07 | Chốt trong TL01 trước khi code mốc 2 |
 | Có cần DFD, tới mức nào? Mẫu đặc tả use case của giảng viên? | TL03 | Hỏi giảng viên |
 
-> **Lưu ý khi code:** các ngưỡng do AI ước lượng (mã duyệt máy 6 ký tự / hạn 24 giờ; tách xe 100 m / chờ 3 phút / gửi vị trí 15 giây / giữ 7 ngày; khung camera 0,8 giây) chưa có số đo thực tế — phải đưa vào biến cấu hình, không gán cứng trong code.
+> **Lưu ý khi code:** các ngưỡng ước lượng (mã duyệt máy 6 ký tự / hạn 24 giờ; tách xe 100 m / chờ 3 phút / gửi vị trí 15 giây / giữ 35 ngày; khung camera 0,8 giây; hạn mức hoàn tiền mặt tại quầy 200.000đ) chưa có số đo thực tế — phải đưa vào biến cấu hình, không gán cứng trong code.
 
 ## Frontend
 | Gói | Việc | Mốc | Thuộc | Cần trước | Trạng thái | Đang giữ |
@@ -85,11 +81,12 @@ Trong mỗi mốc, ưu tiên làm frontend trước. Backend theo hợp đồng 
 | [BE04](backend/BE04-dong-bo-offline.md) | Đồng bộ lượt offline | 1 | P05 | BE03 | chưa làm | |
 | [BE05](backend/BE05-doi-soat-bao-cao-the-chan.md) | Đối soát ca, báo cáo, thẻ, chặn, nợ và lượt nghi vấn | 1 | P04, P05, P10 | BE04 | chưa làm | |
 | [BE06](backend/BE06-dong-goi-demo.md) | Đóng gói và chạy demo | 1 | P02, P11 | BE05, FE05, FE07 | chưa làm | |
-| [BE07](backend/BE07-gia-day-du-xuong-xe-uu-dai.md) | Giá đầy đủ, vé kỳ, xác nhận xuống, eKYC, ưu đãi và trẻ em | 2 | P03, P04, P05 | BE04, DB02 | chưa làm | |
+| [BE07](backend/BE07-gia-day-du-xuong-xe.md) | Giá đầy đủ, vé kỳ và xác nhận xuống | 2 | P04, P05 | BE04, DB02 | chưa làm | |
 | [BE08](backend/BE08-duyet-khieu-nai.md) | Duyệt thay đổi, nhật ký và khiếu nại | 2 | P04, P05, P10 | BE07 | chưa làm | |
 | [BE09](backend/BE09-lich-chay-dieu-do-ho-tro-do-dong.md) | Lịch chạy, phân ca tuần, điều độ, hỗ trợ và độ đông | 2 | P03, P06, P10 | BE03, DB02 | chưa làm | |
 | [BE10](backend/BE10-don-vi-van-tai.md) | Đơn vị vận tải, hợp đồng và xe | 2 | P03, P06, P10 | BE08, BE09 | chưa làm | |
-| [BE11](backend/BE11-quay-va-dau-doc-cua-ra.md) | API App Quầy và Đầu đọc cửa ra | 3 | P03, P04, P05, P09 | BE05, BE07, BE08, BE10 | chưa làm | |
+| [BE13](backend/BE13-ekyc-uu-dai-tre-em.md) | eKYC giả lập, ưu đãi và trẻ em | 2 | P03, P04, P05 | BE07 | chưa làm | |
+| [BE11](backend/BE11-quay-va-dau-doc-cua-ra.md) | API App Quầy và Đầu đọc cửa ra | 3 | P03, P04, P05, P09 | BE05, BE08, BE10, BE13 | chưa làm | |
 | [BE12](backend/BE12-nhan-vien.md) | API App Nhân viên | 3 | P13 | BE09 | chưa làm | |
 
 ## Database
@@ -105,7 +102,7 @@ Trong mỗi mốc, ưu tiên làm frontend trước. Backend theo hợp đồng 
 | [TS01](test/TS01-tien-gia-api-phan-quyen.md) | Kiểm thử tiền, giá, hợp đồng API và phân quyền | 1 | P03–P06 | FE01, BE02 | chưa làm | |
 | [TS02](test/TS02-offline-va-e2e-moc-1.md) | Mất mạng, đồng bộ và E2E Mốc 1 | 1 | P05, P07, P08, P10 | FE05, FE07, BE04, BE05 | chưa làm | |
 | [TS03](test/TS03-nghiem-thu-moc-1-demo.md) | Nghiệm thu Mốc 1 và tập demo | 1 | P11 | TS01, TS02, BE06 | chưa làm | |
-| [TS04](test/TS04-nghiem-thu-moc-2.md) | Luồng nghiệp vụ và nghiệm thu Mốc 2 | 2 | P04–P07, P10 | TS03, DB03, FE08, FE09, FE10, BE07–BE10 | chưa làm | |
+| [TS04](test/TS04-nghiem-thu-moc-2.md) | Luồng nghiệp vụ và nghiệm thu Mốc 2 | 2 | P04–P07, P10 | TS03, DB03, FE08, FE09, FE10, BE07–BE10, BE13 | chưa làm | |
 | [TS05](test/TS05-luong-lien-app-moc-3.md) | Luồng liên app và nghiệm thu Mốc 3 | 3 | P07–P11, P13 | TS04, FE11, FE12, BE11, BE12 | chưa làm | |
 
 ## Tài liệu

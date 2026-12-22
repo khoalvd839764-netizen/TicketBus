@@ -5,7 +5,7 @@ Tính năng: F3 · Gói: P03, P07 (POS kiểm: P08) · Trạng thái: đặc t�
 Cơ chế khóa và chữ ký: [đặc tả 8.1](../00-dac-ta-tong-quan.md), [security](../08-security/README.md). Vì sao QR phải ký dù POS offline chỉ ghi nhận: [online-offline.md – Ghi nhận khi offline](../00-architecture/online-offline.md).
 
 ## Đăng ký thiết bị
-1. Khách đăng nhập (đã eKYC). App sinh cặp khóa ECDSA P-256 trong Android Keystore; khóa riêng không rời máy.
+1. Khách đăng nhập bằng OTP (không cần eKYC, [đặc tả mục 4](../00-dac-ta-tong-quan.md)). App sinh cặp khóa ECDSA P-256 trong Android Keystore; khóa riêng không rời máy.
 2. App gửi khóa công khai lên server; server cấp **chứng chỉ thiết bị**: (user ID, khóa công khai thiết bị, hạn), ký bằng khóa server.
 3. Mỗi tài khoản một thiết bị hoạt động; đổi máy thì chứng chỉ cũ bị thu hồi (đưa vào danh sách thu hồi tải xuống POS).
 

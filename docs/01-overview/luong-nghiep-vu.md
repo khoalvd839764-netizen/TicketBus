@@ -18,7 +18,8 @@ Bản tóm tắt dùng cho báo cáo. Quy tắc chi tiết và trường hợp l
 
 ```mermaid
 flowchart LR
-    A["Nhập số điện thoại"] --> B["Nhập OTP"] --> C["Xác thực danh tính<br/>(giả lập)"] --> D["Có ví và mã QR"]
+    A["Nhập số điện thoại"] --> B["Nhập OTP"] --> D["Có ví và mã QR"]
+    D -.-> C["Xác thực danh tính (giả lập),<br/>chỉ khi cần ưu đãi"]
     D --> E["Nạp tiền qua<br/>MoMo, VNPay (giả lập)"] --> F{"Kết quả?"}
     F -- "Thành công" --> G["Cộng ví, trừ nợ trước nếu có"]
     F -- "Thất bại" --> E
@@ -157,7 +158,7 @@ flowchart TD
     D --> E["Đơn vị nhập xe,<br/>nhân viên, máy"]
     E --> F{"Đủ điều kiện,<br/>tới ngày hợp đồng?"}
     F -- "Chưa" --> E
-    F -- "Đủ" --> G["Đơn vị hoạt động,<br/>phân ca được"]
+    F -- "Đủ" --> G["Đơn vị hoạt động,<br/>mở ca chạy được"]
 ```
 
 - Đơn vị vận tải không tự đăng ký; phải có giấy phép loại hình xe buýt và hợp đồng.

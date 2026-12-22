@@ -28,6 +28,7 @@ Thứ tự 7 bước, giá trị mặc định, nơi tính (online / offline): [
 | Tuyến theo số trạm, khi lên | Bước 1 dùng bậc cao nhất có thể đi trên tuyến (theo số trạm của chiều đang chạy), rồi chạy tiếp bước 2–6; số thu khi lên là giá sau ưu đãi |
 | Nhiều ưu đãi cùng lúc (thấp điểm + đối tượng) | Cộng dồn theo thứ tự bước, làm tròn xuống 1.000đ sau mỗi bước ([đặc tả mục 5](../00-dac-ta-tong-quan.md)) |
 | Không xác nhận xuống | Giữ giá đã trừ khi lên, không phạt |
+| Lượt xuống có `stop_seq_off <= stop_seq_on` (quên kết thúc chuyến chạy ngược chiều hoặc sai GPS) | Không tính số trạm âm; giữ giá đã trừ khi lên và đánh dấu nghi vấn để kiểm tra |
 | Xác nhận xuống | Ghép với lượt lên chưa ghép gần nhất của cùng tài khoản trong 3 giờ trước đó (đầu đọc cửa ra: thêm điều kiện cùng biển số; app: trạm xuống phải thuộc tuyến và chiều của lượt lên); số trạm = `seq` xuống − `seq` lên; chạy lại bước 1–6 với bậc thực đi, ghi bút toán hoàn chênh (không sửa lượt lên) |
 | Xác nhận xuống không ghép được | Không hoàn, chỉ ghi lượt |
 | Trạm POS báo lệch trạm theo GPS quá 3 trạm | Vẫn tính theo GPS, đánh dấu nghi vấn cho Quản lý Trung tâm |
@@ -38,10 +39,41 @@ Thứ tự 7 bước, giá trị mặc định, nơi tính (online / offline): [
 | Lượt offline về muộn làm đổi thứ tự lịch sử | Server tính lại các lượt sau nó trong cùng ngày/tuần (chuyển tuyến, trần), ghi bút toán chênh lệch |
 | Ưu đãi HSSV hết hạn 30/9 | Từ 1/10 tính giá thường |
 | Giá sau giảm % ra số lẻ | Làm tròn xuống đến 1.000đ (vd 5.600đ → 5.000đ) |
-| Kỳ tính trần | Trần ngày: 0h–24h; trần tuần: thứ Hai – Chủ nhật |
+| Kỳ tính trần | Trần ngày: 0h–24h; trần tuần: thứ Hai – Chủ nhật. Đi nhiều nhóm giá: mục "Trần giá" |
 | Vé lẻ tiền mặt | Giá niêm yết của tuyến (bước 1; tuyến theo số trạm là bậc cao nhất), không thấp điểm, không chuyển tuyến, không tính trần, không hoàn chênh |
 
+## Trần giá (bước 6)
+Chốt 2026-12-22. Tính riêng cho kỳ ngày và kỳ tuần, rồi lấy mức thu thấp hơn.
+
+- **Giá xét trần** của một lượt = giá bước 1 sau ưu đãi đối tượng (bước 4), không trừ giảm giờ thấp điểm. Sinh viên đi tuyến 6.000đ: 3.000đ.
+- **Trần của kỳ** = số lượt cấu hình × giá xét trần cao nhất trong các lượt của kỳ, tính cả lượt đang xét.
+- **Thu lượt này** = số nhỏ hơn giữa giá sau bước 5 và (trần của kỳ − tổng đã thu trong kỳ), không âm.
+- Chỉ tính các lượt đi tới bước 6: bỏ qua lượt dùng vé kỳ, miễn vé, đồng giá, chuyển tuyến miễn phí, vé lẻ.
+- Tuyến theo số trạm: dùng bậc cao nhất khi lên, tính lại theo bậc thực đi khi xác nhận xuống.
+
+Ví dụ trần ngày 3 lượt, khách thường:
+
+| Lượt | Giá | Trần lúc đó | Đã thu trước | Thu |
+|---|---|---|---|---|
+| 1–3, tuyến 6.000đ | 6.000đ | 18.000đ | 0 → 12.000đ | 6.000đ mỗi lượt |
+| 4, tuyến 6.000đ | 6.000đ | 18.000đ | 18.000đ | 0đ |
+| 5, tuyến 15.000đ | 15.000đ | 45.000đ | 18.000đ | 15.000đ |
+| 6, tuyến 15.000đ | 15.000đ | 45.000đ | 33.000đ | 12.000đ |
+
+**Cấu hình:** Quản lý Trung tâm soạn, Admin duyệt ([change-approval](change-approval.md)); Quản lý đơn vị không chỉnh được, vì giá áp cho toàn mạng.
+
+| Tham số ở `FarePolicies` | Mặc định |
+|---|---|
+| `CAP_DAY_ENABLED`, `CAP_WEEK_ENABLED` | bật |
+| `CAP_DAY_RIDES` | 3 |
+| `CAP_WEEK_RIDES` | 15 |
+
+- Thay đổi trần tuần chỉ có hiệu lực từ thứ Hai, để một tuần không dùng hai mức.
+- Công thức cố định, không cho chọn cách tính khác: mỗi cách là một thuật toán phải kiểm thử riêng.
+- Mọi con số trong tính giá đọc từ cấu hình, không gán cứng trong code.
+
 ## Tiêu chí nghiệm thu
+- Bảng ví dụ ở mục "Trần giá" ra đúng từng dòng; đổi số lượt hoặc tắt trần từ ngày hiệu lực thì áp đúng mà không sửa code.
 - Bộ test cho từng bước với các giá trị mặc định ở đặc tả mục 5.
 - Cùng một lượt, đi online hay offline đều ra cùng giá sau khi đồng bộ.
 - Đổi bảng giá có ngày hiệu lực trong tương lai không ảnh hưởng lượt trước ngày đó.

@@ -44,6 +44,7 @@ erDiagram
     FareGroups ||--o{ RouteVersions : "nhóm giá"
     FareGroups ||--o{ FareGroupPrices : "giá gốc theo kỳ"
     FareGroups |o--o{ PassPrices : "giá vé kỳ"
+    FareGroups |o--o{ Passes : "phạm vi"
     FareGroups ||--o{ FareStopBands : "bậc số trạm"
     Routes ||--o{ RouteStops : ""
     Stops ||--o{ RouteStops : ""
@@ -68,7 +69,7 @@ erDiagram
     TransportCompanies |o--o{ Devices : "sở hữu"
     TransportCompanies ||--o{ Shifts : "của đơn vị"
     Devices ||--o{ ScanLogs : "ghi"
-    Passes |o--o| WalletTransactions : "mua"
+    Passes |o--o{ WalletTransactions : "mua, hoàn"
     TransportCompanies ||--o{ ShiftAssignments : "của đơn vị"
     TransportCompanies ||--o{ PayRates : "đơn giá"
     Users ||--o{ ChangeRequests : "soạn"
@@ -131,7 +132,7 @@ erDiagram
         float lat
         float lng
         float accuracy_m
-        timestamptz recorded_at "đã chỉnh lệch giờ; xóa sau 7 ngày"
+        timestamptz recorded_at "đã chỉnh lệch giờ; xóa sau 35 ngày"
     }
     ReviewFlags {
         uuid id PK
@@ -294,13 +295,13 @@ erDiagram
     WalletTransactions {
         uuid id PK
         uuid wallet_id FK
-        string type "TOPUP | CASH_TOPUP | FARE | FARE_ADJUST_REFUND | FARE_ADJUST_CHARGE (thu lại, tính lại) | DEBT | DEBT_REPAY | COMPLAINT_REFUND | CARD_DEPOSIT | DEPOSIT_REFUND | CARD_RETURN_REFUND | PASS_PURCHASE"
+        string type "TOPUP | CASH_TOPUP | FARE | FARE_ADJUST_REFUND | FARE_ADJUST_CHARGE (thu lại, tính lại) | DEBT | DEBT_REPAY | COMPLAINT_REFUND | CARD_DEPOSIT | DEPOSIT_REFUND | CARD_RETURN_REFUND | PASS_PURCHASE | PASS_REFUND"
         int amount "âm = trừ"
         uuid scan_log_id FK
         uuid shift_id FK "giao dịch tiền mặt"
         uuid complaint_id FK
         uuid payment_order_id FK "TOPUP"
-        uuid pass_id FK "PASS_PURCHASE"
+        uuid pass_id FK "PASS_PURCHASE, PASS_REFUND"
         string idempotency_key UK
         timestamptz created_at
     }
@@ -322,8 +323,10 @@ erDiagram
         int price
         timestamptz purchased_at
         timestamptz activated_at
-        timestamptz activate_before "mua + 30 ngày"
+        timestamptz activate_before "mua + số ngày cấu hình, mặc định 30"
         timestamptz valid_until
+        uuid fare_group_id FK "chụp lại lúc mua; rỗng = không giới hạn theo nhóm giá"
+        timestamptz cancelled_at "chỉ hủy được khi chưa kích hoạt"
     }
     PassRoutes {
         uuid pass_id PK, FK
@@ -375,7 +378,7 @@ erDiagram
     PassPrices {
         uuid id PK
         string kind "DAY | WEEK | MONTH_ROUTE | MONTH_ALL"
-        uuid fare_group_id FK "chỉ MONTH_ROUTE: theo nhóm giá của tuyến"
+        uuid fare_group_id FK "MONTH_ROUTE: nhóm giá của tuyến; loại khác: rỗng = mọi tuyến, có = chỉ tuyến của nhóm"
         int price
         date valid_from
         date valid_to
@@ -399,7 +402,7 @@ erDiagram
     }
     FarePolicies {
         uuid id PK
-        string key "TRANSFER_MINUTES | CAP_DAY_RIDES | CAP_WEEK_RIDES | STUDENT_PERCENT | CARD_DEPOSIT | MIN_TOPUP | REFUND_APPROVAL_LIMIT | CHILD_FARE | ELDERLY_FARE | INFANT_MAX_AGE | CHILD_MAX_AGE | ELDERLY_MIN_AGE | CHILD_QR_ENABLED | CHILD_DAILY_LIMIT | CHILD_NO_BALANCE_ACTION | EXIT_METHODS | EXIT_WAIT_SECONDS | EXIT_RADIUS_M | EXIT_MAX_ACCURACY_M | ..."
+        string key "TRANSFER_MINUTES | CAP_DAY_ENABLED | CAP_WEEK_ENABLED | CAP_DAY_RIDES | CAP_WEEK_RIDES | PASS_ACTIVATE_DAYS | STUDENT_PERCENT | CARD_DEPOSIT | MIN_TOPUP | REFUND_APPROVAL_LIMIT | CHILD_FARE | ELDERLY_FARE | INFANT_MAX_AGE | CHILD_MAX_AGE | ELDERLY_MIN_AGE | CHILD_QR_ENABLED | CHILD_DAILY_LIMIT | CHILD_NO_BALANCE_ACTION | EXIT_METHODS | EXIT_WAIT_SECONDS | EXIT_RADIUS_M | EXIT_MAX_ACCURACY_M | ..."
         string value
         date valid_from
         date valid_to

@@ -22,9 +22,9 @@ Quyết định: [đặc tả 8.26](../00-dac-ta-tong-quan.md). Quyền: [03-rba
 2. Quản lý Trung tâm lập hồ sơ: tên, mã số doanh nghiệp, địa chỉ, người đại diện, giấy phép, hợp đồng, tuyến → `ChangeRequests` `kind = COMPANY`.
 3. Admin duyệt ([change-approval](change-approval.md)) → đơn vị `PENDING`.
 4. Admin tạo ít nhất 2 Quản lý đơn vị và 1 IT đơn vị; họ tự đặt mật khẩu qua link.
-5. Quản lý đơn vị nhập danh sách xe; IT đơn vị thêm nhân viên và máy.
+5. Quản lý đơn vị nhập danh sách xe; IT đơn vị thêm nhân viên và máy. Khi đã có xe còn hạn phù hiệu, Quản lý đơn vị được **phân ca trước** cho các ngày nằm trong thời hạn hợp đồng (`start_date`..`end_date`), nhưng chưa mở ca được.
 6. Server tự chuyển `ACTIVE` khi: hợp đồng đã tới ngày bắt đầu, đủ người ở bước 4 đã đăng nhập, có ít nhất một xe còn hạn phù hiệu. Màn chi tiết hiện điều kiện nào còn thiếu.
-7. Từ ngày hiệu lực, tuyến trong hợp đồng thuộc đơn vị; Quản lý đơn vị phân ca được.
+7. Từ ngày hiệu lực (khi đã `ACTIVE`), nhân viên của đơn vị mới mở ca chạy được.
 
 ## Quy tắc
 - Mỗi tuyến tại một thời điểm thuộc đúng một đơn vị; không duyệt hai hợp đồng chồng ngày trên cùng tuyến.

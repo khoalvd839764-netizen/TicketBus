@@ -13,7 +13,7 @@ Quy tắc ca (một vai trò, một tuyến, một xe; nộp tiền cho Thu ngâ
 ## Ca quầy
 1. **Mở ca:** đăng nhập trên máy quầy đã đăng ký, nhập tiền mặt đầu ca (tiền lẻ để thối).
 2. **Trong ca:** mọi thu chi tiền mặt gắn `shift_id`: thu cọc, nạp tiền; chi hoàn cọc, hoàn số dư khi trả thẻ ([card-lifecycle](card-lifecycle.md)).
-3. **Kết ca:** `cash_collected` = tiền đầu ca + thu − chi + tiền nhận bàn giao từ ca khác; in phiếu kết ca, cũng không in số tiền.
+3. **Kết ca:** `cash_collected` = tiền đầu ca + thu − chi + tiền nhận bàn giao từ ca khác (không cho chi tiền mặt làm `cash_collected` âm); in phiếu kết ca, cũng không in số tiền.
 4. **Bàn giao:** cho Thu ngân ca sau, hoặc cho Quản lý đơn vị để nộp ngân hàng (việc nộp ngân hàng ngoài hệ thống).
 
 ## Bàn giao tiền (2026-12-22)
@@ -35,6 +35,7 @@ Quy tắc ca (một vai trò, một tuyến, một xe; nộp tiền cho Thu ngâ
 |---|---|
 | Mở ca khi đơn vị vận tải đang tạm ngừng | Không cho; ca đã mở thì chạy hết và đối soát bình thường ([company-onboarding](company-onboarding.md)) |
 | Mở ca khi đang có ca mở khác (cùng tài khoản) | Không cho; phải kết ca cũ |
+| Máy POS hỏng/mất giữa ca khi còn lượt chưa đồng bộ | Không thể kết ca trên POS; Quản lý đơn vị **đóng ca cưỡng bức** trên Web Admin (bắt buộc ghi lý do, ghi `AuditLogs`), ca chuyển thẳng `DISCREPANCY` để đối soát tay và nhân viên mở được ca mới trên máy dự phòng |
 | Máy POS hết pin giữa ca | Ca vẫn `OPEN`; mở lại máy thì tiếp tục ca cũ |
 | Kết ca khi còn lượt chưa đồng bộ | Không cho, POS báo số lượt còn lại |
 | Nhập nhầm `cash_received` | Không sửa; ca thành `DISCREPANCY`, Quản lý đơn vị ghi lý do kèm số đúng, có audit log |

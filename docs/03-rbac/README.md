@@ -40,7 +40,7 @@ Nguồn chuẩn về vai trò và lý do: [../00-dac-ta-tong-quan.md – mục 3
 | Sinh ca, phân ca tuần, điều độ trong ngày, đơn giá lương | | | | | ✓ | xem | |
 | Lập hồ sơ, hợp đồng, tạm ngừng, chấm dứt đơn vị vận tải | | | | | | ✓ | duyệt |
 | Danh sách xe, phù hiệu của đơn vị | | | | xem | ✓ | xem | |
-| Xử lý ca lệch tiền | | | | | ✓ | xem | |
+| Xử lý ca lệch tiền, đóng ca cưỡng bức khi POS hỏng/mất | | | | | ✓ | xem | |
 | Lịch chạy, ngưỡng phân ca | | | | | | ✓ | |
 | Duyệt hồ sơ ưu đãi, Blacklist, nợ, khiếu nại | | | | | | ✓ | |
 | Xem xét lượt và máy POS nghi vấn | | | | | | ✓ | |

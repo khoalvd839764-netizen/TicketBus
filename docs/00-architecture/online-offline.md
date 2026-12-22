@@ -47,10 +47,12 @@ Trạng thái: đã chốt (2026-12-16); đổi sang mô hình "Ghi nhận khi o
 **Server xử lý:** tính đủ 6 bước như lượt online, trừ ví; thiếu tiền thì ghi nợ và đưa vào blacklist lý do nợ; bản ghi gốc không sửa. Lượt quẹt xuống (đầu đọc cửa ra) có chuỗi băm riêng của đầu đọc; server ghép với lượt lên rồi ghi bút toán hoàn chênh ([fare-calculation](../04-functions/fare-calculation.md)). Lượt xuống về trước lượt lên (máy cầm tay chưa đồng bộ) thì chờ, ghép khi lượt lên tới.
 
 ## Ghi nhận khi offline
-- **POS offline cho Xanh ("Đã ghi nhận")** khi: QR có chữ ký thiết bị hợp lệ (chứng chỉ do server ký, không bị thu hồi, timestamp trong 90 giây) hoặc thẻ NFC có mã thẻ đã đăng ký; không có trong blacklist; chưa quẹt trong chuyến này. POS không biết số dư, không tính giá.
+- **POS offline cho Xanh ("Đã ghi nhận")** khi: QR có chữ ký thiết bị hợp lệ (chứng chỉ do server ký, không bị thu hồi, timestamp trong 90 giây) hoặc đọc được mã thẻ NFC (không kiểm được thẻ đã đăng ký hay chưa, vì POS không tải danh sách thẻ); không có trong blacklist; chưa quẹt trong chuyến này. POS không biết số dư, không tính giá.
 - **Khi đồng bộ:** server tính giá, trừ ví. Thiếu tiền → ghi nợ, blacklist lý do nợ, Đỏ mọi nơi đến khi trả ([đặc tả 8.12](../00-dac-ta-tong-quan.md)).
 - **Chữ ký QR vẫn bắt buộc:** QR chỉ ghi số tài khoản thì ai cũng tạo được QR mang tài khoản người khác; danh tính chỉ có nghĩa khi QR được ký bằng khóa trong máy chủ tài khoản.
 - **Rủi ro chấp nhận:**
+  - Thẻ NFC chưa đăng ký vẫn đi được khi mất mạng; server không trừ được ai nên ghi thất thu.
+  - Tài khoản chỉ cần số điện thoại, nên có người tạo số khác để bỏ nợ.
   - Khách hết tiền (kể cả 0đ) vẫn đi được trong lúc mất mạng, sau đó bị ghi nợ. Không tải số dư xuống POS (lộ thông tin, dữ liệu cũ).
   - QR chụp màn hình dùng trên xe khác trong 90 giây: cả hai lượt đều trừ vào chủ tài khoản; server đánh dấu nghi vấn.
   - Thẻ bị sao chép: lượt của thẻ giả trừ vào chủ thẻ; server phát hiện khi một thẻ quẹt trên hai xe quá gần nhau về thời gian, khóa thẻ, hoàn tiền cho chủ thẻ sau điều tra.

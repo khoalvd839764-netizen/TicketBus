@@ -8,7 +8,7 @@ Tính năng: F1, F5 · Gói: P03, P08, P10 (máy quầy: P09) · Trạng thái: 
 `PENDING` (chờ duyệt) → `ACTIVE` (dùng được) → `REVOKED` (đã thu hồi). Không duyệt thì `REJECTED`. Yêu cầu chờ quá 24 giờ thì tự hết hiệu lực (mặc định, chỉnh được), lần đăng nhập sau tạo yêu cầu mới.
 
 ## Máy mới
-**Cách 1, chuẩn bị trước (nên dùng khi nhận máy về):** IT đơn vị đăng nhập App Soát vé hoặc App Quầy trên máy đó một lần, đặt tên → máy `ACTIVE` ngay, app tự đăng xuất IT. IT không mở ca được.
+**Cách 1, chuẩn bị trước (quy trình chuẩn khi nhận máy và chuẩn bị máy dự phòng, vì ca đầu chạy từ 4h30–5h sáng trước giờ IT trực):** IT đơn vị đăng nhập App Soát vé hoặc App Quầy trên máy đó một lần, đặt tên → máy `ACTIVE` ngay, app tự đăng xuất IT. IT không mở ca được.
 
 **Cách 2, nhân viên đăng nhập trên máy lạ:**
 1. App sinh cặp khóa ECDSA P-256 trong Android Keystore, gửi khóa công khai kèm tài khoản, mật khẩu.

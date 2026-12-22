@@ -2,7 +2,7 @@
 
 Thuộc: P08 · Cần trước: FE00, FE01 · Quy tắc chung: [README](README.md)
 
-- Khung (28 khung, đủ trang POS): A1–A5 · B1–B6 · C1–C5 · D1–D5 · E1–E3 · F1–F4. C2, E2 (trẻ em) và B5 (lịch trình chuyến) chạy bản giả lập tới khi có BE07, BE09.
+- Khung (28 khung, đủ trang POS): A1–A5 · B1–B6 · C1–C5 · D1–D5 · E1–E3 · F1–F4. C2, E2 (trẻ em) và B5 (lịch trình chuyến) chạy bản giả lập tới khi có BE13, BE09.
 - Thêm màn "Máy chờ duyệt" ([device-enrollment](../../docs/04-functions/device-enrollment.md), chi tiết ở [.temp/chinh-figma.md](../../.temp/chinh-figma.md) mục 5); Figma chưa vẽ, dựng theo A4.
 - Biên lai (D4) và phiếu kết ca (F4) hiện trên màn hình, không cần máy in; D5 mở bằng công tắc giả lập ở bản dev.
 - Quét QR và CCCD bằng camera thật; NFC dùng nút giả lập, code đọc thẻ thật ở [FE05](FE05-khoa-thiet-bi-qr-that.md).

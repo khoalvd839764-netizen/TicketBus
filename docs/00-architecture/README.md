@@ -32,7 +32,7 @@ Lý do chia: [đặc tả 8.23](../00-dac-ta-tong-quan.md).
 
 **Lọc theo đơn vị:** `core` tạo đối tượng phạm vi (người, vai trò, đơn vị) từ phiên; mọi repository có dữ liệu của đơn vị bắt buộc nhận nó làm tham số. Không dùng Row-Level Security của PostgreSQL: khó gỡ lỗi, và ví dùng chung toàn hệ thống nên vẫn cần ngoại lệ (rủi ro chấp nhận: [08-security](../08-security/README.md)). `reporting` không có repository của module khác nên mọi truy vấn phải đi qua một hàm chung nhận đối tượng phạm vi; thiếu phạm vi thì báo lỗi, không trả dữ liệu. Vai trò xem toàn hệ thống cũng phải truyền phạm vi "toàn hệ thống" rõ ràng.
 
-**Việc định kỳ** ([đặc tả 8.25](../00-dac-ta-tong-quan.md)): nhắc ưu đãi HSSV sắp hết hạn, đóng đơn nghỉ quá giờ, nhắc hợp đồng và phù hiệu xe sắp hết hạn, kích hoạt đơn vị tới ngày hợp đồng, hỏi lại lệnh nạp treo, tìm dấu hiệu nghi vấn theo ngày, xóa vị trí xe quá 7 ngày.
+**Việc định kỳ** ([đặc tả 8.25](../00-dac-ta-tong-quan.md)): nhắc ưu đãi HSSV sắp hết hạn, đóng đơn nghỉ quá giờ, nhắc hợp đồng và phù hiệu xe sắp hết hạn, kích hoạt đơn vị tới ngày hợp đồng, hỏi lại lệnh nạp treo, tìm dấu hiệu nghi vấn theo ngày, xóa vị trí xe quá 35 ngày.
 
 **Tệp ảnh** (giấy tờ HSSV, giấy phép và hợp đồng đơn vị vận tải): lưu ở volume Docker, chỉ tải qua API có kiểm quyền. Ảnh CCCD và khuôn mặt của eKYC giả lập không lưu.
 

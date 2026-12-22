@@ -43,7 +43,7 @@ Xe là xe của lượt lên đang ghép. So theo giờ đo (đã chỉnh lệch
 - Khách đi bộ khỏi trạm khi xe còn đỗ cũng tính là đã tách: chỉ hai lần đo đầu phải ở gần trạm.
 - Trạm cuối tuyến: không cần chờ tách, vì đã đi hết tuyến nên không lợi được gì.
 - **Nguồn vị trí xe:** đầu đọc cửa ra nếu xe có (gắn cố định), không thì POS. Chỉ gửi khi có mạng, đang trong chuyến, tuyến theo số trạm có bật `APP`; 15 giây một lần. Mất mạng thì bỏ, không xếp vào hàng đợi, không vào chuỗi băm.
-- Vị trí xe giữ 7 ngày. Kết quả so (`THREE_WAY` hoặc `PHONE_ONLY`, khoảng cách tới xe) ghi vào lượt xuống để xử lý khiếu nại về sau.
+- Vị trí xe giữ 35 ngày (khớp hạn khiếu nại 30 ngày + dư 5 ngày, cấu hình được). Kết quả so (`THREE_WAY` hoặc `PHONE_ONLY`, khoảng cách tới xe) ghi vào lượt xuống để xử lý khiếu nại về sau.
 
 ## Khi có cả hai cách trong một chuyến
 Đầu đọc cửa ra được ưu tiên. Đã hoàn qua app mà sau đó đầu đọc trên cùng xe ghi nhận xuống ở trạm xa hơn → tính lại theo đầu đọc, thu lại phần hoàn thừa bằng bút toán, đánh dấu tài khoản nghi vấn.

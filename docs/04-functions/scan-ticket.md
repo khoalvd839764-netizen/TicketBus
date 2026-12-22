@@ -38,14 +38,14 @@ Quy tắc chuyển Online/Offline, ghi nhận khi offline, thẻ NFC: [online-of
    - CCCD: chỉ dùng cho người từ 60 tuổi. Đủ tuổi → Xanh, ghi lượt ngay ([age-verification](age-verification.md)); không đủ → Đỏ "Dùng thẻ, QR hoặc mua vé lẻ".
 6. Ghi sự kiện vào SQLite (kèm số thứ tự và HMAC chuỗi băm); lượt offline và "chờ xác nhận" vào hàng đợi đồng bộ ([offline-sync](offline-sync.md)).
 
-**Bán vé lẻ:** POS hiện giá vé lẻ niêm yết của tuyến (không sửa được), mặc định 1 vé, tăng được số vé cho khách đi nhóm → tiếp viên thu tiền mặt, bấm "Đã thu" → mỗi vé ghi một `ScanLogs` `method = CASH` với `receipt_no` riêng và in một biên lai. Có thể chọn số tiền khách đưa để POS tính tiền thối; số này không lưu. Ghi rồi thì không sửa hay hủy trên POS. Không trả ra Xanh/Đỏ.
+**Bán vé lẻ:** POS hiện giá vé lẻ niêm yết của tuyến (không sửa được), mặc định 1 vé, tăng được số vé cho khách đi nhóm (khi số vé > 1 hiện hộp xác nhận số lượng và tổng tiền chống bấm nhầm) → tiếp viên thu tiền mặt, bấm "Đã thu" → mỗi vé ghi một `ScanLogs` `method = CASH` với `receipt_no` riêng và in một biên lai. Có thể chọn số tiền khách đưa để POS tính tiền thối; số này không lưu. Ghi rồi thì không sửa hay hủy trên POS. Không trả ra Xanh/Đỏ.
 
-**Lượt thủ công:** chọn lý do → ghi `MANUAL_FREE`, 0đ.
+**Lượt thủ công:** chọn lý do chuẩn (vd trẻ dưới 6 tuổi, người cao tuổi xem VNeID, chuyển xe do sự cố) → ghi `MANUAL_FREE`, 0đ.
 
 **Vị trí trạm ([đặc tả 8.15](../00-dac-ta-tong-quan.md)):**
 - Bảng LED màn quét có dòng "Trạm kế · <tên> · còn N trạm"; bấm tên trạm mở màn Sơ đồ lộ trình.
 - Vị trí theo GPS (trạm gần nhất theo chiều chạy). GPS chậm thì tiếp viên bấm "Đã đến ✓": tiến 1 trạm, hiện "Đã tới <trạm> · Hoàn tác" trong 5 giây, khóa nút 2 giây chống bấm đúp. Sơ đồ lộ trình có "Lùi 1 trạm" / "Tới trạm kế".
-- Ở trạm cuối: ẩn "Đã đến", nhắc "Kết thúc chuyến" (không tự kết thúc).
+- Ở trạm cuối: ẩn "Đã đến", nhắc "Kết thúc chuyến" (không tự kết thúc). Nếu GPS thấy xe đã rời trạm cuối chạy ngược chiều mà chưa kết thúc chuyến thì bật cảnh báo nổi bật (banner + âm nhắc) để tiếp viên kết thúc chuyến ngay, không chờ mốc 3 giờ.
 - Gửi vị trí xe lên server khi có mạng để đối chiếu khách xuống: [exit-confirm](exit-confirm.md) mục "So ba vị trí".
 - Đổi trạm không tạo lượt, không vào hàng đợi; trạm hiện tại chỉ được ghi vào `stop_seq` của các lượt quét sau đó (`stop_source = MANUAL` nếu đã chỉnh tay).
 

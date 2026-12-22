@@ -2,7 +2,7 @@
 
 Sinh từ [ERD](../diagrams/erd/erd.md) bằng `python3 docs/src/build_tu_dien.py`; không sửa tay. Sai kiểu, khóa, ghi chú thì sửa ERD; sai ý nghĩa thì sửa trong script.
 
-48 bảng, 415 cột. PK: khóa chính (nhiều cột PK là khóa ghép). FK: khóa ngoại. UK: không trùng. Cột "Trống": có được để trống không.
+48 bảng, 417 cột. PK: khóa chính (nhiều cột PK là khóa ghép). FK: khóa ngoại. UK: không trùng. Cột "Trống": có được để trống không.
 
 ## Đơn vị, người, thiết bị (`identity`)
 
@@ -259,13 +259,13 @@ Sổ cái, chỉ thêm; số dư là tổng các dòng.
 |---|---|---|---|---|
 | `id` | uuid | PK | không | Khóa chính |
 | `wallet_id` | uuid | FK → `Wallets` | không | Ví |
-| `type` | text |  | không | TOPUP, CASH_TOPUP, FARE, FARE_ADJUST_REFUND, FARE_ADJUST_CHARGE (thu lại, tính lại), DEBT, DEBT_REPAY, COMPLAINT_REFUND, CARD_DEPOSIT, DEPOSIT_REFUND, CARD_RETURN_REFUND, PASS_PURCHASE |
+| `type` | text |  | không | TOPUP, CASH_TOPUP, FARE, FARE_ADJUST_REFUND, FARE_ADJUST_CHARGE (thu lại, tính lại), DEBT, DEBT_REPAY, COMPLAINT_REFUND, CARD_DEPOSIT, DEPOSIT_REFUND, CARD_RETURN_REFUND, PASS_PURCHASE, PASS_REFUND |
 | `amount` | integer |  | không | âm = trừ |
 | `scan_log_id` | uuid | FK → `ScanLogs` | có | Lượt đi |
 | `shift_id` | uuid | FK → `Shifts` | có | Ca. giao dịch tiền mặt |
 | `complaint_id` | uuid | FK → `Complaints` | có | Khiếu nại |
 | `payment_order_id` | uuid | FK → `PaymentOrders` | có | TOPUP |
-| `pass_id` | uuid | FK → `Passes` | có | Vé kỳ. PASS_PURCHASE |
+| `pass_id` | uuid | FK → `Passes` | có | Vé kỳ. PASS_PURCHASE, PASS_REFUND |
 | `idempotency_key` | text | UK | không | Mã chống ghi trùng khi gửi lại |
 | `created_at` | timestamptz |  | không | Lúc tạo |
 
@@ -309,8 +309,10 @@ Vé ngày, tuần, tháng.
 | `price` | integer |  | không | Giá lúc mua, đồng |
 | `purchased_at` | timestamptz |  | không | Lúc mua |
 | `activated_at` | timestamptz |  | có | Lúc lượt đầu tiên; rỗng = chưa dùng |
-| `activate_before` | timestamptz |  | không | mua + 30 ngày |
+| `activate_before` | timestamptz |  | không | mua + số ngày cấu hình, mặc định 30 |
 | `valid_until` | timestamptz |  | có | Hạn dùng, tính từ lúc kích hoạt |
+| `fare_group_id` | uuid | FK → `FareGroups` | có | Nhóm giá. chụp lại lúc mua; rỗng = không giới hạn theo nhóm giá |
+| `cancelled_at` | timestamptz |  | có | Lúc khách hủy, đã hoàn 100% vào ví. chỉ hủy được khi chưa kích hoạt |
 
 ### `PassRoutes`
 Tuyến mà vé kỳ được đi.
@@ -377,7 +379,7 @@ Giá bán vé ngày, tuần, tháng theo từng thời kỳ.
 |---|---|---|---|---|
 | `id` | uuid | PK | không | Khóa chính |
 | `kind` | text |  | không | Loại. DAY, WEEK, MONTH_ROUTE, MONTH_ALL |
-| `fare_group_id` | uuid | FK → `FareGroups` | có | Nhóm giá. chỉ MONTH_ROUTE: theo nhóm giá của tuyến |
+| `fare_group_id` | uuid | FK → `FareGroups` | có | Nhóm giá. MONTH_ROUTE: nhóm giá của tuyến; loại khác: rỗng = mọi tuyến, có = chỉ tuyến của nhóm |
 | `price` | integer |  | không | Giá bán, đồng |
 | `valid_from` | date |  | không | Ngày bắt đầu hiệu lực |
 | `valid_to` | date |  | có | Ngày hết hiệu lực; rỗng = chưa có hạn |
@@ -413,7 +415,7 @@ Tham số chính sách giá.
 | Cột | Kiểu | Khóa | Trống | Ý nghĩa, giá trị |
 |---|---|---|---|---|
 | `id` | uuid | PK | không | Khóa chính |
-| `key` | text |  | không | TRANSFER_MINUTES, CAP_DAY_RIDES, CAP_WEEK_RIDES, STUDENT_PERCENT, CARD_DEPOSIT, MIN_TOPUP, REFUND_APPROVAL_LIMIT, CHILD_FARE, ELDERLY_FARE, INFANT_MAX_AGE, CHILD_MAX_AGE, ELDERLY_MIN_AGE, CHILD_QR_ENABLED, CHILD_DAILY_LIMIT, CHILD_NO_BALANCE_ACTION, EXIT_METHODS, EXIT_WAIT_SECONDS, EXIT_RADIUS_M, EXIT_MAX_ACCURACY_M, ... |
+| `key` | text |  | không | TRANSFER_MINUTES, CAP_DAY_ENABLED, CAP_WEEK_ENABLED, CAP_DAY_RIDES, CAP_WEEK_RIDES, PASS_ACTIVATE_DAYS, STUDENT_PERCENT, CARD_DEPOSIT, MIN_TOPUP, REFUND_APPROVAL_LIMIT, CHILD_FARE, ELDERLY_FARE, INFANT_MAX_AGE, CHILD_MAX_AGE, ELDERLY_MIN_AGE, CHILD_QR_ENABLED, CHILD_DAILY_LIMIT, CHILD_NO_BALANCE_ACTION, EXIT_METHODS, EXIT_WAIT_SECONDS, EXIT_RADIUS_M, EXIT_MAX_ACCURACY_M, ... |
 | `value` | text |  | không | Giá trị, đọc theo `key` |
 | `valid_from` | date |  | không | Ngày bắt đầu hiệu lực |
 | `valid_to` | date |  | có | Ngày hết hiệu lực; rỗng = chưa có hạn |
@@ -581,7 +583,7 @@ Chuyến đã chạy.
 | `auto_closed` | boolean |  | không | quên bấm, tự đóng sau 3 giờ |
 
 ### `VehiclePositions`
-Vị trí xe, giữ 7 ngày.
+Vị trí xe, giữ 35 ngày.
 
 | Cột | Kiểu | Khóa | Trống | Ý nghĩa, giá trị |
 |---|---|---|---|---|
@@ -592,7 +594,7 @@ Vị trí xe, giữ 7 ngày.
 | `lat` | double precision |  | không | Vĩ độ |
 | `lng` | double precision |  | không | Kinh độ |
 | `accuracy_m` | double precision |  | có | Sai số GPS, mét |
-| `recorded_at` | timestamptz |  | không | đã chỉnh lệch giờ; xóa sau 7 ngày |
+| `recorded_at` | timestamptz |  | không | đã chỉnh lệch giờ; xóa sau 35 ngày |
 
 ### `ScanLogs`
 Từng lượt lên, xuống xe; chỉ thêm.
@@ -729,7 +731,8 @@ Nhật ký thao tác, chỉ thêm.
 | `Routes` | (`network`, `ref`) không trùng | [05-database](README.md) |
 | `RouteStops`, `ContractRoutes` | Khoảng ngày không chồng nhau trên cùng tuyến (và chiều, thứ tự) | [company-onboarding](../04-functions/company-onboarding.md) |
 | `RouteVersions`, `FareGroupPrices`, `FareStopBands`, `PassPrices`, `TimeBands`, `FarePolicies`, `PayRates` | Khoảng ngày không chồng nhau trên cùng đối tượng; bản đã tới ngày hiệu lực thì chỉ được đóng `valid_to`, không sửa giá trị | [change-approval](../04-functions/change-approval.md) |
-| `PassPrices` | `fare_group_id` bắt buộc với `MONTH_ROUTE`, rỗng với loại khác | [đặc tả mục 5](../00-dac-ta-tong-quan.md) |
+| `PassPrices` | `fare_group_id` bắt buộc với `MONTH_ROUTE`; loại khác được để trống | [đặc tả mục 5](../00-dac-ta-tong-quan.md) |
+| `Passes` | `cancelled_at` và `activated_at` không cùng có giá trị; mỗi vé tối đa một bút toán `PASS_REFUND` | [đặc tả mục 5](../00-dac-ta-tong-quan.md) |
 | `Shifts` | Mỗi người tối đa một ca `OPEN`; `received_by` khác `user_id`; `resolved_by` khác `received_by` và `user_id` | [shift-reconciliation](../04-functions/shift-reconciliation.md) |
 | `ShiftAssignments` | Mỗi xe, mỗi khung giờ đúng một `pos_holder` | [staff-app](../04-functions/staff-app.md) |
 | `ScanLogs` | (`device_id`, `device_seq`) không trùng; chỉ `matched_on_id` được sửa | [offline-sync](../04-functions/offline-sync.md) |

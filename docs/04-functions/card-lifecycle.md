@@ -47,7 +47,7 @@ Thẻ tự hỏng (chip không đọc được), không do khách:
 ## Trả thẻ
 Chỉ chủ thẻ được trả; người quản lý hộ không trả thẻ lấy tiền được.
 1. Áp thẻ → server tính: hoàn cọc (nếu thẻ còn đọc/ghi được) + số dư sổ cái − nợ. Chờ đồng bộ lượt offline còn treo: nếu có POS chưa đồng bộ lượt của thẻ trong 24 giờ qua thì vẫn trả, phần chênh về sau ghi nợ vào tài khoản.
-2. Ghi `DEPOSIT_REFUND`, `CARD_RETURN_REFUND`; thẻ sang `RETURNED`, đưa vào blacklist; quầy chi tiền mặt theo ca.
+2. Ghi `DEPOSIT_REFUND`, `CARD_RETURN_REFUND`; thẻ sang `RETURNED`, đưa vào blacklist; quầy chi tiền mặt theo ca. **Không cho chi tiền mặt** nếu tổng hoàn vượt quỹ hiện có của ca quầy (`cash_collected` không được âm) hoặc vượt hạn mức hoàn tiền mặt tại quầy (mặc định 200.000đ, cấu hình được; phần vượt hơn hướng dẫn khách nhận chi trả qua Trung tâm).
 3. Thẻ hỏng do khách: không hoàn cọc, vẫn hoàn số dư.
 
 ## Trường hợp lỗi
@@ -55,6 +55,7 @@ Chỉ chủ thẻ được trả; người quản lý hộ không trả thẻ l�
 |---|---|
 | Mã thẻ đã gắn tài khoản khác | Từ chối phát hành, báo nhân viên quầy |
 | Gửi lại thao tác do mạng chập | Cùng mã thao tác, server không thu tiền lần hai |
+| Số tiền hoàn khi trả thẻ vượt quỹ ca hoặc hạn mức hoàn tiền mặt | Chặn chi âm quỹ; hoàn tiền mặt trong hạn mức tại quầy, phần vượt chuyển quy trình chi trả của Trung tâm |
 | Mất mạng ở quầy | Khóa mọi thao tác dính tới tiền, chỉ hiện thông báo |
 
 ## Tiêu chí nghiệm thu (khi có code)

@@ -32,7 +32,7 @@ Quyết định và phạm vi code: [đặc tả 8.16](../00-dac-ta-tong-quan.md
 ## 5. Điều độ hôm nay (Quản lý đơn vị)
 - Bảng ca trong ngày: nhân viên, xe, tuyến, trạng thái (Chưa mở / Đang chạy / Đã kết).
 - Đánh dấu vắng, hoặc duyệt đơn xin nghỉ ([staff-app](staff-app.md)) → gợi ý người thay (cùng vai trò, rảnh trong khung giờ, không vi phạm ràng buộc cứng) → chọn → ca đổi người. Chỉ đổi được ca chưa mở.
-- Xe hỏng khi ca đang chạy → không sửa ca đang mở: tiếp viên kết ca (khi hàng đợi đã đồng bộ), Quản lý đơn vị tạo ca mới trên xe thay thế cho các chuyến còn lại.
+- Xe hỏng khi ca đang chạy → không sửa ca đang mở: tiếp viên kết ca (khi hàng đợi đã đồng bộ; nếu máy POS cũng hỏng thì Quản lý đơn vị đóng ca cưỡng bức theo [shift-reconciliation](shift-reconciliation.md)), Quản lý đơn vị tạo ca mới trên xe thay thế cho các chuyến còn lại. Khách chuyển từ xe hỏng sang xe thay thế được tiếp viên ghi `MANUAL_FREE` lý do "Chuyển xe do sự cố" để không mất tiền hai lần.
 - POS nhận phân công mới ở lần đăng nhập sau. Mọi thay đổi ghi audit log.
 
 ## 6. Kế hoạch so với thực tế

@@ -1,6 +1,6 @@
 # Ghi chú chỉnh Figma
 
-File: [TicketBus – UI/UX Template](https://www.figma.com/design/XssakBYje1HdOi2Yp0UaGt). Ghi ngày 2026-12-22, làm xong mục nào thì đánh dấu mục đó. **Đã vẽ xong ngày 2026-12-22**, còn 2 việc kiểm ở mục 4 và phần thêm ở mục 5, 6, 7. Mã khung mới: `docs/07-ui-ux/README.md`.
+File: [TicketBus – UI/UX Template](https://www.figma.com/design/XssakBYje1HdOi2Yp0UaGt). Ghi ngày 2026-12-22, làm xong mục nào thì đánh dấu mục đó. **Đã vẽ xong ngày 2026-12-22**, còn 2 việc kiểm ở mục 4 và phần thêm ở mục 5 đến 8. Mã khung mới: `docs/07-ui-ux/README.md`.
 
 Vì sao phải chỉnh: quyền vừa chốt lại (`docs/03-rbac/README.md` mục "Quy tắc") và thêm phần đơn vị vận tải, xe. Giữ kiểu "Kính trước", dùng component có sẵn ở trang `03 · Components`.
 
@@ -91,6 +91,12 @@ Quy tắc: `docs/04-functions/exit-confirm.md` mục "So ba vị trí".
 
 Quy tắc: `docs/04-functions/scan-ticket.md` mục "Hướng dẫn đưa mã vào camera".
 - [ ] **B1, B2 (POS) và P2 (đầu đọc):** khung ngắm, chỗ cho một câu nhắc; ở P2 chữ to. Khung bám màu trắng.
+
+## 8. eKYC không bắt buộc, hủy vé kỳ, chỉnh trần (thêm 2026-12-22, chưa vẽ)
+
+- [ ] **G2:** nối thẳng sang H1. G3, G5, G6 mở từ phần ưu đãi trong Tài khoản, thêm nút "Để sau".
+- [ ] **K3:** vé chưa kích hoạt có nút "Hủy vé, hoàn vào ví" và hộp xác nhận.
+- [ ] **AB3:** công tắc bật/tắt và ô số lượt cho trần ngày, trần tuần. **AB2:** giá vé kỳ, phạm vi (mọi tuyến hoặc một nhóm giá).
 
 ## Đã xong
 - [x] **AE6 Đối soát, chờ nộp:** bỏ cột "Phải nộp".
