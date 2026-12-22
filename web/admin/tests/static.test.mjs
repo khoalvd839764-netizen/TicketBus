@@ -1,0 +1,59 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import test from "node:test";
+
+const src = path.resolve(process.cwd(), "src");
+const tokensCss = path.resolve(process.cwd(), "../../packages/tokens/src/tokens.css");
+
+const files = (dir) =>
+  fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
+    const full = path.join(dir, e.name);
+    return e.isDirectory() ? files(full) : [full];
+  });
+const read = (file) => fs.readFileSync(file, "utf8");
+
+test("mọi var(--x) trong src đều được định nghĩa ở tokens.css hoặc index.css", () => {
+  const defined = new Set(
+    [tokensCss, path.join(src, "index.css")].flatMap((f) =>
+      [...read(f).matchAll(/(--[\w-]+)\s*:/g)].map((m) => m[1]),
+    ),
+  );
+  const missing = files(src).flatMap((f) =>
+    [...read(f).matchAll(/var\(\s*(--[\w-]+)/g)]
+      .filter((m) => !defined.has(m[1]))
+      .map((m) => `${path.relative(src, f)}: ${m[1]}`),
+  );
+  assert.deepEqual(missing, []);
+});
+
+test("index.css không định nghĩa biến bí danh của token", () => {
+  assert.equal(
+    /--[\w-]+\s*:\s*var\(--(mau|nhan|font|cach|bo|vien)-/.test(read(path.join(src, "index.css"))),
+    false,
+  );
+});
+
+test("không gõ thẳng mã màu trong src", () => {
+  const hits = files(src).filter((f) =>
+    /#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b|rgba?\(\s*\d/.test(read(f)),
+  );
+  assert.deepEqual(
+    hits
+      .map((f) => path.relative(src, f))
+      .filter((f) => f !== "index.css" || /#[0-9a-fA-F]{3}/.test(read(path.join(src, f)))),
+    [],
+  );
+});
+
+test("không dùng localStorage, sessionStorage", () => {
+  for (const f of files(src))
+    assert.equal(/\b(localStorage|sessionStorage)\b/.test(read(f)), false, f);
+});
+
+test("màn không tự gọi fetch, không nhập thẳng bản giả lập", () => {
+  for (const f of files(src)) {
+    assert.equal(/\bfetch\(/.test(read(f)), false, f);
+    assert.equal(/api-client\/src\/mock/.test(read(f)), false, f);
+  }
+});

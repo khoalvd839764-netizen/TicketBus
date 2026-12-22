@@ -1,0 +1,275 @@
+import React, { useEffect, useRef, useState } from "react";
+import { AlertBanner, Button, FormField } from "../components";
+import { AuthShell } from "../features/auth/AuthShell";
+import { useAuth } from "../features/auth/AuthContext";
+import { useAsyncAction } from "../features/auth/useAsyncAction";
+import { errorText } from "../features/errors";
+import { formatCountdown } from "../features/format";
+
+const RESEND_AFTER_S = 60;
+const EMPTY_OTP = ["", "", "", "", "", ""];
+
+export function LoginPage({
+  onNavigate,
+  onAuthenticated,
+}: {
+  onNavigate: (path: string) => void;
+  onAuthenticated: () => void;
+}) {
+  const { loginStep, sessionExpired, lastUsername, lastSessionHint, clearSessionExpired } =
+    useAuth();
+  const { busy, run } = useAsyncAction();
+
+  const [username, setUsername] = useState(lastUsername);
+  const [password, setPassword] = useState("");
+  const [challengeId, setChallengeId] = useState<string | null>(null);
+  const [digits, setDigits] = useState(EMPTY_OTP);
+  const [devOtp, setDevOtp] = useState<string | null>(null);
+  const [countdown, setCountdown] = useState(0);
+  const [lockedAccount, setLockedAccount] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const otpRefs = useRef<Array<HTMLInputElement | null>>([]);
+
+  useEffect(() => {
+    if (countdown <= 0) return;
+    const t = setTimeout(() => setCountdown(countdown - 1), 1000);
+    return () => clearTimeout(t);
+  }, [countdown]);
+
+  useEffect(() => {
+    if (challengeId) otpRefs.current[0]?.focus();
+  }, [challengeId]);
+
+  function fail(err: unknown, fallback: string) {
+    if ((err as { problem?: { code?: string } })?.problem?.code === "ACCOUNT_NOT_ACTIVE") {
+      setLockedAccount(username.trim());
+      return;
+    }
+    setError(errorText(err, fallback));
+  }
+
+  async function sendCredentials() {
+    setError(null);
+    await run(async () => {
+      try {
+        const res = await loginStep(username.trim(), password);
+        if ("otp_required" in res) {
+          setChallengeId(res.challenge_id);
+          setDevOtp(res.dev_otp ?? null);
+          setCountdown(Math.min(RESEND_AFTER_S, res.expires_in || RESEND_AFTER_S));
+          setDigits(EMPTY_OTP);
+        } else {
+          onAuthenticated();
+        }
+      } catch (err) {
+        fail(err, "Không đăng nhập được. Vui lòng thử lại.");
+      }
+    });
+  }
+
+  function submitCredentials(e: React.FormEvent) {
+    e.preventDefault();
+    void sendCredentials();
+  }
+
+  async function submitOtp(e: React.FormEvent) {
+    e.preventDefault();
+    if (!challengeId) return;
+    const code = digits.join("");
+    if (code.length !== 6) {
+      setError("Vui lòng nhập đủ 6 chữ số.");
+      return;
+    }
+    setError(null);
+    await run(async () => {
+      try {
+        const res = await loginStep(username.trim(), password, code, challengeId);
+        if (!("otp_required" in res)) onAuthenticated();
+      } catch (err) {
+        fail(err, "Không xác nhận được mã.");
+      }
+    });
+  }
+
+  /** Nhận cả dán nguyên 6 số vào một ô. */
+  function changeDigit(idx: number, raw: string) {
+    const clean = raw.replace(/\D/g, "");
+    const next = [...digits];
+    if (clean.length > 1) {
+      for (let i = 0; i < clean.length && idx + i < 6; i++) next[idx + i] = clean[i];
+      otpRefs.current[Math.min(5, idx + clean.length - 1)]?.focus();
+    } else {
+      next[idx] = clean;
+      if (clean && idx < 5) otpRefs.current[idx + 1]?.focus();
+    }
+    setDigits(next);
+  }
+
+  if (lockedAccount) {
+    return (
+      <AuthShell>
+        <h1 className="tb-auth-title">Tài khoản đang bị khóa</h1>
+        <p className="tb-auth-subtitle">Tài khoản {lockedAccount} không đăng nhập được</p>
+        <AlertBanner tone="warn">
+          Quản lý và IT đơn vị: liên hệ Admin của Trung tâm để mở khóa.
+        </AlertBanner>
+        <Button
+          variant="secondary"
+          size="lg"
+          fullWidth
+          autoFocus
+          onClick={() => {
+            setLockedAccount(null);
+            setChallengeId(null);
+            setPassword("");
+            setError(null);
+            clearSessionExpired();
+          }}
+        >
+          Quay lại đăng nhập
+        </Button>
+      </AuthShell>
+    );
+  }
+
+  if (challengeId) {
+    return (
+      <AuthShell>
+        <h1 className="tb-auth-title">Nhập mã xác nhận</h1>
+        <p className="tb-auth-subtitle">Đã gửi mã 6 số đến số điện thoại đã đăng ký</p>
+        <form onSubmit={submitOtp}>
+          <div className="tb-otp-row" role="group" aria-label="Mã xác nhận 6 chữ số">
+            {digits.map((digit, idx) => (
+              <input
+                key={idx}
+                ref={(el) => {
+                  otpRefs.current[idx] = el;
+                }}
+                inputMode="numeric"
+                autoComplete={idx === 0 ? "one-time-code" : "off"}
+                aria-label={`Chữ số thứ ${idx + 1}`}
+                className="tb-otp-box"
+                value={digit}
+                onChange={(e) => changeDigit(idx, e.target.value)}
+                onFocus={(e) => e.target.select()}
+                onKeyDown={(e) => {
+                  if (e.key === "Backspace" && !digits[idx] && idx > 0)
+                    otpRefs.current[idx - 1]?.focus();
+                }}
+              />
+            ))}
+          </div>
+          <p className="tb-auth-link tb-muted">
+            {countdown > 0 ? (
+              `Gửi lại mã sau ${formatCountdown(countdown)}`
+            ) : (
+              <Button variant="link" disabled={busy} onClick={() => void sendCredentials()}>
+                Gửi lại mã
+              </Button>
+            )}
+            {devOtp ? ` · Mã môi trường dev: ${devOtp}` : ""}
+          </p>
+          {error ? <AlertBanner tone="error">{error}</AlertBanner> : null}
+          <div className="tb-stack">
+            <Button type="submit" size="lg" fullWidth disabled={busy}>
+              {busy ? "Đang xác nhận..." : "Xác nhận"}
+            </Button>
+            <Button
+              variant="secondary"
+              size="lg"
+              fullWidth
+              disabled={busy}
+              onClick={() => {
+                setChallengeId(null);
+                setDevOtp(null);
+                setError(null);
+              }}
+            >
+              Quay lại
+            </Button>
+          </div>
+        </form>
+      </AuthShell>
+    );
+  }
+
+  const passwordField = (
+    <FormField id="login-password" label="Mật khẩu">
+      <input
+        id="login-password"
+        type="password"
+        className="tb-input"
+        value={password}
+        onChange={(e) => setPassword(e.target.value)}
+        autoComplete="current-password"
+        required
+      />
+    </FormField>
+  );
+
+  if (sessionExpired) {
+    return (
+      <AuthShell>
+        <h1 className="tb-auth-title">Phiên làm việc đã hết</h1>
+        <p className="tb-auth-subtitle">
+          {lastSessionHint ?? "Vui lòng đăng nhập lại tài khoản của bạn"}
+        </p>
+        <AlertBanner tone="warn">Phiên tự hết sau 8 giờ. Đăng nhập lại để làm tiếp.</AlertBanner>
+        <form onSubmit={submitCredentials}>
+          {passwordField}
+          {error ? <AlertBanner tone="error">{error}</AlertBanner> : null}
+          <div className="tb-stack">
+            <Button type="submit" size="lg" fullWidth disabled={busy || !username}>
+              {busy ? "Đang đăng nhập..." : "Đăng nhập lại"}
+            </Button>
+            <Button
+              variant="secondary"
+              size="lg"
+              fullWidth
+              onClick={() => {
+                clearSessionExpired();
+                setUsername("");
+                setPassword("");
+                setError(null);
+              }}
+            >
+              Dùng tài khoản khác
+            </Button>
+          </div>
+        </form>
+      </AuthShell>
+    );
+  }
+
+  return (
+    <AuthShell>
+      <h1 className="tb-auth-title">Đăng nhập</h1>
+      <p className="tb-auth-subtitle">Dành cho quản lý, IT và Admin</p>
+      <form onSubmit={submitCredentials}>
+        <FormField id="login-username" label="Tài khoản">
+          <input
+            id="login-username"
+            className="tb-input"
+            value={username}
+            onChange={(e) => setUsername(e.target.value)}
+            autoComplete="username"
+            required
+          />
+        </FormField>
+        {passwordField}
+        <div className="tb-auth-link">
+          <Button variant="link" onClick={() => onNavigate("/forgot-password")}>
+            Quên mật khẩu
+          </Button>
+        </div>
+        {error ? <AlertBanner tone="error">{error}</AlertBanner> : null}
+        <Button type="submit" size="lg" fullWidth disabled={busy}>
+          {busy ? "Đang kiểm tra..." : "Tiếp tục"}
+        </Button>
+        <p className="tb-auth-note">
+          Nhân viên xe và thu ngân đăng nhập trên máy POS, máy quầy hoặc App Nhân viên.
+        </p>
+      </form>
+    </AuthShell>
+  );
+}

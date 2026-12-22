@@ -1,0 +1,108 @@
+import type { PrimaryRole } from "./roles";
+
+export const AREA_OF: Record<PrimaryRole, string> = {
+  ADMIN: "/admin",
+  MANAGER_CENTER: "/center",
+  MANAGER_COMPANY: "/company",
+  IT: "/it",
+};
+
+const SHARED = ["/", "/login", "/forgot-password", "/session-confirm", "/wrong-company"];
+
+/** So theo cả đoạn đường dẫn: "/administrator" không thuộc khu "/admin". */
+const inArea = (pathname: string, area: string) =>
+  pathname === area || pathname.startsWith(`${area}/`);
+
+export function canAccessPath(role: PrimaryRole, pathname: string): boolean {
+  return SHARED.includes(pathname) || inArea(pathname, AREA_OF[role]);
+}
+
+export type PageName =
+  | "admin-users"
+  | "admin-user-form"
+  | "admin-sessions"
+  | "it-staff"
+  | "it-staff-form"
+  | "it-offboard"
+  | "it-devices"
+  | "it-devices-pending"
+  | "it-device-approve"
+  | "it-device-revoke"
+  | "it-sessions"
+  | "company-schedule"
+  | "company-staff"
+  | "company-staff-detail"
+  | "company-staff-lock"
+  | "company-devices"
+  | "company-device-approve"
+  | "company-device-revoke"
+  | "center-staff"
+  | "center-devices";
+
+export type Route =
+  | { kind: "page"; page: PageName; id: string | null }
+  | { kind: "redirect"; to: string }
+  | { kind: "forbidden" }
+  | { kind: "not-found" };
+
+/** `:id` là một đoạn bất kỳ; dòng đứng trước được thử trước. */
+const PAGES: Record<PrimaryRole, Array<[string, PageName]>> = {
+  ADMIN: [
+    ["/admin/users", "admin-users"],
+    ["/admin/users/new", "admin-user-form"],
+    ["/admin/users/:id", "admin-user-form"],
+    ["/admin/sessions", "admin-sessions"],
+  ],
+  IT: [
+    ["/it/staff", "it-staff"],
+    ["/it/staff/new", "it-staff-form"],
+    ["/it/staff/:id/offboard", "it-offboard"],
+    ["/it/staff/:id", "it-staff-form"],
+    ["/it/devices", "it-devices"],
+    ["/it/devices/pending", "it-devices-pending"],
+    ["/it/devices/:id/approve", "it-device-approve"],
+    ["/it/devices/:id/revoke", "it-device-revoke"],
+    ["/it/sessions", "it-sessions"],
+  ],
+  MANAGER_COMPANY: [
+    ["/company/schedule", "company-schedule"],
+    ["/company/staff", "company-staff"],
+    ["/company/staff/:id/lock", "company-staff-lock"],
+    ["/company/staff/:id", "company-staff-detail"],
+    ["/company/devices", "company-devices"],
+    ["/company/devices/:id/approve", "company-device-approve"],
+    ["/company/devices/:id/revoke", "company-device-revoke"],
+  ],
+  MANAGER_CENTER: [
+    ["/center/staff", "center-staff"],
+    ["/center/devices", "center-devices"],
+  ],
+};
+
+export function resolveRoute(role: PrimaryRole, pathname: string, defaultPath: string): Route {
+  const path = pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
+  if (path === "/" || path === "/login" || path === "/forgot-password" || path === AREA_OF[role]) {
+    return { kind: "redirect", to: defaultPath };
+  }
+  if (!canAccessPath(role, path)) {
+    const otherArea = Object.values(AREA_OF).some((area) => inArea(path, area));
+    return otherArea ? { kind: "forbidden" } : { kind: "not-found" };
+  }
+  const parts = path.split("/");
+  for (const [pattern, page] of PAGES[role]) {
+    const expected = pattern.split("/");
+    if (expected.length !== parts.length) continue;
+    if (!expected.every((seg, i) => (seg === ":id" ? parts[i] !== "" : seg === parts[i]))) continue;
+    const at = expected.indexOf(":id");
+    return { kind: "page", page, id: at < 0 ? null : safeDecode(parts[at]) };
+  }
+  return { kind: "not-found" };
+}
+
+function safeDecode(value: string): string {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+}

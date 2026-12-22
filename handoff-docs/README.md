@@ -44,7 +44,7 @@ Backend và frontend cùng theo hợp đồng API ở `FE01` (mốc 1) và `FE08
 | [FE03](frontend/FE03-app-soat-ve-giao-dien.md) | App Soát vé, giao diện | 1 | P08 | FE00, FE01 | chưa làm | |
 | [FE04](frontend/FE04-app-soat-ve-sqlite-mat-mang.md) | App Soát vé, SQLite và chạy khi mất mạng | 1 | P08 | FE03 | chưa làm | |
 | [FE05](frontend/FE05-khoa-thiet-bi-qr-that.md) | Khóa thiết bị, mã QR ký thật và code NFC | 1 | P07, P08 | FE02, FE04, BE01 | chưa làm | |
-| [FE06](frontend/FE06-web-admin-khung-tai-khoan-thiet-bi.md) | Web Admin: khung, đăng nhập, tài khoản, thiết bị, phân ca | 1 | P10 | FE00, FE01 | chưa làm | |
+| [FE06](frontend/FE06-web-admin-khung-tai-khoan-thiet-bi.md) | Web Admin: khung, đăng nhập, tài khoản, thiết bị, phân ca | 1 | P10 | FE00, FE01 | xong | |
 | [FE07](frontend/FE07-web-admin-doi-soat-bao-cao-loi.md) | Web Admin: đối soát, chặn, nợ, nghi vấn và báo cáo lõi | 1 | P10 | FE06 | chưa làm | |
 | [FE08](frontend/FE08-api-moc-2-app-hanh-khach-mo-rong.md) | Hợp đồng API Mốc 2–3 và App Hành khách mở rộng | 2 | P01, P07, P08 | FE02, FE04 | chưa làm | |
 | [FE09](frontend/FE09-web-admin-gia-tuyen-duyet-khieu-nai.md) | Web Admin: giá, tuyến, duyệt và khiếu nại | 2 | P10 | FE07, FE08 | chưa làm | |
@@ -56,7 +56,7 @@ Backend và frontend cùng theo hợp đồng API ở `FE01` (mốc 1) và `FE08
 | Gói | Việc | Mốc | Thuộc | Cần trước | Trạng thái | Đang giữ |
 |---|---|---|---|---|---|---|
 | [BE00](backend/BE00-khung-dang-nhap-tai-khoan.md) | Khung backend, gateway, đăng nhập, phiên và tài khoản | 1 | P02, P03 | DB01 | xong | |
-| [BE01](backend/BE01-thiet-bi-qr-tuyen-tram.md) | Chứng chỉ thiết bị, QR động và tuyến/trạm | 1 | P03, P06 | BE00 | chưa làm | |
+| [BE01](backend/BE01-thiet-bi-qr-tuyen-tram.md) | Chứng chỉ thiết bị, QR động và tuyến/trạm | 1 | P03, P06 | BE00 | chờ review | chờ máy thật (chữ ký Keystore) |
 | [BE02](backend/BE02-vi-so-cai-tinh-gia-co-ban.md) | Ví, sổ cái, nạp tiền giả lập và tính giá cơ bản | 1 | P04 | BE01 | chưa làm | |
 | [BE03](backend/BE03-ca-chuyen-quet-online.md) | Phân ca, mở ca, chuyến, quét online và bán vé lẻ | 1 | P05 | BE01, BE02 | chưa làm | |
 | [BE04](backend/BE04-dong-bo-offline.md) | Đồng bộ lượt offline | 1 | P05 | BE03 | chưa làm | |

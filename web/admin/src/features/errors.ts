@@ -1,0 +1,54 @@
+const MESSAGES: Record<string, string> = {
+  INVALID_CREDENTIALS: "Tài khoản hoặc mật khẩu không đúng.",
+  ACCOUNT_NOT_ACTIVE: "Tài khoản đang bị khóa hoặc chờ xác nhận, chưa đăng nhập được.",
+  CLIENT_ROLE_MISMATCH:
+    "Nhân viên xe và thu ngân đăng nhập trên máy POS, máy quầy hoặc App Nhân viên.",
+  OTP_INVALID: "Mã xác nhận không còn hiệu lực. Hãy yêu cầu mã mới.",
+  OTP_USED: "Mã xác nhận đã được dùng. Hãy yêu cầu mã mới.",
+  OTP_EXPIRED: "Mã xác nhận đã hết hạn. Hãy yêu cầu mã mới.",
+  OTP_WRONG: "Mã xác nhận không đúng.",
+  OTP_MAX_ATTEMPTS: "Nhập sai quá số lần cho phép. Hãy yêu cầu mã mới.",
+  RATE_LIMITED: "Bạn thao tác quá nhanh, vui lòng thử lại sau.",
+  FORBIDDEN: "Bạn không có quyền thực hiện thao tác này.",
+  NOT_FOUND: "Không tìm thấy bản ghi.",
+  VALIDATION_ERROR: "Dữ liệu nhập chưa hợp lệ. Vui lòng kiểm tra lại.",
+  SELF_APPROVAL_FORBIDDEN: "Bạn không thể tự xác nhận tài khoản hoặc đề nghị do chính mình tạo.",
+  SELF_ACTION_FORBIDDEN: "Bạn không thể tự khóa, tự cho nghỉ hoặc tự đổi vai trò của mình.",
+  PHONE_IN_OTHER_COMPANY:
+    "Số này đang thuộc đơn vị khác. Đơn vị cũ phải cho nghỉ việc trước, rồi bạn mới thêm được.",
+  PHONE_EXISTS: "Số điện thoại này đã được dùng trong hệ thống.",
+  USER_CONFLICT: "Tài khoản này đã có trong hệ thống.",
+  USER_NOT_PENDING: "Tài khoản không còn chờ xác nhận. Hãy tải lại danh sách.",
+  USER_NOT_ACTIVE: "Tài khoản không đang hoạt động.",
+  USER_NOT_LOCKED: "Tài khoản không bị khóa.",
+  OFFBOARD_BLOCKED: "Chưa đủ điều kiện cho nghỉ việc. Vui lòng kiểm tra các mục còn vướng.",
+  MIN_ACTIVE_ADMINS: "Hệ thống phải còn ít nhất 2 Admin đang hoạt động.",
+  ADMIN_ROLE_LIMIT: "Admin chỉ quản lý tài khoản cấp quản lý.",
+  IT_ROLE_LIMIT: "IT đơn vị chỉ quản lý nhân viên xe và thu ngân.",
+  ROLES_REQUIRED: "Phải chọn ít nhất một vai trò.",
+  INVALID_ROLE_COMBINATION: "Chỉ được kiêm Nhân viên xe và Thu ngân.",
+  INVALID_ROLE_SCOPE: "Vai trò và phạm vi không khớp nhau.",
+  INVALID_MANAGER_SCOPE: "Vai trò và phạm vi không khớp nhau.",
+  COMPANY_REQUIRED: "Phải chọn đơn vị vận tải.",
+  COMPANY_NOT_ALLOWED: "Vai trò này không thuộc đơn vị nào.",
+  NO_PENDING_PHONE: "Không còn đề nghị đổi số nào chờ xác nhận.",
+  REASON_REQUIRED: "Vui lòng nhập lý do thực hiện.",
+  DEVICE_NOT_PENDING: "Máy không còn chờ duyệt. Hãy tải lại danh sách.",
+  DEVICE_ALREADY_REVOKED: "Máy đã được thu hồi trước đó.",
+  SHIFT_CONFLICT: "Trùng giờ với ca đã phân cho người này.",
+  ASSIGNMENT_NOT_CANCELLABLE: "Ca đã mở hoặc đã xong, không hủy được.",
+  NETWORK_ERROR: "Mất kết nối tới máy chủ. Vui lòng kiểm tra mạng rồi thử lại.",
+  TIMEOUT_ERROR: "Máy chủ phản hồi quá lâu. Vui lòng thử lại.",
+  HTTP_ERROR: "Máy chủ đang gặp sự cố. Vui lòng thử lại sau.",
+};
+
+/** Câu báo lỗi tiếng Việt theo mã; mã lạ thì dùng câu của màn đang đứng. */
+export function friendlyErrorMessage(code: string | undefined, fallback: string): string {
+  return (code && MESSAGES[code]) || fallback;
+}
+
+/** `ApiError` của api-client, đọc theo hình dạng để hàm này chạy được trong test. */
+export function errorText(err: unknown, fallback: string): string {
+  const code = (err as { problem?: { code?: string } } | null)?.problem?.code;
+  return friendlyErrorMessage(code, fallback);
+}
