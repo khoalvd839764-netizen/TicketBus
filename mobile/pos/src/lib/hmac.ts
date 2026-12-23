@@ -42,6 +42,10 @@ export function hmacSha256Base64(keyB64: string, prevHmacB64: string | null, pay
   return bytesToBase64(hmacBytes(keyB64, (prevHmacB64 ?? "") + payload));
 }
 
+export function hmacSha256Hex(keyB64: string, prevHmacHex: string | null, payload: string): string {
+  return toHex(hmacBytes(keyB64, (prevHmacHex ?? "") + payload));
+}
+
 function hmacBytes(keyB64: string, message: string): Uint8Array {
   const rawKey = base64ToBytes(keyB64);
   const key = rawKey.length > 64 ? sha256(rawKey) : rawKey;

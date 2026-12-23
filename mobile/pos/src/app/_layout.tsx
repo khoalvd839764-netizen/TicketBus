@@ -1,5 +1,6 @@
-import React, { useEffect } from "react";
+import React, { useEffect, useState } from "react";
 import { Stack, usePathname, useRouter } from "expo-router";
+import * as SecureStore from "expo-secure-store";
 import * as SplashScreen from "expo-splash-screen";
 import { SystemBars } from "react-native-edge-to-edge";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -11,14 +12,26 @@ import { PosApiProvider, usePosApi } from "../lib/api";
 
 SplashScreen.preventAutoHideAsync();
 
-/** Mất phiên (hết hạn, máy bị thu hồi, đăng xuất) thì về đăng nhập từ bất kỳ màn nào. */
+/** Mất phiên (hết hạn, máy bị thu hồi, đăng xuất) thì về đăng nhập từ bất kỳ màn nào.
+ *  Riêng máy đã đăng ký làm EXIT_READER thì khóa chặt ở /exit-reader, không vào được soát vé/bán vé. */
 function SessionGate() {
   const { hydrated, session } = usePosApi();
   const router = useRouter();
   const path = usePathname();
+  const [deviceKind, setDeviceKind] = useState<string | null>(null);
+
   useEffect(() => {
-    if (hydrated && !session && path !== "/" && path !== "/device") goRoot(router, "/");
-  }, [hydrated, session, path, router]);
+    void SecureStore.getItemAsync("tb_pos_device_kind_v1").then((v) => setDeviceKind(v));
+  }, [path]);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    if (deviceKind === "EXIT_READER") {
+      if (path !== "/exit-reader") router.replace("/exit-reader");
+      return;
+    }
+    if (!session && path !== "/" && path !== "/device" && path !== "/exit-reader") goRoot(router, "/");
+  }, [hydrated, session, path, router, deviceKind]);
   return null;
 }
 
