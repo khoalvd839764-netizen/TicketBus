@@ -12,6 +12,7 @@ RUN pip install --no-cache-dir -r /tmp/requirements.txt && rm -f /tmp/requiremen
 
 COPY --chown=ticketbus:ticketbus db/ /app/db/
 COPY --chown=ticketbus:ticketbus data/processed/seed_routes.json /app/data/processed/seed_routes.json
+COPY --chown=ticketbus:ticketbus data/processed/route_shapes.json /app/data/processed/route_shapes.json
 
 USER ticketbus
 

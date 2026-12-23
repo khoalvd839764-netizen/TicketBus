@@ -17,6 +17,7 @@ Dùng: bash scripts/tb.sh <lệnh>
   psql [tài khoản]  mở database: migrate (mặc định), app, report
   backup            sao lưu database và ảnh (uploads) vào backups/
   restore <file>    khôi phục, thay toàn bộ dữ liệu hiện có (kèm ảnh nếu có)
+  load-places [f]   lọc và nạp dữ liệu địa điểm Overture (parquet) vào bảng places
   reset             XÓA hết dữ liệu và tạo lại; tự sao lưu trước
 TXT
 }
@@ -206,6 +207,22 @@ cmd_restore() {
   echo "Đã khôi phục từ $file"
 }
 
+cmd_load_places() {
+  need_env
+  need_db
+  set -a
+  # shellcheck disable=SC1091
+  . ./.env
+  set +a
+  local parquet="${1:-data/raw/overture/hcm_places_2026-12-16.0.parquet}"
+  local release="${2:-2026-12-16.0}"
+  [ -f "$parquet" ] || die "không tìm thấy file parquet: $parquet"
+  local py="python3"
+  [ -x "$HOME/.venvs/ticketbus-etl/bin/python" ] && py="$HOME/.venvs/ticketbus-etl/bin/python"
+  DB_HOST=127.0.0.1 DB_PORT=5432 DB_NAME=ticketbus DB_USER=tb_migrate DB_MIGRATE_PASSWORD="$DB_MIGRATE_PASSWORD" \
+    "$py" data/etl/load_overture_places.py --parquet "$parquet" --release "$release"
+}
+
 cmd_reset() {
   need_env
   need_db
@@ -229,6 +246,7 @@ case "$action" in
   psql) need_env; cmd_psql "$@" ;;
   backup) need_env; cmd_backup ;;
   restore) need_env; cmd_restore "$@" ;;
+  load-places) cmd_load_places "$@" ;;
   reset) cmd_reset ;;
   ""|help|-h|--help) usage ;;
   *) usage; die "không có lệnh: $action" ;;

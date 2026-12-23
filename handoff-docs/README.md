@@ -83,7 +83,7 @@ Backend và frontend cùng theo hợp đồng API ở `FE01` (mốc 1), `FE08` (
 | [DB01](database/DB01-postgres-bang-du-lieu-moc-1.md) | PostgreSQL, bảng mốc 1 và dữ liệu mẫu | 1 | P02 |  | xong | |
 | [DB02](database/DB02-bang-du-lieu-moc-2-3.md) | Bảng và dữ liệu mẫu mốc 2–3 | 2 | P02 | DB01 | chờ review | Đợt 6–8: xong `0008`–`0015` và seed idempotent |
 | [DB03](database/DB03-chi-muc-do-truy-van.md) | Chỉ mục và đo truy vấn | 2 | P02 | DB01, BE04 | chờ review | Đã đo `EXPLAIN ANALYZE` + HTTP gateway 1M lượt (p50=3.10ms, p95=4.97ms) |
-| [DB04](database/DB04-dia-diem-duong-tuyen.md) | Địa điểm và đường tuyến | 4 | P02, P06 | DB02 | chưa làm | |
+| [DB04](database/DB04-dia-diem-duong-tuyen.md) | Địa điểm và đường tuyến | 4 | P02, P06 | DB02 | chờ review | |
 
 ## Test
 | Gói | Việc | Mốc | Thuộc | Cần trước | Trạng thái | Đang giữ |

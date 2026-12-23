@@ -60,7 +60,7 @@ services:
       DB_PORT: "5432"
       DB_NAME: ticketbus
       DB_MIGRATE_PASSWORD: ${DB_MIGRATE_PASSWORD:?thiếu trong .env}
-    command: ["sh", "-c", "python seed/seed_m1.py && python seed/seed_m2_be07_be13.py && python seed/seed_m2_be09_be10.py"]
+    command: ["sh", "-c", "python seed/seed_m1.py && python seed/seed_m2_be07_be13.py && python seed/seed_m2_be09_be10.py && python seed/seed_m4_journey.py"]
     depends_on:
       migrate:
         condition: service_completed_successfully
