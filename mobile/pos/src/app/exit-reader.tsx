@@ -67,7 +67,7 @@ export default function ExitReaderScreen() {
           stopName={reader.stopName}
           tooSmall={reader.tooSmall}
           pendingCount={reader.pendingCount}
-          cameraActive
+          cameraActive={reader.permissionsAsked}
           onCode={reader.onCode}
           onFrame={reader.onFrame}
           banners={

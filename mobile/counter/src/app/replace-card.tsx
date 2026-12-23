@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { ScrollView, StyleSheet, View } from "react-native";
+import { Keyboard, ScrollView, StyleSheet, View } from "react-native";
 import { Redirect, useRouter } from "expo-router";
 import { Alert, Button, TextInput } from "@ticketbus/ui-mobile";
 import { CounterShell } from "../features/common/CounterShell";
@@ -52,6 +52,7 @@ export default function ReplaceCardScreen() {
     setError(null);
     setInfo(null);
     try {
+      Keyboard.dismiss(); // ô nhập mã nằm dưới, bàn phím đang che
       const ch = await api.requestCounterOtp({ phone: activeCustomer.phone, purpose: "REPLACE_CARD" });
       setChallengeId(ch.challenge_id);
       setOtpCode("");

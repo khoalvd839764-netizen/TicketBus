@@ -133,8 +133,15 @@ export function Viewfinder({
     },
   });
 
+  // Hỏi một lần, lúc khung ngắm được bật lần đầu
+  const asked = useRef(false);
   useEffect(() => {
+    if (!active || asked.current) return;
+    asked.current = true;
     if (!hasPermission) void requestPermission();
+  }, [active, hasPermission, requestPermission]);
+
+  useEffect(() => {
     const sub = AppState.addEventListener("change", (s) => setForeground(s === "active"));
     return () => sub.remove();
   }, []);

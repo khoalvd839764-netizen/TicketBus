@@ -12,6 +12,7 @@ import {
   concessionLabel,
   isUuid,
   schoolYearOptions,
+  appendPhoneKey,
 } from "./counterLogic";
 
 test("IdempotencyTracker: giu nguyen key khi retry cung noi dung, doi noi dung tao key moi", () => {
@@ -79,4 +80,9 @@ test("nhan uu dai va ma khieu nai", () => {
   assert.equal(concessionLabel("NONE", null), "Không");
   assert.equal(isUuid("0192f0a1-1111-7222-8333-444455556666"), true);
   assert.equal(isUuid("04A1B2C3"), false);
+});
+
+test("ban phim so dien thoai giu so 0 dau", () => {
+  assert.equal([..."0987000222"].reduce((cur, k) => appendPhoneKey(cur, k), ""), "0987000222");
+  assert.equal(appendPhoneKey("098", "Xóa"), "09");
 });

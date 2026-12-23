@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { ScrollView, StyleSheet, View } from "react-native";
+import { Keyboard, ScrollView, StyleSheet, View } from "react-native";
 import { Redirect, useRouter } from "expo-router";
 import type { CounterIssueQuoteResponse } from "@ticketbus/api-client";
 import { colors } from "@ticketbus/tokens";
@@ -75,6 +75,7 @@ export default function IssueCardScreen() {
     setError(null);
     setInfo(null);
     try {
+      Keyboard.dismiss(); // ô nhập mã nằm dưới, bàn phím đang che
       const ch = await api.requestCounterOtp({ phone: phone.trim(), purpose: "CARD_ISSUE" });
       setChallengeId(ch.challenge_id);
       setOtpCode("");

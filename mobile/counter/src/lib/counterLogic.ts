@@ -166,6 +166,12 @@ export function isValidPhone(phone: string): boolean {
   return digits.length >= 9 && digits.length <= 11;
 }
 
+/** Bàn phím số cho số điện thoại: giữ số 0 ở đầu (khác với nhập tiền). */
+export function appendPhoneKey(current: string, key: string, maxLen = 11): string {
+  if (key === "Xóa" || key === "BACK") return current.slice(0, -1);
+  return `${current}${key}`.slice(0, maxLen);
+}
+
 export function appendKeypad(current: string, key: string, maxLen = 12): string {
   if (key === "Xóa" || key === "BACK") return current.slice(0, -1);
   if (current.length + key.length > maxLen) return current;

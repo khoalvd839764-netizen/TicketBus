@@ -69,6 +69,8 @@ export function useExitReader() {
   const [tooSmall, setTooSmall] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [locationDenied, setLocationDenied] = useState(false);
+  /** Android bỏ qua hộp thoại quyền thứ hai mở cùng lúc: xin camera, rồi vị trí, xong mới bật khung ngắm. */
+  const [permissionsAsked, setPermissionsAsked] = useState(false);
   const [, setClockTick] = useState(0);
 
   const storeRef = useRef<ExitReaderStore | null>(null);
@@ -303,7 +305,8 @@ export function useExitReader() {
         setLocationDenied(!perm.granted);
         if (!perm.granted || watching) return;
         const sub = await Location.watchPositionAsync(
-          { accuracy: Location.Accuracy.High, timeInterval: 3000, distanceInterval: 0 },
+          // Máy gắn trên xe, không ai trả lời hộp thoại cài đặt của Google
+          { accuracy: Location.Accuracy.High, timeInterval: 3000, distanceInterval: 0, mayShowUserSettingsDialog: false },
           (loc) => {
             fixRef.current = {
               lat: loc.coords.latitude,
@@ -321,12 +324,17 @@ export function useExitReader() {
       }
     };
     void (async () => {
-      if (Camera.getCameraPermissionStatus() === "not-determined") await Camera.requestCameraPermission();
+      if (Camera.getCameraPermissionStatus() !== "granted") await Camera.requestCameraPermission().catch(() => {});
       await start(true);
+      if (!cancelled) setPermissionsAsked(true);
     })();
     const app = AppState.addEventListener("change", (s) => s === "active" && void start(false));
     // Mất GPS thì không tiếp tục hiện trạm cũ
-    const stale = setInterval(() => setStopName(locateRef.current().stop?.name ?? null), 5000);
+    // Theo dõi GPS chưa chạy được (vị trí vừa bật lại, lỗi tạm) thì thử lại
+    const stale = setInterval(() => {
+      setStopName(locateRef.current().stop?.name ?? null);
+      if (!watching) void start(false);
+    }, 5000);
     return () => {
       cancelled = true;
       watching?.remove();
@@ -500,6 +508,7 @@ export function useExitReader() {
     tooSmall,
     error,
     locationDenied,
+    permissionsAsked,
     bind,
     retry: () => signIn(true),
     onCode: readCode,

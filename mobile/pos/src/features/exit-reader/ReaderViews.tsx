@@ -70,6 +70,10 @@ export interface WaitingProps {
   children?: React.ReactNode;
 }
 
+/** Chữ ngắn và số tiền dùng font số cỡ lớn; tên trạm dài xuống dòng thì dùng font chữ, dòng không bị giãn. */
+const bigText = (text: string, size: number) =>
+  text.length <= 8 || /\d/.test(text) ? ({ weight: "number", size } as const) : ({ weight: "bold", size: 34 } as const);
+
 /** P2 (chờ quẹt), P3 (mất mạng), P5 (chưa có lịch), P6 (đưa gần hơn). */
 export function Waiting(p: WaitingProps) {
   const subtitle = p.tooSmall
@@ -92,8 +96,7 @@ export function Waiting(p: WaitingProps) {
               Đang ở
             </Txt>
             <Txt
-              weight="number"
-              size={p.stopName && p.stopName.length > 12 ? 40 : 64}
+              {...bigText(p.stopName ?? "Chưa rõ trạm", 64)}
               color={colors.vangDong}
               align="center"
               numberOfLines={2}
@@ -235,7 +238,7 @@ export function Result({ view, appExit }: { view: ExitView; appExit: boolean }) 
       <Txt weight="bold" size={26} color={r.ink} align="center">
         {r.title}
       </Txt>
-      <Txt weight="number" size={54} color={r.ink} align="center" numberOfLines={2} adjustsFontSizeToFit maxFontSizeMultiplier={1.2}>
+      <Txt {...bigText(r.big, 54)} color={r.ink} align="center" numberOfLines={2} adjustsFontSizeToFit maxFontSizeMultiplier={1.2}>
         {r.big}
       </Txt>
       <Txt size={20} color={r.ink} align="center">

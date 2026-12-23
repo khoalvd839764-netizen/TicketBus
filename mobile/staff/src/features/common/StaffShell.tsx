@@ -1,5 +1,5 @@
 import React from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { KeyboardAvoidingView, Pressable, StyleSheet, View } from "react-native";
 import { usePathname, useRouter } from "expo-router";
 import { SystemBars } from "react-native-edge-to-edge";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -25,7 +25,11 @@ const TAB_ROUTES: Record<string, string> = {
 function currentTab(pathname: string): string {
   if (pathname.startsWith("/payroll")) return "payroll";
   if (pathname.startsWith("/absences")) return "absences";
-  if (pathname.startsWith("/account") || pathname.startsWith("/support") || pathname.startsWith("/change-password"))
+  if (
+    pathname.startsWith("/account") ||
+    pathname.startsWith("/support") ||
+    pathname.startsWith("/change-password")
+  )
     return "account";
   return "schedule";
 }
@@ -47,7 +51,13 @@ function LightBar({ activeKey, onSelect }: { activeKey: string; onSelect: (key: 
             accessibilityState={{ selected: active }}
           >
             <Icon name={item.icon} size={24} color={color} />
-            <Txt weight={active ? "bold" : "medium"} size={12} color={color} numberOfLines={1} maxFontSizeMultiplier={1.3}>
+            <Txt
+              weight={active ? "bold" : "medium"}
+              size={12}
+              color={color}
+              numberOfLines={1}
+              maxFontSizeMultiplier={1.3}
+            >
               {item.label}
             </Txt>
           </Pressable>
@@ -99,7 +109,10 @@ export function StaffShell({
   };
 
   return (
-    <View style={[styles.root, tone === "light" && { backgroundColor: colors.khoiNen }]}>
+    <KeyboardAvoidingView
+      behavior="padding"
+      style={[styles.root, tone === "light" && { backgroundColor: colors.khoiNen }]}
+    >
       <SystemBars style={tone === "light" ? "dark" : "light"} />
       <View style={[styles.header, { paddingTop: Math.max(insets.top, 14) }]}>
         <View style={styles.headerRow}>
@@ -133,7 +146,12 @@ export function StaffShell({
       <View style={styles.sheet}>{children}</View>
 
       {showTabs ? (
-        <View style={{ backgroundColor: tone === "light" ? colors.khoiNen : colors.xanhDongCo, paddingBottom: insets.bottom }}>
+        <View
+          style={{
+            backgroundColor: tone === "light" ? colors.khoiNen : colors.xanhDongCo,
+            paddingBottom: insets.bottom,
+          }}
+        >
           {tone === "light" ? (
             <LightBar activeKey={currentTab(pathname)} onSelect={select} />
           ) : (
@@ -143,14 +161,19 @@ export function StaffShell({
       ) : (
         <View style={{ height: insets.bottom, backgroundColor: colors.trangNga }} />
       )}
-    </View>
+    </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.xanhXeBuyt },
   header: { paddingHorizontal: 18, paddingBottom: 16, gap: 12 },
-  headerRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10 },
+  headerRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 10,
+  },
   headerLeft: { flex: 1, flexDirection: "row", alignItems: "center", gap: 10 },
   sheet: {
     flex: 1,

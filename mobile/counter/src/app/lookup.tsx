@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { ScrollView, StyleSheet, View } from "react-native";
+import { Keyboard, ScrollView, StyleSheet, View } from "react-native";
 import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
 import { alerts, colors } from "@ticketbus/tokens";
 import { Alert, Button, GlassPanel, Icon, TextInput, Txt } from "@ticketbus/ui-mobile";
@@ -10,7 +10,7 @@ import { OtpInput } from "../features/common/OtpInput";
 import { CheckLine, TipRow } from "../features/common/parts";
 import { useCounterApi, type ActiveOtp } from "../lib/counterApi";
 import {
-  appendKeypad,
+  appendPhoneKey,
   errorCode,
   formatCounterError,
   isUuid,
@@ -80,6 +80,7 @@ export default function LookupScreen() {
     setError(null);
     setInfo(null);
     try {
+      Keyboard.dismiss(); // ô nhập mã nằm dưới, bàn phím đang che
       const ch = await api.requestCounterOtp({ phone, purpose });
       setChallengeId(ch.challenge_id);
       setOtpCode("");
@@ -247,7 +248,7 @@ export default function LookupScreen() {
             showTripleZero={false}
             disabled={busy}
             onKey={(k) => {
-              setInput((cur) => appendKeypad(cur, k, 12));
+              setInput((cur) => appendPhoneKey(cur, k, 12));
               setError(null);
             }}
           />

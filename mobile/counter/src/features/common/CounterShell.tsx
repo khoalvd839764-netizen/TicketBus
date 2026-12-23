@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { KeyboardAvoidingView, Pressable, StyleSheet, View } from "react-native";
 import { usePathname, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { colors } from "@ticketbus/tokens";
@@ -10,7 +10,12 @@ import { nfcReader } from "./NfcPanel";
 
 type NavKey = "customers" | "handover" | "concession" | "shift";
 
-const NAV_ITEMS: Array<{ key: NavKey; label: string; icon: "users" | "money" | "doc" | "clock"; href: string }> = [
+const NAV_ITEMS: Array<{
+  key: NavKey;
+  label: string;
+  icon: "users" | "money" | "doc" | "clock";
+  href: string;
+}> = [
   { key: "customers", label: "Khách hàng", icon: "users", href: "/home" },
   { key: "handover", label: "Nhận bàn giao", icon: "money", href: "/handover" },
   { key: "concession", label: "Hồ sơ ưu đãi", icon: "doc", href: "/concession" },
@@ -99,14 +104,14 @@ export function CounterShell({
         </View>
 
         <View style={styles.statusBlock}>
-          <Txt
-            weight="bold"
-            size={13}
-            color={online ? colors.trangNga : colors.vangDong}
-          >
+          <Txt weight="bold" size={13} color={online ? colors.trangNga : colors.vangDong}>
             {online ? "Online" : "Mất mạng"}
           </Txt>
-          <Txt size={12} color={nfcOn === false ? colors.vangDong : colors.trangNga} style={styles.statusDim}>
+          <Txt
+            size={12}
+            color={nfcOn === false ? colors.vangDong : colors.trangNga}
+            style={styles.statusDim}
+          >
             {nfcOn === null ? "NFC…" : nfcOn ? "NFC đang bật" : "NFC đang tắt"}
           </Txt>
           <Txt size={12} color={colors.trangNga} style={styles.statusDim}>
@@ -117,43 +122,45 @@ export function CounterShell({
         </View>
       </View>
 
-      {/* Vùng nội dung chính */}
-      <View
-        style={[
-          styles.main,
-          { paddingTop: Math.max(insets.top, 20), paddingBottom: Math.max(insets.bottom, 18) },
-        ]}
-      >
-        <View style={styles.header}>
-          <Txt weight="bold" size={28} color={colors.muc}>
-            {title}
-          </Txt>
-          {subtitle ? (
-            <Txt size={14} color={colors.chuPhu}>
-              {subtitle}
+      {/* Vùng nội dung chính; bàn phím không được che hàng nút */}
+      <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
+        <View
+          style={[
+            styles.main,
+            { paddingTop: Math.max(insets.top, 20), paddingBottom: Math.max(insets.bottom, 18) },
+          ]}
+        >
+          <View style={styles.header}>
+            <Txt weight="bold" size={28} color={colors.muc}>
+              {title}
             </Txt>
-          ) : null}
-        </View>
-
-        {!online && !hideOfflineBanner ? (
-          <View style={styles.offlineBanner}>
-            <Alert
-              tone="chan"
-              title="Đang mất mạng — Tạm ngừng nạp tiền và làm thẻ"
-              message="Đừng nhận tiền của khách lúc này. Mọi nút dính tới tiền đã được khóa."
-            />
-            <Button
-              variant="outline"
-              label="Thử kết nối lại"
-              onPress={() => void checkConnection()}
-            />
+            {subtitle ? (
+              <Txt size={14} color={colors.chuPhu}>
+                {subtitle}
+              </Txt>
+            ) : null}
           </View>
-        ) : null}
 
-        <View style={styles.body}>{children}</View>
+          {!online && !hideOfflineBanner ? (
+            <View style={styles.offlineBanner}>
+              <Alert
+                tone="chan"
+                title="Đang mất mạng — Tạm ngừng nạp tiền và làm thẻ"
+                message="Đừng nhận tiền của khách lúc này. Mọi nút dính tới tiền đã được khóa."
+              />
+              <Button
+                variant="outline"
+                label="Thử kết nối lại"
+                onPress={() => void checkConnection()}
+              />
+            </View>
+          ) : null}
 
-        {footer ? <View style={styles.footer}>{footer}</View> : null}
-      </View>
+          <View style={styles.body}>{children}</View>
+
+          {footer ? <View style={styles.footer}>{footer}</View> : null}
+        </View>
+      </KeyboardAvoidingView>
     </View>
   );
 }
@@ -166,7 +173,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     justifyContent: "space-between",
   },
-  brandRow: { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 6, marginBottom: 20 },
+  brandRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    paddingHorizontal: 6,
+    marginBottom: 20,
+  },
   brandText: { gap: 0 },
   navList: { flex: 1, gap: 6 },
   navItem: {

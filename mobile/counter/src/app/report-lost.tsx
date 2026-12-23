@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { ScrollView, View } from "react-native";
+import { Keyboard, ScrollView, View } from "react-native";
 import { Redirect, useRouter } from "expo-router";
 import { colors } from "@ticketbus/tokens";
 import { Alert, Button, GlassPanel, Icon, TextInput, Txt } from "@ticketbus/ui-mobile";
@@ -59,6 +59,7 @@ export default function ReportLostScreen() {
     setError(null);
     setInfo(null);
     try {
+      Keyboard.dismiss(); // ô nhập mã nằm dưới, bàn phím đang che
       const ch = await api.requestCounterOtp({ phone: activeCustomer.phone, purpose: "REPORT_LOST" });
       setActiveOtp(null);
       setChallengeId(ch.challenge_id);

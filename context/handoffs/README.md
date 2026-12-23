@@ -15,6 +15,7 @@ Sau đó thêm một dòng vào bảng dưới (mới nhất ở trên).
 
 | Ngày | Gói | Tóm tắt một dòng | File |
 |---|---|---|---|
+| 2026-12-24 | P04, P05, P08, P09, P13 | Review và chạy máy ảo App Quầy, đầu đọc, App Nhân viên với server thật; sửa lỗi mất mạng, bàn phím, quyền vị trí; còn máy thật và TS05 | `2026-12-23-ui-part-2.md` |
 | 2026-12-23 | P02–P05, P08–P10 | Review vòng 2 (13 lỗi backend, migration `0018`): DB 8/8, BE 372/372, FE pass; chờ review | `2026-12-23-review-part-1.md` |
 | 2026-12-23 | P02–P13 | Sửa review đợt 8–10 Phần 1 (Backend A1–A11, B12–B20, C): DB 8/8, BE 352/352, FE pass | `2026-12-23-review-part-1.md` |
 | 2026-12-23 | P07–P11, P13 | Đợt 10 (chờ review): BE12, FE12 (`mobile/staff`), TS05 (FE 189 pass, BE 342/344 pass) | `2026-12-23-dot-10.md` |
