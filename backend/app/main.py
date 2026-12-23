@@ -25,6 +25,7 @@ from app.modules.reporting.application.change_notice import run_change_jobs
 from app.modules.route_crowding.api.router import router as route_router
 from app.modules.scheduling.api.be09_router import router as be09_router
 from app.modules.scheduling.api.router import router as scheduling_router
+from app.modules.scheduling.api.staff_router import router as staff_router
 
 
 def create_app() -> FastAPI:
@@ -80,6 +81,7 @@ def create_app() -> FastAPI:
     app.include_router(fare_wallet_router)
     app.include_router(scheduling_router)
     app.include_router(be09_router)
+    app.include_router(staff_router)
     app.include_router(pos_ops_router)
     app.include_router(exit_reader_router)
     app.include_router(reporting_router)

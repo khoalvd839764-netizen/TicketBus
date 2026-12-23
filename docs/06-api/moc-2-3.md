@@ -275,11 +275,26 @@ Quy tắc đầu đọc:
 - Lượt xuống về trước lượt lên: lưu `scan_logs` `tap = OFF`, `matched_on_id = NULL`, `mode = PENDING`; khi lượt lên đồng bộ về sẽ tự ghép và hoàn chênh đúng một lần.
 - Đã hoàn qua `APP_GPS` rồi đầu đọc cùng xe ghi nhận xuống ở trạm xa hơn: `matched_on_id` chuyển sang lượt đầu đọc (ưu tiên hơn app), tính lại qua `recalculate_week_scans_in_tx` và thu lại phần chênh thừa (`FARE_ADJUST_CHARGE`).
 
-### App Nhân viên (`mobile/staff`, `BE12`)
-- `POST /api/v1/staff/auth/login` (token `client = staff`, không gọi được API `/pos/*`)
-- `GET /api/v1/staff/shifts?week_start=`
-- `GET /api/v1/staff/payroll?month=YYYY-MM`
-- `GET /api/v1/staff/absences` & `POST /api/v1/staff/absences`
-- `GET /api/v1/staff/support-tickets` & `POST /api/v1/staff/support-tickets`
-- `GET /api/v1/staff/notifications`: đã có, hợp đồng ở bảng mục 3.
-- Token `client = staff` gọi ngoài `/api/v1/staff/*` trả `403 FORBIDDEN`.
+### App Nhân viên (`mobile/staff`, `BE12`, `FE12`)
+
+Token `client = staff` chỉ dùng được dưới `/api/v1/staff/*`; gọi bất kỳ API soát vé, bán vé, mở ca, quầy, admin nào đều trả `403 FORBIDDEN`. Nhân viên chỉ xem được ca, chuyến, lương, đơn nghỉ và yêu cầu hỗ trợ của chính mình (kể cả khi đoán `id` của người khác → `404`).
+
+| Phương thức | Đường dẫn | Vai trò | Màn dùng | Mã lỗi |
+| --- | --- | --- | --- | --- |
+| POST | `/api/v1/staff/auth/login` | `CREW`, `CASHIER` | R1–R3 | `INVALID_CREDENTIALS`, `CLIENT_ROLE_MISMATCH` |
+| GET | `/api/v1/staff/shifts?week_start=` | `CREW`, `CASHIER` | R4–R8 | — |
+| GET | `/api/v1/staff/trips?month=YYYY-MM` | `CREW`, `CASHIER` | S1–S3 | `VALIDATION_ERROR` |
+| GET | `/api/v1/staff/payroll?month=YYYY-MM` | `CREW`, `CASHIER` | S4–S6 | `VALIDATION_ERROR` |
+| GET | `/api/v1/staff/absences` | `CREW`, `CASHIER` | T1–T5 | — |
+| POST | `/api/v1/staff/absences` | `CREW`, `CASHIER` | T6–T9 | `ABSENCE_OVERLAP`, `NOTICE_TOO_SHORT`, `SHIFT_ALREADY_OPEN`, `VALIDATION_ERROR` |
+| POST | `/api/v1/staff/absences/{id}/withdraw` | `CREW`, `CASHIER` | T10–T12 | `NOT_FOUND`, `CANNOT_WITHDRAW_APPROVED`, `INVALID_STATUS` |
+| GET | `/api/v1/staff/support-tickets` | `CREW`, `CASHIER` | TA1–TA4 | — |
+| POST | `/api/v1/staff/support-tickets` | `CREW`, `CASHIER` | TA5–TA7 | `VALIDATION_ERROR` |
+| POST | `/api/v1/staff/support-tickets/{id}/reopen` | `CREW`, `CASHIER` | TA8–TA9 | `NOT_FOUND`, `INVALID_STATUS`, `REOPEN_WINDOW_EXPIRED` |
+| GET | `/api/v1/staff/notifications` | `CREW`, `CASHIER` | R10–R12 | — |
+
+Quy tắc `BE12`:
+- Chuyến được tính công cho nhân viên mà khung giờ phân công (`start_at..end_at`) **chứa `trips.started_at`**; đổi người giữa chuyến không bao giờ tính hai lần; người vắng hoặc đã duyệt nghỉ không được tính.
+- Lương tạm tính áp đơn giá `pay_rates` hiệu lực đúng vào `work_date` của từng ca; luôn kèm ghi chú `"Tạm tính, số chính thức theo bảng lương của đơn vị"`.
+- Đơn nghỉ: chặn trùng ngày với đơn `PENDING`/`APPROVED` (`409 ABSENCE_OVERLAP`); gửi dưới `LEAVE_NOTICE_HOURS` (mặc định 24h) chỉ nhận `kind = SICK` và đánh dấu `urgent = true`; tới giờ ca mà vẫn `PENDING` thì hết hạn (`EXPIRED`); đơn đã `APPROVED` không rút được trên app (`409 CANNOT_WITHDRAW_APPROVED`).
+- Yêu cầu hỗ trợ: tự gắn `during_shift = true` nếu nhân viên đang có ca `OPEN`; chỉ mở lại được đơn `RESOLVED` của chính mình trong 24 giờ (`409 REOPEN_WINDOW_EXPIRED`).
