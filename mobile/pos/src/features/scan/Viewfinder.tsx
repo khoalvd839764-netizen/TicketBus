@@ -9,6 +9,10 @@ import { createAimer, FRAME, type Aim, type AimCode, type Frame } from "../../li
 import type { Size } from "../../lib/track";
 
 const RADIUS = 52;
+/** Phóng camera sau: ở tầm tay cầm 20–30 cm, mã CCCD không phóng thì mỗi ô chỉ còn hơn 1 điểm ảnh. */
+const BACK_ZOOM = 2;
+/** Chưa thấy mã thì lấy nét lại vào giữa khung sau mỗi khoảng này; máy tự lấy nét hay bắt vào nền phía sau. */
+const REFOCUS_MS = 2500;
 /** Mã ra khỏi khung hình quá lâu thì ẩn khung bám. */
 const LOST_AFTER_MS = 350;
 
@@ -108,8 +112,14 @@ export function Viewfinder({
   const preferred = useCameraDevice(position);
   const other = useCameraDevice(position === "back" ? "front" : "back");
   const device = preferred ?? other;
-  // Tăng độ phân giải khung hình phân tích từ 640x480 lên 1280x720 để mã QR dày (~200 byte) dễ đọc hơn
-  const format = useCameraFormat(device, [{ videoResolution: { width: 1280, height: 720 } }]);
+  // Phân tích ở 1080p: QR trên CCCD chỉ khoảng 2 cm. Android cần scripts/patch-vision-camera.mjs mới dùng số này.
+  // Ảnh xem trước phải cùng tỷ lệ 16:9 thì khung bám và tâm ngắm mới khớp.
+  const format = useCameraFormat(device, [{ videoResolution: { width: 1920, height: 1080 } }, { photoAspectRatio: 16 / 9 }]);
+  // Thư viện bỏ qua mức phóng đặt trước khi camera chạy, và camera dừng thì mức phóng về 1
+  const [running, setRunning] = useState(false);
+  const zoom = device && running && device.position === "back" ? Math.min(device.neutralZoom * BACK_ZOOM, device.maxZoom) : device?.neutralZoom;
+  const cameraRef = useRef<Camera>(null);
+  const seenAt = useRef(0);
   const [failed, setFailed] = useState(false);
   const [foreground, setForeground] = useState(AppState.currentState !== "background");
   const [size, setSize] = useState({ w: 0, h: 0 });
@@ -125,6 +135,7 @@ export function Viewfinder({
   const scanner = useCodeScanner({
     codeTypes: ["qr"],
     onCodeScanned: (codes, image) => {
+      seenAt.current = Date.now();
       const view = viewRef.current;
       frameRef.current?.(codes, image, view, view.portrait);
       const aim = aimer(codes, image, view, view.portrait);
@@ -147,14 +158,31 @@ export function Viewfinder({
     return () => sub.remove();
   }, []);
 
+  const canFocus = running && !!device?.supportsFocus && size.w > 0;
+  useEffect(() => {
+    if (!canFocus) return;
+    const focus = () => {
+      if (Date.now() - seenAt.current < REFOCUS_MS) return;
+      // Bị lần lấy nét sau chen ngang thì bỏ qua
+      cameraRef.current?.focus({ x: size.w / 2, y: size.h / 2 }).catch(() => {});
+    };
+    focus();
+    const timer = setInterval(focus, REFOCUS_MS);
+    return () => clearInterval(timer);
+  }, [canFocus, size.w, size.h]);
+
   const ready = hasPermission && device && !failed;
   return (
     <View style={[styles.box, style]} onLayout={(e) => setSize({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
       {ready ? (
         <Camera
+          ref={cameraRef}
           style={StyleSheet.absoluteFill}
           device={device}
           format={format}
+          zoom={zoom}
+          onStarted={() => setRunning(true)}
+          onStopped={() => setRunning(false)}
           isActive={active && foreground}
           codeScanner={scanner}
           androidPreviewViewType="texture-view"

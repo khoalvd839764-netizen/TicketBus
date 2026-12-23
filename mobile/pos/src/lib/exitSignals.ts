@@ -80,3 +80,74 @@ export function formatExitBanner(banner: ExitBannerState, fallbackStopName: stri
   const stop = banner.stopName ?? fallbackStopName;
   return stop ? `${banner.count} khách xuống · ${stop}` : `${banner.count} khách xuống`;
 }
+
+export interface ExitSignalMonitorDeps {
+  /** Có mạng và tuyến bật APP. */
+  canPoll: () => boolean;
+  fetch: () => Promise<PosExitSignalItem[]>;
+  fallbackStopName: () => string | null;
+  /** Đang hiện kết quả quét thì hoãn âm. */
+  resultShowing: () => boolean;
+  beep: () => void;
+  onBanner: (banner: ExitBannerState | null) => void;
+  now?: () => number;
+  setTimer?: (fn: () => void, ms: number) => unknown;
+  clearTimer?: (timer: unknown) => void;
+}
+
+/**
+ * Theo dõi tín hiệu của một chuyến; đổi chuyến thì `dispose` rồi tạo cái mới.
+ * Hẹn giờ ẩn dải tách khỏi việc hỏi, nên mất mạng vẫn ẩn đúng hạn.
+ */
+export function createExitSignalMonitor(deps: ExitSignalMonitorDeps) {
+  const now = deps.now ?? Date.now;
+  const setTimer = deps.setTimer ?? ((fn: () => void, ms: number) => setTimeout(fn, ms));
+  const clearTimer = deps.clearTimer ?? ((timer: unknown) => clearTimeout(timer as ReturnType<typeof setTimeout>));
+  let feed = createExitSignalFeed();
+  let timer: unknown;
+  let busy = false;
+  let deferred = false;
+  let disposed = false;
+
+  return {
+    /** Lượt trước chưa xong thì bỏ lượt này. */
+    async poll(): Promise<void> {
+      if (busy || disposed || !deps.canPoll()) return;
+      busy = true;
+      try {
+        const items = await deps.fetch();
+        if (disposed) return;
+        const at = now();
+        const out = ingestExitSignals(feed, items, at, deps.fallbackStopName());
+        feed = out.state;
+        if (out.added && feed.banner) {
+          deps.onBanner(feed.banner);
+          clearTimer(timer);
+          timer = setTimer(() => {
+            feed = { ...feed, banner: null };
+            deps.onBanner(null);
+          }, feed.banner.expiresAt - at);
+        }
+        if (out.shouldBeep) {
+          if (deps.resultShowing()) deferred = true;
+          else deps.beep();
+        }
+      } catch {
+        // Lỗi mạng thì bỏ lần đó
+      } finally {
+        busy = false;
+      }
+    },
+    /** Vừa đóng kết quả quét: phát âm đang hoãn, đúng một lần. */
+    resultClosed(): void {
+      if (!deferred || disposed) return;
+      deferred = false;
+      deps.beep();
+    },
+    dispose(): void {
+      disposed = true;
+      clearTimer(timer);
+      deps.onBanner(null);
+    },
+  };
+}

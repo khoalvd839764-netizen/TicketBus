@@ -11,6 +11,7 @@ import { Backdrop, Header, InfoRow, SheetScreen } from "../features/common/ui";
 import { formatMoney } from "../features/home/money";
 import {
   Aborted,
+  claimExitIds,
   DEFAULT_PARAMS,
   ExitSignError,
   exitMessage,
@@ -18,6 +19,7 @@ import {
   MEASURE_HINT,
   MeasureError,
   nearestStopAfter,
+  quickSignalPosition,
   resendPending,
   runExit,
   sendAndPollExitSignal,
@@ -29,13 +31,14 @@ import {
   type ExitPhase,
   type ExitSignalStatus,
   type Fix,
+  WAIT_STOP_MAX_SECONDS,
   type PendingExit,
 } from "../logic/exit";
 import { dayTimeLabel } from "../logic/time";
 import { formatApiError, usePassengerApi } from "../lib/api";
 import { busyExits, dropPending, loadParams, loadPending, saveParams, savePending, signExit } from "../lib/exitStore";
 import { withCache } from "../lib/fileStore";
-import { ensureLocationReady, measureFix } from "../lib/location";
+import { ensureLocationReady, measureFix, signalPosition } from "../lib/location";
 import { loadRegistration } from "../lib/storage";
 
 const AWAKE_TAG = "exit-confirm";
@@ -69,6 +72,13 @@ function describe(end: ExitEnd): Outcome {
   }
   if (end.kind === "saved") {
     return { ok: false, title: "Đã lưu, chờ có mạng", message: "Ứng dụng sẽ tự gửi khi có mạng, trong vòng 24 giờ." };
+  }
+  if (end.kind === "stop_wait_timeout") {
+    return {
+      ok: false,
+      title: "Chưa tới trạm nào",
+      message: `Chưa tới trạm nào trong ${WAIT_STOP_MAX_SECONDS / 60} phút, bấm lại khi sắp xuống.`,
+    };
   }
   if (end.kind === "measure_failed") {
     return {
@@ -186,8 +196,8 @@ export default function ExitConfirmRoute() {
     const fake = __DEV__ && useDevFakeGps && !!trip;
     // Hạt giống riêng cho mỗi lần: tài khoản, giờ máy và hai số ngẫu nhiên
     const makeExitId = () => uuid7(createRandom(`${userId}|${Date.now()}|${Math.random()}|${Math.random()}`));
-    const exitId = makeExitId();
-    busyExits.add(exitId);
+    const exitIds = claimExitIds(busyExits, makeExitId);
+    const exitId = exitIds.next();
     setOutcome(null);
     setFirst(null);
     setWaitFrom(null);
@@ -202,11 +212,12 @@ export default function ExitConfirmRoute() {
       signalRun.current = sigCtrl;
       const sigId = makeExitId();
       void (async () => {
-        let pos: { lat?: number; lng?: number; accuracy_m?: number } = {};
+        let pos = fake ? {} : await quickSignalPosition(signalPosition);
         if (fake) {
           const at = stops.find((s) => s.seq > boardSeq) ?? trip.board_stop;
           if (at) pos = { lat: at.lat, lng: at.lng, accuracy_m: 8 };
         }
+        if (sigCtrl.signal.aborted) return;
         await sendAndPollExitSignal({
           create: () => api.createExitSignal({ signal_id: sigId, scan_on_id: scanOnId, ...pos }),
           get: (id) => api.getExitSignal(id),
@@ -217,7 +228,8 @@ export default function ExitConfirmRoute() {
         });
       })();
     } else {
-      setSignalStatus({ state: "idle" });
+      // Không có lượt lên (màn QR, POS offline) thì không báo được tới xe
+      setSignalStatus(scanOnId ? { state: "idle" } : { state: "failed" });
     }
     try {
       // Hỏi quyền trước khi bắt đầu đếm: hộp thoại quyền có thể đưa app xuống nền
@@ -241,11 +253,13 @@ export default function ExitConfirmRoute() {
           aborted: () => controller.signal.aborted,
           stops: stops.length ? stops : undefined,
           boardSeq,
-          newExitId: makeExitId,
+          newExitId: exitIds.next,
           onPhase: (p) => {
             if (p.kind === "countdown") setFirst({ fix: p.first, startedAt: p.startedAt });
             if (p.kind === "waiting") setWaitFrom((t) => t ?? Date.now());
             if (p.kind === "waiting_stop") setFirst(null);
+            // Lượt đo mới thì đếm lại thời gian chờ xe từ đầu
+            if (p.kind === "waiting_stop" || p.kind === "countdown") setWaitFrom(null);
             setNow(Date.now());
             setPhase(p);
           },
@@ -260,7 +274,7 @@ export default function ExitConfirmRoute() {
         setOutcome({ ok: false, title: exitTitle("EXIT_SIGNATURE_INVALID"), message: SIGNATURE_HINT });
       } else setOutcome({ ok: false, title: exitTitle(null), message: formatApiError(e).message });
     } finally {
-      busyExits.delete(exitId);
+      exitIds.release();
       void deactivateKeepAwake(AWAKE_TAG).catch(() => undefined);
       run.current = null;
       armed.current = false;
@@ -279,6 +293,7 @@ export default function ExitConfirmRoute() {
     const id = pending.payload.exit_id;
     if (busyExits.has(id)) return;
     busyExits.add(id);
+    setSignalStatus({ state: "idle" });
     setPhase({ kind: "sending" });
     try {
       const out = await resendPending(
@@ -330,7 +345,7 @@ export default function ExitConfirmRoute() {
     phase?.kind === "waiting_stop"
       ? "Giữ app mở. Khi xe tới gần trạm, ứng dụng tự đếm để xác nhận xuống."
       : phase?.kind === "countdown"
-        ? "Không đúng trạm? Hủy rồi bấm lại khi đã xuống xe."
+        ? "Không đúng trạm? Hủy rồi bấm lại khi sắp xuống hoặc đã xuống."
         : phase?.kind === "waiting"
           ? "Xe đi hoặc bạn đi khỏi xe là được hoàn tiền ngay."
           : phase?.kind === "offline"
@@ -349,8 +364,8 @@ export default function ExitConfirmRoute() {
 
   const back = () => router.back();
   const start = () => void (pending ? resend() : confirmExit());
-  const guide = `Xuống xe rồi đứng trong ${params.radius_m} m quanh trạm, sau đó bấm nút và chờ ${params.countdown_seconds} giây.`;
-  const action = <Button label={pending ? "Gửi lại yêu cầu đã lưu" : "Tôi đã xuống xe"} onPress={start} />;
+  const guide = `Bấm khi sắp xuống hoặc vừa xuống. Tới trạm, đứng trong ${params.radius_m} m quanh trạm và giữ app mở ${params.countdown_seconds} giây.`;
+  const action = <Button label={pending ? "Gửi lại yêu cầu đã lưu" : "Xuống xe"} onPress={start} />;
 
   // H4, H6: đang đếm hoặc đang chờ xe rời trạm
   if (running) {
@@ -440,6 +455,11 @@ export default function ExitConfirmRoute() {
           <Txt weight="bold" size={26} color={colors.trangNga}>{outcome.title}</Txt>
           <Txt size={15} color={colors.trangNga}>{outcome.message}</Txt>
         </GlassPanel>
+        {signalStatus.state === "failed" ? (
+          <View style={styles.signalPill}>
+            <Txt weight="semibold" size={13} color={colors.trangNga} align="center">{signalText}</Txt>
+          </View>
+        ) : null}
         <View style={styles.bottom}>
           {outcome.openSettings ? <Button label="Mở cài đặt" variant="onDark" onPress={() => void Linking.openSettings()} /> : null}
           {outcome.ok ? (

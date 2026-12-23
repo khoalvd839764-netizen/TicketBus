@@ -54,6 +54,8 @@ export function RoutesMap({
         javaScriptEnabled
         domStorageEnabled
         scrollEnabled={false}
+        // Màn cha cuộn được: giữ thao tác kéo, phóng to cho bản đồ
+        nestedScrollEnabled
         onMessage={(ev) => {
           try {
             const msg = JSON.parse(ev.nativeEvent.data) as {

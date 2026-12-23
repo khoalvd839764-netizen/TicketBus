@@ -3,12 +3,13 @@ import { Stack, usePathname, useRouter } from "expo-router";
 import * as SecureStore from "expo-secure-store";
 import * as SplashScreen from "expo-splash-screen";
 import { SystemBars } from "react-native-edge-to-edge";
-import { SafeAreaProvider } from "react-native-safe-area-context";
-import { ScrollView, StyleSheet } from "react-native";
+import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
+import { ScrollView, StyleSheet, View } from "react-native";
 import { colors } from "@ticketbus/tokens";
 import { Button, Txt, useTicketBusFonts } from "@ticketbus/ui-mobile";
 import { goRoot } from "../features/common/ui";
 import { DEVICE_KIND_KEY } from "../features/exit-reader/keys";
+import { ExitSignalStrip } from "../features/scan/ExitSignalStrip";
 import { PosApiProvider, usePosApi } from "../lib/api";
 
 SplashScreen.preventAutoHideAsync();
@@ -37,6 +38,19 @@ function SessionGate() {
     if (!session && path !== "/" && path !== "/device" && path !== "/exit-reader") goRoot(router, "/");
   }, [hydrated, session, path, router, deviceKind]);
   return null;
+}
+
+/** Ở màn khác màn quét (màn đó tự đặt dải trên khung camera) vẫn báo khách xuống; không chặn bấm. */
+function ExitSignalOverlay() {
+  const { exitBanner } = usePosApi();
+  const path = usePathname();
+  const insets = useSafeAreaInsets();
+  if (!exitBanner || path === "/scan") return null;
+  return (
+    <View style={[styles.overlay, { top: Math.max(insets.top, 12) }]} pointerEvents="none">
+      <ExitSignalStrip banner={exitBanner} fallbackStopName={null} />
+    </View>
+  );
 }
 
 /** Không mở được dữ liệu trên máy thì dừng ở đây, không chạy tiếp bằng kho khác. */
@@ -74,6 +88,7 @@ export default function PosRootLayout() {
             <Stack.Screen name="menu" options={{ presentation: "transparentModal", animation: "fade", contentStyle: { backgroundColor: "transparent" } }} />
           </Stack>
           <SessionGate />
+          <ExitSignalOverlay />
         </BootGate>
       </PosApiProvider>
     </SafeAreaProvider>
@@ -81,6 +96,7 @@ export default function PosRootLayout() {
 }
 
 const styles = StyleSheet.create({
+  overlay: { position: "absolute", left: 14, right: 14 },
   screen: { flex: 1, backgroundColor: colors.xanhDongCo },
   body: { flexGrow: 1, justifyContent: "center", gap: 16, padding: 28 },
 });

@@ -8,7 +8,7 @@ import * as SQLite from "expo-sqlite";
 import { Camera } from "react-native-vision-camera";
 import { ApiError, type ExitReaderScheduleResponse, type ReaderVehicleOption } from "@ticketbus/api-client";
 import type { AimCode } from "../../lib/aim";
-import { askPermission } from "../../lib/askPermission";
+import { askIfNeeded, askPermission } from "../../lib/askPermission";
 import { unreadSmallCode } from "../../lib/aim";
 import { formatPosError, usePosApi } from "../../lib/api";
 import { CIRCUIT_DEFAULTS, CircuitBreaker } from "../../lib/circuitBreaker";
@@ -301,7 +301,7 @@ export function useExitReader() {
     let watching: Location.LocationSubscription | null = null;
     const start = async (ask: boolean) => {
       try {
-        const perm = ask ? await askPermission(() => Location.requestForegroundPermissionsAsync()) : await Location.getForegroundPermissionsAsync();
+        const perm = ask ? await askPermission(() => askIfNeeded(Location.getForegroundPermissionsAsync, Location.requestForegroundPermissionsAsync)) : await Location.getForegroundPermissionsAsync();
         if (cancelled) return;
         setLocationDenied(!perm.granted);
         if (!perm.granted || watching) return;

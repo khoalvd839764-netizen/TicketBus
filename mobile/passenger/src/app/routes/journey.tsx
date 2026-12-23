@@ -1,5 +1,5 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, View } from "react-native";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Pressable, StyleSheet, View } from "react-native";
 import { useRouter } from "expo-router";
 import * as Location from "expo-location";
 import type {
@@ -15,6 +15,9 @@ import { Header, SheetScreen } from "../../features/common/ui";
 import { formatMoney } from "../../features/home/money";
 import { RoutesMap, type MapMarker, type MapPolyline } from "../../features/routes/RoutesMap";
 import { formatApiError, usePassengerApi } from "../../lib/api";
+import { ensureLocationReady, measureFix } from "../../lib/location";
+import { exitTitle, MeasureError } from "../../logic/exit";
+import { createLatest, EMPTY_FIELD, formatDistance, pickInField, placeQuery, typeInField, type PickedPlace } from "../../logic/journey";
 
 const LABEL_TEXT: Record<JourneyLabel, string> = {
   FASTEST: "Nhanh nhất",
@@ -22,25 +25,21 @@ const LABEL_TEXT: Record<JourneyLabel, string> = {
   CHEAPEST: "Rẻ nhất",
 };
 
-interface PickedPlace {
-  name: string;
-  point: LatLngPoint;
-}
-
 /** FE14 · Màn tìm địa điểm và gợi ý tuyến (F12). Chạy được cả khi chưa đăng nhập. */
 export default function JourneyRoute() {
   const router = useRouter();
   const { api } = usePassengerApi();
 
   const [activeField, setActiveField] = useState<"origin" | "dest">("dest");
-  const [originText, setOriginText] = useState("");
-  const [destText, setDestText] = useState("");
-  const [origin, setOrigin] = useState<PickedPlace | null>(null);
-  const [dest, setDest] = useState<PickedPlace | null>(null);
+  const [originField, setOriginField] = useState(EMPTY_FIELD);
+  const [destField, setDestField] = useState(EMPTY_FIELD);
+  const origin = originField.picked;
+  const dest = destField.picked;
   const [pickMode, setPickMode] = useState<"origin" | "dest" | null>(null);
 
   const [userLoc, setUserLoc] = useState<LatLngPoint | null>(null);
-  const [places, setPlaces] = useState<PlaceSearchItem[]>([]);
+  /** Kết quả của lần tìm xong gần nhất, kèm từ khóa đã tìm. */
+  const [found, setFound] = useState<{ q: string; items: PlaceSearchItem[] } | null>(null);
   const [placesLoading, setPlacesLoading] = useState(false);
   const [placesError, setPlacesError] = useState<string | null>(null);
 
@@ -50,35 +49,52 @@ export default function JourneyRoute() {
   const [journeyLoading, setJourneyLoading] = useState(false);
   const [journeyError, setJourneyError] = useState<string | null>(null);
   const [isOffline, setIsOffline] = useState(false);
+  const [locating, setLocating] = useState(false);
+  const [locError, setLocError] = useState<string | null>(null);
+  const searches = useRef(createLatest()).current;
+  const locates = useRef(createLatest()).current;
+
+  // Rời màn thì bỏ mọi câu trả lời còn đang chờ
+  useEffect(
+    () => () => {
+      searches.cancel();
+      locates.cancel();
+    },
+    [searches, locates],
+  );
 
   useEffect(() => {
+    let alive = true;
     Location.getForegroundPermissionsAsync()
       .then((perm) => (perm.granted ? Location.getLastKnownPositionAsync() : null))
       .then((pos) => {
-        if (pos?.coords) {
+        if (alive && pos?.coords) {
           setUserLoc({ lat: pos.coords.latitude, lng: pos.coords.longitude });
         }
       })
       .catch(() => {});
+    return () => {
+      alive = false;
+    };
   }, []);
 
-  const currentQuery = (activeField === "origin" ? originText : destText).trim();
+  const query = placeQuery(activeField === "origin" ? originField : destField);
 
-  // Tự động tìm địa điểm khi gõ >= 2 ký tự
+  // Tìm địa điểm khi người dùng gõ >= 2 ký tự
   useEffect(() => {
-    if (currentQuery.length < 2) {
-      setPlaces([]);
-      setPlacesError(null);
+    setPlacesError(null);
+    if (!query) {
+      setFound(null);
+      setPlacesLoading(false);
       return;
     }
     let alive = true;
     const timer = setTimeout(() => {
       setPlacesLoading(true);
-      setPlacesError(null);
-      api.searchPlaces({ q: currentQuery, near: userLoc, limit: 8 }).then(
+      api.searchPlaces({ q: query, near: userLoc, limit: 8 }).then(
         (res) => {
           if (!alive) return;
-          setPlaces(res.items);
+          setFound({ q: query, items: res.items });
           setIsOffline(false);
         },
         (e) => {
@@ -86,7 +102,7 @@ export default function JourneyRoute() {
           const info = formatApiError(e);
           setIsOffline(info.isOffline);
           setPlacesError(info.message);
-          setPlaces([]);
+          setFound(null);
         },
       ).finally(() => {
         if (alive) setPlacesLoading(false);
@@ -96,79 +112,87 @@ export default function JourneyRoute() {
       alive = false;
       clearTimeout(timer);
     };
-  }, [api, currentQuery, userLoc]);
+  }, [api, query, userLoc]);
 
   const runSearch = useCallback(
     (from: PickedPlace | null, to: PickedPlace | null) => {
-      if (!from || !to) return;
-      setJourneyLoading(true);
+      // Đổi điểm thì kết quả cũ và câu trả lời đang chờ đều bỏ
+      const isLatest = searches.next();
       setJourneyError(null);
       setOptions(null);
       setNearestStop(null);
       setSelectedIdx(0);
+      setJourneyLoading(!!from && !!to);
+      if (!from || !to) return;
       api.searchJourneys({ from: from.point, to: to.point }).then(
         (res) => {
+          if (!isLatest()) return;
           setOptions(res.options);
           setNearestStop(res.nearest_stop ?? null);
           setIsOffline(false);
+          setJourneyLoading(false);
         },
         (e) => {
+          if (!isLatest()) return;
           const info = formatApiError(e);
           setIsOffline(info.isOffline);
           setJourneyError(info.message);
+          setJourneyLoading(false);
         },
-      ).finally(() => setJourneyLoading(false));
+      );
     },
-    [api],
+    [api, searches],
   );
 
   useEffect(() => {
-    if (origin && dest) {
-      runSearch(origin, dest);
-    }
+    runSearch(origin, dest);
   }, [origin, dest, runSearch]);
 
-  const selectPlace = (item: PlaceSearchItem) => {
-    const picked: PickedPlace = { name: item.name, point: { lat: item.lat, lng: item.lng } };
-    if (activeField === "origin") {
-      setOrigin(picked);
-      setOriginText(item.name);
-      setActiveField("dest");
+  /** Người dùng tự nhập điểm đi thì lượt đo vị trí đang chạy không được ghi đè. */
+  const stopLocating = () => {
+    locates.cancel();
+    setLocating(false);
+    setLocError(null);
+  };
+
+  const setPlace = (field: "origin" | "dest", place: PickedPlace) => {
+    if (field === "origin") {
+      stopLocating();
+      setOriginField(pickInField(place));
     } else {
-      setDest(picked);
-      setDestText(item.name);
+      setDestField(pickInField(place));
     }
-    setPlaces([]);
+  };
+
+  const selectPlace = (item: PlaceSearchItem) => {
+    setPlace(activeField, { name: item.name, point: { lat: item.lat, lng: item.lng } });
+    if (activeField === "origin") setActiveField("dest");
   };
 
   const useCurrentLocation = async () => {
+    const isLatest = locates.next();
+    setLocating(true);
+    setLocError(null);
     try {
-      const perm = await Location.requestForegroundPermissionsAsync();
-      if (!perm.granted) {
-        setJourneyError("Chưa cấp quyền vị trí. Bạn hãy tìm địa điểm hoặc chấm trên bản đồ.");
-        return;
-      }
-      const pos = await Location.getCurrentPositionAsync({});
-      const pt = { lat: pos.coords.latitude, lng: pos.coords.longitude };
-      setUserLoc(pt);
-      setOrigin({ name: "Vị trí hiện tại", point: pt });
-      setOriginText("Vị trí hiện tại");
+      await ensureLocationReady();
+      const fix = await measureFix();
+      if (!isLatest()) return;
+      const point = { lat: fix.lat, lng: fix.lng };
+      setUserLoc(point);
+      setOriginField(pickInField({ name: "Vị trí hiện tại", point }));
       setActiveField("dest");
-    } catch {
-      setJourneyError("Không lấy được vị trí hiện tại. Bạn hãy tự chọn điểm đi.");
+    } catch (e) {
+      if (!isLatest()) return;
+      const reason = e instanceof MeasureError ? exitTitle(e.problem) : "Chưa lấy được vị trí";
+      setLocError(`${reason}. Bạn hãy tìm địa điểm hoặc chấm trên bản đồ.`);
+    } finally {
+      if (isLatest()) setLocating(false);
     }
   };
 
-  const onMapPick = (pt: LatLngPoint) => {
+  const onMapPick = (point: LatLngPoint) => {
     if (!pickMode) return;
-    const label = `${pt.lat.toFixed(4)}, ${pt.lng.toFixed(4)}`;
-    if (pickMode === "origin") {
-      setOrigin({ name: label, point: pt });
-      setOriginText(label);
-    } else {
-      setDest({ name: label, point: pt });
-      setDestText(label);
-    }
+    setPlace(pickMode, { name: `${point.lat.toFixed(4)}, ${point.lng.toFixed(4)}`, point });
     setPickMode(null);
   };
 
@@ -215,30 +239,37 @@ export default function JourneyRoute() {
 
   return (
     <SheetScreen header={<Header title="Tìm đường đi" onBack={() => router.back()} />}>
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      {/* SheetScreen đã cuộn sẵn; lồng thêm ScrollView chỉ tranh thao tác kéo với bản đồ */}
+      <View style={styles.content}>
         <View style={styles.form}>
           <TextInput
-            value={originText}
+            value={originField.text}
             onFocus={() => setActiveField("origin")}
             onChangeText={(t) => {
               setActiveField("origin");
-              setOriginText(t);
-              if (!t.trim()) setOrigin(null);
+              stopLocating();
+              setOriginField((f) => typeInField(f, t));
             }}
             placeholder="Điểm đi (tìm tên hoặc chọn vị trí)"
           />
           <TextInput
-            value={destText}
+            value={destField.text}
             onFocus={() => setActiveField("dest")}
             onChangeText={(t) => {
               setActiveField("dest");
-              setDestText(t);
-              if (!t.trim()) setDest(null);
+              setDestField((f) => typeInField(f, t));
             }}
             placeholder="Điểm đến (ít nhất 2 ký tự)"
           />
           <View style={styles.chipRow}>
-            <Button label="Vị trí hiện tại" compact variant="outline" onPress={() => void useCurrentLocation()} style={styles.flex} />
+            <Button
+              label={locating ? "Đang lấy vị trí…" : "Vị trí hiện tại"}
+              compact
+              variant="outline"
+              disabled={locating}
+              onPress={() => void useCurrentLocation()}
+              style={styles.flex}
+            />
             <Button
               label={pickMode === activeField ? "Đang chấm bản đồ…" : activeField === "origin" ? "Chấm điểm đi" : "Chấm điểm đến"}
               compact
@@ -247,6 +278,7 @@ export default function JourneyRoute() {
               style={styles.flex}
             />
           </View>
+          {locError ? <Txt size={13} color={colors.tuChoi}>{locError}</Txt> : null}
         </View>
 
         {isOffline ? (
@@ -259,9 +291,14 @@ export default function JourneyRoute() {
 
         {placesLoading ? <Txt size={13} color={colors.chuPhu}>Đang tìm địa điểm…</Txt> : null}
         {placesError ? <Txt size={13} color={colors.tuChoi}>{placesError}</Txt> : null}
-        {places.length > 0 ? (
+        {query && !placesLoading && found?.q === query && !found.items.length ? (
+          <Txt size={13} color={colors.chuPhu}>
+            Không tìm thấy địa điểm "{query}". Bạn hãy thử tên khác hoặc chấm điểm trên bản đồ.
+          </Txt>
+        ) : null}
+        {query && found?.items.length ? (
           <View style={styles.card}>
-            {places.map((p) => (
+            {found.items.map((p) => (
               <Pressable key={`${p.kind}-${p.id}`} style={styles.placeRow} onPress={() => selectPlace(p)} accessibilityRole="button">
                 <View style={styles.flex}>
                   <Txt weight="semibold" size={15}>{p.name}</Txt>
@@ -303,7 +340,7 @@ export default function JourneyRoute() {
             <Txt weight="bold" size={16}>Chưa có tuyến phù hợp</Txt>
             {nearestStop ? (
               <Txt size={14} color={colors.chuPhu}>
-                Trạm gần nhất: {nearestStop.name} (cách {nearestStop.distance_m} m).
+                Trạm gần nhất: {nearestStop.name} (cách {formatDistance(nearestStop.distance_m)}).
               </Txt>
             ) : (
               <Txt size={14} color={colors.chuPhu}>Không có trạm xe buýt trong bán kính đi bộ quanh điểm bạn chọn.</Txt>
@@ -341,7 +378,7 @@ export default function JourneyRoute() {
                     ))}
                   </View>
                   <Txt size={13} color={colors.chuPhu}>
-                    {opt.duration_min} phút · đi bộ {opt.walk_m} m · {opt.transfers === 0 ? "đi thẳng" : `${opt.transfers} lần chuyển`}
+                    {opt.duration_min} phút · đi bộ {formatDistance(opt.walk_m)} · {opt.transfers === 0 ? "đi thẳng" : `${opt.transfers} lần chuyển`}
                   </Txt>
                   <Txt size={12} color={colors.chuPhu}>
                     Cần có khi lên: {formatMoney(opt.fare.min_balance)} · Ước tính sau khi xác nhận xuống: {formatMoney(opt.fare.expected)}
@@ -356,7 +393,7 @@ export default function JourneyRoute() {
                 {selected.legs.map((leg, i) =>
                   leg.mode === "WALK" ? (
                     <View key={i} style={styles.legRow}>
-                      <Txt size={14}>Đi bộ {leg.distance_m} m (~{leg.duration_min} phút)</Txt>
+                      <Txt size={14}>Đi bộ {formatDistance(leg.distance_m)} (~{leg.duration_min} phút)</Txt>
                     </View>
                   ) : (
                     <View key={i} style={styles.legRow}>
@@ -381,7 +418,7 @@ export default function JourneyRoute() {
             ) : null}
           </View>
         ) : null}
-      </ScrollView>
+      </View>
     </SheetScreen>
   );
 }

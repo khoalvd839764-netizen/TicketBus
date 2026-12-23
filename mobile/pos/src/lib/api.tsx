@@ -17,7 +17,7 @@ import {
 import { generateKeyPair, getKeyInfo, sign } from "@ticketbus/tb-keystore";
 import * as Location from "expo-location";
 import * as Network from "expo-network";
-import { askPermission } from "./askPermission";
+import { askIfNeeded, askPermission } from "./askPermission";
 import { EventChain } from "./chain";
 import { CIRCUIT_DEFAULTS, CircuitBreaker } from "./circuitBreaker";
 import { classifyCode } from "./codes";
@@ -29,13 +29,14 @@ import { detectReverseDirection, findNearestStop, type GeoPoint, type GeoStop } 
 import { cccdHash } from "./hmac";
 import { delLong, readJson, serial, writeJson } from "./kv";
 import type { Outcome } from "./outcome";
+import { createExitSignalMonitor, EXIT_POLL_MS, type ExitBannerState } from "./exitSignals";
 import { loadReference, type RefBundle } from "./reference";
 import { drainQueue, retryDelayMs } from "./revokedSync";
 import { warmUpQrVerify } from "./qrVerify";
 import { receiptNo, type SalePlan } from "./sale";
 import { submitScan } from "./scanFlow";
 import type { ShiftLog } from "./shiftLog";
-import { playResult } from "./sound";
+import { playExitSignal, playResult } from "./sound";
 import { PosSqliteStore } from "./sqliteStore";
 import {
   clearAuth,
@@ -50,7 +51,7 @@ import {
   type DeviceLabel,
   type PosAuth,
 } from "./storage";
-import { moveStop } from "./stops";
+import { moveStop, stopView } from "./stops";
 import { createRandom, uuid7, type RandomBytes } from "./uuid7";
 import { createDevSimulatedBusPosition, freshPosition, startVehicleGpsSender, wantsVehiclePosition, type GpsFix } from "./vehicleGps";
 
@@ -133,6 +134,8 @@ function usePosState() {
   const [offline, setOfflineState] = useState(false);
   const [queue, setQueue] = useState<QueueState>({ pending: 0, otherPending: 0, oldestAt: null, lastSentAt: null, rejected: 0 });
   const [flash, setFlash] = useState<Flash | null>(null);
+  /** Dải "N khách xuống", hiện ở mọi màn. */
+  const [exitBanner, setExitBanner] = useState<ExitBannerState | null>(null);
   const [lastCard, setLastCard] = useState<LastCard | null>(null);
   /** Đang hỏi kết thúc chuyến trên màn quét; "close" = xong thì sang kết ca. */
   const [endAsk, setEndAsk] = useState<null | "trip" | "close">(null);
@@ -479,7 +482,7 @@ function usePosState() {
     let subscription: Location.LocationSubscription | null = null;
     void (async () => {
       try {
-        const { status } = await askPermission(() => Location.requestForegroundPermissionsAsync());
+        const { status } = await askPermission(() => askIfNeeded(Location.getForegroundPermissionsAsync, Location.requestForegroundPermissionsAsync));
         if (cancelled || status !== "granted") return;
         const watching = await Location.watchPositionAsync(
           { accuracy: Location.Accuracy.Balanced, timeInterval: 5000, distanceInterval: 0, mayShowUserSettingsDialog: false },
@@ -551,6 +554,38 @@ function usePosState() {
       fixRef.current = null;
     };
   }, [session, activeTripId, api, fakeBus]);
+
+  // Hỏi tín hiệu khách bấm xuống xe (FE13): 3 giây một lần khi có mạng, đang trong chuyến, tuyến bật APP
+  const flashRef = useRef(flash);
+  flashRef.current = flash;
+  const exitMonitorRef = useRef<ReturnType<typeof createExitSignalMonitor> | null>(null);
+  useEffect(() => {
+    if (!session || !activeTripId) return;
+    const monitor = createExitSignalMonitor({
+      canPoll: () => !offlineRef.current && !!refRef.current?.exitMethods.includes("APP"),
+      fetch: async () => (await api.listPosExitSignals(activeTripId)).items,
+      fallbackStopName: () => {
+        const trip = logRef.current?.trip;
+        if (!trip) return null;
+        return stopView(refRef.current?.stops[trip.direction] ?? [], trip.stopIndex).next?.name ?? null;
+      },
+      resultShowing: () => !!flashRef.current,
+      beep: playExitSignal,
+      onBanner: setExitBanner,
+    });
+    exitMonitorRef.current = monitor;
+    void monitor.poll();
+    const timer = setInterval(() => void monitor.poll(), EXIT_POLL_MS);
+    return () => {
+      clearInterval(timer);
+      monitor.dispose();
+      exitMonitorRef.current = null;
+    };
+  }, [session, activeTripId, api]);
+
+  useEffect(() => {
+    if (!flash) exitMonitorRef.current?.resultClosed();
+  }, [flash]);
 
   const newId = useCallback(() => uuid7(randomRef.current), []);
 
@@ -845,6 +880,7 @@ function usePosState() {
     queue,
     flash,
     setFlash,
+    exitBanner,
     lastCard,
     endAsk,
     setEndAsk,

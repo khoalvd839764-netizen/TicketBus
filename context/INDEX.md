@@ -46,6 +46,8 @@ Quan hệ giữa đặc tả và `docs/0x-*`: đặc tả là bản tóm tắt �
 | Tạo `.env`, bật dev / demo | `bash scripts/tb.sh init`, `bash scripts/tb.sh dev`, `bash scripts/tb.sh demo` |
 | Sao lưu / khôi phục (gồm cả ảnh) | `bash scripts/tb.sh backup`, `bash scripts/tb.sh restore backups/<file>.dump` |
 | Xem mã OTP ở bản demo | `bash scripts/tb.sh otp` |
+| Tải địa điểm Overture (cần `duckdb`), rồi nạp vào database | `python3 data/etl/fetch_overture_places.py`, `bash scripts/tb.sh load-places` |
+| Dựng lại đường tuyến từ OSM | `python3 data/etl/build_route_shapes.py` |
 | Build APK cài độc lập qua LAN | Xem mục "Build APK cài độc lập" ở `docs/09-deployment/docker.md` |
 | Xem mọi lệnh Docker của dự án | `bash scripts/tb.sh help` |
 | Mở lại App Hành khách khi đã cài | `cd mobile/passenger && npx expo start`, bấm `a` |

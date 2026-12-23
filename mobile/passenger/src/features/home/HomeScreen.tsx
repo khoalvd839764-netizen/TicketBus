@@ -81,7 +81,7 @@ export function HomeScreen({
               <Txt weight="number" size={42} color={colors.vangDong}>Tuyến {activeTrip.routeRef}</Txt>
               <Txt weight="bold" size={17} color={colors.trangNga}>{activeTrip.boarded}</Txt>
               <Txt size={14} color={colors.trangNga}>{activeTrip.paid}</Txt>
-              {activeTrip.app ? <Button label="Tôi đã xuống xe" variant="accent" onPress={() => onAction("exit")} /> : null}
+              {activeTrip.app ? <Button label="Xuống xe" variant="accent" onPress={() => onAction("exit")} /> : null}
               {activeTrip.reader ? <Button label="Quẹt ở cửa sau bằng QR" variant="onDark" onPress={() => onAction("qr")} /> : null}
             </GlassPanel>
             <Pressable style={styles.pass} onPress={() => onAction("wallet")} accessibilityRole="button">

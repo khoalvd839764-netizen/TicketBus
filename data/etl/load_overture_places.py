@@ -157,6 +157,12 @@ def upsert_places(db_url: str, rows: list[dict[str, Any]], batch_size: int = 200
                 ]
                 cur.executemany(sql, params)
                 total += len(batch)
+            # Cùng giao dịch: bỏ địa điểm không còn trong bản phát hành vừa nạp. File rỗng thì giữ nguyên.
+            if rows:
+                cur.execute(
+                    "DELETE FROM places WHERE source = 'OVERTURE' AND data_release IS DISTINCT FROM %s",
+                    (rows[0]["data_release"],),
+                )
             conn.commit()
     return total
 

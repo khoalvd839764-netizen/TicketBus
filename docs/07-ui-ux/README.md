@@ -8,7 +8,7 @@ Nguồn chuẩn: [../00-dac-ta-tong-quan.md – mục 4](../00-dac-ta-tong-quan.
 - Số màn từng app: xem đặc tả mục 4 (link ở trên).
 - App Quầy hiện trạng thái NFC (đang bật / tắt / có thẻ áp vào).
 - Màn hình quét: Xanh/Đỏ/Vàng ("Đã quẹt", đặc tả 8.10) + âm thanh, hiện trạng thái Online/Offline, nút bán vé lẻ (in biên lai) / lượt thủ công.
-- Màn tìm đường và dải "khách xuống" trên POS **chưa có khung Figma**: dựng theo component sẵn có, không cần chờ vẽ (2026-12-24).
+- Màn tìm đường và dải "khách xuống" trên POS **chưa có khung Figma**: đã dựng theo component sẵn có (2026-12-24).
 - Bản đồ dùng Leaflet, tile MapTiler, dự phòng tile OSM. Demo hiện có: `demo/index.html`, `demo/all-routes.html`, `demo/metro.html`.
 
 ## Prototype 17 màn (bản cũ, không dùng nữa)

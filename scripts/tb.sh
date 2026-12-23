@@ -219,7 +219,7 @@ cmd_load_places() {
   [ -f "$parquet" ] || die "không tìm thấy file parquet: $parquet"
   local py="python3"
   [ -x "$HOME/.venvs/ticketbus-etl/bin/python" ] && py="$HOME/.venvs/ticketbus-etl/bin/python"
-  DB_HOST=127.0.0.1 DB_PORT=5432 DB_NAME=ticketbus DB_USER=tb_migrate DB_MIGRATE_PASSWORD="$DB_MIGRATE_PASSWORD" \
+  DB_HOST=127.0.0.1 DB_PORT="${DB_PORT:-5432}" DB_NAME=ticketbus DB_USER=tb_migrate DB_MIGRATE_PASSWORD="$DB_MIGRATE_PASSWORD" \
     "$py" data/etl/load_overture_places.py --parquet "$parquet" --release "$release"
 }
 

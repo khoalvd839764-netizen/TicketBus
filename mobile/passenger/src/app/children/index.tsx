@@ -9,6 +9,7 @@ import { Button, QrCode, Txt } from "@ticketbus/ui-mobile";
 import { Header, InfoRow, Segmented, SheetScreen } from "../../features/common/ui";
 import { formatApiError, usePassengerApi } from "../../lib/api";
 import { ageOn } from "../../logic/forms";
+import { askIfNeeded } from "../../logic/permission";
 
 const STATUS_LABEL: Record<ChildPass["status"], string> = {
   ACTIVE: "Đang dùng",
@@ -31,7 +32,7 @@ export default function ChildrenRoute() {
   const saveQrImage = async () => {
     setBusy(true);
     try {
-      const perm = await MediaLibrary.requestPermissionsAsync();
+      const perm = await askIfNeeded(() => MediaLibrary.getPermissionsAsync(), () => MediaLibrary.requestPermissionsAsync());
       if (!perm.granted) {
         Alert.alert("Chưa có quyền", "Cần quyền lưu ảnh vào thư viện để xuất mã QR in.");
         return;

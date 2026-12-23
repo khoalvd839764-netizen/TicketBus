@@ -21,13 +21,19 @@ export interface Aim {
   off: boolean;
 }
 
-function covers(corners: Point[], x: number, y: number): boolean {
+function covers(corners: Point[], x: number, y: number, slackX: number, slackY: number): boolean {
   const xs = corners.map((p) => p.x);
   const ys = corners.map((p) => p.y);
-  return x >= Math.min(...xs) && x <= Math.max(...xs) && y >= Math.min(...ys) && y <= Math.max(...ys);
+  return x >= Math.min(...xs) - slackX && x <= Math.max(...xs) + slackX && y >= Math.min(...ys) - slackY && y <= Math.max(...ys) + slackY;
 }
 
 export type Frame = { top: number; bottom: number; left: number; right: number };
+
+/** Mã vé được lệch tâm thêm từng này so với bề ngang, bề cao khung ngắm. */
+const CENTER_SLACK = 0.1;
+
+/** QR trên CCCD ("số|số cũ|họ tên|ngày sinh|..."): mã nhỏ, không trừ tiền. */
+export const isCccdCode = (value: string) => /^\d{12}\|/.test(value) && value.split("|").length >= 4;
 
 export function createAimer(frame: Frame = FRAME) {
   let manyAt = -Infinity;
@@ -55,7 +61,10 @@ export function createAimer(frame: Frame = FRAME) {
     // Mã bên cạnh có thể đang mờ nên máy không báo là có hai mã: chỉ nhận mã nằm đè lên tâm khung ngắm.
     const cx = (frame.left + view.width - frame.right) / 2;
     const cy = (frame.top + view.height - frame.bottom) / 2;
-    const onCenter = seen.find((c) => !c.corners || covers(c.corners, cx, cy));
+    // CCCD không trừ tiền nên nhận ở mọi chỗ trong khung.
+    const slackX = (view.width - frame.left - frame.right) * CENTER_SLACK;
+    const slackY = (view.height - frame.top - frame.bottom) * CENTER_SLACK;
+    const onCenter = seen.find((c) => !c.corners || isCccdCode(c.value) || covers(c.corners, cx, cy, slackX, slackY));
     return { value: onCenter?.value ?? null, corners: onCenter?.corners ?? null, many: false, off: !onCenter && seen.length > 0 };
   };
 }

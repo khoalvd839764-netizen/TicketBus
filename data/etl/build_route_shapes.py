@@ -21,42 +21,114 @@ def haversine_m(lat1: float, lng1: float, lat2: float, lng2: float) -> float:
     return 2 * r * math.asin(math.sqrt(a))
 
 
-def stitch_ways(ways: list[list[list[float]]], first_stop: tuple[float, float]) -> list[list[float]]:
-    """Ghép các đoạn way theo thứ tự liên tiếp; đảo chiều nếu điểm đầu xa trạm đầu hơn điểm cuối."""
-    if not ways:
-        return []
-    chain: list[list[float]] = [list(pt) for pt in ways[0]]
-    remaining = [[list(pt) for pt in w] for w in ways[1:] if len(w) >= 2]
+# Khoảng nhảy lớn hơn mức này giữa hai way liền nhau: quan hệ OSM bị xoay vòng thành viên
+MAX_GAP_M = 1500.0
+MAX_LENGTH_DIFF = 0.05
+MAX_STRAY_M = 100.0
+# Trạm lệch khỏi đường quá mức này, hoặc bị đẩy xa thêm do phải chiếu không lùi, là sai
+MAX_STOP_OFFSET_M = 300.0
+MAX_BACKTRACK_M = 150.0
 
-    while remaining:
-        end = chain[-1]
-        best_idx = 0
-        best_rev = False
-        best_dist = float("inf")
-        for idx, w in enumerate(remaining):
-            d_start = haversine_m(end[0], end[1], w[0][0], w[0][1])
-            d_end = haversine_m(end[0], end[1], w[-1][0], w[-1][1])
-            if d_start < best_dist:
-                best_dist = d_start
-                best_idx = idx
-                best_rev = False
-            if d_end < best_dist:
-                best_dist = d_end
-                best_idx = idx
-                best_rev = True
-        nxt = remaining.pop(best_idx)
-        if best_rev:
-            nxt.reverse()
-        if haversine_m(chain[-1][0], chain[-1][1], nxt[0][0], nxt[0][1]) < 5.0:
-            chain.extend(nxt[1:])
-        else:
-            chain.extend(nxt)
 
-    d_first = haversine_m(chain[0][0], chain[0][1], first_stop[0], first_stop[1])
-    d_last = haversine_m(chain[-1][0], chain[-1][1], first_stop[0], first_stop[1])
-    if d_last < d_first:
-        chain.reverse()
-    return [[round(p[0], 6), round(p[1], 6)] for p in chain]
+def join_ways(ways: list[list[list[float]]]) -> list[list[list[float]]]:
+    """Nối way đúng thứ tự thành viên (chỉ đảo chiều từng way cho liền), tách khúc tại bước nhảy lớn."""
+
+    def dist(a: list[float], b: list[float]) -> float:
+        return haversine_m(a[0], a[1], b[0], b[1])
+
+    def gap_to(point: list[float], way: list[list[float]]) -> float:
+        return min(dist(point, way[0]), dist(point, way[-1]))
+
+    chunks: list[list[list[float]]] = []
+    chain: list[list[float]] = []
+    for i, way in enumerate(ways):
+        way = [list(pt) for pt in way]
+        if chain and gap_to(chain[-1], way) <= MAX_GAP_M:
+            if dist(chain[-1], way[-1]) < dist(chain[-1], way[0]):
+                way.reverse()
+            chain.extend(way[1:] if dist(chain[-1], way[0]) < 5.0 else way)
+            continue
+        if chain:
+            chunks.append(chain)
+        # Way đầu khúc: quay đầu nào nối với way kế tiếp ra phía sau
+        if i + 1 < len(ways) and gap_to(way[0], ways[i + 1]) < gap_to(way[-1], ways[i + 1]):
+            way.reverse()
+        chain = way
+    if chain:
+        chunks.append(chain)
+    return chunks
+
+
+def order_chunks(chunks: list[list[list[float]]], stops: list[tuple[float, float]]) -> list[list[float]]:
+    """Quay đường theo chiều chạy rồi sắp các khúc theo thứ tự trạm."""
+    owned: list[list[int]] = [[] for _ in chunks]  # chỉ số điểm trên khúc, theo thứ tự trạm
+    first_stop: list[list[int]] = [[] for _ in chunks]
+    for i, (lat, lng) in enumerate(stops):
+        _d, c, k = min(
+            (haversine_m(lat, lng, p[0], p[1]), c, k) for c, chunk in enumerate(chunks) for k, p in enumerate(chunk)
+        )
+        owned[c].append(k)
+        first_stop[c].append(i)
+    # Các khúc cùng chiều với nhau, nên xét khúc nhiều trạm nhất: trạm đi lùi là quan hệ ghi ngược chiều
+    main_chunk = owned[max(range(len(chunks)), key=lambda c: len(owned[c]))]
+    if sum((b > a) - (b < a) for a, b in zip(main_chunk, main_chunk[1:])) < 0:
+        chunks = [chunk[::-1] for chunk in chunks]
+    # Way lạc vài chục mét không chứa trạm nào: bỏ, không nối vào cuối đường
+    keep = [
+        c for c, chunk in enumerate(chunks)
+        if first_stop[c] or sum(haversine_m(*a, *b) for a, b in zip(chunk, chunk[1:])) > MAX_STRAY_M
+    ]
+    order = sorted(
+        keep,
+        key=lambda c: first_stop[c][len(first_stop[c]) // 2] if first_stop[c] else len(stops),
+    )
+    return [[round(p[0], 6), round(p[1], 6)] for c in order for p in chunks[c]]
+
+
+def _segment_offsets(point: tuple[float, float], path: list[list[float]]) -> list[float]:
+    """Khoảng cách (m) từ trạm tới từng đoạn của đường (xấp xỉ phẳng)."""
+    kx = 111_195.0 * math.cos(math.radians(point[0]))
+    ky = 111_195.0
+    pts = [((p[1] - point[1]) * kx, (p[0] - point[0]) * ky) for p in path]
+    out = []
+    for (ax, ay), (bx, by) in zip(pts, pts[1:]):
+        dx, dy = bx - ax, by - ay
+        length2 = dx * dx + dy * dy
+        t = 0.0 if length2 == 0 else max(0.0, min(1.0, -(ax * dx + ay * dy) / length2))
+        out.append(math.hypot(ax + t * dx, ay + t * dy))
+    return out
+
+
+def check_path(path: list[list[float]], stops: list[tuple[float, float]], length_km: float) -> list[str]:
+    """Lỗi của đường đã ghép: sai độ dài, đứt quãng, hoặc trạm chiếu lên đường bị lùi."""
+    errors: list[str] = []
+    hops = [haversine_m(a[0], a[1], b[0], b[1]) for a, b in zip(path, path[1:])]
+    length = sum(hops) / 1000.0
+    if abs(length - length_km) > MAX_LENGTH_DIFF * length_km:
+        errors.append(f"dài {length:.1f} km, lệch quá 5% so với {length_km} km")
+    if max(hops) > MAX_GAP_M:
+        errors.append(f"khoảng hở {max(hops):.0f} m")
+
+    # Chiếu các trạm lên đường sao cho đoạn không lùi theo thứ tự trạm
+    rows = [_segment_offsets(s, path) for s in stops]
+    cost = [0.0] * (len(path) - 1)
+    back: list[list[int]] = []
+    for row in rows:
+        best, best_k, parent, new_cost = math.inf, 0, [], []
+        for k, d in enumerate(row):
+            if cost[k] < best:
+                best, best_k = cost[k], k
+            new_cost.append(best + d * d)
+            parent.append(best_k)
+        cost = new_cost
+        back.append(parent)
+    k = min(range(len(cost)), key=cost.__getitem__)
+    for i in range(len(stops) - 1, -1, -1):
+        offset, free = rows[i][k], min(rows[i])
+        if offset > MAX_STOP_OFFSET_M or offset - free > MAX_BACKTRACK_M:
+            errors.append(f"trạm thứ {i + 1} chiếu lên đường bị lùi hoặc lệch {offset:.0f} m")
+        k = back[i][k]
+    return errors
 
 
 def main() -> None:
@@ -92,21 +164,17 @@ def main() -> None:
             elif m.get("ref") in ways_by_id:
                 way_geoms.append(ways_by_id[m["ref"]])
 
-        first_stop = (float(stops[0]["lat"]), float(stops[0]["lng"]))
-        path = stitch_ways(way_geoms, first_stop)
-        if not path:
-            raise SystemExit(f"Không ghép được đường tuyến cho {entry['ref']} {entry['direction']}")
-
-        # Kiểm tra độ phủ: khoảng cách từ mỗi trạm tới điểm gần nhất trên đường tuyến
-        max_dist = 0.0
-        for st in stops:
-            slat, slng = float(st["lat"]), float(st["lng"])
-            d = min(haversine_m(slat, slng, p[0], p[1]) for p in path)
-            if d > max_dist:
-                max_dist = d
+        if not way_geoms:
+            raise SystemExit(f"Không có way cho tuyến {entry['ref']} {entry['direction']}")
+        stop_points = [(float(st["lat"]), float(st["lng"])) for st in stops]
+        chunks = join_ways(way_geoms)
+        path = order_chunks(chunks, stop_points)
+        errors = check_path(path, stop_points, float(entry["length_km"]))
+        if errors:
+            raise SystemExit(f"Đường tuyến {entry['ref']} {entry['direction']} sai: " + "; ".join(errors[:5]))
         print(
             f"route {entry['ref']:>3} {entry['direction']:<4} rel={rel_id} "
-            f"pts={len(path):>4} stops={len(stops):>2} max_stop_dist={max_dist:.0f}m"
+            f"pts={len(path):>4} stops={len(stops):>2} chunks={len(chunks)}"
         )
         out_shapes.append(
             {

@@ -61,6 +61,7 @@ cd mobile/passenger && EXPO_PUBLIC_API_MODE=real EXPO_PUBLIC_API_BASE_URL=http:/
 cd mobile/pos && EXPO_PUBLIC_API_MODE=real EXPO_PUBLIC_API_BASE_URL=http://<LAN_IP>:8080 npx expo prebuild --platform android && cd android && ./gradlew assembleRelease
 ```
 File APK xuất ra tại `android/app/build/outputs/apk/release/app-release.apk`. Cài bằng `adb install -r <file.apk>`.
+- Bản debug dựng từ máy ảo thiếu thư viện cho chip máy thật, mở lên là văng. Dựng đủ cả hai: `./gradlew :app:assembleDebug -PreactNativeArchitectures=arm64-v8a,x86_64`.
 - Android chặn `http://` ở bản release; `mobile/plugins/with-lan-http.js` chỉ mở khi `EXPO_PUBLIC_API_BASE_URL` là `http://`, nên phải đặt biến này ở **cả** bước `prebuild`. Đổi địa chỉ máy chủ thì build lại APK.
 
 ## Chạy thử "máy sạch" (không đụng dữ liệu đang có)

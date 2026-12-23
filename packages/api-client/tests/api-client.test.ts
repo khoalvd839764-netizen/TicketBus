@@ -10,6 +10,7 @@ import {
   type SignedEvent,
   type TokenResponse,
 } from "../src";
+import { passenger } from "./helpers";
 import { admin, pos, posProof } from "./helpers";
 
 function signMockEvent(event: PosEvent): SignedEvent {
@@ -41,21 +42,23 @@ function makeScanEvent(eventId: string, overrides: Partial<Extract<PosEvent, { k
   } as PosEvent;
 }
 
-test("Docs: moc-1.md du trong MOCK_ROUTES, moi route gia lap co trong moc-1.md hoac moc-2-3.md", () => {
+test("Docs: moc-1.md du trong MOCK_ROUTES, moc-4.md du trong MOCK_ROUTES, moi route gia lap co trong moc-1, moc-2-3 hoac moc-4", () => {
   const repoRoot = path.resolve(__dirname, "../../../../../..");
   const rows = (name: string) => {
     const content = fs.readFileSync(path.join(repoRoot, "docs/06-api", name), "utf8");
     const rowRegex = /^\|\s*(GET|POST|PUT|PATCH|DELETE)\s*\|\s*`([^`]+)`\s*\|/gm;
-    return new Set(Array.from(content.matchAll(rowRegex), (m) => `${m[1]} ${m[2]}`));
+    // Docs ghi kèm tham số truy vấn (?trip_id=), bảng định tuyến chỉ có đường dẫn
+    return new Set(Array.from(content.matchAll(rowRegex), (m) => `${m[1]} ${m[2].split("?")[0]}`));
   };
   const docEndpoints = rows("moc-1.md");
   // Mốc 2–3 chỉ giả lập phần app đã làm, nên không đòi đủ
   const later = rows("moc-2-3.md");
+  const m4 = rows("moc-4.md");
 
   const mockEndpoints = new Set(MOCK_ROUTES.map((r) => `${r.method} ${r.pattern}`));
 
-  const missingInMock = Array.from(docEndpoints).filter((e) => !mockEndpoints.has(e)).sort();
-  const extraInMock = Array.from(mockEndpoints).filter((e) => !docEndpoints.has(e) && !later.has(e)).sort();
+  const missingInMock = [...docEndpoints, ...m4].filter((e) => !mockEndpoints.has(e)).sort();
+  const extraInMock = Array.from(mockEndpoints).filter((e) => !docEndpoints.has(e) && !later.has(e) && !m4.has(e)).sort();
 
   assert.deepEqual(missingInMock, [], `Thieu trong MOCK_ROUTES: ${missingInMock.join(", ")}`);
   assert.deepEqual(extraInMock, [], `Du trong MOCK_ROUTES (khong co trong docs): ${extraInMock.join(", ")}`);
@@ -275,4 +278,16 @@ test("Cac ca loi: het phien, sai don vi, server cham, mat mang", async () => {
     () => offlineApi.health(),
     (err: unknown) => err instanceof ApiError && err.problem.code === "NETWORK_ERROR",
   );
+});
+
+test("mock moc 4: hoi lai tin hieu, duong tuyen va loc dia diem theo tu khoa khong dau", async () => {
+  const api = createApiClient({ baseUrl: "http://mock.local", mode: "mock" });
+  const names = async (q: string) => (await api.searchPlaces({ q })).items.map((p) => p.name);
+  assert.deepEqual(await names("cho ben thanh"), ["Chợ Bến Thành"]);
+  assert.deepEqual(await names("BENH VIEN"), ["Bệnh viện Chợ Rẫy"]);
+  assert.deepEqual(await names("xyzxyz"), []);
+  const rider = await passenger();
+  const sent = await rider.createExitSignal({ signal_id: "sig-test", scan_on_id: "scan-test" });
+  assert.equal((await rider.getExitSignal(sent.signal_id)).signal_id, sent.signal_id);
+  assert.equal((await api.getRouteShape("route-150", "OUT")).route_id, "route-150");
 });

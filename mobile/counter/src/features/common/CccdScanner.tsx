@@ -1,7 +1,7 @@
 import React, { useCallback, useRef, useState } from "react";
 import { Linking, StyleSheet, View } from "react-native";
 import { useFocusEffect } from "expo-router";
-import { Camera, useCameraDevice, useCameraPermission, useCodeScanner } from "react-native-vision-camera";
+import { Camera, useCameraDevice, useCameraFormat, useCameraPermission, useCodeScanner } from "react-native-vision-camera";
 import { colors, radii } from "@ticketbus/tokens";
 import { Button, GlassPanel, Icon, Txt } from "@ticketbus/ui-mobile";
 
@@ -18,6 +18,9 @@ export function CccdScanner({ disabled, onRaw }: { disabled?: boolean; onRaw: (r
 
   useFocusEffect(useCallback(() => () => setOpen(false), []));
 
+  const [running, setRunning] = useState(false);
+  // QR trên CCCD chỉ khoảng 2 cm nên cần 1080p (scripts/patch-vision-camera.mjs)
+  const format = useCameraFormat(device, [{ videoResolution: { width: 1920, height: 1080 } }, { photoAspectRatio: 16 / 9 }]);
   const scanner = useCodeScanner({
     codeTypes: ["qr"],
     onCodeScanned: (codes) => {
@@ -46,6 +49,11 @@ export function CccdScanner({ disabled, onRaw }: { disabled?: boolean; onRaw: (r
         <Camera
           style={styles.view}
           device={device}
+          format={format}
+          // Mức phóng đặt trước khi camera chạy bị thư viện bỏ qua
+          zoom={running ? Math.min(device.neutralZoom * 2, device.maxZoom) : device.neutralZoom}
+          onStarted={() => setRunning(true)}
+          onStopped={() => setRunning(false)}
           isActive
           codeScanner={scanner}
           androidPreviewViewType="texture-view"

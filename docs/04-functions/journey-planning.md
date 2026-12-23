@@ -1,6 +1,6 @@
 # Tìm địa điểm và gợi ý tuyến (`journey-planning`)
 
-Tính năng: F12 · Gói: P06, P07 · Trạng thái: đặc tả đã viết (2026-12-24), chưa code.
+Tính năng: F12 · Gói: P06, P07 · Trạng thái: đã làm (2026-12-24).
 
 Quyết định và lý do: [đặc tả 8.27](../00-dac-ta-tong-quan.md). Cách tính giá: [fare-calculation](fare-calculation.md). API: [moc-4](../06-api/moc-4.md).
 
@@ -15,7 +15,8 @@ Quyết định và lý do: [đặc tả 8.27](../00-dac-ta-tong-quan.md). Cách
 ## Tìm địa điểm
 - Nguồn: `Places` (Overture Maps, khu vực TP.HCM) và `Stops`. Tìm trong database của mình, không gửi từ khóa ra ngoài.
 - Không phân biệt dấu, hoa thường; sai chính tả nhẹ vẫn ra.
-- Thứ tự: khớp cả tên → tên bắt đầu bằng từ khóa → chứa đủ từ → gần đúng. Bằng nhau thì xét loại địa điểm (nơi chính trước bộ phận bên trong), độ tin cậy, rồi khoảng cách.
+- Thứ tự: khớp tên (cả tên, đầu tên, chứa đủ từ) → địa chỉ chứa đủ từ → gần đúng theo độ giống. Tên trùng ở nhiều nơi thì nơi được nhiều địa điểm xung quanh nhắc tên đứng trước (Chợ Bến Thành thật trước cửa hàng cùng tên).
+- Bằng nhau thì xét loại địa điểm (nơi chính trước bộ phận bên trong), rồi khoảng cách nếu biết vị trí khách, rồi độ tin cậy.
 - Bỏ địa điểm có độ tin cậy dưới 0,4 khi nạp. Gộp mục trùng tên trong khoảng 100 m.
 - Không thấy thì khách chấm điểm trên bản đồ.
 
@@ -24,8 +25,8 @@ Quyết định và lý do: [đặc tả 8.27](../00-dac-ta-tong-quan.md). Cách
 2. Ghép phương án **đi thẳng** hoặc **chuyển một lần**. Trạm xuống luôn sau trạm lên theo `seq` của cùng chiều.
 3. Chuyển tuyến: hai trạm trùng nhau hoặc cách nhau trong mức đi bộ khi chuyển. Không gợi ý chuyển sang chiều ngược của chính tuyến đó.
 4. Thời gian = đi bộ + chờ xe + chạy xe. Khoảng cách đi bộ = đường thẳng × 1,3. Quãng đường xe theo `RouteShapes`, thiếu thì theo đường thẳng giữa các trạm × 1,3.
-5. Xếp theo thời gian cộng phạt chuyển tuyến; gắn nhãn "Nhanh nhất", "Ít đi bộ", "Rẻ nhất". Bỏ phương án cùng tuyến, cùng trạm trùng nhau.
-6. Hai điểm gần hơn quãng đi bộ tối thiểu tới trạm thì trả thêm phương án chỉ đi bộ.
+5. Xếp theo thời gian cộng phạt chuyển tuyến; gắn nhãn "Nhanh nhất", "Ít đi bộ", "Rẻ nhất". Bỏ phương án cùng tuyến, cùng trạm trùng nhau. Bỏ phương án thua hoặc bằng một phương án khác ở mọi mặt (thời gian, đi bộ, giá, số lần chuyển).
+6. Hai điểm gần nhau hơn quãng tới trạm gần nhất, và không quá `JOURNEY_WALK_MAX_M`, thì trả thêm phương án chỉ đi bộ.
 
 **Giá:** gọi đúng hàm tính giá của `fare_wallet`, không viết công thức thứ hai. Mỗi chặng hiện hai số: **cần có khi lên** (bậc cao nhất với tuyến theo số trạm) và **giá sau khi xác nhận xuống**. Có tính miễn chặng 2 khi còn trong thời gian chuyển tuyến. Tuyến tắt hết cách xuống thì hai số bằng nhau. Luôn ghi "ước tính", chưa áp ưu đãi tài khoản, vé kỳ và trần.
 

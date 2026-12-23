@@ -2,6 +2,8 @@ import type {
   ExitSignalRequest,
   ExitSignalResponse,
   JourneySearchResponse,
+  PlaceSearchItem,
+  PlaceSearchRequest,
   PlaceSearchResponse,
   PosExitSignalsResponse,
   RouteShapeResponse,
@@ -9,6 +11,8 @@ import type {
 import { fail, type Endpoint } from "../core";
 
 const mockSignals = new Map<string, { id: string; scanOnId: string; stop: { seq: number; name: string } | null; createdAt: string; delivered: boolean }>();
+
+const plain = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/gi, "d").toLowerCase();
 
 export const m4Endpoints: Endpoint[] = [
   {
@@ -39,10 +43,10 @@ export const m4Endpoints: Endpoint[] = [
   },
   {
     method: "GET",
-    pattern: "/api/v1/passenger/exit-signals/:signalId",
+    pattern: "/api/v1/passenger/exit-signals/{signal_id}",
     roles: ["PASSENGER"],
     handle: ({ params }) => {
-      const row = mockSignals.get(params.signalId);
+      const row = mockSignals.get(params.signal_id);
       if (!row) fail(404, "NOT_FOUND", "Không tìm thấy tín hiệu.");
       return { signal_id: row!.id, stop: row!.stop, delivered: row!.delivered } satisfies ExitSignalResponse;
     },
@@ -66,31 +70,37 @@ export const m4Endpoints: Endpoint[] = [
     method: "POST",
     pattern: "/api/v1/passenger/public/places/search",
     roles: [],
-    handle: () => {
-      return {
-        items: [
-          {
-            id: "mock-place-1",
-            kind: "PLACE",
-            name: "Chợ Bến Thành",
-            address: "Lê Lợi, Quận 1",
-            category: "market",
-            lat: 10.7725,
-            lng: 106.698,
-            distance_m: 120,
-          },
-          {
-            id: "mock-stop-1",
-            kind: "STOP",
-            name: "Bệnh viện Chợ Rẫy",
-            address: "Trạm xe buýt",
-            category: "bus_stop",
-            lat: 10.7579,
-            lng: 106.6596,
-            distance_m: 4200,
-          },
-        ],
-      } satisfies PlaceSearchResponse;
+    handle: ({ body }) => {
+      const b = (body ?? {}) as Partial<PlaceSearchRequest>;
+      // Lọc theo từ khóa, không phân biệt dấu, để thử được trạng thái không tìm thấy
+      const words = plain(b.q ?? "").split(/\s+/).filter(Boolean);
+      const all: PlaceSearchItem[] = [
+        {
+          id: "mock-place-1",
+          kind: "PLACE",
+          name: "Chợ Bến Thành",
+          address: "Lê Lợi, Quận 1",
+          category: "market",
+          lat: 10.7725,
+          lng: 106.698,
+          distance_m: 120,
+        },
+        {
+          id: "mock-stop-1",
+          kind: "STOP",
+          name: "Bệnh viện Chợ Rẫy",
+          address: "Trạm xe buýt",
+          category: "bus_stop",
+          lat: 10.7579,
+          lng: 106.6596,
+          distance_m: 4200,
+        },
+      ];
+      const found = all.filter((p) => {
+        const text = plain(`${p.name} ${p.address ?? ""}`);
+        return words.every((w) => text.includes(w));
+      });
+      return { items: found.slice(0, b.limit ?? 10) } satisfies PlaceSearchResponse;
     },
   },
   {
@@ -129,11 +139,11 @@ export const m4Endpoints: Endpoint[] = [
   },
   {
     method: "GET",
-    pattern: "/api/v1/passenger/public/routes/:routeId/shape",
+    pattern: "/api/v1/passenger/public/routes/{route_id}/shape",
     roles: [],
     handle: ({ params }) => {
       return {
-        route_id: params.routeId,
+        route_id: params.route_id,
         direction: "OUT",
         path: [
           [10.7725, 106.698],

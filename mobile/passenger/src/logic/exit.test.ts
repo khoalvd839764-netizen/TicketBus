@@ -6,6 +6,8 @@ import {
   Aborted,
   appendSample,
   buildPayload,
+  claimExitIds,
+  quickSignalPosition,
   DEFAULT_PARAMS,
   exitSigningText,
   MeasureError,
@@ -312,4 +314,120 @@ test("xe roi tram khi khach con tren xe thi tu cho tram ke voi exit_id moi", asy
   assert.equal(h.sent[0].exit_id, "e-new-1");
   assert.equal(h.sent[0].lat1, 10.02);
   assert.ok(phases.includes("waiting_stop"));
+});
+
+// Trạm cách nhau khoảng 1,1 km, bán kính 100 m
+const STOPS = [1, 2, 3, 4].map((seq) => ({ seq, lat: 10 + (seq - 1) / 100, lng: 106 }));
+const atStop = (seq: number) => ({ lat: STOPS[seq - 1].lat, lng: 106 });
+const BETWEEN = { lat: 10.005, lng: 106 };
+
+/** Chạy từ trên xe: mỗi lần đo lấy một phần tử, hết danh sách thì giữ phần tử cuối. */
+function onBus(steps: Array<Partial<Fix> | MeasureError>, send: (n: number) => ExitConfirmResult | object) {
+  let i = 0;
+  const h = harness(send, {
+    fix: () => {
+      const step = steps[Math.min(i++, steps.length - 1)];
+      if (step instanceof MeasureError) throw step;
+      return step;
+    },
+  });
+  let seq = 0;
+  const made: string[] = [];
+  const deps: ExitDeps = {
+    ...h.deps,
+    stops: STOPS,
+    boardSeq: 1,
+    newExitId: () => {
+      made.push(`new-${++seq}`);
+      return made[made.length - 1];
+    },
+  };
+  return { ...h, deps, made };
+}
+
+test("cho toi tram: lan do hong hoac sai so lon thi do lai", async () => {
+  const h = onBus(
+    [new MeasureError("GPS_UNAVAILABLE"), { ...BETWEEN, accuracy_m: 90 }, atStop(2), atStop(2)],
+    () => answer("REFUNDED"),
+  );
+  assert.equal((await runExit(h.deps, params, ids)).kind, "answered");
+  assert.equal(h.sent.length, 1);
+});
+
+test("cho toi tram: lan do 2 hong thi cho tiep, khong bo luot", async () => {
+  const h = onBus([atStop(2), new MeasureError("GPS_UNAVAILABLE"), atStop(3)], () => answer("REFUNDED"));
+  assert.equal((await runExit(h.deps, params, ids)).kind, "answered");
+  assert.equal(h.sent[0].lat1, STOPS[2].lat);
+});
+
+test("cho toi tram: GPS tat hoac mat quyen thi dung ngay", async () => {
+  for (const problem of ["GPS_OFF", "PERMISSION_DENIED"] as const) {
+    const h = onBus([BETWEEN, new MeasureError(problem), atStop(2)], () => answer("REFUNDED"));
+    assert.deepEqual(await runExit(h.deps, params, ids), { kind: "measure_failed", problem });
+  }
+});
+
+test("het 15 phut chua toi tram thi co ket thuc rieng", async () => {
+  const h = onBus([BETWEEN], () => answer("REFUNDED"));
+  assert.deepEqual(await runExit(h.deps, params, ids), { kind: "stop_wait_timeout" });
+  assert.equal(h.sent.length, 0);
+});
+
+test("15 phut khong do duoc lan nao thi bao loi GPS", async () => {
+  const h = onBus([new MeasureError("GPS_ACCURACY_LOW")], () => answer("REFUNDED"));
+  assert.deepEqual(await runExit(h.deps, params, ids), { kind: "measure_failed", problem: "GPS_ACCURACY_LOW" });
+});
+
+test("WAITING_BUS ma dien thoai da roi tram: bo yeu cau, cho tram ke voi exit_id moi", async () => {
+  const h = onBus([atStop(2), atStop(2), BETWEEN, atStop(3)], (n) => answer(n < 3 ? "WAITING_BUS" : "REFUNDED"));
+  const end = await runExit(h.deps, params, ids);
+  assert.equal(end.kind, "answered");
+  assert.deepEqual(h.sent.map((p) => p.exit_id), ["e1", "e1", "new-1"]);
+  assert.equal(h.sent[2].lat1, STOPS[2].lat);
+  assert.equal(h.sent[2].offline_samples, undefined);
+  assert.equal(h.store.size, 0);
+});
+
+test("roi tram khi mat mang thi giu yeu cau nhu cu", async () => {
+  const h = onBus([atStop(2), atStop(2), BETWEEN], () => offline);
+  assert.equal((await runExit(h.deps, params, ids)).kind, "saved");
+  assert.deepEqual([...h.store.keys()], ["e1"]);
+  assert.equal(h.made.length, 0);
+});
+
+test("lan do 2 gan tram khac thi khong tinh la cung tram", async () => {
+  const h = onBus([atStop(2), atStop(3), atStop(4), atStop(4)], () => answer("REFUNDED"));
+  assert.equal((await runExit(h.deps, params, ids)).kind, "answered");
+  assert.equal(h.sent.length, 1);
+  assert.deepEqual([h.sent[0].exit_id, h.sent[0].lat1, h.sent[0].lat2], ["new-1", STOPS[3].lat, STOPS[3].lat]);
+});
+
+test("moi exit_id da dung deu duoc danh dau ban cho toi khi xong", () => {
+  const busy = new Set<string>(["khac"]);
+  let n = 0;
+  const claim = claimExitIds(busy, () => `id-${++n}`);
+  claim.next();
+  claim.next();
+  assert.deepEqual([...busy], ["khac", "id-1", "id-2"]);
+  claim.release();
+  assert.deepEqual([...busy], ["khac"]);
+});
+
+test("toa do bao POS: chi khi co quyen, co vi tri va kip 1 giay", async () => {
+  const pos = { coords: { latitude: 10, longitude: 106, accuracy: 12 } };
+  assert.deepEqual(await quickSignalPosition({ granted: async () => true, lastKnown: async () => pos }), {
+    lat: 10,
+    lng: 106,
+    accuracy_m: 12,
+  });
+  let asked = false;
+  const lastKnown = async () => {
+    asked = true;
+    return pos;
+  };
+  assert.deepEqual(await quickSignalPosition({ granted: async () => false, lastKnown }), {});
+  assert.equal(asked, false);
+  assert.deepEqual(await quickSignalPosition({ granted: async () => true, lastKnown: async () => null }), {});
+  assert.deepEqual(await quickSignalPosition({ granted: async () => true, lastKnown: () => new Promise(() => {}), timeoutMs: 5 }), {});
+  assert.deepEqual(await quickSignalPosition({ granted: async () => Promise.reject(new Error("x")), lastKnown }), {});
 });

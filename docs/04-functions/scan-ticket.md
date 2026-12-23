@@ -59,7 +59,7 @@ Quy tắc chuyển Online/Offline, ghi nhận khi offline, thẻ NFC: [online-of
 Áp dụng cho QR trên POS và đầu đọc cửa ra (chốt 2026-12-22). Cần nhất ở đầu đọc, vì khách tự đưa mã, không có nhân viên hướng dẫn.
 
 - **Mức cơ bản (bắt buộc):** khung ngắm cố định và một dòng chữ luôn hiện "Đưa mã QR hoặc CCCD vào khung" (khung B1). Không hẹn giờ, vì ở mức này máy không biết khách đã đưa mã vào hay chưa.
-- **Mức đầy đủ (chỉ làm khi thư viện quét báo được vị trí mã chưa đọc được):** khung bám theo mã; thấy mã quá 0,8 giây mà chưa đọc được thì nhắc theo bảng dưới. Thư viện không hỗ trợ thì giữ mức cơ bản, không viết thêm phần native.
+- **Mức đầy đủ (chỉ làm khi thư viện quét báo được vị trí mã chưa đọc được):** khung bám theo mã; thấy mã quá 0,8 giây mà chưa đọc được thì nhắc theo bảng dưới. Thư viện không hỗ trợ thì giữ mức cơ bản, không viết thêm phần native. Ngoại lệ (2026-12-24): vá thư viện camera để quét ở 1080p, `scripts/patch-vision-camera.mjs`. Camera sau phóng 2 lần và lấy nét vào giữa khung, vì QR trên CCCD chỉ khoảng 2 cm.
 
 | Thấy gì | Câu nhắc |
 |---|---|
@@ -69,7 +69,7 @@ Quy tắc chuyển Online/Offline, ghi nhận khi offline, thẻ NFC: [online-of
 
 - Không nhắc trước 0,8 giây để chữ không nhấp nháy với mọi khách; mỗi lúc chỉ một câu. Ngưỡng to, nhỏ và 0,8 giây chỉnh khi đo thật.
 - **Khung bám mã đọc được (chốt 2026-12-23):** POS vẽ khung quanh mã vừa đọc được; không thấy khung nghĩa là máy chưa đọc được. Dùng màu xanh dương viền tối (trắng bị chìm vào nền mã), **không dùng Xanh lá, Đỏ, Vàng** (kể cả màu đồng của thương hiệu, vì gần giống Vàng), vì "đã thấy mã" chưa phải "vé hợp lệ".
-- **Không trừ nhầm khách đứng cạnh (2026-12-23):** chỉ đọc mã nằm đè lên tâm khung ngắm, vì mã bên cạnh đang mờ thì thư viện không báo là có hai mã. Đọc được từ hai mã khác nhau trong khung thì không nhận mã nào, nhắc "Chỉ đưa một mã vào khung"; mã lệch tâm thì nhắc "Đưa mã vào giữa khung".
+- **Không trừ nhầm khách đứng cạnh (2026-12-23):** chỉ đọc mã vé nằm đè lên tâm khung ngắm (cho lệch thêm 10% khung), vì mã bên cạnh đang mờ thì thư viện không báo là có hai mã. QR trên CCCD không trừ tiền nên đọc ở mọi chỗ trong khung (2026-12-24). Đọc được từ hai mã khác nhau trong khung thì không nhận mã nào, nhắc "Chỉ đưa một mã vào khung"; mã lệch tâm thì nhắc "Đưa mã vào giữa khung".
 - Không được làm chậm việc đọc mã; chỉ tiêu dưới 1 giây giữ nguyên.
 
 ## Đầu đọc cửa ra

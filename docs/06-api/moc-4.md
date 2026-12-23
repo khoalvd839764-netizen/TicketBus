@@ -1,6 +1,6 @@
 # Hợp đồng API Mốc 4
 
-Trạng thái: chuẩn cho mốc 4 (`BE14`, `BE15`, `FE13`, `FE14`), viết 2026-12-24. Đã có backend mục 1 (`BE14`); mục 2 chưa code. Bổ sung tiếp [moc-2-3.md](moc-2-3.md).
+Trạng thái: chuẩn cho mốc 4 (`BE14`, `BE15`, `FE13`, `FE14`), viết 2026-12-24, đã làm cả hai mục. Bổ sung tiếp [moc-2-3.md](moc-2-3.md).
 
 Quy ước chung: [README.md](README.md). Kiểu TypeScript đặt ở `packages/api-client/src/types/m4.ts` khi làm `FE13`.
 
@@ -39,6 +39,7 @@ Quy tắc: [journey-planning](../04-functions/journey-planning.md). Công khai, 
   - `options[]`: `{ labels: ("FASTEST" | "LEAST_WALK" | "CHEAPEST")[], duration_min, walk_m, transfers, fare: { min_balance, expected }, legs[] }`.
   - Chặng đi bộ: `{ mode: "WALK", distance_m, duration_min, path }`.
   - Chặng đi xe: `{ mode: "BUS", route: { id, ref, name }, direction, from_stop, to_stop, stops_count, wait_min, duration_min, fare: { on_board, expected, free_transfer }, path }`; trạm gồm `{ seq, name, lat, lng }`.
+  - `on_board`: số thật sự thu khi lên, đã trừ thấp điểm; chặng miễn chuyển tuyến là 0. `expected`: giá sau khi xác nhận xuống; tuyến không có cách xuống thì bằng `on_board`.
   - `min_balance`: số dư nhỏ nhất để đi hết, có xét tiền hoàn chặng trước về ví trước khi lên chặng sau.
   - `path`: mảng `[lat, lng]`. `nearest_stop`: `{ name, lat, lng, distance_m }`, chỉ có khi `options` rỗng.
   - Không có phương án là kết quả bình thường: HTTP 200, `options: []`.

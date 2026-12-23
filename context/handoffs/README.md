@@ -15,6 +15,7 @@ Sau đó thêm một dòng vào bảng dưới (mới nhất ở trên).
 
 | Ngày | Gói | Tóm tắt một dòng | File |
 |---|---|---|---|
+| 2026-12-24 | P04–P08 | Review Mốc 4, sửa lỗi giá, đường tuyến, tìm kiếm, xuống xe, quyền Android; TS06 đạt luồng chính trên máy thật và máy ảo; còn GPS ngoài đường | `2026-12-24-ts06-review.md` |
 | 2026-12-24 | P01, P04–P08 | Docs, hợp đồng API và 6 gói của Mốc 4: tìm địa điểm, gợi ý tuyến, POS kêu khi khách bấm xuống; chưa có code | `2026-12-24-moc-4-docs.md` |
 | 2026-12-24 | P05 | BE14 (chờ review): server chuyển tín hiệu xuống xe tới đúng POS (migration `0019`); phát hiện lỗi đầu đọc gửi vị trí xe | `2026-12-24-moc-4-docs.md` |
 | 2026-12-24 | P04, P05, P08, P09, P13 | Review và chạy máy ảo App Quầy, đầu đọc, App Nhân viên với server thật; sửa lỗi mất mạng, bàn phím, quyền vị trí; còn máy thật và TS05 | `2026-12-23-ui-part-2.md` |

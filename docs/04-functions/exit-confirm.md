@@ -1,6 +1,6 @@
 # Xác nhận xuống xe để hoàn chênh (`exit-confirm`)
 
-Tính năng: F6 (mở rộng) · Gói: P04, P07, P10 · Trạng thái: đặc tả đã viết (2026-12-22); thêm báo lên POS và bấm từ trên xe (2026-12-24, mới có backend phần báo POS).
+Tính năng: F6 (mở rộng) · Gói: P04, P07, P10 · Trạng thái: đặc tả đã viết (2026-12-22); thêm báo lên POS và bấm từ trên xe (2026-12-24, đã làm).
 
 Quyết định và lý do: [đặc tả 8.20](../00-dac-ta-tong-quan.md). Chỉ áp dụng cho tuyến theo số trạm và khách trả theo số trạm (không áp cho nhóm miễn phí, đồng giá). Cách tính tiền hoàn: [fare-calculation](fare-calculation.md). File này là nguồn chuẩn về cấu hình cách xuống và luồng trên App Hành khách; luồng ở đầu đọc: [scan-ticket](scan-ticket.md).
 

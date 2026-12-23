@@ -26,6 +26,11 @@ POLICY_INT_KEYS = {
     "MANUAL_HIGH_MIN_SCANS", "MANUAL_HIGH_PERCENT", "DEVICE_PENDING_HOURS",
     "CROWDING_LOW_PCT", "CROWDING_HIGH_PCT", "CROWDING_DEFAULT_SEATS",
 }
+# Tham số gợi ý tuyến: số dương; vận tốc được phép có phần thập phân
+POLICY_POSITIVE_INT_KEYS = {
+    "JOURNEY_WALK_MAX_M", "JOURNEY_TRANSFER_WALK_M", "JOURNEY_WAIT_MIN", "JOURNEY_TRANSFER_PENALTY_MIN",
+}
+POLICY_SPEED_KEYS = {"JOURNEY_WALK_KMH", "JOURNEY_BUS_KMH"}
 _POLICY_KEY = re.compile(r"[A-Z][A-Z0-9_]*")
 
 
@@ -119,11 +124,21 @@ def _policy_value(key: str, value: Any) -> None:
         raise invalid(f"{label} không được để trống.")
     if key in POLICY_INT_KEYS:
         parse_int(value, label, hi=100 if key == "STUDENT_PERCENT" else MAX_INT)
+    elif key in POLICY_POSITIVE_INT_KEYS:
+        parse_int(value, label, lo=1, hi=1_000_000)
+    elif key in POLICY_SPEED_KEYS:
+        _speed(value, label)
     elif key in POLICY_BOOL_KEYS:
         if str(value).strip().lower() not in ("true", "false", "1", "0", "yes", "no"):
             raise invalid(f"{label} phải là true hoặc false.")
     elif key == "EXIT_METHODS":
         _exit_methods(value, label, allow_none=True)
+
+
+def _speed(value: Any, label: str) -> None:
+    text = str(value).strip()
+    if isinstance(value, bool) or not re.fullmatch(r"[0-9]+(\.[0-9]+)?", text) or not 0.1 <= float(text) <= 200:
+        raise invalid(f"{label} phải là số từ 0.1 đến 200 (dùng dấu chấm thập phân).")
 
 
 def _exit_methods(value: Any, label: str, *, allow_none: bool = False) -> None:

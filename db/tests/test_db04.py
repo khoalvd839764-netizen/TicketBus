@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import math
 import os
 import sys
 import uuid
@@ -164,3 +165,86 @@ def test_db04_route_shapes_load_ten_directions():
             )
         count = conn.execute(text("SELECT count(*) FROM route_shapes")).scalar()
         assert count == 10
+
+
+def _data_file(name: str) -> dict:
+    path = Path("/app/data/processed") / name
+    if not path.exists():
+        path = ROOT / "data/processed" / name
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def _meters(a, b) -> float:
+    kx = 111_195.0 * math.cos(math.radians(a[0]))
+    return math.hypot((a[0] - b[0]) * 111_195.0, (a[1] - b[1]) * kx)
+
+
+def test_db04_route_shapes_match_length_continuity_and_stop_order():
+    """Đủ 10 đường: đúng độ dài, không đứt quãng, đi qua các trạm đúng thứ tự."""
+    shapes = {(s["ref"], s["direction"]): s["path"] for s in _data_file("route_shapes.json")["shapes"]}
+    failed = []
+    for route in _data_file("seed_routes.json")["routes"]:
+        key = (route["ref"], route["direction"])
+        path = shapes[key]
+        hops = [_meters(a, b) for a, b in zip(path, path[1:])]
+        if abs(sum(hops) / 1000 - route["length_km"]) > 0.05 * route["length_km"]:
+            failed.append((key, "dai", round(sum(hops) / 1000, 1)))
+        if max(hops) > 1500:
+            failed.append((key, "ho", round(max(hops))))
+        # Chia nhỏ đường mỗi ~25 m rồi đi tới theo từng trạm: lùi lại thì không còn điểm đủ gần
+        dense = [
+            (a[0] + (b[0] - a[0]) * i / n, a[1] + (b[1] - a[1]) * i / n)
+            for a, b, hop in zip(path, path[1:], hops)
+            for n in [max(1, int(hop // 25))]
+            for i in range(n + 1)
+        ]
+        at = 0
+        for seq, stop in enumerate(route["stops"], start=1):
+            point = (stop["lat"], stop["lng"])
+            found = next((i for i in range(at, len(dense)) if _meters(point, dense[i]) <= 300), None)
+            if found is None:
+                failed.append((key, "tram lui", seq))
+                break
+            # Lấy điểm sát nhất của lần đi qua này
+            while found + 1 < len(dense) and _meters(point, dense[found + 1]) <= _meters(point, dense[found]):
+                found += 1
+            at = found
+    assert not failed, failed
+
+
+def test_db04_new_release_removes_vanished_places():
+    from load_overture_places import upsert_places
+
+    url = _migrate_engine().url.render_as_string(hide_password=False).replace("+psycopg", "")
+
+    def row(ref: str, release: str) -> dict:
+        return {
+            "id": uuid.uuid5(uuid.NAMESPACE_DNS, ref), "source": "OVERTURE", "source_ref": ref, "name": ref,
+            "name_search": ref, "address": None, "address_search": None, "category": None,
+            "lat": 10.7, "lng": 106.6, "confidence": 0.9, "data_release": release,
+        }
+
+    def refs() -> set[str]:
+        with _migrate_engine().begin() as conn:
+            return set(conn.execute(text("SELECT source_ref FROM places WHERE source_ref LIKE 'rel-%'")).scalars())
+
+    try:
+        upsert_places(url, [row("rel-a", "r1"), row("rel-b", "r1")])
+        upsert_places(url, [row("rel-a", "r2")])
+        assert refs() == {"rel-a"}
+        # File rỗng không được xóa gì
+        upsert_places(url, [])
+        assert refs() == {"rel-a"}
+    finally:
+        with _migrate_engine().begin() as conn:
+            conn.execute(text("DELETE FROM places WHERE source_ref LIKE 'rel-%'"))
+
+
+def test_db04_fetch_query_yields_loader_columns():
+    from fetch_overture_places import build_query
+
+    query = build_query(5)
+    for column in ("id", "name", "category", "confidence", "address", "lat", "lng"):
+        assert f"AS {column}" in query or f" {column}," in query
+    assert "BETWEEN 106.35 AND 107.03" in query and "BETWEEN 10.35 AND 11.17" in query
+    assert query.endswith("LIMIT 5")

@@ -54,8 +54,8 @@ Backend và frontend cùng theo hợp đồng API ở `FE01` (mốc 1), `FE08` (
 | [FE10](frontend/FE10-web-admin-dieu-do-don-vi-van-tai.md) | Web Admin: điều độ, nghỉ, lương, hỗ trợ, đơn vị vận tải và xe | 2 | P10 | FE07, FE09 | chờ review | Đợt 8: đủ trang điều độ, đơn nghỉ, lương, xe, hỗ trợ, đơn vị, báo cáo |
 | [FE11](frontend/FE11-app-quay-dau-doc.md) | App Quầy và Đầu đọc cửa ra | 3 | P08, P09 | FE05, FE08 | chờ kiểm máy thật | Đã chạy trên máy ảo với server thật; còn NFC, quét QR thật, in phiếu, so đủ khung Figma |
 | [FE12](frontend/FE12-app-nhan-vien.md) | App Nhân viên | 3 | P13 | FE00, FE08 | chờ review | Đã chạy trên máy ảo với server thật; còn so đủ khung Figma, TA4/TA8 lệch docs |
-| [FE13](frontend/FE13-bao-xuong-xe.md) | Bấm xuống từ trên xe và POS kêu báo | 4 | P07, P08 | FE08, BE14 | chờ review | |
-| [FE14](frontend/FE14-tim-duong.md) | Màn tìm địa điểm và gợi ý tuyến | 4 | P07 | BE15 | chờ review | |
+| [FE13](frontend/FE13-bao-xuong-xe.md) | Bấm xuống từ trên xe và POS kêu báo | 4 | P07, P08 | FE08, BE14 | chờ kiểm máy thật | Đã chạy máy tính bảng thật + máy ảo; còn GPS ngoài đường |
+| [FE14](frontend/FE14-tim-duong.md) | Màn tìm địa điểm và gợi ý tuyến | 4 | P07 | BE15 | chờ review | Đã chạy máy ảo; còn chữ 130%, mất mạng |
 
 ## Backend
 | Gói | Việc | Mốc | Thuộc | Cần trước | Trạng thái | Đang giữ |
@@ -74,8 +74,8 @@ Backend và frontend cùng theo hợp đồng API ở `FE01` (mốc 1), `FE08` (
 | [BE13](backend/BE13-ekyc-uu-dai-tre-em.md) | eKYC giả lập, ưu đãi và trẻ em | 2 | P03, P04, P05 | BE07 | xong | |
 | [BE11](backend/BE11-quay-va-dau-doc-cua-ra.md) | API App Quầy và Đầu đọc cửa ra | 3 | P03, P04, P05, P09 | BE05, BE08, BE10, BE13 | chờ review | Đã sửa sau 2 vòng review, xem `2026-12-23-review-part-1.md` |
 | [BE12](backend/BE12-nhan-vien.md) | API App Nhân viên | 3 | P13 | BE09 | chờ review | Đợt 10: `/api/v1/staff/*`, tính công theo giờ bắt đầu chuyến |
-| [BE14](backend/BE14-bao-xuong-xe-pos.md) | Báo xuống xe lên POS | 4 | P05 | BE07 | chờ review | Migration `0019`, 3 API, 15 test |
-| [BE15](backend/BE15-tim-dia-diem-goi-y-tuyen.md) | Tìm địa điểm và gợi ý tuyến | 4 | P04, P06 | DB04 | chờ review | |
+| [BE14](backend/BE14-bao-xuong-xe-pos.md) | Báo xuống xe lên POS | 4 | P05 | BE07 | xong | Migration `0019` |
+| [BE15](backend/BE15-tim-dia-diem-goi-y-tuyen.md) | Tìm địa điểm và gợi ý tuyến | 4 | P04, P06 | DB04 | xong | p95 tìm địa điểm 236 ms, đo trên 377.192 dòng |
 
 ## Database
 | Gói | Việc | Mốc | Thuộc | Cần trước | Trạng thái | Đang giữ |
@@ -83,7 +83,7 @@ Backend và frontend cùng theo hợp đồng API ở `FE01` (mốc 1), `FE08` (
 | [DB01](database/DB01-postgres-bang-du-lieu-moc-1.md) | PostgreSQL, bảng mốc 1 và dữ liệu mẫu | 1 | P02 |  | xong | |
 | [DB02](database/DB02-bang-du-lieu-moc-2-3.md) | Bảng và dữ liệu mẫu mốc 2–3 | 2 | P02 | DB01 | chờ review | Đợt 6–8: xong `0008`–`0015` và seed idempotent |
 | [DB03](database/DB03-chi-muc-do-truy-van.md) | Chỉ mục và đo truy vấn | 2 | P02 | DB01, BE04 | chờ review | Đã đo `EXPLAIN ANALYZE` + HTTP gateway 1M lượt (p50=3.10ms, p95=4.97ms) |
-| [DB04](database/DB04-dia-diem-duong-tuyen.md) | Địa điểm và đường tuyến | 4 | P02, P06 | DB02 | chờ review | |
+| [DB04](database/DB04-dia-diem-duong-tuyen.md) | Địa điểm và đường tuyến | 4 | P02, P06 | DB02 | xong | Migration `0021`; nạp bằng `tb.sh load-places` |
 
 ## Test
 | Gói | Việc | Mốc | Thuộc | Cần trước | Trạng thái | Đang giữ |
@@ -93,7 +93,7 @@ Backend và frontend cùng theo hợp đồng API ở `FE01` (mốc 1), `FE08` (
 | [TS03](test/TS03-nghiem-thu-moc-1-demo.md) | Nghiệm thu Mốc 1 và tập demo | 1 | P11 | TS01, TS02, BE06 | chờ kiểm máy thật | |
 | [TS04](test/TS04-nghiem-thu-moc-2.md) | Luồng nghiệp vụ và nghiệm thu Mốc 2 | 2 | P04–P07, P10 | TS03, DB03, FE08, FE09, FE10, BE07–BE10, BE13 | chờ review | Đợt 8: `test_ts04_moc2.py` + 335/335 backend, 181/181 frontend |
 | [TS05](test/TS05-luong-lien-app-moc-3.md) | Luồng liên app và nghiệm thu Mốc 3 | 3 | P07–P11, P13 | TS04, FE11, FE12, BE11, BE12 | chờ kiểm máy thật | Đã chạy luồng liên app trên máy ảo; còn NFC, QR, GPS thật và bấm trên Web Admin |
-| [TS06](test/TS06-nghiem-thu-moc-4.md) | Nghiệm thu Mốc 4 | 4 | P04–P08 | FE13, FE14 | chưa làm | |
+| [TS06](test/TS06-nghiem-thu-moc-4.md) | Nghiệm thu Mốc 4 | 4 | P04–P08 | FE13, FE14 | chờ kiểm máy thật | Luồng chính đạt; phần còn lại ở handoff |
 
 ## Tài liệu
 | Gói | Việc | Mốc | Thuộc | Cần trước | Trạng thái | Đang giữ |

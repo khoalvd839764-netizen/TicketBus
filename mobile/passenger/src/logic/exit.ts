@@ -202,6 +202,7 @@ export type ExitEnd =
   | { kind: "saved" }
   | { kind: "refused"; error: unknown }
   | { kind: "measure_failed"; problem: MeasureProblem }
+  | { kind: "stop_wait_timeout" }
   | { kind: "cancelled" };
 
 export type ExitSignalStatus =
@@ -213,6 +214,55 @@ export type ExitSignalStatus =
 export const EXIT_SIGNAL_POLL_MS = 2000;
 export const EXIT_SIGNAL_TIMEOUT_MS = 10_000;
 export const WAIT_STOP_MAX_SECONDS = 15 * 60;
+
+export const QUICK_FIX_MAX_AGE_MS = 15_000;
+export const QUICK_FIX_TIMEOUT_MS = 1000;
+
+export type SignalPosition = { lat: number; lng: number; accuracy_m: number };
+
+/**
+ * Tọa độ kèm theo tín hiệu báo POS: chỉ lấy vị trí có sẵn còn mới, chờ tối đa 1 giây.
+ * Chưa có quyền, không có hoặc lỗi thì trả rỗng, không bao giờ ném lỗi.
+ */
+export async function quickSignalPosition(deps: {
+  granted: () => Promise<boolean>;
+  lastKnown: () => Promise<{ coords: { latitude: number; longitude: number; accuracy: number | null } } | null>;
+  timeoutMs?: number;
+}): Promise<Partial<SignalPosition>> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const read = async (): Promise<Partial<SignalPosition>> => {
+    if (!(await deps.granted())) return {};
+    const pos = await deps.lastKnown();
+    if (!pos || pos.coords.accuracy === null) return {};
+    return { lat: pos.coords.latitude, lng: pos.coords.longitude, accuracy_m: pos.coords.accuracy };
+  };
+  try {
+    return await Promise.race([
+      read(),
+      new Promise<Partial<SignalPosition>>((resolve) => {
+        timer = setTimeout(() => resolve({}), deps.timeoutMs ?? QUICK_FIX_TIMEOUT_MS);
+      }),
+    ]);
+  } catch {
+    return {};
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** Đánh dấu mọi exit_id một lượt chạy đã dùng để bộ gửi nền không đụng vào; xong thì gỡ hết. */
+export function claimExitIds(busy: Set<string>, make: () => string) {
+  const mine: string[] = [];
+  return {
+    next: () => {
+      const id = make();
+      mine.push(id);
+      busy.add(id);
+      return id;
+    },
+    release: () => mine.splice(0).forEach((id) => busy.delete(id)),
+  };
+}
 
 /**
  * Gửi tín hiệu báo xuống xe lên POS, hỏi lại mỗi 2 giây tối đa 10 giây.
@@ -293,11 +343,16 @@ export async function runExit(
     if (fix.accuracy_m > params.max_accuracy_m) throw new MeasureError("GPS_ACCURACY_LOW");
     return fix;
   };
-  const hasStopAhead = (at: Fix): boolean => {
-    if (!deps.stops?.length) return true;
-    const near = nearestStopAfter(deps.stops, deps.boardSeq ?? 0, at);
-    return near !== null && meters(at, near) <= params.radius_m;
+  /** Trạm sau trạm lên đang ở trong bán kính; không có thì null. */
+  const stopAt = (at: { lat: number; lng: number }) => {
+    const near = nearestStopAfter(deps.stops ?? [], deps.boardSeq ?? 0, at);
+    return near !== null && meters(at, near) <= params.radius_m ? near : null;
   };
+  /** Có danh sách trạm và cấp được exit_id mới thì mới chờ tới trạm được. */
+  const followsStops = !!deps.stops?.length && !!deps.newExitId;
+  /** Trên xe sóng GPS hay chập chờn: hai lỗi này thì đo lại, không bỏ cả lượt chờ. */
+  const isTransient = (e: unknown): e is MeasureError =>
+    e instanceof MeasureError && (e.problem === "GPS_ACCURACY_LOW" || e.problem === "GPS_UNAVAILABLE");
 
   /** Server đang bảo chờ xe: rời màn lúc này thì bỏ. Đang mất mạng thì giữ để gửi sau. */
   let currentExitId = ids.exitId;
@@ -307,19 +362,30 @@ export async function runExit(
   const stopPollMs = deps.waitStopPollMs ?? 5000;
   const waitStopFrom = deps.now();
 
+  const stopWaitOver = () => deps.now() - waitStopFrom >= maxStopWaitMs;
+  /** Đã đo được lần nào chưa, để báo đúng lý do khi hết 15 phút. */
+  let measuredOnce = false;
+
   try {
     attemptLoop: for (;;) {
       let first: Fix;
-      if (deps.stops?.length && deps.newExitId) {
+      if (followsStops) {
         for (;;) {
           deps.onPhase({ kind: "waiting_stop" });
-          const fix = await measure();
-          if (hasStopAhead(fix)) {
-            first = fix;
-            break;
+          let failed: MeasureError | null = null;
+          try {
+            const fix = await measure();
+            measuredOnce = true;
+            if (stopAt(fix)) {
+              first = fix;
+              break;
+            }
+          } catch (error) {
+            if (!isTransient(error)) throw error;
+            failed = error;
           }
-          if (deps.now() - waitStopFrom >= maxStopWaitMs) {
-            return { kind: "measure_failed", problem: "GPS_UNAVAILABLE" };
+          if (stopWaitOver()) {
+            return failed && !measuredOnce ? { kind: "measure_failed", problem: failed.problem } : { kind: "stop_wait_timeout" };
           }
           check();
           await deps.sleep(stopPollMs);
@@ -330,15 +396,26 @@ export async function runExit(
         first = await measure();
       }
 
+      const stop = followsStops ? stopAt(first) : null;
+      /** Đã ra khỏi bán kính của đúng trạm lần đo 1. */
+      const leftStop = (at: { lat: number; lng: number }) => stop !== null && meters(at, stop) > params.radius_m;
+
       const startedAt = deps.now();
       deps.onPhase({ kind: "countdown", startedAt, first });
       await deps.sleep(Math.max(0, params.second_measure_seconds * 1000 - (deps.now() - startedAt)));
       check();
-      const second = await measure();
+      let second: Fix;
+      try {
+        second = await measure();
+      } catch (error) {
+        // Đang chờ tới trạm thì quay lại chờ, chưa gửi gì nên giữ exit_id
+        if (!followsStops || !isTransient(error) || stopWaitOver()) throw error;
+        continue attemptLoop;
+      }
 
       // Lần đo 2 đã xa trạm (xe chạy qua trạm mà khách còn trên xe): bỏ lần đo, chờ trạm kế với exit_id mới
-      if (deps.stops?.length && deps.newExitId && !hasStopAhead(second)) {
-        currentExitId = deps.newExitId();
+      if (leftStop(second)) {
+        currentExitId = deps.newExitId!();
         waitingBus = false;
         saved = false;
         continue attemptLoop;
@@ -365,7 +442,7 @@ export async function runExit(
               deps.newExitId &&
               result.status === "REJECTED" &&
               result.reason_code === "LEFT_STOP_EARLY" &&
-              deps.now() - waitStopFrom < maxStopWaitMs
+              !stopWaitOver()
             ) {
               currentExitId = deps.newExitId();
               waitingBus = false;
@@ -373,6 +450,15 @@ export async function runExit(
               continue attemptLoop;
             }
             return { kind: "answered", result };
+          }
+          // Điện thoại đã rời trạm mà xe vẫn ở cạnh: khách còn trên xe, chờ trạm kế
+          const latest = payload.offline_samples?.at(-1);
+          if (latest && leftStop(latest) && !stopWaitOver()) {
+            await deps.drop(currentExitId);
+            currentExitId = deps.newExitId!();
+            waitingBus = false;
+            saved = false;
+            continue attemptLoop;
           }
           last = result;
           waitingBus = true;

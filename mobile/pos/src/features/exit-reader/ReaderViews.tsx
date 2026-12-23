@@ -188,7 +188,7 @@ interface ResultContent {
 function resultContent(view: ExitView, appExit: boolean): ResultContent {
   const green = { color: colors.hopLe, ink: colors.trangNga, icon: "check" as const, title: "Đã ghi nhận xuống" };
   const gray = { color: colors.matMang, ink: colors.trangNga };
-  const useApp = 'bấm "Tôi đã xuống xe" trên app';
+  const useApp = 'bấm "Xuống xe" trên app';
   switch (view.kind) {
     case "REFUND": {
       const big =

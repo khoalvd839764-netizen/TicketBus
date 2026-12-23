@@ -1,10 +1,11 @@
 import * as Location from "expo-location";
-import { MeasureError, type Fix } from "../logic/exit";
+import { MeasureError, QUICK_FIX_MAX_AGE_MS, type Fix } from "../logic/exit";
+import { askIfNeeded } from "../logic/permission";
 
 const TIMEOUT_MS = 10_000;
 
 export async function ensureLocationReady(): Promise<void> {
-  const { status } = await Location.requestForegroundPermissionsAsync();
+  const { status } = await askIfNeeded(Location.getForegroundPermissionsAsync, Location.requestForegroundPermissionsAsync);
   if (status !== "granted") throw new MeasureError("PERMISSION_DENIED");
   if (!(await Location.hasServicesEnabledAsync())) throw new MeasureError("GPS_OFF");
 }
@@ -35,3 +36,9 @@ export async function measureFix(): Promise<Fix> {
     clearTimeout(timer);
   }
 }
+
+/** Vị trí có sẵn trên máy cho tín hiệu báo POS; không hỏi quyền, không đo mới. */
+export const signalPosition = {
+  granted: async () => (await Location.getForegroundPermissionsAsync()).granted,
+  lastKnown: () => Location.getLastKnownPositionAsync({ maxAge: QUICK_FIX_MAX_AGE_MS }),
+};
