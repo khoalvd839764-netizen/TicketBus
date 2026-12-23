@@ -17,20 +17,153 @@ export interface CounterShiftInfo {
 }
 
 export interface CounterLoginResponse {
-  access_token: string;
-  refresh_token: string;
-  token_type: "bearer";
-  user: {
+  access_token?: string;
+  refresh_token?: string;
+  token_type?: "bearer";
+  status?: "PREPARED" | "PENDING" | "ACTIVE";
+  device_status: "PREPARED" | "PENDING" | "ACTIVE";
+  enrollment_id?: string;
+  pairing_code?: string;
+  poll_after_seconds?: number;
+  hmac_key?: string;
+  message?: string;
+  user?: {
     id: string;
     username: string;
     full_name: string | null;
     company_id: string;
   };
   device: {
-    id: string;
+    id?: string;
     name: string | null;
     kind: "COUNTER";
-    status: "ACTIVE";
+    status?: "ACTIVE" | "PENDING";
+    company_name?: string;
+    certificate?: string;
+  };
+}
+
+export interface CounterCloseShiftResponse {
+  id: string;
+  slip_code: string;
+  status: "CLOSED";
+  opened_at: string;
+  closed_at: string;
+  receipt_note: string;
+}
+
+export interface CounterOtpRequestResponse {
+  challenge_id: string;
+  phone: string;
+  expires_in: number;
+  dev_otp?: string;
+}
+
+export interface CounterOtpVerifyResponse {
+  verified: boolean;
+  challenge_id: string;
+  phone: string;
+  purpose?: string;
+}
+
+export interface CounterCashTopupResponse {
+  idempotent: boolean;
+  transaction_id: string;
+  amount: number;
+  debt_repaid?: number;
+  balance: number;
+  debt_balance: number;
+  shift_id: string;
+  shift_cash?: number;
+}
+
+export interface CounterIssueCardResponse {
+  idempotent: boolean;
+  card_id: string | null;
+  card_uid: string;
+  user_id?: string;
+  deposit_amount: number;
+  initial_topup?: number;
+  balance?: number;
+  shift_id: string;
+  shift_cash?: number;
+  guide_slip?: boolean;
+}
+
+export interface CounterReportLostResponse {
+  card_id: string;
+  status: "LOCKED";
+  locked_at: string;
+}
+
+export interface CounterReissueCardResponse {
+  idempotent: boolean;
+  old_card_id: string;
+  new_card_id?: string;
+  new_card_uid: string;
+  deposit_amount: number;
+  balance?: number;
+  shift_cash?: number;
+  guide_slip?: boolean;
+}
+
+export interface CounterReplaceCardResponse {
+  idempotent?: boolean;
+  old_card_id: string;
+  new_card_id: string;
+  new_card_uid: string;
+  deposit_amount: number;
+  ledger_entries: number;
+  guide_slip?: boolean;
+}
+
+export interface CounterCardReturnPreviewResponse {
+  card_id: string;
+  card_uid: string;
+  deposit_amount: number;
+  deposit_eligible: number;
+  balance: number;
+  debt_balance: number;
+  card_damaged: boolean;
+  shift_cash: number;
+  refund_limit: number;
+  insufficient_shift_cash: boolean;
+  refundable_total: number;
+  deposit_refunded: number;
+  balance_refunded: number;
+  total_paid_out: number;
+  kept_in_wallet: number;
+}
+
+export interface CounterElderlyVerifyResponse {
+  user_id: string;
+  concession_type: "ELDERLY";
+  age: number;
+}
+
+export interface CounterComplaintResponse {
+  id: string;
+  status: "OPEN";
+  channel: "COUNTER";
+  reason: string;
+  scan_count: number;
+}
+
+export interface ExitReaderAuthResponse {
+  access_token: string;
+  token_type: "bearer";
+  device: {
+    id: string;
+    name: string | null;
+    kind: "EXIT_READER";
+    vehicle_plate: string;
+    company_id: string;
+    certificate: string;
+  };
+  hmac_key: string;
+  event_chain: {
+    last_seq: number;
+    last_hmac_hex: string | null;
   };
 }
 
@@ -161,7 +294,7 @@ export interface ExitReaderTapResponse {
 }
 
 /** Một phần tử của `results` từ /sync. Có trạng thái nào cũng là đã xử lý xong: app xóa khỏi hàng đợi. */
-export type ExitReaderSyncResult = Partial<ExitReaderTapResponse> & {
+export type ExitReaderSyncResult = Omit<Partial<ExitReaderTapResponse>, "event_id"> & {
   /** null khi sự kiện hỏng tới mức không đọc được mã. */
   event_id: string | null;
   status: "ACCEPTED" | "DUPLICATE" | "REJECTED";

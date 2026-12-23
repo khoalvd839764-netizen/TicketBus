@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@ticketbus/api-client": "*",
+    "@ticketbus/tb-keystore": "*",
     "@ticketbus/tokens": "*",
     "@ticketbus/ui-mobile": "*",
     "expo": "~52.0.25",
@@ -24,6 +25,8 @@
     "expo-splash-screen": "~0.29.24",
     "react": "18.3.1",
     "react-native": "0.76.6",
+    "react-native-edge-to-edge": "^1.8.2",
+    "react-native-nfc-manager": "~3.16.3",
     "react-native-safe-area-context": "4.12.0",
     "react-native-screens": "~4.4.0",
     "react-native-svg": "15.8.0"

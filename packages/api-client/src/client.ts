@@ -125,6 +125,37 @@ import type {
   RouteCrowding,
   TripRatingRequest,
   VehiclePositionPayload,
+  CounterCardReturnPreviewResponse,
+  CounterCardReturnResponse,
+  CounterCashTopupResponse,
+  CounterCloseShiftResponse,
+  CounterComplaintResponse,
+  CounterCustomerLookupResponse,
+  CounterElderlyVerifyResponse,
+  CounterIssueCardResponse,
+  CounterLoginRequest,
+  CounterLoginResponse,
+  CounterLookupReason,
+  CounterOtpRequestResponse,
+  CounterOtpVerifyResponse,
+  CounterPendingHandoverItem,
+  CounterReceiveCashResponse,
+  CounterReissueCardResponse,
+  CounterReplaceCardResponse,
+  CounterReportLostResponse,
+  CounterShiftInfo,
+  CounterTopupSuggestionsResponse,
+  ExitReaderAuthRequest,
+  ExitReaderAuthResponse,
+  ExitReaderScheduleItem,
+  ExitReaderSyncResponse,
+  ExitReaderTapRequest,
+  ExitReaderTapResponse,
+  StaffAppAbsenceItem,
+  StaffPayrollResponse,
+  StaffShiftItem,
+  StaffTicketItem,
+  StaffTripItem,
 } from "./types";
 import { createMockServer, type MockControl, type MockScenario, type MockServer } from "./mock/mockFetch";
 
@@ -189,7 +220,7 @@ function isAbortError(err: unknown): boolean {
 
 /** Đường dẫn công khai: 401 ở đây không phải do access token hết hạn. */
 function isPublicAuthPath(path: string): boolean {
-  return /\/auth\/(refresh|login|otp\/request|otp\/verify|password-reset\/\w+)$|\/pos\/devices\/(challenge|sync-token|enrollments\/[^/]+\/claim)$/.test(
+  return /\/auth\/(refresh|login|otp\/request|otp\/verify|password-reset\/\w+)$|\/pos\/devices\/(challenge|sync-token|enrollments\/[^/]+\/claim)$|\/counter\/devices\/challenge$|\/pos\/exit-reader\/(challenge|auth)$/.test(
     path,
   );
 }
@@ -1132,6 +1163,269 @@ export function createApiClient(config: ApiClientConfig) {
 
     getOfflineSyncReport(query: { from_date: string; to_date: string; company_id?: string }): Promise<OfflineSyncReport> {
       return request<OfflineSyncReport>(`/api/v1/admin/reports/offline-sync${buildQuery(query)}`);
+    },
+
+    // ---------- Đợt 9: App Quầy (FE11 / BE11) ----------
+    createCounterDeviceChallenge(publicKey: string): Promise<DeviceChallenge> {
+      return post<DeviceChallenge>("/api/v1/counter/devices/challenge", { public_key: publicKey });
+    },
+
+    async counterLogin(body: CounterLoginRequest & { device_label?: string }): Promise<CounterLoginResponse> {
+      const res = await post<CounterLoginResponse>("/api/v1/counter/auth/login", body);
+      if (res.access_token && res.refresh_token) {
+        inMemoryTokens = { access_token: res.access_token, refresh_token: res.refresh_token };
+      }
+      return res;
+    },
+
+    getCurrentCounterShift(): Promise<{ shift: CounterShiftInfo | null }> {
+      return request<{ shift: CounterShiftInfo | null }>("/api/v1/counter/shifts/current");
+    },
+
+    openCounterShift(body: { opening_cash: number; device_time?: number }): Promise<CounterShiftInfo> {
+      return post<CounterShiftInfo>("/api/v1/counter/shifts/open", body);
+    },
+
+    closeCounterShift(shiftId: string, body?: { note?: string }): Promise<CounterCloseShiftResponse> {
+      return post<CounterCloseShiftResponse>(`/api/v1/counter/shifts/${shiftId}/close`, body ?? {});
+    },
+
+    listCounterPendingHandover(): Promise<{ items: CounterPendingHandoverItem[] }> {
+      return request<{ items: CounterPendingHandoverItem[] }>("/api/v1/counter/shifts/pending-handover");
+    },
+
+    receiveCounterCash(shiftId: string, body: { received_cash: number; note?: string }): Promise<CounterReceiveCashResponse> {
+      return post<CounterReceiveCashResponse>(`/api/v1/counter/shifts/${shiftId}/receive-cash`, body);
+    },
+
+    requestCounterOtp(body: { phone: string; purpose: "CARD_ISSUE" | "REPORT_LOST" | "REPLACE_CARD" | "LOOKUP" }): Promise<CounterOtpRequestResponse> {
+      return post<CounterOtpRequestResponse>("/api/v1/counter/customers/otp/request", body);
+    },
+
+    verifyCounterOtp(body: { challenge_id: string; otp_code: string }): Promise<CounterOtpVerifyResponse> {
+      return post<CounterOtpVerifyResponse>("/api/v1/counter/customers/otp/verify", body);
+    },
+
+    lookupCounterCustomer(body: {
+      reason: CounterLookupReason;
+      card_uid?: string;
+      phone?: string;
+      otp_challenge_id?: string;
+      complaint_id?: string;
+    }): Promise<CounterCustomerLookupResponse> {
+      return post<CounterCustomerLookupResponse>("/api/v1/counter/customers/lookup", body);
+    },
+
+    getCounterTopupSuggestions(body: { user_id?: string; card_uid?: string; phone?: string }): Promise<CounterTopupSuggestionsResponse> {
+      return post<CounterTopupSuggestionsResponse>("/api/v1/counter/wallet/topup-suggestions", body);
+    },
+
+    counterCashTopup(
+      body: { amount: number; card_uid?: string; phone?: string; user_id?: string },
+      idempotencyKey: string,
+    ): Promise<CounterCashTopupResponse> {
+      return request<CounterCashTopupResponse>("/api/v1/counter/wallet/cash-topup", {
+        method: "POST",
+        headers: { "Idempotency-Key": idempotencyKey },
+        body: JSON.stringify(body),
+      });
+    },
+
+    issueCounterCard(
+      body: {
+        phone: string;
+        otp_challenge_id: string;
+        card_uid: string;
+        initial_topup?: number;
+        card_type?: "STANDARD" | "CONCESSION";
+        managed_by_phone?: string;
+        print_guide?: boolean;
+      },
+      idempotencyKey: string,
+    ): Promise<CounterIssueCardResponse> {
+      return request<CounterIssueCardResponse>("/api/v1/counter/cards/issue", {
+        method: "POST",
+        headers: { "Idempotency-Key": idempotencyKey },
+        body: JSON.stringify(body),
+      });
+    },
+
+    reportLostCounterCard(cardId: string, body: { otp_challenge_id: string; reason?: string }): Promise<CounterReportLostResponse> {
+      return post<CounterReportLostResponse>(`/api/v1/counter/cards/${cardId}/report-lost`, body);
+    },
+
+    reissueCounterCard(
+      cardId: string,
+      body: { new_card_uid: string; otp_challenge_id: string; print_guide?: boolean },
+      idempotencyKey: string,
+    ): Promise<CounterReissueCardResponse> {
+      return request<CounterReissueCardResponse>(`/api/v1/counter/cards/${cardId}/reissue`, {
+        method: "POST",
+        headers: { "Idempotency-Key": idempotencyKey },
+        body: JSON.stringify(body),
+      });
+    },
+
+    replaceCounterCard(
+      cardId: string,
+      body: { new_card_uid: string; otp_challenge_id: string; reason: string; print_guide?: boolean },
+      idempotencyKey: string,
+    ): Promise<CounterReplaceCardResponse> {
+      return request<CounterReplaceCardResponse>(`/api/v1/counter/cards/${cardId}/replace`, {
+        method: "POST",
+        headers: { "Idempotency-Key": idempotencyKey },
+        body: JSON.stringify(body),
+      });
+    },
+
+    previewReturnCounterCard(cardId: string, cardDamaged = false): Promise<CounterCardReturnPreviewResponse> {
+      return request<CounterCardReturnPreviewResponse>(
+        `/api/v1/counter/cards/${cardId}/return-preview${buildQuery({ card_damaged: cardDamaged })}`,
+      );
+    },
+
+    returnCounterCard(
+      cardId: string,
+      body: {
+        customer_consent: boolean;
+        card_damaged?: boolean;
+        reason?: string;
+        expected_total_paid_out?: number;
+        expected_kept_in_wallet?: number;
+      },
+      idempotencyKey: string,
+    ): Promise<CounterCardReturnResponse> {
+      return request<CounterCardReturnResponse>(`/api/v1/counter/cards/${cardId}/return`, {
+        method: "POST",
+        headers: { "Idempotency-Key": idempotencyKey },
+        body: JSON.stringify(body),
+      });
+    },
+
+    submitCounterConcession(body: {
+      user_id: string;
+      school: string;
+      school_year: string;
+      document_base64: string;
+    }): Promise<ConcessionApplication & { received_by?: string }> {
+      return post<ConcessionApplication & { received_by?: string }>("/api/v1/counter/concession-applications", body);
+    },
+
+    verifyCounterElderlyCccd(body: { user_id: string; cccd_qr_raw: string }): Promise<CounterElderlyVerifyResponse> {
+      return post<CounterElderlyVerifyResponse>("/api/v1/counter/elderly/verify-cccd", body);
+    },
+
+    createCounterComplaint(body: {
+      user_id: string;
+      reason: "DOUBLE_CHARGE" | "WRONG_FARE" | "NO_EXIT_REFUND" | "NOT_MY_TRIP" | "OTHER";
+      scan_log_ids: string[];
+      description?: string;
+    }): Promise<CounterComplaintResponse> {
+      return post<CounterComplaintResponse>("/api/v1/counter/complaints", body);
+    },
+
+    // ---------- Đợt 9: Đầu đọc cửa ra (EXIT_READER) ----------
+    assignExitReaderVehicle(deviceId: string, vehiclePlate: string): Promise<AdminDevice> {
+      return request<AdminDevice>(`/api/v1/admin/devices/${deviceId}/assign-vehicle`, {
+        method: "PUT",
+        body: JSON.stringify({ vehicle_plate: vehiclePlate }),
+      });
+    },
+
+    createExitReaderDeviceChallenge(publicKey: string): Promise<DeviceChallenge> {
+      return post<DeviceChallenge>("/api/v1/pos/exit-reader/challenge", { public_key: publicKey });
+    },
+
+    exitReaderAuth(body: ExitReaderAuthRequest): Promise<ExitReaderAuthResponse> {
+      return post<ExitReaderAuthResponse>("/api/v1/pos/exit-reader/auth", body);
+    },
+
+    getExitReaderSchedule(accessToken?: string): Promise<{ items: ExitReaderScheduleItem[] }> {
+      return request<{ items: ExitReaderScheduleItem[] }>("/api/v1/pos/exit-reader/schedule", undefined, { accessToken });
+    },
+
+    exitReaderTap(
+      body: ExitReaderTapRequest,
+      opts?: { timeoutMs?: number; accessToken?: string },
+    ): Promise<ExitReaderTapResponse> {
+      return post<ExitReaderTapResponse>("/api/v1/pos/exit-reader/tap", body, {
+        timeoutMs: opts?.timeoutMs ?? config.syncTimeoutMs ?? DEFAULT_SYNC_TIMEOUT_MS,
+        accessToken: opts?.accessToken,
+        refresh: false,
+      });
+    },
+
+    exitReaderSync(
+      events: ExitReaderTapRequest[],
+      opts?: { timeoutMs?: number; accessToken?: string },
+    ): Promise<ExitReaderSyncResponse> {
+      return post<ExitReaderSyncResponse>(
+        "/api/v1/pos/exit-reader/sync",
+        { events },
+        {
+          timeoutMs: opts?.timeoutMs ?? config.timeoutMs ?? DEFAULT_TIMEOUT_MS,
+          accessToken: opts?.accessToken,
+          refresh: false,
+        },
+      );
+    },
+
+    sendExitReaderPosition(
+      body: { lat: number; lng: number; accuracy_m?: number; recorded_at?: string },
+      accessToken?: string,
+    ): Promise<{ ok: boolean }> {
+      return post<{ ok: boolean }>("/api/v1/pos/exit-reader/positions", body, {
+        timeoutMs: 3000,
+        accessToken,
+        refresh: false,
+      });
+    },
+
+    // ---------- Đợt 10: App Nhân viên (FE12 / BE12) ----------
+    listStaffShifts(weekStart?: string): Promise<{ week_start: string; week_end: string; items: StaffShiftItem[] }> {
+      return request<{ week_start: string; week_end: string; items: StaffShiftItem[] }>(
+        `/api/v1/staff/shifts${buildQuery({ week_start: weekStart })}`,
+      );
+    },
+
+    listStaffTrips(month: string): Promise<{ month: string; items: StaffTripItem[] }> {
+      return request<{ month: string; items: StaffTripItem[] }>(`/api/v1/staff/trips${buildQuery({ month })}`);
+    },
+
+    getStaffPayroll(month: string): Promise<StaffPayrollResponse> {
+      return request<StaffPayrollResponse>(`/api/v1/staff/payroll${buildQuery({ month })}`);
+    },
+
+    listStaffAbsences(): Promise<{ items: StaffAppAbsenceItem[] }> {
+      return request<{ items: StaffAppAbsenceItem[] }>("/api/v1/staff/absences");
+    },
+
+    createStaffAbsence(body: {
+      from_date: string;
+      to_date: string;
+      kind: "ANNUAL" | "SICK" | "PERSONAL";
+      reason: string;
+    }): Promise<StaffAppAbsenceItem> {
+      return post<StaffAppAbsenceItem>("/api/v1/staff/absences", body);
+    },
+
+    withdrawStaffAbsence(absenceId: string): Promise<StaffAppAbsenceItem> {
+      return post<StaffAppAbsenceItem>(`/api/v1/staff/absences/${absenceId}/withdraw`);
+    },
+
+    listStaffSupportTickets(): Promise<{ items: StaffTicketItem[] }> {
+      return request<{ items: StaffTicketItem[] }>("/api/v1/staff/support-tickets");
+    },
+
+    createStaffSupportTicket(body: {
+      kind: "DEVICE" | "SHIFT" | "OTHER";
+      description: string;
+    }): Promise<StaffTicketItem> {
+      return post<StaffTicketItem>("/api/v1/staff/support-tickets", body);
+    },
+
+    reopenStaffSupportTicket(ticketId: string, reason?: string): Promise<StaffTicketItem> {
+      return post<StaffTicketItem>(`/api/v1/staff/support-tickets/${ticketId}/reopen`, { reason });
     },
   };
 }

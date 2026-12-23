@@ -345,10 +345,38 @@ def test_counter_issue_topup_debt_lookup_replace_and_return_card():
         )
         assert r_noc.status_code == 400 and r_noc.json()["code"] == "CONSENT_REQUIRED"
 
+        # Preview return: read-only, matches limit cap (200k paid, 100k kept)
+        r_prev = client.get(f"/api/v1/counter/cards/{card2_id}/return-preview?card_damaged=false", headers=hdr)
+        assert r_prev.status_code == 200, r_prev.text
+        prev = r_prev.json()
+        assert prev["deposit_refunded"] == 20_000
+        assert prev["balance_refunded"] == 180_000
+        assert prev["total_paid_out"] == 200_000
+        assert prev["kept_in_wallet"] == 100_000
+        assert prev["insufficient_shift_cash"] is False
+
+        # Preview mismatch must be rejected with 409 RETURN_PREVIEW_CHANGED
+        r_stale = client.post(
+            f"/api/v1/counter/cards/{card2_id}/return",
+            json={
+                "customer_consent": True,
+                "expected_total_paid_out": 199_000,
+                "expected_kept_in_wallet": 100_000,
+            },
+            headers={**hdr, "Idempotency-Key": f"ret-stale-{uuid.uuid4()}"},
+        )
+        assert r_stale.status_code == 409 and r_stale.json()["code"] == "RETURN_PREVIEW_CHANGED"
+        assert r_stale.json()["total_paid_out"] == 200_000
+        assert r_stale.json()["kept_in_wallet"] == 100_000
+
         # Return caps at CARD_CASH_REFUND_LIMIT (200k), deposit first (20k) + balance (180k)
         r_ret = client.post(
             f"/api/v1/counter/cards/{card2_id}/return",
-            json={"customer_consent": True},
+            json={
+                "customer_consent": True,
+                "expected_total_paid_out": prev["total_paid_out"],
+                "expected_kept_in_wallet": prev["kept_in_wallet"],
+            },
             headers={**hdr, "Idempotency-Key": f"ret-{uuid.uuid4()}"},
         )
         assert r_ret.status_code == 200, r_ret.text

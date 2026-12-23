@@ -184,6 +184,16 @@ def counter_replace_faulty_card(
     return CounterService(db).replace_faulty_card(scope, card_id, body, idempotency_key)
 
 
+@router.get("/api/v1/counter/cards/{card_id}/return-preview")
+def counter_preview_return_card(
+    card_id: uuid.UUID,
+    card_damaged: bool = Query(default=False),
+    scope: DataScope = Depends(require_roles("CASHIER")),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    return CounterService(db).preview_return_card(scope, card_id, card_damaged=card_damaged)
+
+
 @router.post("/api/v1/counter/cards/{card_id}/return")
 def counter_return_card(
     card_id: uuid.UUID,

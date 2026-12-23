@@ -1592,6 +1592,84 @@ class CounterService:
         self._consume_otp(body.otp_challenge_id, "REPLACE_CARD", key=idem, result=result)
         return result
 
+    def _compute_card_return_quote(
+        self,
+        *,
+        card: Any,
+        wallet: Any,
+        shift_cash: int,
+        card_damaged: bool,
+    ) -> dict[str, Any]:
+        balance = self._wallet_balance(wallet["id"])
+        debt = int(wallet["debt_balance"])
+        deposit = 0 if card_damaged else int(card["deposit_amount"])
+        limit = self._get_policy_int("CARD_CASH_REFUND_LIMIT", 200_000)
+        insufficient_shift_cash = deposit > 0 and shift_cash < deposit
+        refundable_total = max(0, deposit + balance - debt)
+        payout = 0 if insufficient_shift_cash else min(refundable_total, limit, shift_cash)
+        deposit_paid = min(deposit, payout)
+        balance_paid = max(0, payout - deposit_paid)
+        kept_in_wallet = max(0, balance - debt - balance_paid)
+        return {
+            "deposit_amount": int(card["deposit_amount"]),
+            "deposit_eligible": deposit,
+            "balance": balance,
+            "debt_balance": debt,
+            "card_damaged": bool(card_damaged),
+            "shift_cash": shift_cash,
+            "refund_limit": limit,
+            "insufficient_shift_cash": insufficient_shift_cash,
+            "refundable_total": refundable_total,
+            "deposit_refunded": deposit_paid,
+            "balance_refunded": balance_paid,
+            "total_paid_out": payout,
+            "kept_in_wallet": kept_in_wallet,
+        }
+
+    def preview_return_card(
+        self, scope: DataScope, card_id: uuid.UUID, *, card_damaged: bool = False
+    ) -> dict[str, Any]:
+        """Xem trước số chi và số giữ lại trong ví khi trả thẻ; KHÔNG ghi gì xuống DB."""
+        shift = self._require_open_counter_shift(scope, for_update=False)
+        card = (
+            self.db.execute(
+                text(
+                    """
+                    SELECT id, uid, owner_user_id, managed_by_user_id, deposit_amount, status
+                    FROM physical_cards WHERE id = :id
+                    """
+                ),
+                {"id": card_id},
+            )
+            .mappings()
+            .first()
+        )
+        if not card:
+            raise not_found("Thẻ NFC")
+        self._forbid_self(scope, card["owner_user_id"], card["managed_by_user_id"])
+        if card["managed_by_user_id"] is not None:
+            raise ProblemException(
+                status=403,
+                code="MANAGED_CARD_RETURN_FORBIDDEN",
+                title="Không trả được thẻ quản lý hộ",
+                detail="Người quản lý hộ không được trả thẻ lấy tiền; chỉ chủ thẻ trực tiếp trả.",
+            )
+        if card["status"] != "ACTIVE":
+            raise ProblemException(
+                status=409,
+                code="CARD_NOT_ACTIVE",
+                title="Thẻ không hoạt động",
+                detail="Chỉ trả được thẻ đang ACTIVE.",
+            )
+        wallet = self._ensure_wallet(card["owner_user_id"], for_update=False)
+        quote = self._compute_card_return_quote(
+            card=card,
+            wallet=wallet,
+            shift_cash=int(shift["cash_collected"] or 0),
+            card_damaged=card_damaged,
+        )
+        return {"card_id": str(card_id), "card_uid": card["uid"], **quote}
+
     def return_card(
         self, scope: DataScope, card_id: uuid.UUID, body: CounterReturnCardRequest, idempotency_key: str | None
     ) -> dict[str, Any]:
@@ -1645,14 +1723,16 @@ class CounterService:
             raise ProblemException(status=409, code="CARD_NOT_ACTIVE", title="Thẻ không hoạt động", detail="Chỉ trả được thẻ đang ACTIVE.")
 
         wallet = self._ensure_wallet(card["owner_user_id"], for_update=True)
-        balance = self._wallet_balance(wallet["id"])
-        debt = int(wallet["debt_balance"])
-        deposit = 0 if body.card_damaged else int(card["deposit_amount"])
         shift_cash = int(shift["cash_collected"] or 0)
-        limit = self._get_policy_int("CARD_CASH_REFUND_LIMIT", 200_000)
+        quote = self._compute_card_return_quote(
+            card=card,
+            wallet=wallet,
+            shift_cash=shift_cash,
+            card_damaged=body.card_damaged,
+        )
 
         # Nếu quỹ không đủ trả cả tiền cọc → chưa nhận thẻ
-        if deposit > 0 and shift_cash < deposit:
+        if quote["insufficient_shift_cash"]:
             raise ProblemException(
                 status=409,
                 code="INSUFFICIENT_SHIFT_CASH",
@@ -1660,11 +1740,23 @@ class CounterService:
                 detail="Quỹ ca hiện tại không đủ hoàn tiền cọc thẻ; chưa nhận lại thẻ.",
             )
 
-        refundable_total = max(0, deposit + balance - debt)
-        payout = min(refundable_total, limit, shift_cash)
-        deposit_paid = min(deposit, payout)
-        balance_paid = max(0, payout - deposit_paid)
-        kept_in_wallet = max(0, balance - debt - balance_paid)
+        if (
+            (body.expected_total_paid_out is not None and body.expected_total_paid_out != quote["total_paid_out"])
+            or (body.expected_kept_in_wallet is not None and body.expected_kept_in_wallet != quote["kept_in_wallet"])
+        ):
+            raise ProblemException(
+                status=409,
+                code="RETURN_PREVIEW_CHANGED",
+                title="Số tiền hoàn đã thay đổi",
+                detail="Số tiền chi hoặc giữ lại trong ví đã thay đổi. Vui lòng xem lại và xác nhận cùng khách hàng.",
+                extensions=quote,
+            )
+
+        deposit_paid = int(quote["deposit_refunded"])
+        balance_paid = int(quote["balance_refunded"])
+        payout = int(quote["total_paid_out"])
+        kept_in_wallet = int(quote["kept_in_wallet"])
+        limit = int(quote["refund_limit"])
 
         if deposit_paid > 0:
             self.db.execute(

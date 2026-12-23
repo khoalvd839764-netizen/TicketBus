@@ -103,6 +103,8 @@ class CounterReturnCardRequest(BaseModel):
     customer_consent: bool
     card_damaged: bool = False
     reason: str | None = Field(default=None, max_length=500)
+    expected_total_paid_out: int | None = Field(default=None, ge=0)
+    expected_kept_in_wallet: int | None = Field(default=None, ge=0)
 
 
 class CounterConcessionRequest(BaseModel):

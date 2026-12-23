@@ -1,4 +1,5 @@
 import type {
+  CounterCardReturnPreviewResponse,
   CounterCardReturnResponse,
   CounterCustomerLookupResponse,
   CounterPendingHandoverItem,
@@ -6,6 +7,7 @@ import type {
   CounterShiftInfo,
   CounterTopupSuggestionsResponse,
   ExitReaderScheduleItem,
+  ExitReaderSyncResponse,
   ExitReaderTapResponse,
 } from "../../types/dot9";
 import { created, fail, type Endpoint } from "../core";
@@ -26,6 +28,42 @@ const mockPendingHandovers: CounterPendingHandoverItem[] = [
 ];
 
 export const dot9Endpoints: Endpoint[] = [
+  {
+    method: "POST",
+    pattern: "/api/v1/counter/devices/challenge",
+    roles: ["PUBLIC"],
+    handle: () => ({
+      challenge_id: "ch-counter-mock-1",
+      nonce: "nonce-counter-mock-1",
+      expires_in: 120,
+    }),
+  },
+  {
+    method: "POST",
+    pattern: "/api/v1/counter/auth/login",
+    roles: ["PUBLIC"],
+    handle: ({ body }) => ({
+      access_token: "mock-counter-access",
+      refresh_token: "mock-counter-refresh",
+      token_type: "bearer",
+      device_status: "ACTIVE",
+      status: "ACTIVE",
+      hmac_key: "bW9jay1obWFjLWtleS0zMi1ieXRlcy0wMDAwMDAwMDA=",
+      user: {
+        id: "user-cashier-mock",
+        username: String(body.username ?? "cashier"),
+        full_name: "Thu ngân thử",
+        company_id: "comp-mock-a",
+      },
+      device: {
+        id: "dev-counter-01",
+        name: "Quầy chính",
+        kind: "COUNTER",
+        status: "ACTIVE",
+        company_name: "Đơn vị thử",
+      },
+    }),
+  },
   {
     method: "GET",
     pattern: "/api/v1/counter/shifts/current",
@@ -197,23 +235,124 @@ export const dot9Endpoints: Endpoint[] = [
     },
   },
   {
+    method: "GET",
+    pattern: "/api/v1/counter/cards/{id}/return-preview",
+    roles: ["CASHIER"],
+    handle: ({ params, query }): CounterCardReturnPreviewResponse => {
+      const damaged = query.get("card_damaged") === "true";
+      const deposit = damaged ? 0 : 20_000;
+      const balance = 280_000;
+      const shiftCash = mockCounterShift?.cash_collected ?? 250_000;
+      const limit = 200_000;
+      const insufficient = deposit > 0 && shiftCash < deposit;
+      const refundable = Math.max(0, deposit + balance);
+      const payout = insufficient ? 0 : Math.min(refundable, limit, shiftCash);
+      const depPaid = Math.min(deposit, payout);
+      const balPaid = Math.max(0, payout - depPaid);
+      return {
+        card_id: params.id,
+        card_uid: "NFC-MOCK-01",
+        deposit_amount: 20_000,
+        deposit_eligible: deposit,
+        balance,
+        debt_balance: 0,
+        card_damaged: damaged,
+        shift_cash: shiftCash,
+        refund_limit: limit,
+        insufficient_shift_cash: insufficient,
+        refundable_total: refundable,
+        deposit_refunded: depPaid,
+        balance_refunded: balPaid,
+        total_paid_out: payout,
+        kept_in_wallet: Math.max(0, balance - balPaid),
+      };
+    },
+  },
+  {
     method: "POST",
     pattern: "/api/v1/counter/cards/{id}/return",
     roles: ["CASHIER"],
     handle: ({ params, body }): CounterCardReturnResponse => {
       if (!body.customer_consent) fail(400, "CONSENT_REQUIRED", "Cần khách hàng đồng ý trước khi trả thẻ.");
+      const damaged = Boolean(body.card_damaged);
+      const deposit = damaged ? 0 : 20_000;
+      const balance = 280_000;
+      const shiftCash = mockCounterShift?.cash_collected ?? 250_000;
+      const limit = 200_000;
+      const payout = Math.min(deposit + balance, limit, shiftCash);
+      const depPaid = Math.min(deposit, payout);
+      const balPaid = Math.max(0, payout - depPaid);
+      const kept = Math.max(0, balance - balPaid);
+      if (
+        (body.expected_total_paid_out !== undefined && Number(body.expected_total_paid_out) !== payout) ||
+        (body.expected_kept_in_wallet !== undefined && Number(body.expected_kept_in_wallet) !== kept)
+      ) {
+        fail(409, "RETURN_PREVIEW_CHANGED", "Số tiền hoàn đã thay đổi, vui lòng xác nhận lại.");
+      }
       return {
         idempotent: false,
         card_id: params.id,
         status: "RETURNED",
-        deposit_refunded: 20_000,
-        balance_refunded: 180_000,
-        total_paid_out: 200_000,
-        kept_in_wallet: 100_000,
-        refund_limit: 200_000,
-        shift_cash: Math.max(0, (mockCounterShift?.cash_collected ?? 250_000) - 200_000),
+        deposit_refunded: depPaid,
+        balance_refunded: balPaid,
+        total_paid_out: payout,
+        kept_in_wallet: kept,
+        refund_limit: limit,
+        shift_cash: Math.max(0, shiftCash - payout),
       };
     },
+  },
+  {
+    method: "POST",
+    pattern: "/api/v1/pos/exit-reader/challenge",
+    roles: ["PUBLIC"],
+    handle: () => ({ challenge_id: "ch-exit-mock-1", nonce: "nonce-exit-mock-1", expires_in: 120 }),
+  },
+  {
+    method: "POST",
+    pattern: "/api/v1/pos/exit-reader/auth",
+    roles: ["PUBLIC"],
+    handle: () => ({
+      access_token: "mock-exit-access",
+      token_type: "bearer",
+      device: {
+        id: "dev-exit-01",
+        name: "Đầu đọc sau",
+        kind: "EXIT_READER",
+        vehicle_plate: "51B-150.01",
+        company_id: "comp-mock-a",
+        certificate: "mock-cert",
+      },
+      hmac_key: "bW9jay1obWFjLWtleS0zMi1ieXRlcy0wMDAwMDAwMDA=",
+      event_chain: { last_seq: 0, last_hmac_hex: null },
+    }),
+  },
+  {
+    method: "POST",
+    pattern: "/api/v1/pos/exit-reader/sync",
+    roles: ["PUBLIC"],
+    handle: ({ body }): ExitReaderSyncResponse => {
+      const events = Array.isArray(body.events) ? body.events : [];
+      return {
+        processed: events.length,
+        results: events.map((ev: { event_id?: string; stop_seq?: number }) => ({
+          event_id: ev.event_id ?? null,
+          status: "ACCEPTED",
+          reject_code: null,
+          result: "GREEN",
+          mode: "ONLINE",
+          message: "Đã đồng bộ lượt xuống",
+          stop_seq: ev.stop_seq ?? null,
+          refund_amount: 0,
+        })),
+      };
+    },
+  },
+  {
+    method: "POST",
+    pattern: "/api/v1/pos/exit-reader/positions",
+    roles: ["PUBLIC"],
+    handle: () => ({ ok: true }),
   },
   {
     method: "GET",
