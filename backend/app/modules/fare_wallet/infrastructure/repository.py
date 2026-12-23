@@ -132,13 +132,18 @@ class FareWalletRepository:
         return dict(row) if row else None
 
     def compute_balance(self, wallet_id: uuid.UUID) -> int:
-        """Số dư luôn tính từ sổ cái wallet_transactions; DEBT không làm đổi số dư tiền mặt."""
+        """Số dư khả dụng luôn tính từ sổ cái wallet_transactions.
+
+        Loại trừ DEBT (ghi nợ riêng ở debt_balance) và tiền cọc thẻ
+        (CARD_DEPOSIT, DEPOSIT_REFUND) vì tiền cọc không phải số dư để đi xe.
+        """
         val = self.db.execute(
             text(
                 """
                 SELECT COALESCE(SUM(amount), 0)
                 FROM wallet_transactions
-                WHERE wallet_id = :wid AND type <> 'DEBT'
+                WHERE wallet_id = :wid
+                  AND type NOT IN ('DEBT', 'CARD_DEPOSIT', 'DEPOSIT_REFUND')
                 """
             ),
             {"wid": wallet_id},

@@ -98,6 +98,29 @@ def _seed_counter_env():
                     "pk": f"pk-{did}".encode("utf-8"),
                 },
             )
+        # B19: thu ngân phải có phân ca CASHIER trong ngày mới mở ca được
+        now_utc = datetime.now(timezone.utc)
+        for uid in (cashier_id, cashier2_id):
+            conn.execute(
+                text(
+                    """
+                    INSERT INTO shift_assignments (
+                        id, user_id, company_id, work_date, role, duty, pos_holder,
+                        start_at, end_at, counter_location, status
+                    ) VALUES (
+                        :id, :uid, :cid, (now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date,
+                        'CASHIER', NULL, FALSE, :sa, :ea, 'Quầy chính', 'PUBLISHED'
+                    )
+                    """
+                ),
+                {
+                    "id": uuid.uuid4(),
+                    "uid": uid,
+                    "cid": comp_id,
+                    "sa": now_utc - timedelta(minutes=10),
+                    "ea": now_utc + timedelta(hours=8),
+                },
+            )
     return {
         "comp_id": comp_id,
         "cashier_id": cashier_id,
@@ -222,7 +245,6 @@ def test_counter_issue_topup_debt_lookup_replace_and_return_card():
                 "phone": env["p_pax"],
                 "otp_challenge_id": otp_issue,
                 "card_uid": uid1,
-                "deposit_amount": 20_000,
                 "initial_topup": 30_000,
             },
             headers={**hdr, "Idempotency-Key": idem_issue},
@@ -237,7 +259,6 @@ def test_counter_issue_topup_debt_lookup_replace_and_return_card():
                 "phone": env["p_pax"],
                 "otp_challenge_id": otp_issue,
                 "card_uid": uid1,
-                "deposit_amount": 20_000,
                 "initial_topup": 30_000,
             },
             headers={**hdr, "Idempotency-Key": idem_issue},

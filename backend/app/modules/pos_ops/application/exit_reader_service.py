@@ -15,6 +15,7 @@ from app.core.errors import ProblemException
 from app.core.rbac import not_found
 from app.core.security import DataScope, ExitReaderScope, create_exit_reader_token
 from app.modules.fare_wallet.application.service import FareWalletService
+from app.modules.fare_wallet.infrastructure.repository import FareWalletRepository
 from app.modules.pos_ops.domain.exit_reader_models import (
     AssignVehicleRequest,
     ExitReaderAuthRequest,
@@ -209,18 +210,9 @@ class ExitReaderService:
         return dict(row) if row else None
 
     def _wallet_balance(self, user_id: uuid.UUID) -> int:
-        val = self.db.execute(
-            text(
-                """
-                SELECT COALESCE(SUM(wt.amount), 0)
-                FROM wallet_transactions wt
-                JOIN wallets w ON w.id = wt.wallet_id
-                WHERE w.user_id = :uid AND wt.type NOT IN ('CARD_DEPOSIT', 'DEPOSIT_REFUND')
-                """
-            ),
-            {"uid": user_id},
-        ).scalar_one()
-        return int(val)
+        repo = FareWalletRepository(self.db)
+        wallet = repo.ensure_wallet(user_id)
+        return repo.compute_balance(wallet["id"])
 
     def tap(self, scope: ExitReaderScope, body: ExitReaderTapRequest) -> dict[str, Any]:
         # 1. Idempotency: replay returns DUPLICATE without recalculating/refunding twice

@@ -72,7 +72,6 @@ class CounterIssueCardRequest(BaseModel):
     phone: str = Field(..., min_length=9, max_length=20)
     otp_challenge_id: uuid.UUID
     card_uid: str = Field(..., min_length=3, max_length=128)
-    deposit_amount: int | None = Field(default=None, ge=0, le=1_000_000)
     initial_topup: int = Field(default=0, ge=0, le=50_000_000)
     card_type: Literal["STANDARD", "CONCESSION"] = "STANDARD"
     managed_by_phone: str | None = None
@@ -86,7 +85,7 @@ class CounterReportLostRequest(BaseModel):
 
 class CounterReissueCardRequest(BaseModel):
     new_card_uid: str = Field(..., min_length=3, max_length=128)
-    deposit_amount: int | None = Field(default=None, ge=0, le=1_000_000)
+    otp_challenge_id: uuid.UUID
     print_guide: bool = True
 
 
@@ -105,10 +104,9 @@ class CounterReturnCardRequest(BaseModel):
 
 class CounterConcessionRequest(BaseModel):
     user_id: uuid.UUID
-    kind: Literal["STUDENT", "ELDERLY"] = "STUDENT"
-    school_name: str | None = Field(default=None, max_length=255)
-    student_id: str | None = Field(default=None, max_length=100)
-    note: str | None = Field(default=None, max_length=500)
+    school: str = Field(..., min_length=2, max_length=200)
+    school_year: str = Field(..., min_length=9, max_length=9)
+    document_base64: str = Field(..., min_length=10)
 
 
 class CounterElderlyVerifyRequest(BaseModel):
@@ -118,6 +116,6 @@ class CounterElderlyVerifyRequest(BaseModel):
 
 class CounterComplaintRequest(BaseModel):
     user_id: uuid.UUID
+    reason: Literal["DOUBLE_CHARGE", "WRONG_FARE", "NO_EXIT_REFUND", "NOT_MY_TRIP", "OTHER"] = "WRONG_FARE"
     scan_log_ids: list[uuid.UUID] = Field(..., min_length=1, max_length=20)
-    description: str = Field(..., min_length=3, max_length=1000)
-    requested_refund: int | None = Field(default=None, ge=0, le=50_000_000)
+    description: str | None = Field(default=None, max_length=1000)
