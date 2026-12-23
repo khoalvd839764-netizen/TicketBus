@@ -63,6 +63,9 @@ import type {
   UpdateUserRequest,
   UserQuery,
   WalletTransaction,
+  ExitSignalRequest,
+  ExitSignalResponse,
+  PosExitSignalsResponse,
   AdminAssignment,
   AdminCard,
   AdminCompany,
@@ -1469,6 +1472,19 @@ export function createApiClient(config: ApiClientConfig) {
 
     reopenStaffSupportTicket(ticketId: string, reason?: string): Promise<StaffTicketItem> {
       return post<StaffTicketItem>(`/api/v1/staff/support-tickets/${ticketId}/reopen`, { reason });
+    },
+
+    // --- Mốc 4: Báo xuống xe lên POS ---
+    createExitSignal(body: ExitSignalRequest): Promise<ExitSignalResponse> {
+      return post<ExitSignalResponse>("/api/v1/passenger/exit-signals", body);
+    },
+
+    getExitSignal(signalId: string): Promise<ExitSignalResponse> {
+      return request<ExitSignalResponse>(`/api/v1/passenger/exit-signals/${encodeURIComponent(signalId)}`);
+    },
+
+    listPosExitSignals(tripId: string): Promise<PosExitSignalsResponse> {
+      return request<PosExitSignalsResponse>(`/api/v1/pos/exit-signals${buildQuery({ trip_id: tripId })}`);
     },
   };
 }

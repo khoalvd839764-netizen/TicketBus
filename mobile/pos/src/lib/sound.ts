@@ -5,6 +5,7 @@ const FILES = {
   GREEN: require("../../assets/sounds/green.wav"),
   RED: require("../../assets/sounds/red.wav"),
   YELLOW: require("../../assets/sounds/yellow.wav"),
+  EXIT_SIGNAL: require("../../assets/sounds/exit_signal.wav"),
 } as const;
 
 const loaded: Partial<Record<keyof typeof FILES, Promise<Audio.Sound>>> = {};
@@ -19,4 +20,9 @@ export function playResult(color: keyof typeof FILES): void {
       delete loaded[color];
     }
   })();
+}
+
+/** Âm báo riêng khi hành khách bấm xuống xe trên ứng dụng (khác Xanh/Đỏ/Vàng). */
+export function playExitSignal(): void {
+  playResult("EXIT_SIGNAL");
 }

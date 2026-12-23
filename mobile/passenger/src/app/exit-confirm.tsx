@@ -20,12 +20,14 @@ import {
   nearestStopAfter,
   resendPending,
   runExit,
+  sendAndPollExitSignal,
   SIGNATURE_HINT,
   pickParams,
   toServerTime,
   type ExitEnd,
   type ExitParams,
   type ExitPhase,
+  type ExitSignalStatus,
   type Fix,
   type PendingExit,
 } from "../logic/exit";
@@ -114,7 +116,9 @@ export default function ExitConfirmRoute() {
   /** Lúc bắt đầu chờ xe rời trạm, để đếm ngược H6. */
   const [waitFrom, setWaitFrom] = useState<number | null>(null);
   const [routeRef, setRouteRef] = useState("");
+  const [signalStatus, setSignalStatus] = useState<ExitSignalStatus>({ state: "idle" });
   const run = useRef<AbortController | null>(null);
+  const signalRun = useRef<AbortController | null>(null);
   /** Chỉ hủy khi xuống nền sau bước hỏi quyền: hộp thoại quyền cũng đưa app xuống nền. */
   const armed = useRef(false);
   const running = phase !== null;
@@ -151,7 +155,10 @@ export default function ExitConfirmRoute() {
   useFocusEffect(
     useCallback(() => {
       void load();
-      return () => run.current?.abort();
+      return () => {
+        run.current?.abort();
+        signalRun.current?.abort();
+      };
     }, [load]),
   );
 
@@ -178,7 +185,8 @@ export default function ExitConfirmRoute() {
     run.current = controller;
     const fake = __DEV__ && useDevFakeGps && !!trip;
     // Hạt giống riêng cho mỗi lần: tài khoản, giờ máy và hai số ngẫu nhiên
-    const exitId = uuid7(createRandom(`${userId}|${Date.now()}|${Math.random()}|${Math.random()}`));
+    const makeExitId = () => uuid7(createRandom(`${userId}|${Date.now()}|${Math.random()}|${Math.random()}`));
+    const exitId = makeExitId();
     busyExits.add(exitId);
     setOutcome(null);
     setFirst(null);
@@ -186,6 +194,31 @@ export default function ExitConfirmRoute() {
     setRouteRef(trip?.route.ref ?? "");
     setPhase({ kind: "measuring" });
     void activateKeepAwakeAsync(AWAKE_TAG).catch(() => undefined);
+
+    // Báo xuống xe lên POS song song, không bao giờ chặn hoặc làm chậm việc hoàn tiền
+    if (scanOnId && trip?.exit_methods.includes("APP")) {
+      signalRun.current?.abort();
+      const sigCtrl = new AbortController();
+      signalRun.current = sigCtrl;
+      const sigId = makeExitId();
+      void (async () => {
+        let pos: { lat?: number; lng?: number; accuracy_m?: number } = {};
+        if (fake) {
+          const at = stops.find((s) => s.seq > boardSeq) ?? trip.board_stop;
+          if (at) pos = { lat: at.lat, lng: at.lng, accuracy_m: 8 };
+        }
+        await sendAndPollExitSignal({
+          create: () => api.createExitSignal({ signal_id: sigId, scan_on_id: scanOnId, ...pos }),
+          get: (id) => api.getExitSignal(id),
+          sleep: (ms) => abortableSleep(ms, sigCtrl.signal),
+          now: Date.now,
+          aborted: () => sigCtrl.signal.aborted,
+          onStatus: (s) => setSignalStatus(s),
+        });
+      })();
+    } else {
+      setSignalStatus({ state: "idle" });
+    }
     try {
       // Hỏi quyền trước khi bắt đầu đếm: hộp thoại quyền có thể đưa app xuống nền
       if (!fake) await ensureLocationReady();
@@ -206,9 +239,13 @@ export default function ExitConfirmRoute() {
           sleep: (ms) => abortableSleep(ms, controller.signal),
           now: Date.now,
           aborted: () => controller.signal.aborted,
+          stops: stops.length ? stops : undefined,
+          boardSeq,
+          newExitId: makeExitId,
           onPhase: (p) => {
             if (p.kind === "countdown") setFirst({ fix: p.first, startedAt: p.startedAt });
             if (p.kind === "waiting") setWaitFrom((t) => t ?? Date.now());
+            if (p.kind === "waiting_stop") setFirst(null);
             setNow(Date.now());
             setPhase(p);
           },
@@ -278,23 +315,37 @@ export default function ExitConfirmRoute() {
   const left = first ? Math.max(0, Math.ceil(params.countdown_seconds - (now - first.startedAt) / 1000)) : null;
   const nearest = first ? nearestStopAfter(stops, boardSeq, first.fix) : null;
   const phaseText =
-    phase?.kind === "measuring"
-      ? "Đang đo vị trí…"
-      : phase?.kind === "countdown"
-        ? "Đứng gần trạm và giữ app mở"
-        : phase?.kind === "waiting"
-          ? "Xe còn đỗ gần bạn, giữ app mở"
-          : phase?.kind === "offline"
-            ? "Mất mạng, đang đo tiếp"
-            : "Đang gửi…";
+    phase?.kind === "waiting_stop"
+      ? "Đang chờ tới trạm"
+      : phase?.kind === "measuring"
+        ? "Đang đo vị trí…"
+        : phase?.kind === "countdown"
+          ? "Đứng gần trạm và giữ app mở"
+          : phase?.kind === "waiting"
+            ? "Xe còn đỗ gần bạn, giữ app mở"
+            : phase?.kind === "offline"
+              ? "Mất mạng, đang đo tiếp"
+              : "Đang gửi…";
   const phaseNote =
-    phase?.kind === "countdown"
-      ? "Không đúng trạm? Hủy rồi bấm lại khi đã xuống xe."
-      : phase?.kind === "waiting"
-        ? "Xe đi hoặc bạn đi khỏi xe là được hoàn tiền ngay."
-        : phase?.kind === "offline"
-          ? "Ứng dụng sẽ gửi khi có mạng."
-          : "";
+    phase?.kind === "waiting_stop"
+      ? "Giữ app mở. Khi xe tới gần trạm, ứng dụng tự đếm để xác nhận xuống."
+      : phase?.kind === "countdown"
+        ? "Không đúng trạm? Hủy rồi bấm lại khi đã xuống xe."
+        : phase?.kind === "waiting"
+          ? "Xe đi hoặc bạn đi khỏi xe là được hoàn tiền ngay."
+          : phase?.kind === "offline"
+            ? "Ứng dụng sẽ gửi khi có mạng."
+            : "";
+  const signalText =
+    signalStatus.state === "sending"
+      ? "Đang báo tới xe…"
+      : signalStatus.state === "delivered"
+        ? signalStatus.stop
+          ? `Đã báo tới xe · ${signalStatus.stop.name}`
+          : "Đã báo tới xe"
+        : signalStatus.state === "failed"
+          ? "Chưa báo được tới xe"
+          : null;
 
   const back = () => router.back();
   const start = () => void (pending ? resend() : confirmExit());
@@ -325,6 +376,13 @@ export default function ExitConfirmRoute() {
         </GlassPanel>
         <Txt weight="bold" size={17} color={colors.trangNga} align="center">{phaseText}</Txt>
         <Txt size={14} color={colors.trangNga} align="center">{phaseNote}</Txt>
+        {signalText ? (
+          <View style={styles.signalPill}>
+            <Txt weight="semibold" size={13} color={signalStatus.state === "delivered" ? colors.vangDong : colors.trangNga} align="center">
+              {signalText}
+            </Txt>
+          </View>
+        ) : null}
         <View style={styles.bottom}>
           <Button label="Hủy" variant="onDark" onPress={() => run.current?.abort()} />
         </View>
@@ -496,6 +554,7 @@ const styles = StyleSheet.create({
   ring: { width: 212, height: 212, alignItems: "center", justifyContent: "center" },
   rate: { gap: 8, marginTop: 14, padding: 14, borderRadius: radii.button, backgroundColor: colors.khoiNen },
   row: { flexDirection: "row", gap: 8 },
+  signalPill: { alignSelf: "center", paddingHorizontal: 14, paddingVertical: 6, borderRadius: 16, backgroundColor: colors.matMang },
   flex: { flex: 1 },
   wide: { flex: 1.7 },
   content: { gap: 12, paddingBottom: 24 },

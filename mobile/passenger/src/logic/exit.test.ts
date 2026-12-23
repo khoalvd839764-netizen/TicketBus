@@ -13,6 +13,7 @@ import {
   PENDING_TTL_MS,
   resendPending,
   runExit,
+  sendAndPollExitSignal,
   signExitPayload,
   toServerTime,
   type ExitDeps,
@@ -233,4 +234,82 @@ test("chinh gio do theo do lech server khi biet", () => {
   const fix = fixAt(1, 2, 3, 1000);
   assert.equal(toServerTime(fix, null, 50_000), fix);
   assert.equal(Date.parse(toServerTime(fix, -5000, 50_000).measured_at), 45_000);
+});
+
+test("gui tin hieu bao POS: chi bao da toi xe khi delivered = true", async () => {
+  let now = 0;
+  let polls = 0;
+  const statuses: string[] = [];
+  const res = await sendAndPollExitSignal({
+    create: async () => ({ signal_id: "sig-1", stop: { seq: 3, name: "Trạm 3" }, delivered: false }),
+    get: async () => {
+      polls += 1;
+      return { signal_id: "sig-1", stop: { seq: 3, name: "Trạm 3" }, delivered: polls >= 2 };
+    },
+    sleep: async (ms) => { now += ms; },
+    now: () => now,
+    onStatus: (s) => statuses.push(s.state),
+  });
+  assert.equal(res.state, "delivered");
+  assert.deepEqual(statuses, ["sending", "delivered"]);
+
+  // Lỗi mạng không ném lỗi và báo failed
+  const failed = await sendAndPollExitSignal({
+    create: async () => { throw new Error("offline"); },
+    get: async () => { throw new Error("offline"); },
+    sleep: async (ms) => { now += ms; },
+    now: () => now,
+    onStatus: () => {},
+  });
+  assert.equal(failed.state, "failed");
+
+  // Hết 10 giây mà delivered vẫn false thì báo failed
+  let t = 0;
+  const timeout = await sendAndPollExitSignal({
+    create: async () => ({ signal_id: "sig-2", stop: null, delivered: false }),
+    get: async () => ({ signal_id: "sig-2", stop: null, delivered: false }),
+    sleep: async (ms) => { t += ms; },
+    now: () => t,
+    onStatus: () => {},
+  });
+  assert.equal(timeout.state, "failed");
+});
+
+test("xe roi tram khi khach con tren xe thi tu cho tram ke voi exit_id moi", async () => {
+  const stops = [
+    { seq: 1, lat: 10.0, lng: 106.0 },
+    { seq: 2, lat: 10.01, lng: 106.0 },
+    { seq: 3, lat: 10.02, lng: 106.0 },
+  ];
+  let seqId = 0;
+  const fixes = [
+    { lat: 10.005, lng: 106.0 }, // giữa đường, chưa gần trạm nào -> waiting_stop
+    { lat: 10.01, lng: 106.0 },  // tới trạm 2 (lần 1)
+    { lat: 10.015, lng: 106.0 }, // lần 2 đã rời trạm 2 -> bỏ, cấp exit_id mới
+    { lat: 10.015, lng: 106.0 }, // chờ tới trạm 3
+    { lat: 10.02, lng: 106.0 },  // tới trạm 3 (lần 1)
+    { lat: 10.02, lng: 106.0 },  // đứng yên tại trạm 3 (lần 2)
+  ];
+  let idx = 0;
+  const h = harness(() => answer("REFUNDED"), {
+    fix: () => fixes[Math.min(idx++, fixes.length - 1)],
+  });
+  const phases: string[] = [];
+  const end = await runExit(
+    {
+      ...h.deps,
+      stops,
+      boardSeq: 1,
+      waitStopPollMs: 1000,
+      newExitId: () => `e-new-${++seqId}`,
+      onPhase: (p) => phases.push(p.kind),
+    },
+    params,
+    ids,
+  );
+  assert.equal(end.kind, "answered");
+  assert.equal(h.sent.length, 1);
+  assert.equal(h.sent[0].exit_id, "e-new-1");
+  assert.equal(h.sent[0].lat1, 10.02);
+  assert.ok(phases.includes("waiting_stop"));
 });

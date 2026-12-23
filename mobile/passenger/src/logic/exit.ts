@@ -189,6 +189,7 @@ export async function resendPending(
 }
 
 export type ExitPhase =
+  | { kind: "waiting_stop" }
   | { kind: "measuring" }
   | { kind: "countdown"; startedAt: number; first: Fix }
   | { kind: "sending" }
@@ -203,6 +204,61 @@ export type ExitEnd =
   | { kind: "measure_failed"; problem: MeasureProblem }
   | { kind: "cancelled" };
 
+export type ExitSignalStatus =
+  | { state: "idle" }
+  | { state: "sending" }
+  | { state: "delivered"; stop: { seq: number; name: string } | null }
+  | { state: "failed" };
+
+export const EXIT_SIGNAL_POLL_MS = 2000;
+export const EXIT_SIGNAL_TIMEOUT_MS = 10_000;
+export const WAIT_STOP_MAX_SECONDS = 15 * 60;
+
+/**
+ * Gửi tín hiệu báo xuống xe lên POS, hỏi lại mỗi 2 giây tối đa 10 giây.
+ * Chỉ trả "delivered" khi server trả `delivered === true`.
+ * Mọi lỗi mạng/timeout đều bắt lại, không bao giờ ném lỗi để không chặn hoàn tiền.
+ */
+export async function sendAndPollExitSignal(deps: {
+  create: () => Promise<{ signal_id: string; stop: { seq: number; name: string } | null; delivered: boolean }>;
+  get: (signalId: string) => Promise<{ signal_id: string; stop: { seq: number; name: string } | null; delivered: boolean }>;
+  sleep: (ms: number) => Promise<void>;
+  now: () => number;
+  aborted?: () => boolean;
+  onStatus: (status: ExitSignalStatus) => void;
+  pollMs?: number;
+  timeoutMs?: number;
+}): Promise<ExitSignalStatus> {
+  const pollMs = deps.pollMs ?? EXIT_SIGNAL_POLL_MS;
+  const timeoutMs = deps.timeoutMs ?? EXIT_SIGNAL_TIMEOUT_MS;
+  const startedAt = deps.now();
+  deps.onStatus({ state: "sending" });
+  try {
+    const first = await deps.create();
+    if (first.delivered === true) {
+      const done: ExitSignalStatus = { state: "delivered", stop: first.stop };
+      deps.onStatus(done);
+      return done;
+    }
+    while (deps.now() - startedAt < timeoutMs) {
+      if (deps.aborted?.()) break;
+      await deps.sleep(pollMs);
+      if (deps.aborted?.()) break;
+      const next = await deps.get(first.signal_id);
+      if (next.delivered === true) {
+        const done: ExitSignalStatus = { state: "delivered", stop: next.stop };
+        deps.onStatus(done);
+        return done;
+      }
+    }
+  } catch {
+    // Lỗi tín hiệu không được chặn hay làm chậm việc hoàn tiền
+  }
+  const failed: ExitSignalStatus = { state: "failed" };
+  deps.onStatus(failed);
+  return failed;
+}
+
 export interface ExitDeps {
   measure: () => Promise<Fix>;
   send: (payload: ExitConfirmRequest) => Promise<ExitConfirmResult>;
@@ -214,6 +270,13 @@ export interface ExitDeps {
   now: () => number;
   aborted: () => boolean;
   onPhase: (phase: ExitPhase) => void;
+  /** Tùy chọn (Mốc 4): danh sách trạm sau trạm lên để chờ tới trạm khi bấm từ trên xe. */
+  stops?: Array<{ seq: number; lat: number; lng: number }>;
+  boardSeq?: number;
+  waitStopSeconds?: number;
+  waitStopPollMs?: number;
+  /** Tùy chọn (Mốc 4): cấp exit_id mới khi xe rời trạm mà khách còn trên xe. */
+  newExitId?: () => string;
 }
 
 export async function runExit(
@@ -230,70 +293,120 @@ export async function runExit(
     if (fix.accuracy_m > params.max_accuracy_m) throw new MeasureError("GPS_ACCURACY_LOW");
     return fix;
   };
+  const hasStopAhead = (at: Fix): boolean => {
+    if (!deps.stops?.length) return true;
+    const near = nearestStopAfter(deps.stops, deps.boardSeq ?? 0, at);
+    return near !== null && meters(at, near) <= params.radius_m;
+  };
 
   /** Server đang bảo chờ xe: rời màn lúc này thì bỏ. Đang mất mạng thì giữ để gửi sau. */
+  let currentExitId = ids.exitId;
   let waitingBus = false;
   let saved = false;
+  const maxStopWaitMs = (deps.waitStopSeconds ?? WAIT_STOP_MAX_SECONDS) * 1000;
+  const stopPollMs = deps.waitStopPollMs ?? 5000;
+  const waitStopFrom = deps.now();
+
   try {
-    deps.onPhase({ kind: "measuring" });
-    const startedAt = deps.now();
-    const first = await measure();
-    deps.onPhase({ kind: "countdown", startedAt, first });
-    await deps.sleep(Math.max(0, params.second_measure_seconds * 1000 - (deps.now() - startedAt)));
-    check();
-    const second = await measure();
-
-    let payload = buildPayload(ids.exitId, ids.scanOnId, first, second);
-    // Ký lại mỗi lần số đo đổi, trước khi lưu và gửi
-    const persist = async () => {
-      payload = await deps.sign(payload);
-      await deps.save({ scanOnId: ids.scanOnId, payload });
-    };
-    await persist();
-    saved = true;
-
-    const waitFrom = deps.now();
-    let last: ExitConfirmResult | null = null;
-    deps.onPhase({ kind: "sending" });
-    for (;;) {
-      try {
-        const result = await deps.send(payload);
-        if (result.status !== "WAITING_BUS") {
-          await deps.drop(ids.exitId);
-          return { kind: "answered", result };
+    attemptLoop: for (;;) {
+      let first: Fix;
+      if (deps.stops?.length && deps.newExitId) {
+        for (;;) {
+          deps.onPhase({ kind: "waiting_stop" });
+          const fix = await measure();
+          if (hasStopAhead(fix)) {
+            first = fix;
+            break;
+          }
+          if (deps.now() - waitStopFrom >= maxStopWaitMs) {
+            return { kind: "measure_failed", problem: "GPS_UNAVAILABLE" };
+          }
+          check();
+          await deps.sleep(stopPollMs);
+          check();
         }
-        last = result;
-        waitingBus = true;
-        deps.onPhase({ kind: "waiting", result });
-      } catch (error) {
-        if (isFinalError(error)) {
-          await deps.drop(ids.exitId);
-          return { kind: "refused", error };
-        }
-        last = null;
+      } else {
+        deps.onPhase({ kind: "measuring" });
+        first = await measure();
+      }
+
+      const startedAt = deps.now();
+      deps.onPhase({ kind: "countdown", startedAt, first });
+      await deps.sleep(Math.max(0, params.second_measure_seconds * 1000 - (deps.now() - startedAt)));
+      check();
+      const second = await measure();
+
+      // Lần đo 2 đã xa trạm (xe chạy qua trạm mà khách còn trên xe): bỏ lần đo, chờ trạm kế với exit_id mới
+      if (deps.stops?.length && deps.newExitId && !hasStopAhead(second)) {
+        currentExitId = deps.newExitId();
         waitingBus = false;
-        deps.onPhase({ kind: "offline" });
+        saved = false;
+        continue attemptLoop;
       }
-      if (deps.now() - waitFrom >= params.wait_seconds * 1000) break;
-      check();
-      await deps.sleep(params.poll_interval_seconds * 1000);
-      check();
-      try {
-        payload = appendSample(payload, await measure());
-        await persist();
-      } catch (error) {
-        // Một lần đo hỏng thì gửi lại số đo đang có
-        if (!(error instanceof MeasureError)) throw error;
+
+      let payload = buildPayload(currentExitId, ids.scanOnId, first, second);
+      // Ký lại mỗi lần số đo đổi, trước khi lưu và gửi
+      const persist = async () => {
+        payload = await deps.sign(payload);
+        await deps.save({ scanOnId: ids.scanOnId, payload });
+      };
+      await persist();
+      saved = true;
+
+      const waitFrom = deps.now();
+      let last: ExitConfirmResult | null = null;
+      deps.onPhase({ kind: "sending" });
+      for (;;) {
+        try {
+          const result = await deps.send(payload);
+          if (result.status !== "WAITING_BUS") {
+            await deps.drop(currentExitId);
+            if (
+              deps.newExitId &&
+              result.status === "REJECTED" &&
+              result.reason_code === "LEFT_STOP_EARLY" &&
+              deps.now() - waitStopFrom < maxStopWaitMs
+            ) {
+              currentExitId = deps.newExitId();
+              waitingBus = false;
+              saved = false;
+              continue attemptLoop;
+            }
+            return { kind: "answered", result };
+          }
+          last = result;
+          waitingBus = true;
+          deps.onPhase({ kind: "waiting", result });
+        } catch (error) {
+          if (isFinalError(error)) {
+            await deps.drop(currentExitId);
+            return { kind: "refused", error };
+          }
+          last = null;
+          waitingBus = false;
+          deps.onPhase({ kind: "offline" });
+        }
+        if (deps.now() - waitFrom >= params.wait_seconds * 1000) break;
+        check();
+        await deps.sleep(params.poll_interval_seconds * 1000);
+        check();
+        try {
+          payload = appendSample(payload, await measure());
+          await persist();
+        } catch (error) {
+          // Một lần đo hỏng thì gửi lại số đo đang có
+          if (!(error instanceof MeasureError)) throw error;
+        }
       }
+      if (last) {
+        await deps.drop(currentExitId);
+        return { kind: "waiting_timeout", result: last };
+      }
+      return { kind: "saved" };
     }
-    if (last) {
-      await deps.drop(ids.exitId);
-      return { kind: "waiting_timeout", result: last };
-    }
-    return { kind: "saved" };
   } catch (error) {
     if (error instanceof Aborted) {
-      if (saved && waitingBus) await deps.drop(ids.exitId);
+      if (saved && waitingBus) await deps.drop(currentExitId);
       return { kind: "cancelled" };
     }
     if (error instanceof MeasureError) return { kind: "measure_failed", problem: error.problem };

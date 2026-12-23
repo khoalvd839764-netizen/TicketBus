@@ -14,7 +14,16 @@ import { formatPosError, usePosApi } from "../lib/api";
 import { createScanGate } from "../lib/codes";
 import { createNfcReader } from "../lib/nfc";
 import { formatTime } from "../lib/format";
+import {
+  createExitSignalFeed,
+  EXIT_BANNER_MS,
+  EXIT_POLL_MS,
+  formatExitBanner,
+  ingestExitSignals,
+  type ExitBannerState,
+} from "../lib/exitSignals";
 import { methodName } from "../lib/outcome";
+import { playExitSignal } from "../lib/sound";
 import { directionName, stopView } from "../lib/stops";
 
 const RESULT_MS = 1800;
@@ -28,6 +37,7 @@ export default function ScanRoute() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const {
+    api,
     mode,
     session,
     shift,
@@ -51,7 +61,13 @@ export default function ScanRoute() {
   } = usePosApi();
   const [focused, setFocused] = useState(false);
   const [arrived, setArrived] = useState<string | null>(null);
+  const [exitBanner, setExitBanner] = useState<ExitBannerState | null>(null);
   const [ending, runEnd] = useLock();
+  const exitFeedRef = useRef(createExitSignalFeed());
+  const pendingBeepRef = useRef(false);
+  const exitTimerRef = useRef<ReturnType<typeof setTimeout>>();
+  const flashRef = useRef(false);
+  flashRef.current = !!flash;
   const gate = useRef(createScanGate()).current;
   const scanning = useRef(false);
   const stopLock = useRef(0);
@@ -72,7 +88,62 @@ export default function ScanRoute() {
     return () => clearTimeout(t);
   }, [flash, devFlags.holdResult]);
 
-  useEffect(() => () => clearTimeout(undoTimer.current), []);
+  useEffect(() => () => {
+    clearTimeout(undoTimer.current);
+    clearTimeout(exitTimerRef.current);
+  }, []);
+
+  // Phát âm báo xuống xe bị hoãn khi đang hiện kết quả quét
+  useEffect(() => {
+    if (!flash && pendingBeepRef.current) {
+      pendingBeepRef.current = false;
+      playExitSignal();
+    }
+  }, [flash]);
+
+  // Mốc 4 (FE13): hỏi tín hiệu bấm xuống xe mỗi 3 giây khi có mạng, đang trong chuyến và tuyến bật APP
+  const currentTripId = log?.trip?.id ?? null;
+  const appExitEnabled = !!ref.data?.exitMethods.includes("APP");
+  const nextStopName = stopView(ref.data?.stops[log?.trip?.direction ?? "OUT"] ?? [], log?.trip?.stopIndex ?? 0).next?.name ?? null;
+  const nextStopRef = useRef<string | null>(nextStopName);
+  nextStopRef.current = nextStopName;
+  useEffect(() => {
+    if (!focused || offline || !currentTripId || !appExitEnabled) return;
+    let alive = true;
+    const poll = async () => {
+      try {
+        const res = await api.listPosExitSignals(currentTripId);
+        if (!alive) return;
+        const now = Date.now();
+        const out = ingestExitSignals(exitFeedRef.current, res.items, now, nextStopRef.current);
+        exitFeedRef.current = out.state;
+        setExitBanner(out.state.banner);
+        if (out.state.banner) {
+          clearTimeout(exitTimerRef.current);
+          exitTimerRef.current = setTimeout(() => {
+            if (!alive) return;
+            const cur = exitFeedRef.current.banner;
+            if (cur && Date.now() >= cur.expiresAt) {
+              exitFeedRef.current = { ...exitFeedRef.current, banner: null };
+              setExitBanner(null);
+            }
+          }, Math.max(200, out.state.banner.expiresAt - now + 50) || EXIT_BANNER_MS);
+        }
+        if (out.shouldBeep) {
+          if (flashRef.current) pendingBeepRef.current = true;
+          else playExitSignal();
+        }
+      } catch {
+        // Lỗi mạng thì bỏ lần đó
+      }
+    };
+    void poll();
+    const timer = setInterval(() => void poll(), EXIT_POLL_MS);
+    return () => {
+      alive = false;
+      clearInterval(timer);
+    };
+  }, [api, appExitEnabled, currentTripId, focused, offline]);
 
   // Đầu đọc NFC (nếu có) chỉ nghe khi màn quét đang mở; chạy cùng đường với nút giả lập.
   const onCard = useRef<(uid: string) => void>(() => {});
@@ -227,6 +298,14 @@ export default function ScanRoute() {
         </View>
 
         <View style={[styles.content, { paddingBottom: insets.bottom + 12 }]}>
+          {exitBanner ? (
+            <View style={styles.exitSignalBar} accessibilityLiveRegion="polite">
+              <Icon name="pin" size={18} color={colors.muc} />
+              <Txt weight="bold" size={15} color={colors.muc} style={styles.flex} numberOfLines={2}>
+                {formatExitBanner(exitBanner, view.next?.name ?? null)}
+              </Txt>
+            </View>
+          ) : null}
           <Viewfinder active={focused && !endAsk} hint={devFlags.codeHint} onCode={onCode} />
 
           {slot ?? (
@@ -337,6 +416,16 @@ const styles = StyleSheet.create({
   content: { flex: 1, paddingHorizontal: 14, paddingTop: 12, gap: 12 },
   card: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 64, borderRadius: 18, backgroundColor: colors.trangNga, padding: 10, paddingLeft: 12 },
   warnCard: { backgroundColor: "#FDEEC8", paddingLeft: 16 },
+  exitSignalBar: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    minHeight: 44,
+    borderRadius: 14,
+    backgroundColor: colors.vangDong,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+  },
   warnButton: { minHeight: 43, minWidth: 96, borderRadius: 14, backgroundColor: colors.xanhXeBuyt, alignItems: "center", justifyContent: "center", paddingHorizontal: 14 },
   mark: { width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center" },
   child: { minHeight: 44, borderRadius: 14, backgroundColor: colors.khoiNen, justifyContent: "center", paddingHorizontal: 18 },
