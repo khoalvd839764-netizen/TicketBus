@@ -158,21 +158,64 @@ Quy tắc `BE08`:
     - Nếu vượt ngưỡng: **chưa ghi sổ cái**, đặt `WAITING_ADMIN`, tạo `ChangeRequests` (`kind = 'REFUND'`, `status = 'PENDING'`, `complaint_id`). Admin duyệt mới ghi sổ cái.
 - `GET /api/v1/admin/audit-logs`: lọc theo `entity`, `actor_id`, `from`, `to`, phân trang cursor/limit (cursor là chuỗi mờ, sai dạng trả `422`; áp cho cả danh sách yêu cầu thay đổi và khiếu nại); tự động che các trường nhạy cảm (`password`, `password_hash`, `token`, `secret`, `hmac_key`, `otp`, `code_hash`, `private_key`, `cccd_number`).
 
-### Lịch chạy, điều độ, hỗ trợ, độ đông (`BE09`)
-- `GET /api/v1/admin/timetables?route_id=` & `POST /api/v1/admin/timetables`
-- `POST /api/v1/admin/timetables/{id}/generate-trips`
-- `GET /api/v1/admin/absences?status=&cursor=&limit=` & `POST /api/v1/admin/absences/{id}/review`
-- `GET /api/v1/admin/pay-rates` & `POST /api/v1/admin/pay-rates`
-- `GET /api/v1/admin/payroll/preview?month=YYYY-MM`
-- `GET /api/v1/admin/support-tickets?status=&cursor=&limit=` & `POST /api/v1/admin/support-tickets/{id}/update`
-- `GET /api/v1/admin/ops-settings` & `PUT /api/v1/admin/ops-settings`
+### Lịch chạy, điều độ, nghỉ, lương, hỗ trợ & độ đông (`BE09`, `FE10`)
 
-### Đơn vị vận tải, hợp đồng & xe (`BE10`)
-- `GET /api/v1/admin/companies/{id}`
-- `POST /api/v1/admin/companies` (hồ sơ mới `PENDING`)
-- `POST /api/v1/admin/companies/{id}/status` (`ACTIVE` / `SUSPENDED` / `TERMINATED`)
-- `GET /api/v1/admin/companies/{id}/contracts` & `POST /api/v1/admin/companies/{id}/contracts`
-- `GET /api/v1/admin/vehicles?company_id=&status=` & `POST /api/v1/admin/vehicles` & `PATCH /api/v1/admin/vehicles/{id}`
+| Phương thức | Đường dẫn | Vai trò | Màn dùng | Mã lỗi |
+| --- | --- | --- | --- | --- |
+| GET | `/api/v1/admin/timetables` | `MANAGER:CENTER`, `ADMIN`, `MANAGER:COMPANY` | AB4, AB11, AB12, AD9 | — |
+| POST | `/api/v1/admin/timetables` | `MANAGER:CENTER` | AB4, AB11, AB12 | `VALIDATION_ERROR`, `NOT_FOUND` |
+| GET | `/api/v1/admin/timetables/{id}/trips` | `MANAGER:CENTER`, `ADMIN`, `MANAGER:COMPANY` | AB4, AD9 | `NOT_FOUND` |
+| POST | `/api/v1/admin/timetables/{id}/generate-trips` | `MANAGER:CENTER` | AB4 | `NOT_FOUND`, `VALIDATION_ERROR` |
+| POST | `/api/v1/admin/assignments/generate-shifts` | `MANAGER:COMPANY` | AD9 | `NOT_FOUND`, `CONTRACT_ROUTE_FORBIDDEN`, `VALIDATION_ERROR` |
+| POST | `/api/v1/admin/assignments/{id}/trips` | `MANAGER:COMPANY` | AD9 | `NOT_FOUND`, `SHIFT_ALREADY_OPEN`, `VALIDATION_ERROR` |
+| PUT | `/api/v1/admin/assignments/{id}/assign` | `MANAGER:COMPANY` | AD2, AD9 | `NOT_FOUND`, `SHIFT_ALREADY_OPEN`, `SHIFT_OVERLAP`, `INVALID_ROLE`, `STAFF_ON_LEAVE`, `VEHICLE_BADGE_EXPIRED`, `CONTRACT_ROUTE_FORBIDDEN`, `SOFT_CONSTRAINT_WARNING` |
+| GET | `/api/v1/admin/dispatch/today` | `MANAGER:COMPANY`, `MANAGER:CENTER`, `ADMIN` | AD1, AB6, AB13, AB17 | — |
+| POST | `/api/v1/admin/dispatch/{id}/mark-absent` | `MANAGER:COMPANY` | AD1 | `NOT_FOUND`, `SHIFT_ALREADY_OPEN` |
+| GET | `/api/v1/admin/dispatch/{id}/replacements` | `MANAGER:COMPANY` | AD1 | `NOT_FOUND` |
+| POST | `/api/v1/admin/dispatch/{id}/replace` | `MANAGER:COMPANY` | AD1 | `NOT_FOUND`, `SHIFT_ALREADY_OPEN`, `SHIFT_OVERLAP`, `INVALID_ROLE`, `STAFF_ON_LEAVE`, `SOFT_CONSTRAINT_WARNING` |
+| GET | `/api/v1/admin/absences` | `MANAGER:COMPANY`, `MANAGER:CENTER`, `ADMIN` | AD3 | — |
+| POST | `/api/v1/admin/absences/{id}/review` | `MANAGER:COMPANY` | AD3 | `NOT_FOUND`, `INVALID_STATUS`, `VALIDATION_ERROR` |
+| GET | `/api/v1/admin/pay-rates` | `MANAGER:COMPANY`, `MANAGER:CENTER`, `ADMIN` | AD4, AD10 | — |
+| POST | `/api/v1/admin/pay-rates` | `MANAGER:COMPANY` | AD10 | `VALIDATION_ERROR` |
+| GET | `/api/v1/admin/payroll/preview` | `MANAGER:COMPANY`, `MANAGER:CENTER`, `ADMIN` | AD4, AD10 | `VALIDATION_ERROR` |
+| GET | `/api/v1/admin/ops-settings` | `MANAGER:CENTER`, `ADMIN`, `MANAGER:COMPANY` | AB3 | — |
+| PUT | `/api/v1/admin/ops-settings` | `MANAGER:CENTER`, `ADMIN` | AB3 | `VALIDATION_ERROR` |
+| GET | `/api/v1/admin/support-tickets` | `IT`, `MANAGER:COMPANY`, `MANAGER:CENTER`, `ADMIN` | AF1, AF7, AE5, AE9 | — |
+| POST | `/api/v1/admin/support-tickets` | `MANAGER:COMPANY` | AE5 | `VALIDATION_ERROR` |
+| GET | `/api/v1/admin/support-tickets/{id}` | `IT`, `MANAGER:COMPANY`, `MANAGER:CENTER`, `ADMIN` | AF2 | `NOT_FOUND` |
+| POST | `/api/v1/admin/support-tickets/{id}/update` | `IT`, `MANAGER:COMPANY` | AF2 | `NOT_FOUND`, `INVALID_STATUS`, `FORBIDDEN`, `VALIDATION_ERROR` |
+| GET | `/api/v1/admin/reports/schedule-adherence` | `ADMIN`, `MANAGER:CENTER`, `MANAGER:COMPANY` | AA11, AC11, AE10 | — |
+| GET | `/api/v1/admin/reports/offline-sync` | `ADMIN`, `MANAGER:CENTER`, `MANAGER:COMPANY` | AA14, AC14, AE13 | — |
+
+Quy tắc `BE09`:
+- `POST /api/v1/admin/assignments/generate-shifts`: thân `{ route_id, work_date, num_vehicles, vehicle_plates?, shift_hours? }`. Chia toàn bộ `PlannedTrips` của tuyến theo `day_type` của `work_date` thành `num_vehicles` ca; mỗi chuyến dự kiến thuộc đúng 1 ca trong ngày; chạy lại không nhân đôi (nếu đã sinh ca chưa mở cùng tuyến/ngày thì trả danh sách hiện có với `idempotent: true`).
+- `PUT /api/v1/admin/assignments/{id}/assign` và `POST /api/v1/admin/assignments` và `POST /api/v1/admin/dispatch/{id}/replace`: khóa nhân viên đích `FOR UPDATE` trước khi kiểm trùng giờ (hỗ trợ cả ca vắt qua nửa đêm `end_at` sang ngày hôm sau); kiểm sai vai trò, đơn nghỉ `APPROVED`, xe hết hạn phù hiệu, ngày ngoài hợp đồng `ContractRoutes` → lỗi cứng (409/422, không lưu). Vượt `MAX_WORK_HOURS_DAY` hoặc nghỉ giữa ca `< MIN_REST_HOURS` → trả `422 SOFT_CONSTRAINT_WARNING` kèm `warnings[]`; gửi lại kèm `override_reason` khác rỗng thì lưu và ghi `AuditLogs`.
+- `IT` không gọi được API phân ca, điều độ, đối soát, lương (`403 FORBIDDEN`); `IT` đơn vị A chỉ thấy yêu cầu hỗ trợ, nhân viên, máy của đơn vị A.
+- Độ đông (`GET /api/v1/passenger/public/routes/{route_id}/crowding`): tính từ `trip_occupancy` chuyến đang chạy của tuyến chia cho sức chứa (`vehicles.seats` hoặc `CROWDING_DEFAULT_SEATS`), so ngưỡng `CROWDING_LOW_PCT` / `CROWDING_HIGH_PCT`, kết hợp đánh giá `trip_ratings` gần đây.
+
+### Đơn vị vận tải, hợp đồng & xe (`BE10`, `FE10`)
+
+Theo [company-onboarding](../04-functions/company-onboarding.md): **không có** API tạo thẳng đơn vị hay đặt tay trạng thái `ACTIVE`. Lập hồ sơ mới, thêm hợp đồng/giao tuyến, mở lại (`REOPEN`), và chấm dứt (`TERMINATE`) đều đi qua `ChangeRequests` `kind = COMPANY` và do `ADMIN` duyệt (`reviewed_by != created_by`). Trạng thái `ACTIVE` lần đầu do server tự chuyển khi đủ điều kiện.
+
+| Phương thức | Đường dẫn | Vai trò | Màn dùng | Mã lỗi |
+| --- | --- | --- | --- | --- |
+| GET | `/api/v1/admin/companies` | `ADMIN`, `MANAGER:CENTER` | AB21 | — |
+| GET | `/api/v1/admin/companies/{id}` | `ADMIN`, `MANAGER:CENTER`, `MANAGER:COMPANY` (đơn vị mình) | AB24, AA20 | `NOT_FOUND`, `FORBIDDEN` |
+| POST | `/api/v1/admin/companies/{id}/suspend` | `MANAGER:CENTER` | AB25 | `NOT_FOUND`, `INVALID_STATUS`, `VALIDATION_ERROR` |
+| GET | `/api/v1/admin/companies/{id}/contracts` | `ADMIN`, `MANAGER:CENTER`, `MANAGER:COMPANY` (đơn vị mình) | AB24 | `NOT_FOUND`, `FORBIDDEN` |
+| GET | `/api/v1/admin/vehicles` | `MANAGER:COMPANY`, `MANAGER:CENTER`, `ADMIN`, `IT` (đơn vị mình) | AD13, AB6–AB20 | — |
+| POST | `/api/v1/admin/vehicles` | `MANAGER:COMPANY` | AD14, AD15 | `PLATE_ALREADY_EXISTS`, `VALIDATION_ERROR` |
+| PATCH | `/api/v1/admin/vehicles/{id}` | `MANAGER:COMPANY` | AD14, AD16 | `NOT_FOUND`, `FORBIDDEN`, `VALIDATION_ERROR` |
+
+Quy tắc `BE10` và `ChangeRequests` `kind = COMPANY`:
+- `target_key = "company:new:<business_code>"`: `after` gồm `{ name, business_code, address, legal_representative, license_no, license_issued_at, license_issuer, has_bus_type: true, license_document_url?, contract: { contract_no, award_type, decision_no, starts_on, ends_on, route_ids: string[] } }`. Kiểm trùng `business_code`/`license_no`, bắt buộc `has_bus_type = true`, kiểm không chồng ngày với `ContractRoutes` khác trên cùng tuyến (chặn cả khi hai yêu cầu duyệt đồng thời). Duyệt → tạo `transport_companies` (`PENDING`), `company_contracts`, `contract_routes`.
+- `target_key = "company:<id>:contract"`: thêm hợp đồng mới & giao tuyến; kiểm chồng ngày đồng thời.
+- `target_key = "company:<id>:reopen"`: mở lại đơn vị đang `SUSPENDED` → duyệt chuyển `ACTIVE` (nếu đủ điều kiện) hoặc `PENDING`.
+- `target_key = "company:<id>:terminate"`: chấm dứt đơn vị → kiểm không còn tuyến đang khai thác, không còn ca chưa đối soát, không còn máy có lượt chưa gửi (trừ khi có `lost_device_reason`). Duyệt → chuyển `TERMINATED`, khóa quản lý/IT, thu hồi máy, gỡ vai nhân viên; giữ nguyên dữ liệu lịch sử & ví cá nhân.
+- `POST /api/v1/admin/companies/{id}/suspend`: Quản lý Trung tâm tạm ngừng ngay (bắt buộc `reason`), ghi `AuditLogs`, gửi thông báo `ADMIN`.
+- Tự chuyển `PENDING → ACTIVE`: khi hợp đồng tới `starts_on`, có >= 2 `MANAGER:COMPANY` và >= 1 `IT` đã đăng nhập (có phiên trong `sessions`), và >= 1 xe `ACTIVE` còn hạn phù hiệu (`badge_expires_on >= today`). Chạy định kỳ trong scheduler và ngay khi đăng nhập / thêm xe.
+- Phạm vi tuyến theo ngày: phân ca kiểm `ContractRoutes` tại `work_date`; đơn vị `PENDING` đã có xe còn phù hiệu được phân ca trước trong `starts_on..ends_on`, nhưng gọi mở ca bị `403 COMPANY_NOT_ACTIVE`. Đơn vị `SUSPENDED`/`TERMINATED` cũng bị `403 COMPANY_NOT_ACTIVE` khi mở ca mới, nhưng ca đã mở vẫn đồng bộ, nộp tiền và đối soát bình thường.
+- Số liệu khi đổi đơn vị chạy tuyến: mọi báo cáo, tổng hợp, chi tiết ca/lượt lọc theo `shifts.company_id`, không theo `routes.company_id` hiện tại.
 
 ---
 

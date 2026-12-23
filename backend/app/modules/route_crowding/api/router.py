@@ -23,3 +23,9 @@ def list_public_routes(db: Session = Depends(get_db)) -> dict[str, Any]:
 @public_endpoint
 def get_public_route(route_id: uuid.UUID, db: Session = Depends(get_db)) -> dict[str, Any]:
     return RouteService(db).get_public_route(route_id)
+
+
+@router.get("/routes/{route_id}/crowding")
+@public_endpoint
+def get_route_crowding(route_id: uuid.UUID, db: Session = Depends(get_db)) -> dict[str, Any]:
+    return RouteService(db).get_route_crowding(route_id)

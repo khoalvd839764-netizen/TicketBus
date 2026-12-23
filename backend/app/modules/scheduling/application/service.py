@@ -37,8 +37,8 @@ def _serialize_admin_assignment(row: dict[str, Any]) -> dict[str, Any]:
         route = {"id": str(row["route_id"]), "ref": row["route_ref"] or "", "name": row["route_name"] or ""}
     return {
         "id": str(row["id"]),
-        "user_id": str(row["user_id"]),
-        "user_name": row["user_name"],
+        "user_id": str(row["user_id"]) if row.get("user_id") else None,
+        "user_name": row.get("user_name"),
         "role": row["role"],
         "duty": row.get("duty"),
         "pos_holder": bool(row.get("pos_holder", False)),
@@ -129,6 +129,16 @@ class SchedulingService:
             )
         if body.route_id is not None and not self.repo.route_exists(body.route_id):
             raise not_found("Tuyến")
+        work_date = start_utc.astimezone(tz).date()
+        # Khóa hàng users FOR UPDATE để chống phân ca trùng giờ đồng thời và kiểm hợp đồng/phù hiệu/đơn nghỉ
+        from sqlalchemy import text as _sql_text
+        from app.modules.scheduling.application.be09_service import Be09Service
+
+        self.db.execute(_sql_text("SELECT id FROM users WHERE id = :u FOR UPDATE"), {"u": body.user_id})
+        be09 = Be09Service(self.db)
+        if body.route_id is not None:
+            be09._check_company_route_contract(user["company_id"], body.route_id, work_date)
+        be09._check_vehicle_badge(user["company_id"], (body.vehicle_plate or "").strip() or None, work_date)
         if self.repo.has_user_time_conflict(body.user_id, start_utc, end_utc):
             raise ProblemException(
                 status=409,
@@ -136,8 +146,6 @@ class SchedulingService:
                 title="Trùng ca làm việc",
                 detail="Nhân viên đã có ca trùng khung giờ này.",
             )
-
-        work_date = start_utc.astimezone(tz).date()
 
         duty = body.duty if body.role == "CREW" else None
         try:

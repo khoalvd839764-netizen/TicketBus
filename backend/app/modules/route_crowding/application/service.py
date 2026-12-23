@@ -93,3 +93,97 @@ class RouteService:
             "exit_methods": exit_methods,
             "directions": directions,
         }
+
+    def get_route_crowding(self, route_id: uuid.UUID) -> dict[str, Any]:
+        from datetime import datetime, timezone
+        from sqlalchemy import text
+
+        row = self.repo.get_route(route_id)
+        if not row:
+            raise ProblemException(
+                status=404, code="NOT_FOUND", title="Không tìm thấy", detail="Tuyến không tồn tại."
+            )
+        low_pct = int(self.repo.get_policy("CROWDING_LOW_PCT") or "40")
+        high_pct = int(self.repo.get_policy("CROWDING_HIGH_PCT") or "75")
+        default_seats = max(1, int(self.repo.get_policy("CROWDING_DEFAULT_SEATS") or "45"))
+
+        occ_rows = self.repo.db.execute(
+            text(
+                """
+                SELECT o.boarded, o.exited, o.updated_at, sh.vehicle_plate
+                FROM trip_occupancy o
+                JOIN trips t ON t.id = o.trip_id
+                JOIN shifts sh ON sh.id = t.shift_id
+                WHERE sh.route_id = :rid AND t.ended_at IS NULL AND sh.status = 'OPEN'
+                ORDER BY o.updated_at DESC
+                LIMIT 10
+                """
+            ),
+            {"rid": route_id},
+        ).mappings().all()
+
+        has_vehicles = bool(
+            self.repo.db.execute(text("SELECT to_regclass('public.vehicles') IS NOT NULL")).scalar_one()
+        )
+        if occ_rows:
+            pcts: list[float] = []
+            latest_at = occ_rows[0]["updated_at"]
+            for o in occ_rows:
+                seats = default_seats
+                if has_vehicles and o["vehicle_plate"]:
+                    s = self.repo.db.execute(
+                        text("SELECT seats FROM vehicles WHERE plate = :p"), {"p": o["vehicle_plate"]}
+                    ).scalar_one_or_none()
+                    if s and int(s) > 0:
+                        seats = int(s)
+                onboard = max(0, int(o["boarded"]) - int(o["exited"]))
+                pcts.append(min(100.0, onboard * 100.0 / seats))
+            avg_pct = round(sum(pcts) / len(pcts))
+            if avg_pct < low_pct:
+                level, label = "LOW", "Vắng"
+            elif avg_pct < high_pct:
+                level, label = "MEDIUM", "Vừa"
+            else:
+                level, label = "HIGH", "Đông"
+            return {
+                "route_id": str(route_id),
+                "level": level,
+                "label": label,
+                "occupancy_pct": avg_pct,
+                "updated_at": latest_at.isoformat(),
+            }
+
+        rating = self.repo.db.execute(
+            text(
+                """
+                SELECT tr.crowd, tr.created_at
+                FROM trip_ratings tr
+                JOIN scan_logs sl ON sl.id = tr.scan_log_id
+                JOIN trips t ON t.id = sl.trip_id
+                JOIN shifts sh ON sh.id = t.shift_id
+                WHERE sh.route_id = :rid AND tr.created_at >= now() - interval '60 minutes'
+                ORDER BY tr.created_at DESC
+                LIMIT 1
+                """
+            ),
+            {"rid": route_id},
+        ).mappings().first()
+        if rating:
+            lvl = str(rating["crowd"])
+            lbl = {"LOW": "Vắng", "MEDIUM": "Vừa", "HIGH": "Đông"}.get(lvl, "Chưa rõ")
+            pct = {"LOW": 25, "MEDIUM": 55, "HIGH": 85}.get(lvl, 0)
+            return {
+                "route_id": str(route_id),
+                "level": lvl,
+                "label": lbl,
+                "occupancy_pct": pct,
+                "updated_at": rating["created_at"].isoformat(),
+            }
+
+        return {
+            "route_id": str(route_id),
+            "level": "UNKNOWN",
+            "label": "Chưa có dữ liệu",
+            "occupancy_pct": None,
+            "updated_at": datetime.now(timezone.utc).isoformat(),
+        }
