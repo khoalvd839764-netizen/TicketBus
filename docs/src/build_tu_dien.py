@@ -22,7 +22,8 @@ GROUPS = [
     ("Tuyến, trạm, độ đông (`route_crowding`)", {
         "Routes": "Tuyến xe buýt", "RouteVersions": "Nhóm giá, cách tính, cách xác nhận xuống của tuyến theo từng thời kỳ", "Stops": "Trạm", "RouteStops": "Thứ tự trạm trên từng chiều của tuyến",
         "CompanyContracts": "Hợp đồng giữa Trung tâm và đơn vị vận tải", "ContractRoutes": "Tuyến được giao theo hợp đồng",
-        "TripOccupancy": "Số lượt lên, xuống của chuyến, để ước tính độ đông", "TripRatings": "Khách đánh giá sau chuyến"}),
+        "TripOccupancy": "Số lượt lên, xuống của chuyến, để ước tính độ đông", "TripRatings": "Khách đánh giá sau chuyến",
+        "Places": "Địa điểm để khách tìm, từ Overture Maps", "RouteShapes": "Đường chạy của tuyến theo từng chiều, để vẽ và tính quãng đường"}),
     ("Ví, giá, vé, thẻ (`fare_wallet`)", {
         "Wallets": "Ví, mỗi người một ví", "WalletTransactions": "Sổ cái, chỉ thêm; số dư là tổng các dòng", "PaymentOrders": "Lệnh nạp qua cổng thanh toán giả lập",
         "PhysicalCards": "Thẻ NFC, chỉ là mã định danh", "Passes": "Vé ngày, tuần, tháng", "PassRoutes": "Tuyến mà vé kỳ được đi",
@@ -32,7 +33,7 @@ GROUPS = [
         "Vehicles": "Xe của đơn vị", "Timetables": "Lịch chạy theo tuyến, chiều, loại ngày", "PlannedTrips": "Chuyến dự kiến",
         "ShiftAssignments": "Ca được phân", "ShiftAssignmentTrips": "Chuyến dự kiến của ca", "StaffAbsences": "Đơn xin nghỉ", "PayRates": "Đơn giá lương", "OpsSettings": "Ngưỡng vận hành"}),
     ("Ca, lượt đi, khiếu nại (`pos_ops`)", {
-        "Shifts": "Ca thực tế trên POS hoặc quầy", "Trips": "Chuyến đã chạy", "VehiclePositions": "Vị trí xe, giữ 35 ngày", "ScanLogs": "Từng lượt lên, xuống xe; chỉ thêm",
+        "Shifts": "Ca thực tế trên POS hoặc quầy", "Trips": "Chuyến đã chạy", "VehiclePositions": "Vị trí xe, giữ 35 ngày", "ExitSignals": "Khách bấm xuống xe, để POS kêu báo; không dùng tính tiền", "ScanLogs": "Từng lượt lên, xuống xe; chỉ thêm",
         "PosEvents": "Sự kiện POS gửi lên, kể cả bị từ chối; chỉ thêm", "PendingExitRequests": "Yêu cầu xuống xe chờ lượt lên đồng bộ", "ScanFareStates": "Cách tính hiện hành của lượt sau khi tính lại", "ReviewFlags": "Dấu hiệu nghi vấn cần xem", "Complaints": "Khiếu nại trừ tiền sai", "ComplaintScans": "Lượt bị khiếu nại"}),
     ("Dùng chung (`core`)", {"ChangeRequests": "Thay đổi chờ Admin duyệt", "AuditLogs": "Nhật ký thao tác, chỉ thêm", "ExpiryReminders": "Chống gửi trùng nhắc hết hạn"}),
 ]
@@ -52,6 +53,7 @@ COMMON = {
 
 # Ý nghĩa riêng: Bảng.cột
 OWN = {
+    "Places.source": "Nguồn dữ liệu", "Places.address": "Địa chỉ", "Places.category": "Loại địa điểm theo nguồn",
     "PosEvents.event_id": "Khóa chính, chống ghi trùng khi gửi lại", "PosEvents.trip_id": "Chuyến", "PosEvents.seq": "Thứ tự trong chuỗi của máy", "PosEvents.kind": "Loại sự kiện", "PosEvents.payload": "Nội dung JSON máy đã ký",
     "PosEvents.prev_hmac": "HMAC của sự kiện trước", "PosEvents.hmac": "HMAC của sự kiện này", "PosEvents.result_json": "Trả lại khi máy gửi lại", "PosEvents.reject_code": "Mã từ chối", "PosEvents.occurred_at": "Giờ xảy ra", "PosEvents.received_at": "Lúc server nhận",
     "Shifts.slip_code": "Mã phiếu", "Shifts.force_close_reason_code": "Nhóm lý do đóng cưỡng bức", "ScanLogs.event_hmac": "Để đối chiếu chuỗi băm",
@@ -102,13 +104,14 @@ NULLABLE = {
     "ScanLogs": "device_seq prev_hmac event_hmac trip_id vehicle_plate stop_seq stop_source matched_on_id user_id card_id raw_card_uid child_pass_id companion_of_id cccd_hash manual_reason receipt_no qr_nonce qr_issued_at lat lng confirm_lat confirm_lng gps_check bus_distance_m exit_methods pos_result fare_charged fare_rule_applied concession cap_fare loss_reason",
     "ReviewFlags": "scan_log_id conclusion reviewed_by reviewed_at", "Complaints": "description reply due_at refund_amount handled_by closed_at",
     "ChangeRequests": "complaint_id company_id before decision_no effective_from reviewed_by reject_reason reviewed_at", "AuditLogs": "actor_id entity_id before after reason reference",
+    "ExitSignals": "stop_seq delivered_at", "Places": "address address_search category", "RouteShapes": "valid_to",
     "PendingExitRequests": "scan_on_id signature result_json matched_scan_on_id processed_at",
 }
 
 # Khóa ngoại không suy được từ tên cột
 FK = {"user": "Users", "device": "Devices", "company": "TransportCompanies", "route": "Routes", "stop": "Stops", "wallet": "Wallets", "trip": "Trips", "shift": "Shifts", "pass": "Passes",
       "contract": "CompanyContracts", "complaint": "Complaints", "scan_log": "ScanLogs", "timetable": "Timetables", "fare_group": "FareGroups", "shift_assignment": "ShiftAssignments",
-      "planned_trip": "PlannedTrips", "card": "PhysicalCards", "payment_order": "PaymentOrders", "child_pass": "ChildPasses", "matched_on": "ScanLogs", "matched_scan_on": "ScanLogs", "companion_of": "ScanLogs",
+      "planned_trip": "PlannedTrips", "card": "PhysicalCards", "payment_order": "PaymentOrders", "child_pass": "ChildPasses", "matched_on": "ScanLogs", "matched_scan_on": "ScanLogs", "scan_on": "ScanLogs", "companion_of": "ScanLogs",
       "received_in_shift": "Shifts", "guardian_user": "Users", "owner_user": "Users", "managed_by_user": "Users", "actor": "Users", "enrolled_by_user": "Users"}
 
 RULES = """## Ràng buộc nhiều cột

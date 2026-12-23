@@ -39,6 +39,7 @@ Chi tiết: [exit-confirm](../04-functions/exit-confirm.md), [card-lifecycle](..
 | Quên xác nhận xuống xe | Giữ mức đã thu khi lên, không phạt |
 | GPS yếu hoặc đã rời trạm | Không hoàn, cho thử lại |
 | Bấm xuống xe khi vẫn ngồi trên xe | Vị trí điện thoại không tách khỏi xe thì không hoàn |
+| Bấm xuống xe khi POS mất mạng | POS không kêu, app báo "Chưa báo được tới xe"; tiền hoàn vẫn xét như thường |
 | Xe mất mạng hoặc không có GPS | Chỉ dùng GPS điện thoại; **chấp nhận rủi ro** |
 | Mất thẻ | Khóa thẻ; tiền vẫn còn trong ví |
 | Trả thẻ mà số tiền hoàn vượt quỹ ca quầy hoặc hạn mức hoàn tiền mặt | Chặn chi âm quỹ; hoàn tại quầy trong hạn mức (mặc định 200.000đ), phần vượt giữ trong ví của khách |

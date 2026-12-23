@@ -75,7 +75,7 @@ Chỉ áp dụng cho tuyến tính giá theo số trạm.
 ```mermaid
 flowchart LR
     A["Lên xe: thu mức<br/>cao nhất của tuyến"] --> B{"Khi xuống xe"}
-    B -- "Bấm nút trên app,<br/>so vị trí điện thoại, trạm, xe" --> C["Server tính<br/>số trạm đã đi"]
+    B -- "Bấm nút trên app (POS kêu báo),<br/>rời xe rồi so vị trí điện thoại, trạm, xe" --> C["Server tính<br/>số trạm đã đi"]
     B -- "Quẹt ở đầu đọc<br/>cửa ra" --> C
     B -- "Quên xác nhận" --> D["Giữ mức đã thu,<br/>không phạt"]
     C --> E["Hoàn phần chênh vào ví"]

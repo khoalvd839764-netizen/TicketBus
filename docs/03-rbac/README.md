@@ -20,7 +20,7 @@ Nguồn chuẩn về vai trò và lý do: [../00-dac-ta-tong-quan.md – mục 3
 ## Ma trận
 | Hành động | PASSENGER | CREW | CASHIER | IT đơn vị | MANAGER đơn vị | MANAGER Trung tâm | ADMIN |
 |---|---|---|---|---|---|---|---|
-| Xem tuyến, trạm, giá vé, độ đông (không cần đăng nhập) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Xem tuyến, trạm, giá vé, độ đông, tìm địa điểm, gợi ý tuyến (không cần đăng nhập) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Xem ví, lịch sử, QR động của mình | ✓ | | | | | | |
 | Nạp tiền, mua vé online | ✓ | | | | | | |
 | Quản lý thẻ người thân, mã QR in của con | ✓ | | | | | | |

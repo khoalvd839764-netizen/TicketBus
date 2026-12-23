@@ -69,7 +69,7 @@ Quy tắc chi tiết: [đặc tả mục 4, 5](../../00-dac-ta-tong-quan.md)
 
 **Luồng chính**
 
-1. Khách xuống xe và bấm "Tôi đã xuống xe".
+1. Khách bấm "Xuống xe" khi sắp xuống hoặc vừa xuống; POS của xe kêu báo.
 2. App đo vị trí lần 1, hiện trạm gần nhất và đếm ngược 35 giây.
 3. Giây 30, app đo vị trí lần 2 và gửi cả hai lần đo.
 4. Hệ thống kiểm hai lần đo cùng gần một trạm phía sau trạm lên, xe đã ghé trạm đó và điện thoại đã tách khỏi xe.

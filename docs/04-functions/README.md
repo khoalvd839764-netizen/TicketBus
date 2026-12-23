@@ -22,6 +22,7 @@ Nguồn chuẩn: [../00-dac-ta-tong-quan.md – mục 2, 4, 5](../00-dac-ta-tong
 | Xác minh người cao tuổi (CCCD) và trẻ em (đi kèm, mã QR in) | F9, F10 | P05, P07, P08 |
 | Thẻ người thân quản lý hộ | F10 | P04, P07 |
 | Bản đồ tuyến, độ đông | F11 | P06, P07, P10 |
+| Tìm địa điểm, gợi ý tuyến | F12 | P06, P07 |
 | Dashboard, đối soát ca, báo cáo | F5 | P10 |
 | Tài khoản nhân viên, lịch chạy, sinh ca, phân ca tuần, điều độ, kế hoạch so với thực tế | F5 | P10 (P05 phần phân công) |
 | Duyệt thay đổi giá, chính sách, tuyến, hoàn tiền | F8 | P10 |
@@ -37,6 +38,7 @@ Tên `docs/04-functions/<slug>.md`, gồm: đầu vào, đầu ra, luồng chín
 - [auth-ekyc.md](auth-ekyc.md): đăng ký, đăng nhập (OTP / mật khẩu / phiên), đổi máy, đặt lại mật khẩu và eKYC giả lập.
 - [pass-purchase.md](pass-purchase.md): mua vé ngày/tuần/tháng, kích hoạt, hủy hoàn 100% và lượt offline về sau.
 - [route-map-crowding.md](route-map-crowding.md): tra cứu tuyến, bản đồ, ngưỡng độ đông Vắng/Vừa/Đông và đánh giá chuyến.
+- [journey-planning.md](journey-planning.md): tìm địa điểm, gợi ý tuyến đi thẳng hoặc chuyển một lần, giá ước tính.
 - [scan-ticket.md](scan-ticket.md): soát vé trên POS (QR, NFC, CCCD, vé lẻ, lượt thủ công).
 - [offline-sync.md](offline-sync.md): đồng bộ xuống/lên, server xử lý sự kiện, phát hiện gian lận.
 - [fare-calculation.md](fare-calculation.md): tính giá một lượt, trường hợp biên.

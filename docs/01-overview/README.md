@@ -12,7 +12,7 @@ Nguồn chuẩn: [../00-dac-ta-tong-quan.md – mục 1, 2, 3](../00-dac-ta-tong
 - **Điểm nhấn:** F1 + F2 – mất mạng vẫn soát vé dưới 1 giây (ghi nhận theo danh tính, kiểm chữ ký QR, blacklist, anti-passback), có mạng lại thì đồng bộ không trùng, tính giá và ghi nợ đúng; demo tắt/bật mạng.
 
 ## Phạm vi
-- Trong phạm vi: F1–F11 trong đặc tả (mức ưu tiên Cốt lõi / Nên làm).
+- Trong phạm vi: F1–F12 trong đặc tả (mức ưu tiên Cốt lõi / Nên làm).
 - Ngoài phạm vi: iOS; cổng thanh toán và định danh thật (chỉ mock); triển khai production.
 - Ngoài phạm vi: **Metro**. Chỉ làm xe buýt (chốt 2026-12-16). Hướng mở rộng ghi trong báo cáo: một QR dùng chung buýt và Metro; cổng soát vé là app Android kiosk dùng chung lõi xác thực với POS; chạm vào/ra, giá theo ga; chuyển tuyến và giá trần tính chung.
 - Danh sách chi tiết làm và không làm: [pham-vi.md](pham-vi.md).

@@ -2,7 +2,7 @@
 
 Sinh từ [ERD](../diagrams/erd/erd.md) bằng `python3 docs/src/build_tu_dien.py`; không sửa tay. Sai kiểu, khóa, ghi chú thì sửa ERD; sai ý nghĩa thì sửa trong script.
 
-53 bảng, 497 cột. PK: khóa chính (nhiều cột PK là khóa ghép). FK: khóa ngoại. UK: không trùng. Cột "Trống": có được để trống không.
+56 bảng, 520 cột. PK: khóa chính (nhiều cột PK là khóa ghép). FK: khóa ngoại. UK: không trùng. Cột "Trống": có được để trống không.
 
 ## Đơn vị, người, thiết bị (`identity`)
 
@@ -264,6 +264,35 @@ Khách đánh giá sau chuyến.
 | `stars` | integer |  | có | 1-5, có thể rỗng |
 | `created_at` | timestamptz |  | không | Lúc tạo |
 
+### `Places`
+Địa điểm để khách tìm, từ Overture Maps.
+
+| Cột | Kiểu | Khóa | Trống | Ý nghĩa, giá trị |
+|---|---|---|---|---|
+| `id` | uuid | PK | không | Khóa chính |
+| `source` | text |  | không | Nguồn dữ liệu. OVERTURE |
+| `source_ref` | text | UK | không | mã địa điểm ở nguồn |
+| `name` | text |  | không | Tên |
+| `name_search` | text |  | không | tên không dấu, chữ thường, để tìm |
+| `address` | text |  | có | Địa chỉ |
+| `address_search` | text |  | có | địa chỉ không dấu, chữ thường, để tìm |
+| `category` | text |  | có | Loại địa điểm theo nguồn |
+| `lat` | double precision |  | không | Vĩ độ |
+| `lng` | double precision |  | không | Kinh độ |
+| `confidence` | double precision |  | không | độ tin cậy của nguồn, 0-1 |
+| `data_release` | text |  | không | bản phát hành đã nạp |
+
+### `RouteShapes`
+Đường chạy của tuyến theo từng chiều, để vẽ và tính quãng đường.
+
+| Cột | Kiểu | Khóa | Trống | Ý nghĩa, giá trị |
+|---|---|---|---|---|
+| `route_id` | uuid | PK, FK → `Routes` | không | Tuyến |
+| `direction` | text | PK | không | OUT, BACK |
+| `valid_from` | date | PK | không | Ngày bắt đầu hiệu lực |
+| `valid_to` | date |  | có | Ngày hết hiệu lực; rỗng = chưa có hạn |
+| `path` | jsonb |  | không | mảng [lat, lng] theo chiều chạy |
+
 ## Ví, giá, vé, thẻ (`fare_wallet`)
 
 ### `Wallets`
@@ -442,7 +471,7 @@ Tham số chính sách giá.
 | Cột | Kiểu | Khóa | Trống | Ý nghĩa, giá trị |
 |---|---|---|---|---|
 | `id` | uuid | PK | không | Khóa chính |
-| `key` | text |  | không | TRANSFER_MINUTES, CAP_DAY_ENABLED, CAP_WEEK_ENABLED, CAP_DAY_RIDES, CAP_WEEK_RIDES, PASS_ACTIVATE_DAYS, STUDENT_PERCENT, CARD_DEPOSIT, CARD_CASH_REFUND_LIMIT, MIN_TOPUP, REFUND_APPROVAL_LIMIT, CHILD_FARE, ELDERLY_FARE, INFANT_MAX_AGE, CHILD_MAX_AGE, ELDERLY_MIN_AGE, CHILD_QR_ENABLED, CHILD_DAILY_LIMIT, CHILD_NO_BALANCE_ACTION, EXIT_METHODS, EXIT_WAIT_SECONDS, EXIT_RADIUS_M, EXIT_MAX_ACCURACY_M, EXIT_SECOND_MEASURE_S, EXIT_COUNTDOWN_S, EXIT_LEAVE_DISTANCE_M, EXIT_POLL_INTERVAL_S, EXIT_BUS_VISIT_WINDOW_MIN, EXIT_BUS_STALE_SECONDS, VEHICLE_POS_RETENTION_DAYS, POS_GPS_INTERVAL_S, EXIT_MATCH_HOURS, STOP_MISMATCH_THRESHOLD, OFFLINE_EXIT_MAX_HOURS, STUDENT_EXPIRE_REMIND_DAYS, CHILD_EXPIRE_REMIND_DAYS, COMPANION_MAX_CHILDREN, MANUAL_HIGH_MIN_SCANS, MANUAL_HIGH_PERCENT |
+| `key` | text |  | không | TRANSFER_MINUTES, CAP_DAY_ENABLED, CAP_WEEK_ENABLED, CAP_DAY_RIDES, CAP_WEEK_RIDES, PASS_ACTIVATE_DAYS, STUDENT_PERCENT, CARD_DEPOSIT, CARD_CASH_REFUND_LIMIT, MIN_TOPUP, REFUND_APPROVAL_LIMIT, CHILD_FARE, ELDERLY_FARE, INFANT_MAX_AGE, CHILD_MAX_AGE, ELDERLY_MIN_AGE, CHILD_QR_ENABLED, CHILD_DAILY_LIMIT, CHILD_NO_BALANCE_ACTION, EXIT_METHODS, EXIT_WAIT_SECONDS, EXIT_RADIUS_M, EXIT_MAX_ACCURACY_M, EXIT_SECOND_MEASURE_S, EXIT_COUNTDOWN_S, EXIT_LEAVE_DISTANCE_M, EXIT_POLL_INTERVAL_S, EXIT_BUS_VISIT_WINDOW_MIN, EXIT_BUS_STALE_SECONDS, VEHICLE_POS_RETENTION_DAYS, POS_GPS_INTERVAL_S, EXIT_MATCH_HOURS, EXIT_SIGNAL_TTL_S, JOURNEY_WALK_MAX_M, JOURNEY_TRANSFER_WALK_M, JOURNEY_WALK_KMH, JOURNEY_BUS_KMH, JOURNEY_WAIT_MIN, JOURNEY_TRANSFER_PENALTY_MIN, STOP_MISMATCH_THRESHOLD, OFFLINE_EXIT_MAX_HOURS, STUDENT_EXPIRE_REMIND_DAYS, CHILD_EXPIRE_REMIND_DAYS, COMPANION_MAX_CHILDREN, MANUAL_HIGH_MIN_SCANS, MANUAL_HIGH_PERCENT |
 | `value` | text |  | không | Giá trị, đọc theo `key` |
 | `valid_from` | date |  | không | Ngày bắt đầu hiệu lực |
 | `valid_to` | date |  | có | Ngày hết hiệu lực; rỗng = chưa có hạn |
@@ -631,6 +660,18 @@ Vị trí xe, giữ 35 ngày.
 | `lng` | double precision |  | không | Kinh độ |
 | `accuracy_m` | double precision |  | có | Sai số GPS, mét |
 | `recorded_at` | timestamptz |  | không | đã chỉnh lệch giờ; xóa sau 35 ngày |
+
+### `ExitSignals`
+Khách bấm xuống xe, để POS kêu báo; không dùng tính tiền.
+
+| Cột | Kiểu | Khóa | Trống | Ý nghĩa, giá trị |
+|---|---|---|---|---|
+| `id` | uuid | PK | không | Khóa chính. UUIDv7 từ app hành khách |
+| `scan_on_id` | uuid | FK → `ScanLogs`, UK | không | lượt lên; mỗi lượt một tín hiệu |
+| `trip_id` | uuid | FK → `Trips` | không | Chuyến |
+| `stop_seq` | integer |  | có | trạm gần khách lúc bấm; rỗng nếu không rõ |
+| `created_at` | timestamptz |  | không | Lúc tạo. xóa sau 35 ngày |
+| `delivered_at` | timestamptz |  | có | lúc POS nhận lần đầu; rỗng = chưa nhận |
 
 ### `ScanLogs`
 Từng lượt lên, xuống xe; chỉ thêm.

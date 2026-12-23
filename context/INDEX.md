@@ -17,6 +17,7 @@
 | Bản cho báo cáo: phân quyền · ngoại lệ, ràng buộc · dữ liệu · kiến trúc | `docs/03-rbac/duoc-lam-khong-duoc-lam.md` · `docs/02-requirements/ngoai-le-rang-buoc.md` · `docs/05-database/mo-hinh-cot-loi.md` · `docs/00-architecture/kien-truc-tech-stack.md` |
 | Logo, icon, màu, hình dùng khi code | `docs/07-ui-ux/README.md` mục "Tài nguyên đã xuất từ Figma" |
 | Chi tiết từng chức năng | `docs/04-functions/` |
+| Tìm địa điểm, gợi ý tuyến; khách bấm xuống thì POS kêu (mốc 4) | `docs/04-functions/journey-planning.md`, `docs/04-functions/exit-confirm.md`, `docs/06-api/moc-4.md` |
 | Bảng, quan hệ, từ điển dữ liệu, SQLite trên POS | `docs/05-database/`, ERD ở `docs/diagrams/erd/erd.md` |
 | Endpoint, hợp đồng dữ liệu | `docs/06-api/` |
 | **Ảnh và số đo từng khung Figma, xếp theo gói** | `docs/07-ui-ux/figma/README.md` |
