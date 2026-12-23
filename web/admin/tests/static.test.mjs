@@ -63,3 +63,14 @@ test("màn không tự gọi fetch, không nhập thẳng bản giả lập", ()
     assert.equal(/api-client\/src\/mock/.test(read(f)), false, f);
   }
 });
+
+test("khóa chính sách ở màn Giá và chính sách đều có trong từ điển dữ liệu", () => {
+  const dict = read(path.resolve(process.cwd(), "../../docs/05-database/tu-dien-du-lieu.md"));
+  const known = new Set(dict.match(/\| `key` \| text \|.*\| TRANSFER_MINUTES.*\|/)[0].match(/\b[A-Z]+(?:_[A-Z]+)+\b/g));
+  const page = read(path.join(src, "pages/FaresPoliciesPage.tsx"));
+  const used = [...page.matchAll(/(?:policyMap\.|useState\(\"|value=\")([A-Z]+(?:_[A-Z]+)+)\b/g)]
+    .map((m) => m[1])
+    .filter((k) => !["MONTH_ROUTE", "MONTH_ALL"].includes(k));
+  assert.ok(used.length >= 5);
+  assert.deepEqual(used.filter((k) => !known.has(k)), []);
+});

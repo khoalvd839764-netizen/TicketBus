@@ -920,6 +920,14 @@ export function createApiClient(config: ApiClientConfig) {
       return post<PassengerNotification>(`/api/v1/passenger/notifications/${id}/read`);
     },
 
+    listStaffNotifications(): Promise<Page<PassengerNotification>> {
+      return request<Page<PassengerNotification>>("/api/v1/staff/notifications");
+    },
+
+    markStaffNotificationRead(id: string): Promise<PassengerNotification> {
+      return post<PassengerNotification>(`/api/v1/staff/notifications/${id}/read`);
+    },
+
     listPassengerComplaints(): Promise<Page<PassengerComplaint>> {
       return request<Page<PassengerComplaint>>("/api/v1/passenger/complaints");
     },

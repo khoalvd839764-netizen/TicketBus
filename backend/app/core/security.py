@@ -225,6 +225,15 @@ def resolve_current_scope(request: Request, db: Session = Depends(get_db)) -> Da
             detail="Tài khoản đang bị khóa hoặc chưa được xác nhận.",
         )
 
+    # Token App Nhân viên chỉ dùng cho /staff/*: không được soát vé, bán vé, mở ca
+    if row["client"] == "staff" and not request.url.path.startswith("/api/v1/staff/"):
+        raise ProblemException(
+            status=403,
+            code="FORBIDDEN",
+            title="Không đủ quyền",
+            detail="Bạn không có quyền thực hiện thao tác này.",
+        )
+
     # Token POS gắn với cả người và máy: kiểm lại máy còn ACTIVE trên mỗi yêu cầu
     if row["client"] == "pos":
         if row["device_id"] is None:

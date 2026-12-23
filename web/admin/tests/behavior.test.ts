@@ -44,6 +44,7 @@ import {
   staffGrants,
 } from "../src/features/staff/forms";
 import { staffPermissions } from "../src/features/staff/permissions";
+import { buildRouteAfter, reenabledMethods, routeFieldText } from "../src/features/routes/routeChange";
 
 const ROLES: PrimaryRole[] = ["ADMIN", "MANAGER_CENTER", "MANAGER_COMPANY", "IT"];
 
@@ -456,4 +457,31 @@ test("câu lệch tiền, tiêu đề báo cáo, ngày và thời gian chờ", (
   assert.equal(formatWaited(new Date(2026, 11, 21, 21, 10).toISOString(), now), "13 giờ");
   assert.equal(formatWaited(new Date(2026, 11, 22, 10, 0).toISOString(), now), "30 phút");
   assert.equal(formatWaited(new Date(2026, 11, 19, 10, 0).toISOString(), now), "3 ngày");
+});
+
+test("thay đổi tuyến không tự bật lại cách xuống đang bị tắt khẩn cấp", () => {
+  const route = { ref: "150", name: "x", exit_methods_suspended: "APP,READER" };
+  const form = { name: "x", fareGroupId: "fg", fareMode: "STOP_COUNT" as const, exitMethods: "APP,READER", reenable: [] as string[] };
+  assert.equal("exit_methods_suspended" in buildRouteAfter(route, form), false);
+  assert.equal("exit_methods_suspended" in buildRouteAfter({ ...route, exit_methods_suspended: null }, form), false);
+  assert.equal(buildRouteAfter(route, { ...form, reenable: ["APP"] }).exit_methods_suspended, "READER");
+  assert.equal(buildRouteAfter(route, { ...form, reenable: ["APP", "READER"] }).exit_methods_suspended, "");
+});
+
+test("thay đổi tuyến chỉ gửi tên khi tên thực sự đổi", () => {
+  const route = { ref: "150", name: "Chợ Lớn - Tân Vạn", exit_methods_suspended: null };
+  const form = { name: route.name, fareGroupId: "fg", fareMode: "FLAT" as const, exitMethods: "", reenable: [] as string[] };
+  assert.equal("name" in buildRouteAfter(route, form), false);
+  assert.equal("name" in buildRouteAfter(route, { ...form, name: `  ${route.name} ` }), false);
+  assert.equal("name" in buildRouteAfter(route, { ...form, name: "  " }), false);
+  assert.equal(buildRouteAfter(route, { ...form, name: " Tên mới " }).name, "Tên mới");
+});
+
+test("màn duyệt nêu rõ cách xuống sẽ được bật lại", () => {
+  const before = { exit_methods_suspended: "APP,READER" };
+  assert.deepEqual(reenabledMethods(before, { exit_methods_suspended: "READER" }), ["APP"]);
+  assert.deepEqual(reenabledMethods(before, { exit_methods_suspended: "" }), ["APP", "READER"]);
+  assert.deepEqual(reenabledMethods(before, { fare_mode: "FLAT" }), []);
+  assert.equal(routeFieldText("exit_methods_suspended", ""), "Không tắt");
+  assert.equal(routeFieldText("exit_methods", "NONE"), "Tắt hết");
 });

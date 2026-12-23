@@ -332,7 +332,22 @@ class FareWalletRepository:
         )
         return dict(row) if row else None
 
-    def get_order_by_id_for_user(self, order_id: uuid.UUID, user_id: uuid.UUID) -> dict[str, Any] | None:
+    def get_managed_card_owner(self, card_id: uuid.UUID, manager_id: uuid.UUID) -> uuid.UUID | None:
+        """Chủ của thẻ mà `manager_id` đang quản lý hộ; thẻ đã trả thì không còn quản lý."""
+        return self.db.execute(
+            text(
+                """
+                SELECT owner_user_id FROM physical_cards
+                WHERE id = :cid AND managed_by_user_id = :uid AND status <> 'RETURNED'
+                """
+            ),
+            {"cid": card_id, "uid": manager_id},
+        ).scalar_one_or_none()
+
+    def get_order_by_id_for_user(
+        self, order_id: uuid.UUID, user_id: uuid.UUID, *, managed_key_prefix: str
+    ) -> dict[str, Any] | None:
+        """Lệnh của ví mình, hoặc lệnh chính mình nạp hộ khi vẫn đang quản lý thẻ của chủ ví."""
         row = (
             self.db.execute(
                 text(
@@ -342,10 +357,19 @@ class FareWalletRepository:
                            po.created_at, po.settled_at, w.user_id
                     FROM payment_orders po
                     JOIN wallets w ON w.id = po.wallet_id
-                    WHERE po.id = :oid AND w.user_id = :uid
+                    WHERE po.id = :oid
+                      AND (w.user_id = :uid OR (
+                          starts_with(po.idempotency_key, :prefix)
+                          AND EXISTS (
+                              SELECT 1 FROM physical_cards pc
+                              WHERE pc.owner_user_id = w.user_id
+                                AND pc.managed_by_user_id = :uid
+                                AND pc.status <> 'RETURNED'
+                          )
+                      ))
                     """
                 ),
-                {"oid": order_id, "uid": user_id},
+                {"oid": order_id, "uid": user_id, "prefix": managed_key_prefix},
             )
             .mappings()
             .first()

@@ -31,7 +31,7 @@ Quy ước chung: [README.md](README.md). Trường request, response: kiểu Ty
 - **Đổi điện thoại:** `change-otp` (`purpose = CHANGE_DEVICE`), rồi gửi `change` kèm `POST /passenger/devices`.
 - **Danh sách:** `q` của `blocked-items`, `cards`, `debt-accounts` tìm theo số thẻ hoặc số điện thoại. `assignments?week_start=YYYY-MM-DD`, `review-flags?status=`, `cards?status=`, `users?q=&status=`, `devices?status=&kind=`, `shifts?status=&date=&resolved=`, `shifts/counts?date=`.
 - **Duyệt máy khẩn cấp:** Quản lý đơn vị gọi `approve` phải có `emergency_reason`.
-- **Nạp tiền:** tối đa `topup_max_amount` (cấu hình, mặc định 10.000.000đ) mỗi lệnh, quá thì `INVALID_AMOUNT`. Ở dev và demo, `home`, `wallet/transactions` và hỏi lệnh đều chốt các lệnh `PENDING` quá hạn của ví.
+- **Nạp tiền:** tối đa `topup_max_amount` (cấu hình, mặc định 10.000.000đ) mỗi lệnh, quá thì `INVALID_AMOUNT`. Ở dev và demo, `home`, `wallet/transactions` và hỏi lệnh đều chốt các lệnh `PENDING` quá hạn của ví. Gửi thêm `card_id` (thẻ mình đang quản lý hộ) thì nạp vào ví chủ thẻ, không phải thẻ đó thì `NOT_FOUND`; người nạp hỏi được lệnh mình tạo khi còn quản lý, và `GET /passenger/cards` cũng chốt lệnh quá hạn của chủ thẻ.
 - **Mở, kết ca:** chỉ mở phân ca `PUBLISHED` của hôm nay (giờ Việt Nam). Kết ca phải từ máy đang giữ ca (máy khác: `NOT_FOUND`, `current` trả `shift: null`); `last_seq` lớn hơn server đã nhận thì `SHIFT_EVENTS_PENDING`. Đóng cưỡng bức đưa phân ca về `PUBLISHED`.
 - **Phân ca:** `CREW` bắt buộc `route_id`, `vehicle_plate`, `CASHIER` bắt buộc `counter_location`, nhân viên phải có đúng vai trò; sai thì `VALIDATION_ERROR`.
 - **Excel:** `reports/{kind}/export` nhận cùng tham số với báo cáo, trả `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`.
@@ -87,7 +87,7 @@ Mỗi sự kiện là một giao dịch: lỗi giữa lô (vd 422) thì các s�
 | POST | `/api/v1/passenger/devices/change-otp` | `PASSENGER` | G4 | BE01 | `RATE_LIMITED` | Đã có |
 | POST | `/api/v1/passenger/devices` | `PASSENGER` | H2, G4 | BE01 | `DEVICE_PROOF_INVALID`, `DEVICE_CHANGE_REQUIRED`, `OTP_INVALID`, `OTP_USED`, `OTP_EXPIRED`, `OTP_WRONG`, `OTP_MAX_ATTEMPTS` | Đã có |
 | GET | `/api/v1/passenger/topup/options` | `PASSENGER` | K1 | BE02 | — | Đã có |
-| POST | `/api/v1/passenger/topup/orders` | `PASSENGER` | K1 | BE02 | `INVALID_AMOUNT`, `INVALID_GATEWAY`, `IDEMPOTENCY_KEY_REQUIRED`, `IDEMPOTENCY_KEY_REUSED` | Đã có |
+| POST | `/api/v1/passenger/topup/orders` | `PASSENGER` | K1 | BE02 | `INVALID_AMOUNT`, `INVALID_GATEWAY`, `IDEMPOTENCY_KEY_REQUIRED`, `IDEMPOTENCY_KEY_REUSED`, `NOT_FOUND` | Đã có |
 | GET | `/api/v1/passenger/topup/orders/{order_id}` | `PASSENGER` | K2 | BE02 | `NOT_FOUND` | Đã có |
 | GET | `/api/v1/passenger/wallet/transactions` | `PASSENGER` | K4 | BE02 | — | Đã có |
 | GET | `/api/v1/passenger/trips` | `PASSENGER` | L1 | BE03 | — | Đã có |

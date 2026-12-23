@@ -5,7 +5,7 @@ Tính năng: F5 (mở rộng) · Gói: P13, P10 · Trạng thái: đặc tả đ
 Quyết định: [đặc tả 8.18](../00-dac-ta-tong-quan.md). Dùng cho `CREW` và `CASHIER`, trên điện thoại cá nhân, cần mạng (lịch đã tải vẫn xem được khi mất mạng). App không có chức năng soát vé, bán vé hay thu tiền.
 
 ## Màn hình
-- **Lịch làm việc:** ca hôm nay và trong tuần (giờ, tuyến, xe hoặc quầy, nhiệm vụ, người đi cùng); thông báo ca mới, ca bị đổi, kết quả đơn nghỉ (hiện khi mở app, không có thông báo đẩy).
+- **Lịch làm việc:** ca hôm nay và trong tuần (giờ, tuyến, xe hoặc quầy, nhiệm vụ, người đi cùng); thông báo ca mới, ca bị đổi, kết quả đơn nghỉ, [thay đổi tuyến và giá](change-approval.md) (hiện khi mở app, không có thông báo đẩy).
 - **Chuyến & lương:** chuyến đã chạy so với dự kiến ([timetable-dispatch mục 6](timetable-dispatch.md)); lương tạm tính theo tháng, liệt kê từng ca, số chuyến hoặc số giờ, đơn giá, thành tiền; luôn ghi "Tạm tính, số chính thức theo bảng lương của đơn vị".
 - **Xin nghỉ:** gửi đơn, xem trạng thái, rút đơn khi chưa duyệt.
 - **Tài khoản & Báo lỗi:** gửi và theo dõi yêu cầu hỗ trợ cho IT đơn vị ([support-ticket](support-ticket.md)); đổi mật khẩu, đăng xuất.

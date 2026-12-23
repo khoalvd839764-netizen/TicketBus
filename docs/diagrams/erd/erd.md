@@ -240,6 +240,8 @@ erDiagram
         string reject_reason
         timestamptz created_at
         timestamptz reviewed_at
+        json notice "nội dung thông báo để nhắc vào ngày hiệu lực"
+        timestamptz reminded_at "đã nhắc; mỗi yêu cầu một lần"
     }
     PayRates {
         uuid id PK
@@ -375,6 +377,7 @@ erDiagram
         uuid fare_group_id FK
         string fare_mode "FLAT | STOP_COUNT"
         string exit_methods "tập con của APP, READER; NONE = tắt hết; rỗng = theo mặc định"
+        string name "tên tuyến mới từ valid_from; rỗng = không đổi tên"
         date valid_from
         date valid_to
     }

@@ -145,6 +145,7 @@ class FareWalletService:
         amount: int,
         gateway: str,
         idempotency_key: str | None,
+        card_id: uuid.UUID | None = None,
     ) -> tuple[dict[str, Any], int]:
         clean_key = (idempotency_key or "").strip()
         if not clean_key:
@@ -179,7 +180,14 @@ class FareWalletService:
                 detail=f"Số tiền nạp tối đa là {self.settings.topup_max_amount:,}đ.",
             )
 
-        wallet = self.repo.ensure_wallet(scope.user_id)
+        wallet_owner_id = scope.user_id
+        if card_id is not None:
+            wallet_owner_id = self.repo.get_managed_card_owner(card_id, scope.user_id)
+            if wallet_owner_id is None:
+                raise not_found("Thẻ NFC")
+            # Tách không gian khóa: khóa của người quản lý hộ không đụng khóa chủ ví tự nạp
+            clean_key = self._managed_key_prefix(scope.user_id) + clean_key
+        wallet = self.repo.ensure_wallet(wallet_owner_id)
         existing = self.repo.get_order_by_idem_key(wallet["id"], clean_key)
         if existing:
             if int(existing["amount"]) != int(amount) or existing["gateway"] != gw:
@@ -216,6 +224,11 @@ class FareWalletService:
             return _serialize_order(existing), 200
 
         return _serialize_order(order), 201
+
+    @staticmethod
+    def _managed_key_prefix(manager_id: uuid.UUID) -> str:
+        """Đầu khóa chống trùng của lệnh nạp hộ, cũng là dấu người nào đã tạo lệnh."""
+        return f"managed:{manager_id}:"
 
     def settle_topup_order(
         self,
@@ -287,7 +300,9 @@ class FareWalletService:
         return _serialize_order(updated)
 
     def get_topup_order(self, scope: DataScope, order_id: uuid.UUID) -> dict[str, Any]:
-        order = self.repo.get_order_by_id_for_user(order_id, scope.user_id)
+        order = self.repo.get_order_by_id_for_user(
+            order_id, scope.user_id, managed_key_prefix=self._managed_key_prefix(scope.user_id)
+        )
         if not order:
             raise not_found("Lệnh nạp tiền")
         # Ở bản dev và demo, cổng giả lập tự chuyển PENDING -> SUCCEEDED sau mock_gateway_settle_seconds
@@ -1552,6 +1567,11 @@ class FareWalletService:
 
     def list_passenger_cards(self, scope: DataScope) -> dict[str, Any]:
         owned, managed = self.repo.list_passenger_cards(scope.user_id)
+        # Dev và demo: chốt lệnh nạp hộ quá hạn để số dư của người thân hiện đúng, rồi đọc lại
+        if self.settings.mock_services and managed:
+            for owner_id in sorted({r["owner_user_id"] for r in managed}):
+                self.settle_due_orders(owner_id)
+            owned, managed = self.repo.list_passenger_cards(scope.user_id)
         return {
             "owned": [self._serialize_card(r) for r in owned],
             "managed": [self._serialize_card(r) for r in managed],

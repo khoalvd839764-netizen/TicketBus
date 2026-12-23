@@ -260,3 +260,36 @@ test("C3 so chuyen va chuyen dang chay tinh tu su kien", async () => {
   assert.equal((await api.getCurrentPosShift()).open_trip, null);
   assert.equal((await api.closePosShift(shift.id, { last_seq: 2, pending_count: 0 })).trip_count, 1);
 });
+
+test("nap ho the nguoi than: tien vao vi chu the, khoa tach khoi vi minh, the la bi 404", async () => {
+  const api = (await passenger()) as any;
+  const [card] = (await api.listPassengerCards()).managed;
+  const before = await api.getPassengerHome();
+  const own = await api.createTopupOrder({ amount: 50000, gateway: "MOMO" }, "same-key");
+  const relative = await api.createTopupOrder({ amount: 50000, gateway: "MOMO", card_id: card.id }, "same-key");
+  assert.notEqual(relative.id, own.id);
+  assert.equal((await api.getTopupOrder(relative.id)).status, "SUCCEEDED");
+  assert.equal((await api.listPassengerCards()).managed[0].balance, card.balance + 50000);
+  assert.equal((await api.getPassengerHome()).balance, before.balance);
+  await assert.rejects(() => api.createTopupOrder({ amount: 50000, gateway: "MOMO", card_id: "card-la" }, "k2"), code("NOT_FOUND"));
+});
+
+test("mock duyet thay doi tuyen: chi dung toi co tat khan cap khi yeu cau co gui, khoa chinh sach dung", async () => {
+  const server = L.createMockServer();
+  const center = await admin("ql.trungtam", { mockServer: server } as any);
+  const boss = await admin("admin1", { mockServer: server } as any);
+  const meta = await center.getChangeRequestMeta();
+  assert.ok(meta.policies.some((p: any) => p.key === "STUDENT_PERCENT"));
+  const flag = async () => (await center.getChangeRequestMeta()).routes.find((r: any) => r.id === "route-150")!.exit_methods_suspended;
+  await center.suspendRouteExitMethods("route-150", ["APP"], "kiem");
+  const change = async (after: Record<string, unknown>) => {
+    const cr = await center.createChangeRequest({ kind: "ROUTE", target_key: "route:route-150", after, reason: "x", effective_from: "2027-01-01", submit: false });
+    await center.submitChangeRequest(cr.id);
+    assert.equal((cr.before as any).exit_methods_suspended, "APP");
+    await boss.approveChangeRequest(cr.id);
+  };
+  await change({ fare_mode: "STOP_COUNT" });
+  assert.equal(await flag(), "APP");
+  await change({ exit_methods_suspended: "" });
+  assert.equal(await flag(), null);
+});

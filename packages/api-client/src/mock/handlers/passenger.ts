@@ -3,6 +3,7 @@ import { created, fail, iso, notFound, now, page, Reply, str, type Ctx, type End
 import { getRouteDetail, getRouteRef, listRouteSummaries } from "../routes";
 import { maskPhone, nextId, walletOf, type MockState } from "../state";
 import { createOtp, verifyOtp } from "./auth";
+import { mockManagedCards } from "./m2";
 
 const MIN_TOPUP = 10000;
 const PAX = ["PASSENGER"];
@@ -47,6 +48,9 @@ export function settleTopup(state: MockState, orderId: string, status: "SUCCEEDE
   }
   return order;
 }
+
+const managedCard = (cardId: string, userId: string) =>
+  mockManagedCards.find((c) => c.id === cardId && c.managed_by_user_id === userId && c.status !== "RETURNED");
 
 function home({ state, auth }: Ctx): PassengerHome {
   const wallet = walletOf(state, auth.user.id);
@@ -121,7 +125,10 @@ export const passengerEndpoints: Endpoint[] = [
     handle: ({ state, body, headers, auth }) => {
       const idem = str(headers["idempotency-key"]);
       if (!idem) fail(400, "IDEMPOTENCY_KEY_REQUIRED", "Thiếu header Idempotency-Key.");
-      const scoped = `${auth.user.id}|${idem}`;
+      // Có card_id: tiền vào ví chủ thẻ, khóa chống trùng tách khỏi lệnh nạp ví mình
+      const card = body.card_id ? (managedCard(str(body.card_id), auth.user.id) ?? notFound("Thẻ NFC")) : null;
+      const owner = card?.owner_user_id ?? auth.user.id;
+      const scoped = `${auth.user.id}|${card ? owner : ""}|${idem}`;
       const signature = `${body.amount}|${body.gateway}`;
       const known = state.topupKeys.get(scoped);
       if (known) {
@@ -141,7 +148,7 @@ export const passengerEndpoints: Endpoint[] = [
         created_at: iso(),
         settled_at: null,
       };
-      state.topups.set(id, { order, userId: auth.user.id });
+      state.topups.set(id, { order, userId: owner, createdBy: auth.user.id });
       state.topupKeys.set(scoped, { orderId: id, body: signature });
       return created(order);
     },
@@ -152,7 +159,10 @@ export const passengerEndpoints: Endpoint[] = [
     roles: PAX,
     handle: ({ state, params, auth }) => {
       const found = state.topups.get(params.order_id);
-      if (!found || found.userId !== auth.user.id) notFound("Lệnh nạp");
+      const mine =
+        found?.userId === auth.user.id ||
+        (found?.createdBy === auth.user.id && mockManagedCards.some((c) => c.owner_user_id === found.userId && c.managed_by_user_id === auth.user.id));
+      if (!found || !mine) notFound("Lệnh nạp");
       return state.topupOutcome === "HOLD" ? found.order : settleTopup(state, params.order_id, state.topupOutcome);
     },
   },

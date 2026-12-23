@@ -94,3 +94,33 @@ test("quét mã trẻ em khi mất mạng: Xanh và vào hàng đợi, quẹt l�
   const blocked = await submitScan({ ...deps, trip: { ...deps.trip, id: "trip-2" } }, { method: "CHILD_QR", qr: childQr() });
   assert.deepEqual([blocked.color, blocked.code], ["RED", "CHILD_QR_LOCKED"]);
 });
+
+test("CHILD_QR_ENABLED tắt: quét mã trẻ em khi mất mạng ra Đỏ và không vào hàng đợi", async () => {
+  const store = new PosSqliteStore(await testDb());
+  await store.applyReferenceItem({ kind: "SERVER_KEYS", version: 1, data: serverKeys });
+  const chain = new EventChain({
+    store,
+    send: async () => {
+      throw new Error("mất mạng");
+    },
+  });
+  await chain.load();
+  await chain.bind("u1", Buffer.from("khoa-may-de-thu").toString("base64"));
+  const deps: ScanDeps = {
+    store,
+    chain,
+    shift: { id: "shift-1", clock_offset_ms: NOW - Date.now() } as ScanDeps["shift"],
+    trip: { id: "trip-1", direction: "OUT", stopIndex: 0, adjusted: false, subjects: {} } as unknown as ScanDeps["trip"],
+    ref: { policy: { CHILD_QR_ENABLED: "false" }, stops: {} } as unknown as ScanDeps["ref"],
+    offline: true,
+    gps: null,
+    newId: () => "ev-off",
+    flush: () => chain.flush(),
+    onNetFailure: () => {},
+    showAfterMs: 10,
+    bgTimeoutMs: 20,
+  };
+  const off = await submitScan(deps, { method: "CHILD_QR", qr: childQr() });
+  assert.deepEqual([off.color, off.code], ["RED", "CHILD_QR_DISABLED"]);
+  assert.equal(await store.countQueuedEvents(), 0);
+});

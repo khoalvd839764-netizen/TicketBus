@@ -106,9 +106,15 @@ export default function CardsRoute() {
       <View style={styles.actions}>
         {mine ? (
           <Button compact variant="soft" label="Lịch sử" onPress={() => router.push("/trips")} style={styles.flex} />
-        ) : (
-          <Button compact variant="soft" label="Nạp tiền" onPress={() => router.push("/topup")} style={styles.flex} />
-        )}
+        ) : card.status !== "RETURNED" ? (
+          <Button
+            compact
+            variant="soft"
+            label="Nạp tiền"
+            onPress={() => router.push({ pathname: "/topup", params: { cardId: card.id } })}
+            style={styles.flex}
+          />
+        ) : null}
         {card.status === "ACTIVE" ? (
           <Button compact variant="danger" label="Báo mất" disabled={busy} onPress={() => void startReportLost(card)} style={styles.flex} />
         ) : null}

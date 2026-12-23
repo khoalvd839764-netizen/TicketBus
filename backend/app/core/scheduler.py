@@ -16,7 +16,6 @@ class AdvisoryLockScheduler:
 
     def __init__(self, lock_id: int = 8801001) -> None:
         self.lock_id = lock_id
-        self._tasks: list[asyncio.Task[None]] = []
         self._jobs: list[tuple[str, int, Callable[[], None]]] = []
 
     def register(self, name: str, interval_seconds: int, fn: Callable[[], None]) -> None:
@@ -38,17 +37,19 @@ class AdvisoryLockScheduler:
                 conn.execute(text("SELECT pg_advisory_unlock(:id)"), {"id": self.lock_id})
 
     async def _loop(self, name: str, interval_seconds: int, fn: Callable[[], None]) -> None:
+        # Chạy ngay lúc khởi động để bắt kịp thời gian server tắt, rồi mới định kỳ
         while True:
+            try:
+                await asyncio.to_thread(self._run_with_lock, name, fn)
+            except Exception:
+                logger.exception("Không chạy được tác vụ định kỳ: %s", name)
             await asyncio.sleep(interval_seconds)
-            await asyncio.to_thread(self._run_with_lock, name, fn)
 
-    def start(self) -> None:
-        for name, interval_seconds, fn in self._jobs:
-            self._tasks.append(asyncio.create_task(self._loop(name, interval_seconds, fn)))
+    def start(self) -> list[asyncio.Task[None]]:
+        """Trả về tác vụ của riêng vòng đời này: mỗi event loop tự dừng tác vụ của mình."""
+        return [asyncio.create_task(self._loop(*job)) for job in self._jobs]
 
-    async def stop(self) -> None:
-        for task in self._tasks:
+    async def stop(self, tasks: list[asyncio.Task[None]]) -> None:
+        for task in tasks:
             task.cancel()
-        if self._tasks:
-            await asyncio.gather(*self._tasks, return_exceptions=True)
-        self._tasks.clear()
+        await asyncio.gather(*tasks, return_exceptions=True)

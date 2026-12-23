@@ -673,21 +673,22 @@ class Be13Service:
         )
         return True
 
-    # ---------- Thông báo khách ----------
-    def list_notifications(self, scope: DataScope) -> dict[str, Any]:
-        self.send_expiry_reminders(scope.user_id)
+    # ---------- Thông báo trong app (khách và nhân viên tách nhau theo data.audience) ----------
+    def list_notifications(self, scope: DataScope, *, staff: bool = False) -> dict[str, Any]:
+        if not staff:
+            self.send_expiry_reminders(scope.user_id)
         rows = (
             self.db.execute(
                 text(
                     """
                     SELECT id, kind, title, body, data, created_at, read_at
                     FROM notifications
-                    WHERE user_id = :uid
+                    WHERE user_id = :uid AND (COALESCE(data->>'audience', '') = 'STAFF') = :staff
                     ORDER BY created_at DESC
                     LIMIT 50
                     """
                 ),
-                {"uid": scope.user_id},
+                {"uid": scope.user_id, "staff": staff},
             )
             .mappings()
             .all()
@@ -708,18 +709,20 @@ class Be13Service:
             "next_cursor": None,
         }
 
-    def mark_notification_read(self, scope: DataScope, notification_id: uuid.UUID) -> dict[str, Any]:
+    def mark_notification_read(
+        self, scope: DataScope, notification_id: uuid.UUID, *, staff: bool = False
+    ) -> dict[str, Any]:
         row = (
             self.db.execute(
                 text(
                     """
                     UPDATE notifications
                     SET read_at = COALESCE(read_at, now())
-                    WHERE id = :id AND user_id = :uid
+                    WHERE id = :id AND user_id = :uid AND (COALESCE(data->>'audience', '') = 'STAFF') = :staff
                     RETURNING id, kind, title, body, data, created_at, read_at
                     """
                 ),
-                {"id": notification_id, "uid": scope.user_id},
+                {"id": notification_id, "uid": scope.user_id, "staff": staff},
             )
             .mappings()
             .first()

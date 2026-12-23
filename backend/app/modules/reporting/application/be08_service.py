@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import base64
 import json
 import uuid
 from datetime import date, datetime, timedelta, timezone
@@ -7,7 +8,7 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import text
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.audit import write_audit_log
@@ -15,6 +16,8 @@ from app.core.config import get_settings
 from app.core.errors import ProblemException
 from app.core.rbac import forbid_self_approval, not_found
 from app.core.security import DataScope
+from app.modules.reporting.application.change_notice import notify_approval, route_name_on
+from app.modules.reporting.domain.be08_targets import Target, invalid, item_keys, parse_target, parse_uuid, validate_after
 
 SENSITIVE_KEYS = {
     "password",
@@ -70,6 +73,19 @@ def _parse_iso_date(v: date | str | None) -> date | None:
     if isinstance(v, date):
         return v
     return date.fromisoformat(str(v)[:10])
+
+
+def _encode_cursor(at: datetime, row_id: uuid.UUID) -> str:
+    """Cursor ghép (thời gian, id): nhiều dòng trùng giờ vẫn không bị mất ở ranh giới trang."""
+    return base64.urlsafe_b64encode(f"{at.isoformat()}|{row_id}".encode("ascii")).decode("ascii")
+
+
+def _decode_cursor(cursor: str) -> tuple[datetime, uuid.UUID]:
+    try:
+        at, row_id = base64.urlsafe_b64decode(cursor.encode("ascii")).decode("ascii").split("|")
+        return datetime.fromisoformat(at), uuid.UUID(row_id)
+    except ValueError as exc:
+        raise invalid("cursor không đúng định dạng.") from exc
 
 
 class Be08Service:
@@ -418,7 +434,8 @@ class Be08Service:
                 return {
                     "route_id": str(row["id"]),
                     "ref": row["ref"],
-                    "name": row["name"],
+                    # Theo ngày, không phụ thuộc bộ hẹn giờ đã đổi routes.name hay chưa
+                    "name": route_name_on(self.db, rid, d),
                     "fare_group_id": str(row["fare_group_id"]) if row["fare_group_id"] else None,
                     "fare_mode": row["fare_mode"],
                     "exit_methods": row["exit_methods"],
@@ -450,6 +467,7 @@ class Be08Service:
                 title="Không tạo thủ công",
                 detail="Yêu cầu hoàn tiền vượt ngưỡng chỉ được sinh từ luồng xử lý khiếu nại.",
             )
+        target = parse_target(kind, target_key)
         if kind in ("FARE", "POLICY", "ROUTE"):
             if effective_from is None or effective_from <= today:
                 raise ProblemException(
@@ -481,6 +499,108 @@ class Be08Service:
                         title="Trần tuần chỉ áp dụng từ thứ Hai",
                         detail="Thay đổi trần giá tuần bắt buộc chọn ngày hiệu lực là thứ Hai.",
                     )
+        if kind != "COMPANY":
+            validate_after(target, after)
+            self._check_references(target, after)
+
+    def _check_references(self, t: Target, after: dict[str, Any]) -> None:
+        """Mọi mã được nhắc tới phải có thật, để lúc Admin duyệt không còn nổ lỗi."""
+
+        def exists(sql: str, **params: Any) -> bool:
+            return self.db.execute(text(sql), params).first() is not None
+
+        fg_sql = "SELECT 1 FROM fare_groups WHERE id = :id"
+        if t.type in ("fare_group", "fare_stop_bands", "pass_price") and t.id and not exists(fg_sql, id=t.id):
+            raise not_found("Nhóm giá")
+        if t.type == "route" and not exists("SELECT 1 FROM routes WHERE id = :id", id=t.id):
+            raise not_found("Tuyến xe")
+        if t.type in ("route", "route_new"):
+            if after.get("fare_group_id"):
+                if not exists(fg_sql, id=parse_uuid(after["fare_group_id"], "fare_group_id")):
+                    raise invalid("Nhóm giá được chọn không tồn tại.")
+            elif not exists(
+                """
+                SELECT 1 FROM route_versions
+                WHERE route_id = :id AND valid_from <= :d AND (valid_to IS NULL OR valid_to >= :d)
+                """,
+                id=t.id,
+                d=_today_vn(),
+            ):
+                raise invalid("Tuyến chưa có cấu hình đang chạy, phải chọn nhóm giá.")
+        if t.type == "route_new" and exists(
+            "SELECT 1 FROM routes WHERE network = :n AND ref = :r", n=after.get("network") or "HCMC", r=after["ref"]
+        ):
+            raise invalid(f"Số hiệu tuyến {after['ref']} đã tồn tại.")
+
+    # ---------- Chống đụng nhau giữa các thay đổi ----------
+    def _lock_change_queue(self) -> None:
+        """Xếp hàng việc gửi và duyệt tới hết giao dịch, để kiểm trùng không bị hai request lách."""
+        self.db.execute(text("SELECT pg_advisory_xact_lock(hashtext('be08:change_requests'))"))
+
+    def _check_pending_overlap(self, cr_id: uuid.UUID, kind: str, target_key: str, after: dict[str, Any]) -> None:
+        keys = item_keys(kind, target_key, after)
+        rows = self.db.execute(
+            text("SELECT kind, target_key, after FROM change_requests WHERE status = 'PENDING' AND id <> :id"),
+            {"id": cr_id},
+        ).mappings().all()
+        for r in rows:
+            shared = keys & item_keys(r["kind"], r["target_key"], r["after"] or {})
+            if shared:
+                raise ProblemException(
+                    status=409,
+                    code="PENDING_CHANGE_EXISTS",
+                    title="Đang có yêu cầu chờ duyệt",
+                    detail=f"Mục {target_key} đang có một yêu cầu thay đổi khác chờ duyệt ({r['target_key']}).",
+                )
+
+    def _scheduled_from(self, t: Target, after: dict[str, Any], eff: date) -> date | None:
+        """Ngày sớm nhất của bản đã lên lịch mà bản mới (mở tới vô hạn từ `eff`) sẽ đè lên."""
+
+        def first(table: str, where: str = "TRUE", **params: Any) -> date | None:
+            # table, where là hằng trong mã, không nhận từ người dùng
+            return self.db.execute(
+                text(f"SELECT MIN(valid_from) FROM {table} WHERE valid_from >= :eff AND {where}"),
+                {"eff": eff, **params},
+            ).scalar_one()
+
+        if t.type == "fare_group":
+            return first("fare_group_prices", "fare_group_id = :id", id=t.id)
+        if t.type == "fare_stop_bands":
+            return first("fare_stop_bands", "fare_group_id = :id", id=t.id)
+        if t.type == "pass_price":
+            return first("pass_prices", "kind = :k AND fare_group_id IS NOT DISTINCT FROM :id", k=t.name, id=t.id)
+        if t.type == "time_bands":
+            found = first("time_bands")
+            if found:
+                return found
+            # Lịch bỏ hết khung giờ không để lại dòng mới, chỉ có valid_to của dòng cũ
+            end = self.db.execute(
+                text("SELECT MIN(valid_to) FROM time_bands WHERE valid_to >= :eff"), {"eff": eff}
+            ).scalar_one()
+            return end + timedelta(days=1) if end else None
+        if t.type in ("policy", "policies_batch"):
+            keys = [t.name] if t.type == "policy" else list(after["policies"])
+            dates = [d for d in (first("fare_policies", "key = :k", k=k) for k in keys) if d]
+            return min(dates, default=None)
+        if t.type == "route":
+            return first("route_versions", "route_id = :id", id=t.id)
+        return None
+
+    def _check_schedule(self, kind: str, target_key: str, after: dict[str, Any], eff: date | None) -> None:
+        if kind not in ("FARE", "POLICY", "ROUTE"):
+            return
+        assert eff is not None
+        scheduled = self._scheduled_from(parse_target(kind, target_key), after, eff)
+        if scheduled:
+            raise ProblemException(
+                status=409,
+                code="SCHEDULED_CHANGE_EXISTS",
+                title="Đã có thay đổi được lên lịch",
+                detail=(
+                    f"Mục {target_key} đã có thay đổi được lên lịch từ ngày {scheduled:%d/%m/%Y}. "
+                    "Chọn ngày hiệu lực sau ngày đó."
+                ),
+            )
 
     # ---------- Affected routes helper (for AA3/AA9 comparison) ----------
     def _affected_routes(self, kind: str, target_key: str) -> list[dict[str, str]]:
@@ -700,8 +820,8 @@ class Be08Service:
             clauses.append("cr.kind = :kind")
             params["kind"] = kind
         if cursor:
-            clauses.append("cr.created_at < :cursor")
-            params["cursor"] = datetime.fromisoformat(cursor)
+            clauses.append("(cr.created_at, cr.id) < (:c_at, :c_id)")
+            params["c_at"], params["c_id"] = _decode_cursor(cursor)
         rows = self.db.execute(
             text(
                 f"""
@@ -718,7 +838,7 @@ class Be08Service:
         ).mappings().all()
         has_more = len(rows) > min(max(limit, 1), 100)
         items = rows[: min(max(limit, 1), 100)]
-        next_cursor = items[-1]["created_at"].isoformat() if has_more and items else None
+        next_cursor = _encode_cursor(items[-1]["created_at"], items[-1]["id"]) if has_more and items else None
         return {
             "items": [self._serialize_cr(dict(r)) for r in items],
             "next_cursor": next_cursor,
@@ -761,9 +881,17 @@ class Be08Service:
             decision_no=decision_no,
             effective_from=effective_from,
         )
+        if company_id and not self.db.execute(
+            text("SELECT 1 FROM transport_companies WHERE id = :id"), {"id": company_id}
+        ).first():
+            raise invalid("Đơn vị vận tải không tồn tại.")
         before = self._snapshot_target(kind, target_key)
         status = "PENDING" if submit else "DRAFT"
         cr_id = uuid.uuid4()
+        if submit:
+            self._lock_change_queue()
+            self._check_pending_overlap(cr_id, kind, target_key, after)
+            self._check_schedule(kind, target_key, after, effective_from)
         try:
             self.db.execute(
                 text(
@@ -878,6 +1006,9 @@ class Be08Service:
             decision_no=row["decision_no"],
             effective_from=row["effective_from"],
         )
+        self._lock_change_queue()
+        self._check_pending_overlap(cr_id, row["kind"], row["target_key"], row["after"] or {})
+        self._check_schedule(row["kind"], row["target_key"], row["after"] or {}, row["effective_from"])
         try:
             self.db.execute(
                 text("UPDATE change_requests SET status = 'PENDING' WHERE id = :id"),
@@ -931,7 +1062,8 @@ class Be08Service:
         self.db.commit()
         return self.get_change_request(cr_id)
 
-    def _apply_change_in_tx(self, row: dict[str, Any], approver_id: uuid.UUID) -> None:
+    def _apply_change_in_tx(self, row: dict[str, Any], approver_id: uuid.UUID) -> uuid.UUID | None:
+        """Trả mã tuyến vừa tạo nếu là tuyến mới."""
         kind = row["kind"]
         tkey = row["target_key"]
         after = row["after"] or {}
@@ -953,6 +1085,8 @@ class Be08Service:
             if comp["status"] != "WAITING_ADMIN":
                 raise ProblemException(status=409, code="INVALID_STATUS", title="Trạng thái không hợp lệ", detail="Khiếu nại không còn chờ Admin duyệt.")
             refund_amt = int(after.get("refund_amount") or comp["refund_amount"] or 0)
+            # Khóa ví TRƯỚC khi đọc số còn thu, để tính lại cước không chen vào giữa (thứ tự: khiếu nại -> ví)
+            self._lock_wallet(comp["user_id"])
             scans = self._get_complaint_scans_with_fares(cid)
             total_refundable = sum(int(s["refundable"] or 0) for s in scans)
             if refund_amt > total_refundable:
@@ -1175,7 +1309,7 @@ class Be08Service:
                         "eff": eff,
                     },
                 )
-                return
+                return rid
 
             rid = uuid.UUID(tkey.split(":", 1)[1])
             before = row.get("before") or {}
@@ -1192,14 +1326,19 @@ class Be08Service:
                 ),
                 {"rid": rid, "eff": eff, "prev": prev_day},
             )
+            # Tên mới chờ tới ngày hiệu lực (bộ hẹn giờ đổi routes.name); NULL = không đổi tên
+            new_name = str(after.get("name") or "").strip() or None
+            if new_name == route_name_on(self.db, rid, prev_day):
+                new_name = None
             self.db.execute(
                 text(
                     """
-                    INSERT INTO route_versions (id, route_id, fare_group_id, fare_mode, exit_methods, valid_from, valid_to)
-                    VALUES (:id, :rid, :fg, :mode, :em, :eff, NULL)
+                    INSERT INTO route_versions (id, route_id, fare_group_id, fare_mode, exit_methods, name, valid_from, valid_to)
+                    VALUES (:id, :rid, :fg, :mode, :em, :name, :eff, NULL)
                     """
                 ),
                 {
+                    "name": new_name,
                     "id": uuid.uuid4(),
                     "rid": rid,
                     "fg": fg_id,
@@ -1208,17 +1347,11 @@ class Be08Service:
                     "eff": eff,
                 },
             )
-            if "name" in after or "exit_methods_suspended" in after:
-                sets = []
-                params: dict[str, Any] = {"rid": rid}
-                if "name" in after and after["name"]:
-                    sets.append("name = :name")
-                    params["name"] = after["name"]
-                if "exit_methods_suspended" in after:
-                    sets.append("exit_methods_suspended = :susp")
-                    params["susp"] = after["exit_methods_suspended"] or None
-                if sets:
-                    self.db.execute(text(f"UPDATE routes SET {', '.join(sets)} WHERE id = :rid"), params)
+            if "exit_methods_suspended" in after:
+                self.db.execute(
+                    text("UPDATE routes SET exit_methods_suspended = :susp WHERE id = :rid"),
+                    {"rid": rid, "susp": after["exit_methods_suspended"] or None},
+                )
 
     def approve_change_request(self, scope: DataScope, cr_id: uuid.UUID) -> dict[str, Any]:
         row = self.db.execute(
@@ -1247,6 +1380,14 @@ class Be08Service:
                 )
             # Kiểm tra dữ liệu gốc có đổi kể từ lúc soạn không
             if row_dict["kind"] != "COMPANY":
+                self._lock_change_queue()
+                self._validate_change_request(
+                    kind=row_dict["kind"],
+                    target_key=row_dict["target_key"],
+                    after=row_dict.get("after") or {},
+                    decision_no=row_dict.get("decision_no"),
+                    effective_from=eff,
+                )
                 current_before = self._snapshot_target(row_dict["kind"], row_dict["target_key"])
                 if _json_canonical(current_before) != _json_canonical(row_dict.get("before") or {}):
                     raise ProblemException(
@@ -1255,9 +1396,12 @@ class Be08Service:
                         title="Dữ liệu gốc đã thay đổi",
                         detail="Dữ liệu gốc đã đổi từ lúc soạn. Vui lòng soạn lại trên bản mới nhất.",
                     )
+                self._check_schedule(row_dict["kind"], row_dict["target_key"], row_dict.get("after") or {}, eff)
 
         try:
-            self._apply_change_in_tx(row_dict, scope.user_id)
+            new_route_id = self._apply_change_in_tx(row_dict, scope.user_id)
+            if row_dict["kind"] in ("FARE", "POLICY", "ROUTE"):
+                notify_approval(self.db, row_dict, _parse_iso_date(row_dict["effective_from"]), new_route_id)
             self.db.execute(
                 text(
                     """
@@ -1280,7 +1424,7 @@ class Be08Service:
                 reference=row_dict.get("decision_no"),
             )
             self.db.commit()
-        except IntegrityError as exc:
+        except DBAPIError as exc:  # gồm cả trigger chống chồng khoảng ngày (không phải IntegrityError)
             self.db.rollback()
             raise ProblemException(
                 status=409,
@@ -1431,8 +1575,8 @@ class Be08Service:
             clauses.append("(a.at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date <= :d2")
             params["d2"] = date_to
         if cursor:
-            clauses.append("a.at < :cursor")
-            params["cursor"] = datetime.fromisoformat(cursor)
+            clauses.append("(a.at, a.id) < (:c_at, :c_id)")
+            params["c_at"], params["c_id"] = _decode_cursor(cursor)
         rows = self.db.execute(
             text(
                 f"""
@@ -1466,7 +1610,7 @@ class Be08Service:
                 }
                 for r in page
             ],
-            "next_cursor": page[-1]["at"].isoformat() if has_more and page else None,
+            "next_cursor": _encode_cursor(page[-1]["at"], page[-1]["id"]) if has_more and page else None,
         }
 
     # ---------- Passenger Complaints ----------
@@ -1609,8 +1753,8 @@ class Be08Service:
             clauses.append("c.status = :status")
             params["status"] = status
         if cursor:
-            clauses.append("c.created_at < :cursor")
-            params["cursor"] = datetime.fromisoformat(cursor)
+            clauses.append("(c.created_at, c.id) < (:c_at, :c_id)")
+            params["c_at"], params["c_id"] = _decode_cursor(cursor)
         rows = self.db.execute(
             text(
                 f"""
@@ -1648,7 +1792,7 @@ class Be08Service:
                 }
                 for r in page
             ],
-            "next_cursor": page[-1]["created_at"].isoformat() if has_more and page else None,
+            "next_cursor": _encode_cursor(page[-1]["created_at"], page[-1]["id"]) if has_more and page else None,
         }
 
     def get_admin_complaint(self, complaint_id: uuid.UUID) -> dict[str, Any]:

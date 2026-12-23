@@ -16,6 +16,7 @@ import { useAuth } from "../features/auth/AuthContext";
 import { useAsyncAction } from "../features/auth/useAsyncAction";
 import { errorText } from "../features/errors";
 import { useResource } from "../features/list/useResource";
+import { buildRouteAfter, methodList } from "../features/routes/routeChange";
 
 function nextDayIso(baseIso: string, addDays = 1): string {
   const d = new Date(`${baseIso}T00:00:00Z`);
@@ -35,11 +36,13 @@ export function RoutesCenterPage() {
   const { busy, run } = useAsyncAction();
 
   // AB10 form state
+  const [formName, setFormName] = useState("");
   const [formFareGroupId, setFormFareGroupId] = useState("");
   const [formFareMode, setFormFareMode] = useState<"FLAT" | "STOP_COUNT">("FLAT");
   const [formExitMethods, setFormExitMethods] = useState("APP,READER");
   const [formEffective, setFormEffective] = useState("");
   const [formReason, setFormReason] = useState("");
+  const [formReenable, setFormReenable] = useState<string[]>([]);
 
   if (res.loading && !res.data) return <StateView kind="loading" />;
   if (res.error || !res.data) {
@@ -56,9 +59,11 @@ export function RoutesCenterPage() {
 
   function openCompose() {
     if (!selected) return;
+    setFormName(selected.name);
     setFormFareGroupId(selected.fare_group_id ?? meta.fare_groups[0]?.id ?? "");
     setFormFareMode((selected.fare_mode === "STOP_COUNT" ? "STOP_COUNT" : "FLAT"));
-    setFormExitMethods(selected.exit_methods ?? "APP,READER");
+    setFormExitMethods(selected.exit_methods ?? "");
+    setFormReenable([]);
     setFormEffective(nextDayIso(meta.today, 7));
     setFormReason("");
     setComposeOpen(true);
@@ -72,14 +77,13 @@ export function RoutesCenterPage() {
         await api.createChangeRequest({
           kind: "ROUTE",
           target_key: `route:${selected.id}`,
-          after: {
-            ref: selected.ref,
-            name: selected.name,
-            fare_group_id: formFareGroupId,
-            fare_mode: formFareMode,
-            exit_methods: formFareMode === "STOP_COUNT" ? formExitMethods : null,
-            exit_methods_suspended: "",
-          },
+          after: buildRouteAfter(selected, {
+            name: formName,
+            fareGroupId: formFareGroupId,
+            fareMode: formFareMode,
+            exitMethods: formExitMethods,
+            reenable: formReenable,
+          }),
           reason: formReason.trim() || `Cập nhật cấu hình tuyến ${selected.ref}`,
           effective_from: formEffective,
           submit,
@@ -230,6 +234,9 @@ export function RoutesCenterPage() {
       {composeOpen && selected ? (
         <Modal title={`Soạn thay đổi tuyến ${selected.ref} (AB10)`} busy={busy} onClose={() => setComposeOpen(false)}>
           <div style={{ display: "grid", gap: 14 }}>
+            <FormField id="ab10-name" label="Tên tuyến (tên mới dùng từ ngày hiệu lực)">
+              <input id="ab10-name" className="tb-input" value={formName} onChange={(e) => setFormName(e.target.value)} />
+            </FormField>
             <FormField id="ab10-fg" label="Nhóm giá">
               <select id="ab10-fg" className="tb-input" value={formFareGroupId} onChange={(e) => setFormFareGroupId(e.target.value)}>
                 {meta.fare_groups.map((fg) => (
@@ -248,13 +255,30 @@ export function RoutesCenterPage() {
             {formFareMode === "STOP_COUNT" ? (
               <FormField id="ab10-em" label="Cách xác nhận xuống">
                 <select id="ab10-em" className="tb-input" value={formExitMethods} onChange={(e) => setFormExitMethods(e.target.value)}>
+                  <option value="">Theo mặc định hệ thống</option>
                   <option value="APP,READER">Cả App GPS và đầu đọc cửa ra</option>
                   <option value="APP">Chỉ App GPS</option>
                   <option value="READER">Chỉ đầu đọc cửa ra</option>
-                  <option value="">Tắt hết (giữ giá tối đa)</option>
+                  <option value="NONE">Tắt hết (giữ giá tối đa)</option>
                 </select>
               </FormField>
             ) : null}
+            {formFareMode === "STOP_COUNT" && formExitMethods === "NONE" ? (
+              <AlertBanner tone="error">Tắt hết: mọi lượt giữ giá bậc cao nhất, khách không được hoàn chênh.</AlertBanner>
+            ) : null}
+            {methodList(selected.exit_methods_suspended).map((m) => (
+              <label key={m} htmlFor={`ab10-re-${m}`} style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                <input
+                  id={`ab10-re-${m}`}
+                  type="checkbox"
+                  checked={formReenable.includes(m)}
+                  onChange={(e) =>
+                    setFormReenable((cur) => (e.target.checked ? [...cur, m] : cur.filter((x) => x !== m)))
+                  }
+                />
+                Bật lại {m} đang bị tắt khẩn cấp (hiệu lực ngay khi Admin duyệt)
+              </label>
+            ))}
             <FormField id="ab10-eff" label="Ngày hiệu lực">
               <input id="ab10-eff" type="date" className="tb-input" value={formEffective} onChange={(e) => setFormEffective(e.target.value)} />
             </FormField>

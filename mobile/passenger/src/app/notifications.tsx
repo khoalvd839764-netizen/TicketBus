@@ -20,6 +20,8 @@ const KIND_ICON: Record<string, IconName> = {
   CHILD_EXPIRE: "kid",
   STUDENT_EXPIRE: "ticket",
   CONCESSION_REVIEW: "ticket",
+  FARE_CHANGE: "money",
+  ROUTE_CHANGE: "bus",
 };
 
 /** N6 · Thông báo. */

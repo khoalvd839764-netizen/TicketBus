@@ -74,6 +74,8 @@ export interface TopupOptions {
 export interface CreateTopupOrderRequest {
   amount: number;
   gateway: Gateway;
+  /** Nạp vào ví chủ của thẻ mình quản lý hộ; bỏ trống thì nạp ví của mình. */
+  card_id?: string;
 }
 
 export interface TopupOrder {

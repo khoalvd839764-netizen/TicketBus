@@ -35,6 +35,18 @@ test("khóa chống gửi trùng giữ nguyên tới khi tạo xong lệnh", () 
   assert.notEqual(keys.keyFor(50000, "MOMO"), first);
 });
 
+test("khóa chống gửi trùng tách theo thẻ được nạp hộ", () => {
+  let n = 0;
+  const keys = createIntentKeys(() => `k${++n}`);
+  const own = keys.keyFor(50000, "MOMO");
+  const relative = keys.keyFor(50000, "MOMO", "card-1");
+  assert.notEqual(relative, own);
+  assert.notEqual(keys.keyFor(50000, "MOMO", "card-2"), relative);
+  keys.done(50000, "MOMO", "card-1");
+  assert.equal(keys.keyFor(50000, "MOMO"), own);
+  assert.notEqual(keys.keyFor(50000, "MOMO", "card-1"), relative);
+});
+
 test("mã QR đổi sau đúng chu kỳ và ký thật ECDSA P-256 + CBOR + Base45", async () => {
   assert.equal(qrSecondsLeft(0, 30, 0), 30);
   assert.equal(qrSecondsLeft(0, 30, 8_000), 22);

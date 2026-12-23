@@ -42,6 +42,7 @@ def create_topup_order(
         amount=body.amount,
         gateway=body.gateway,
         idempotency_key=idempotency_key,
+        card_id=body.card_id,
     )
     response.status_code = status_code
     return data

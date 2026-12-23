@@ -16,6 +16,7 @@ from app.modules.fare_wallet.api.router import router as fare_wallet_router
 from app.modules.identity.api.router import router as identity_router
 from app.modules.pos_ops.api.router import router as pos_ops_router
 from app.modules.reporting.api.router import router as reporting_router
+from app.modules.reporting.application.change_notice import run_change_jobs
 from app.modules.route_crowding.api.router import router as route_router
 from app.modules.scheduling.api.router import router as scheduling_router
 
@@ -24,14 +25,16 @@ def create_app() -> FastAPI:
     settings = get_settings()
     settings.check_secrets()
     scheduler = AdvisoryLockScheduler()
+    # Đổi tên tuyến tới ngày hiệu lực và nhắc thay đổi tuyến, giá
+    scheduler.register("change_jobs", 300, run_change_jobs)
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
-        scheduler.start()
+        tasks = scheduler.start()
         try:
             yield
         finally:
-            await scheduler.stop()
+            await scheduler.stop(tasks)
 
     app = FastAPI(title="TicketBus API", version="0.1.0", lifespan=lifespan)
 

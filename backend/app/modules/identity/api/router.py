@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.database import get_db
+from app.core.errors import ProblemException
 from app.core.security import (
     DataScope,
     public_endpoint,
@@ -733,3 +734,31 @@ def mark_passenger_notification_read(
 ):
     from app.modules.identity.application.be13_service import Be13Service
     return Be13Service(db).mark_notification_read(scope, notification_id)
+
+
+def _staff_app_scope(scope: DataScope = Depends(require_roles("CREW", "CASHIER"))) -> DataScope:
+    """Chỉ phiên App Nhân viên; phiên máy soát vé, máy quầy không xem được."""
+    if scope.client != "staff":
+        raise ProblemException(
+            status=403, code="FORBIDDEN", title="Không đủ quyền", detail="Chỉ dùng trên App Nhân viên."
+        )
+    return scope
+
+
+@router.get("/staff/notifications")
+def list_staff_notifications(
+    scope: DataScope = Depends(_staff_app_scope),
+    db: Session = Depends(get_db),
+):
+    from app.modules.identity.application.be13_service import Be13Service
+    return Be13Service(db).list_notifications(scope, staff=True)
+
+
+@router.post("/staff/notifications/{notification_id}/read")
+def mark_staff_notification_read(
+    notification_id: uuid.UUID,
+    scope: DataScope = Depends(_staff_app_scope),
+    db: Session = Depends(get_db),
+):
+    from app.modules.identity.application.be13_service import Be13Service
+    return Be13Service(db).mark_notification_read(scope, notification_id, staff=True)

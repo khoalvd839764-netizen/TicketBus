@@ -9,6 +9,8 @@ from pydantic import BaseModel, Field, field_validator
 class CreateTopupOrderRequest(BaseModel):
     amount: int
     gateway: str = Field(min_length=1)
+    # Nạp vào ví chủ của thẻ mà người gọi quản lý hộ; bỏ trống thì nạp ví của mình
+    card_id: uuid.UUID | None = None
 
 
 class ReportLostCardRequest(BaseModel):

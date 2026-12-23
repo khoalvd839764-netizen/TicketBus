@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
-import { useRouter } from "expo-router";
-import type { Gateway, PassengerHome, TopupOptions } from "@ticketbus/api-client";
+import { useLocalSearchParams, useRouter } from "expo-router";
+import type { Gateway, PassengerCard, PassengerHome, TopupOptions } from "@ticketbus/api-client";
 import { colors, radii } from "@ticketbus/tokens";
 import { Button, TextInput, Txt } from "@ticketbus/ui-mobile";
 import { ErrorView, Header, LoadingView, SheetScreen } from "../../features/common/ui";
@@ -9,7 +9,8 @@ import { formatMoney } from "../../features/home/money";
 import { gatewayName } from "../../logic/history";
 import { formatApiError, usePassengerApi, useSingleAction } from "../../lib/api";
 
-function hintFor(home: PassengerHome | null, min: number): string {
+function hintFor(home: PassengerHome | null, card: PassengerCard | null, min: number): string {
+  if (card?.debt_balance) return `Tiền nạp sẽ trừ nợ ${formatMoney(card.debt_balance)} trước.`;
   if (home?.debt) return `Tiền nạp sẽ trừ nợ ${formatMoney(home.debt.amount)} trước.`;
   if (home?.low_balance) {
     const enough = Math.max(min, home.low_balance.required - home.balance);
@@ -18,12 +19,14 @@ function hintFor(home: PassengerHome | null, min: number): string {
   return `Nạp ít nhất ${formatMoney(min)} một lần.`;
 }
 
-/** K1 · Nạp tiền. */
+/** K1 · Nạp tiền. Có `cardId` là nạp hộ vào ví chủ thẻ mình quản lý. */
 export default function TopupRoute() {
   const router = useRouter();
+  const { cardId } = useLocalSearchParams<{ cardId?: string }>();
   const { api, session, topupKeys } = usePassengerApi();
   const [options, setOptions] = useState<TopupOptions | null>(null);
   const [home, setHome] = useState<PassengerHome | null>(null);
+  const [card, setCard] = useState<PassengerCard | null>(null);
   const [loadError, setLoadError] = useState<{ message: string; isOffline: boolean } | null>(null);
   const [picked, setPicked] = useState<number | "other">("other");
   const [otherText, setOtherText] = useState("");
@@ -40,9 +43,18 @@ export default function TopupRoute() {
 
   const load = useCallback(async () => {
     setLoadError(null);
-    // Số dư chỉ để hiển thị, lỗi thì bỏ dòng đó
-    api.getPassengerHome().then(setHome, () => undefined);
+    // Số dư của mình chỉ để hiển thị, lỗi thì bỏ dòng đó. Nạp hộ thì không hiện số dư của mình.
+    if (!cardId) api.getPassengerHome().then(setHome, () => undefined);
     try {
+      if (cardId) {
+        // Phải biết đang nạp cho ai thì mới cho bấm nạp
+        const found = (await api.listPassengerCards()).managed.find((c) => c.id === cardId);
+        if (!found) {
+          setLoadError({ message: "Bạn không còn quản lý thẻ này.", isOffline: false });
+          return;
+        }
+        setCard(found);
+      }
       const opt = await api.getTopupOptions();
       setOptions(opt);
       setPicked(opt.suggested_amounts[1] ?? opt.suggested_amounts[0] ?? "other");
@@ -50,7 +62,7 @@ export default function TopupRoute() {
     } catch (err) {
       setLoadError(formatApiError(err));
     }
-  }, [api]);
+  }, [api, cardId]);
 
   useEffect(() => {
     void load();
@@ -66,13 +78,18 @@ export default function TopupRoute() {
     }
     setError(undefined);
     try {
-      const order = await api.createTopupOrder({ amount, gateway }, topupKeys.keyFor(amount, gateway));
-      topupKeys.done(amount, gateway);
+      const order = await api.createTopupOrder(
+        { amount, gateway, card_id: cardId },
+        topupKeys.keyFor(amount, gateway, cardId),
+      );
+      topupKeys.done(amount, gateway, cardId);
       // Đã rời màn thì không kéo người dùng sang màn chờ
-      if (mounted.current) router.replace(`/topup/${order.id}`);
+      if (mounted.current) {
+        router.replace({ pathname: "/topup/[orderId]", params: cardId ? { orderId: order.id, cardId } : { orderId: order.id } });
+      }
     } catch (err) {
       const info = formatApiError(err);
-      if (info.code === "IDEMPOTENCY_KEY_REUSED") topupKeys.done(amount, gateway);
+      if (info.code === "IDEMPOTENCY_KEY_REUSED") topupKeys.done(amount, gateway, cardId);
       setError(info.isOffline ? "Không có mạng. Bấm lại khi có mạng, bạn sẽ không bị tạo lệnh hai lần." : info.message);
     }
   });
@@ -82,7 +99,23 @@ export default function TopupRoute() {
   const header = (
     <>
       <Header title="Nạp tiền" onBack={() => router.back()} />
-      {home ? (
+      {card ? (
+        <>
+          <View style={styles.target}>
+            <Txt weight="bold" color={colors.trangNga}>
+              Nạp cho {card.owner_name ?? "người thân"} · thẻ số cuối {card.uid.slice(-4)}
+            </Txt>
+          </View>
+          {typeof card.balance === "number" ? (
+            <View style={styles.balance}>
+              <Txt color={colors.trangNga}>Số dư của thẻ</Txt>
+              <Txt weight="number" size={36} color={colors.vangDong}>
+                {formatMoney(card.balance)}
+              </Txt>
+            </View>
+          ) : null}
+        </>
+      ) : home ? (
         <View style={styles.balance}>
           <Txt color={colors.trangNga}>Số dư</Txt>
           <Txt weight="number" size={36} color={colors.vangDong}>
@@ -93,7 +126,7 @@ export default function TopupRoute() {
     </>
   );
 
-  if (!options) {
+  if (!options || (cardId && !card)) {
     return (
       <SheetScreen header={header}>
         {loadError ? (
@@ -157,7 +190,7 @@ export default function TopupRoute() {
         </View>
       ) : null}
       <Txt size={14} color={colors.chuPhu} style={styles.hint}>
-        {hintFor(home, options.min_amount)}
+        {hintFor(home, card, options.min_amount)}
       </Txt>
 
       <Txt size={15} color={colors.chuPhu} style={styles.section}>
@@ -191,6 +224,7 @@ export default function TopupRoute() {
 }
 
 const styles = StyleSheet.create({
+  target: { paddingHorizontal: 22, paddingBottom: 8 },
   balance: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingHorizontal: 22, paddingBottom: 14 },
   grid: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", rowGap: 10, marginTop: 12 },
   chip: {

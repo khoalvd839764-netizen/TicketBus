@@ -57,7 +57,7 @@ export function FaresPoliciesPage() {
   // AB2 state
   const [fareValue, setFareValue] = useState("");
   // AB3 state
-  const [policyKey, setPolicyKey] = useState("STUDENT_DISCOUNT_PERCENT");
+  const [policyKey, setPolicyKey] = useState("STUDENT_PERCENT");
   const [policyValue, setPolicyValue] = useState("");
   // AB26 state
   const [capKey, setCapKey] = useState("CAP_DAY_RIDES");
@@ -330,7 +330,7 @@ export function FaresPoliciesPage() {
               <div style={{ display: "flex", justifyContent: "space-between" }}>
                 <span>Giảm HSSV</span>
                 <strong className="tb-num" style={{ color: "var(--mau-vang-dong)" }}>
-                  {policyMap.STUDENT_DISCOUNT_PERCENT ?? 50}%
+                  {policyMap.STUDENT_PERCENT ?? 50}%
                 </strong>
               </div>
             </div>

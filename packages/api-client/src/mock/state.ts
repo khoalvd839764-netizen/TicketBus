@@ -409,7 +409,7 @@ export function createState() {
     scanAccounts: new Map<string, string>(),
     shiftCounts: new Map<string, Record<string, number>>(),
     trips: new Map<string, { shiftId: string; direction: "OUT" | "BACK"; started_at: string; ended: boolean }>(),
-    topups: new Map<string, { order: TopupOrder; userId: string }>(),
+    topups: new Map<string, { order: TopupOrder; userId: string; createdBy?: string }>(),
     topupKeys: new Map<string, { orderId: string; body: string }>(),
     topupOutcome: "SUCCEEDED" as "SUCCEEDED" | "FAILED" | "HOLD",
     cards,

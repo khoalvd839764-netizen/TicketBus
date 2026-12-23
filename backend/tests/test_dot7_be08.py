@@ -2,8 +2,13 @@
 from __future__ import annotations
 
 import concurrent.futures
+import os
+import subprocess
+import sys
 import uuid
 from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
+from urllib.parse import quote_plus
 
 import pytest
 from fastapi.testclient import TestClient
@@ -21,6 +26,14 @@ pytestmark = pytest.mark.usefixtures("db_ready")
 
 @pytest.fixture(scope="module")
 def db_ready():
+    # File chạy riêng vẫn cần tuyến 150, nhóm giá và máy POS: nạp bằng chính script seed (chạy lại được)
+    password = quote_plus(os.environ["DB_MIGRATE_PASSWORD"])
+    host, port, name = os.getenv("DB_HOST", "127.0.0.1"), os.getenv("DB_PORT", "5432"), os.getenv("DB_NAME", "ticketbus")
+    env = {**os.environ, "DB_MIGRATE_URL": f"postgresql+psycopg://tb_migrate:{password}@{host}:{port}/{name}"}
+    here = Path(__file__).resolve()
+    # Trong container: /app/db; trên máy: gốc repo
+    seed = next(p / "db/seed/seed_m1.py" for p in here.parents[1:3] if (p / "db/seed/seed_m1.py").exists())
+    subprocess.run([sys.executable, str(seed)], env=env, check=True, capture_output=True)
     with get_app_engine().connect() as conn:
         conn.execute(text("SELECT 1 FROM change_requests LIMIT 0"))
         conn.execute(text("SELECT 1 FROM complaints LIMIT 0"))
@@ -373,7 +386,6 @@ def test_a7_a8_a9_complaint_refund_threshold_debt_and_no_double_refund():
         pax = _create_user(conn, f"0943{str(uuid.uuid4().int)[:6]}", "Pax Comp", "PASSENGER")
         wid = _create_wallet(conn, pax, initial_topup=200000, debt=4000)
         sc1 = _create_boarded_ride(conn, pax, wid, route_ref="150", fare=15000, age_days=1)
-        sc2 = _create_boarded_ride(conn, pax, wid, route_ref="150", fare=15000, age_days=2)
 
     center_scope = _session_scope(center, "MANAGER:CENTER")
     admin_scope = _session_scope(admin, "ADMIN")
@@ -436,6 +448,9 @@ def test_a7_a8_a9_complaint_refund_threshold_debt_and_no_double_refund():
             ),
             {"id": uuid.uuid4(), "wid": wid, "ikey": f"t7-prior-ref-{wid}"},
         )
+    # Tạo lượt thứ hai SAU bước tính lại cước, để giá còn hoàn được không tùy thứ trong tuần lúc chạy
+    with engine.begin() as conn:
+        sc2 = _create_boarded_ride(conn, pax, wid, route_ref="150", fare=15000, age_days=2)
     with Session(engine) as db:
         comp2 = Be08Service(db).create_passenger_complaint(
             pax_scope, scan_ids=[sc2], reason="WRONG_FARE", description="Sai giá lần 2"

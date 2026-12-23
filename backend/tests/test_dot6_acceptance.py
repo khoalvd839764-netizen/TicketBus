@@ -25,6 +25,12 @@ from test_dot6_fixes import (
 client = TestClient(app, raise_server_exceptions=False)
 
 
+@pytest.fixture(autouse=True)
+def _no_off_peak(monkeypatch):
+    """Các ca ở đây không kiểm giờ thấp điểm: bỏ khung giờ của dữ liệu mẫu để kết quả không tùy giờ chạy."""
+    monkeypatch.setattr(FareWalletRepository, "get_off_peak_percent_at", lambda self, day, local_time: 0)
+
+
 # ---------- Helpers ----------
 def _envelope(ctx: dict, event: dict) -> dict:
     ctx["seq"] += 1

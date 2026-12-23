@@ -13,6 +13,7 @@ import { useAsyncAction } from "../features/auth/useAsyncAction";
 import { errorText } from "../features/errors";
 import { formatDayTime } from "../features/format";
 import { useResource } from "../features/list/useResource";
+import { reenabledMethods, routeFieldText } from "../features/routes/routeChange";
 import { summarizeChangeTitle } from "./ChangeRequestsPage";
 
 export interface ChangeRequestDetailPageProps {
@@ -122,6 +123,15 @@ function buildComparisonRows(item: ChangeRequestItem): Array<{ label: string; be
     ];
   }
 
+  if (item.kind === "ROUTE") {
+    // Trường không có trong `after` là giữ nguyên, không liệt kê
+    return Object.keys(a).map((k) => {
+      const before = routeFieldText(k, b[k]);
+      const after = routeFieldText(k, a[k]);
+      return { label: k === "exit_methods_suspended" ? "Tắt khẩn cấp" : k === "name" ? "Tên tuyến" : k, before, after, diff: before === after ? "Không đổi" : "Thay đổi" };
+    });
+  }
+
   const keys = Array.from(new Set([...Object.keys(b), ...Object.keys(a)]));
   return keys
     .filter((k) => k !== "subsidized")
@@ -159,6 +169,7 @@ export function ChangeRequestDetailPage({ requestId, onNavigate }: ChangeRequest
 
   const item = res.data;
   const rows = buildComparisonRows(item);
+  const reenabled = item.kind === "ROUTE" ? reenabledMethods(item.before, item.after) : [];
   const effLabel = formatDateVn(item.effective_from);
 
   async function onApprove() {
@@ -215,6 +226,15 @@ export function ChangeRequestDetailPage({ requestId, onNavigate }: ChangeRequest
       {msg ? (
         <div style={{ marginBottom: 16 }}>
           <AlertBanner tone={msg.tone === "ok" ? "ok" : "error"}>{msg.text}</AlertBanner>
+        </div>
+      ) : null}
+
+      {reenabled.length > 0 && (item.status === "PENDING" || item.status === "DRAFT" || item.status === "APPROVED") ? (
+        <div style={{ marginBottom: 16 }}>
+          <AlertBanner tone="error">
+            {item.status === "APPROVED" ? "Yêu cầu này đã bật lại" : "Duyệt yêu cầu này sẽ bật lại"} cách xác nhận xuống
+            đang bị tắt khẩn cấp: {reenabled.join(", ")}. Có hiệu lực ngay khi duyệt, không chờ ngày hiệu lực.
+          </AlertBanner>
         </div>
       ) : null}
 

@@ -93,6 +93,8 @@ Quy tắc chính:
 | POST | `/api/v1/passenger/child-passes/{id}/rotate` | `PASSENGER` | N3 | `NOT_FOUND`, `CHILD_PASS_EXPIRED` |
 | GET | `/api/v1/passenger/notifications` | `PASSENGER` | N6 | — |
 | POST | `/api/v1/passenger/notifications/{id}/read` | `PASSENGER` | N6 | `NOT_FOUND` |
+| GET | `/api/v1/staff/notifications` | `CREW`, `CASHIER` (phiên `staff`) | App Nhân viên | `FORBIDDEN` |
+| POST | `/api/v1/staff/notifications/{id}/read` | `CREW`, `CASHIER` (phiên `staff`) | App Nhân viên | `FORBIDDEN`, `NOT_FOUND` |
 | GET | `/api/v1/passenger/complaints` | `PASSENGER` | L3, N7 | — |
 | POST | `/api/v1/passenger/complaints` | `PASSENGER` | L3 | `VALIDATION_ERROR`, `NOT_FOUND` |
 | GET | `/api/v1/admin/concession-applications` | `MANAGER:CENTER`, `ADMIN` | FE09 | — |
@@ -106,6 +108,7 @@ Quy tắc chính:
 - `POST /api/v1/pos/events/sync`: mở rộng hỗ trợ `method = COMPANION` (`companion_of_id`) và `method = CHILD_QR` (`child_pass_id`). Chống khai khống theo `cccd_hash` / `child_pass_id` xuất hiện trên 2 xe cùng lúc và kiểm vượt `CHILD_DAILY_LIMIT`.
   - Kết quả Đỏ mới: `PARENT_SCAN_NOT_FOUND`, `COMPANION_LIMIT_EXCEEDED`, `CHILD_QR_INVALID`, `CHILD_QR_EXPIRED`, `CHILD_QR_LOCKED`, `CHILD_QR_DISABLED`, `CHILD_DAILY_LIMIT`; quét lại cùng mã trẻ em trong chuyến trả `YELLOW` `ALREADY_SCANNED`.
 - Nhắc hết hạn HSSV và mã trẻ em (`STUDENT_EXPIRE`, `CHILD_EXPIRE`) được tạo khi khách mở Trang chủ hoặc danh sách thông báo.
+- Thông báo thay đổi tuyến, giá ([quy tắc](../04-functions/change-approval.md)): `kind` `ROUTE_CHANGE` | `FARE_CHANGE`; `data`: `change_request_id`, `phase` (`APPROVED` | `EFFECTIVE`), `effective_from`, `audience` (`PASSENGER` | `STAFF`). Đường dẫn `/passenger/*` không trả dòng `audience = STAFF`.
 - Loại cờ nghi vấn mới: `CHILD_OVER_LIMIT` (`target_type` `CHILD_PASS` hoặc `USER`), `MANUAL_HIGH` theo tỷ lệ (`evidence.reason = "HIGH_RATIO"`, `total_scans`, `manual_scans`, `cccd_scans`, `percent`, `min_scans`, `max_percent`).
 
 ---
@@ -119,12 +122,12 @@ Hợp đồng khung để FE09, FE10, BE08–BE10 dùng chung:
 | --- | --- | --- | --- | --- |
 | GET | `/api/v1/admin/change-requests` | `MANAGER:CENTER`, `ADMIN` | AA2, AB1–AB3, AB10, AB26, AB27 | — |
 | GET | `/api/v1/admin/change-requests/meta` | `MANAGER:CENTER`, `ADMIN` | AB1–AB3, AB10, AB26, AB27 | — |
-| POST | `/api/v1/admin/change-requests` | `MANAGER:CENTER` | AB2, AB3, AB10, AB26, AB27 | `VALIDATION_ERROR`, `DECISION_NO_REQUIRED`, `EFFECTIVE_DATE_INVALID`, `WEEK_CAP_MONDAY_ONLY`, `PENDING_CHANGE_EXISTS` |
-| PUT | `/api/v1/admin/change-requests/{id}` | `MANAGER:CENTER` (chỉ `DRAFT`, người soạn) | AB2, AB3, AB10, AB26, AB27 | `NOT_FOUND`, `INVALID_STATUS`, `FORBIDDEN` |
-| POST | `/api/v1/admin/change-requests/{id}/submit` | `MANAGER:CENTER` (chỉ `DRAFT`, người soạn) | AB2, AB3, AB10, AB26, AB27 | `NOT_FOUND`, `INVALID_STATUS`, `PENDING_CHANGE_EXISTS`, `EFFECTIVE_DATE_INVALID`, `WEEK_CAP_MONDAY_ONLY`, `DECISION_NO_REQUIRED` |
+| POST | `/api/v1/admin/change-requests` | `MANAGER:CENTER` | AB2, AB3, AB10, AB26, AB27 | `VALIDATION_ERROR`, `DECISION_NO_REQUIRED`, `EFFECTIVE_DATE_INVALID`, `WEEK_CAP_MONDAY_ONLY`, `PENDING_CHANGE_EXISTS`, `SCHEDULED_CHANGE_EXISTS`, `NOT_FOUND` |
+| PUT | `/api/v1/admin/change-requests/{id}` | `MANAGER:CENTER` (chỉ `DRAFT`, người soạn) | AB2, AB3, AB10, AB26, AB27 | `NOT_FOUND`, `INVALID_STATUS`, `FORBIDDEN`, `VALIDATION_ERROR` |
+| POST | `/api/v1/admin/change-requests/{id}/submit` | `MANAGER:CENTER` (chỉ `DRAFT`, người soạn) | AB2, AB3, AB10, AB26, AB27 | `NOT_FOUND`, `INVALID_STATUS`, `PENDING_CHANGE_EXISTS`, `EFFECTIVE_DATE_INVALID`, `WEEK_CAP_MONDAY_ONLY`, `DECISION_NO_REQUIRED`, `VALIDATION_ERROR`, `SCHEDULED_CHANGE_EXISTS` |
 | POST | `/api/v1/admin/change-requests/{id}/cancel` | `MANAGER:CENTER` (chỉ `DRAFT`/`PENDING`, người soạn) | AB2, AB3, AB10, AB26, AB27 | `NOT_FOUND`, `INVALID_STATUS`, `FORBIDDEN` |
 | GET | `/api/v1/admin/change-requests/{id}` | `MANAGER:CENTER`, `ADMIN` | AA3, AA9, AA10 | `NOT_FOUND` |
-| POST | `/api/v1/admin/change-requests/{id}/approve` | `ADMIN` (`reviewed_by != created_by`) | AA3, AA9, AA10 | `NOT_FOUND`, `SELF_APPROVAL_FORBIDDEN`, `INVALID_STATUS`, `EFFECTIVE_DATE_EXPIRED`, `SOURCE_CHANGED`, `CONCURRENT_MODIFICATION` |
+| POST | `/api/v1/admin/change-requests/{id}/approve` | `ADMIN` (`reviewed_by != created_by`) | AA3, AA9, AA10 | `NOT_FOUND`, `SELF_APPROVAL_FORBIDDEN`, `INVALID_STATUS`, `EFFECTIVE_DATE_EXPIRED`, `SOURCE_CHANGED`, `SCHEDULED_CHANGE_EXISTS`, `VALIDATION_ERROR`, `CONCURRENT_MODIFICATION` |
 | POST | `/api/v1/admin/change-requests/{id}/reject` | `ADMIN` (bắt buộc `reject_reason`) | AA3, AA9, AA10 | `NOT_FOUND`, `SELF_APPROVAL_FORBIDDEN`, `INVALID_STATUS`, `VALIDATION_ERROR` |
 | GET | `/api/v1/admin/audit-logs` | `ADMIN`, `MANAGER:CENTER` | AA8, AA15–AA17 | — |
 | GET | `/api/v1/admin/complaints` | `MANAGER:CENTER`, `ADMIN` | AC9, AC15, AC16 | — |
@@ -140,7 +143,9 @@ Quy tắc `BE08`:
   - `FARE` với `target_key` thuộc nhóm giá/tuyến có `subsidized = true` bắt buộc `decision_no` khác rỗng.
   - `POLICY` có `CAP_WEEK_RIDES` hoặc `CAP_WEEK_ENABLED`: `effective_from` bắt buộc là thứ Hai (`weekday == 0`).
   - `effective_from` của `FARE`/`POLICY`/`ROUTE` phải là ngày tương lai (`> today` theo `Asia/Ho_Chi_Minh`).
-  - `submit = true` tạo thẳng `PENDING`, chặn nếu đã có yêu cầu `PENDING` trùng `target_key` (unique index DB + trả `409 PENDING_CHANGE_EXISTS`).
+  - `submit = true` tạo thẳng `PENDING`, chặn nếu đã có yêu cầu `PENDING` sửa chung một mục (`policies:batch` tính theo từng khóa; trả `409 PENDING_CHANGE_EXISTS`).
+  - `after` và `target_key` được kiểm ngay khi soạn, sửa, gửi (`422 VALIDATION_ERROR`).
+  - Mục đã có bản lên lịch từ ngày `>= effective_from`: `409 SCHEDULED_CHANGE_EXISTS`, kiểm khi gửi và khi duyệt.
 - `POST .../approve`: khóa dòng `FOR UPDATE`, kiểm `status = 'PENDING'`, `reviewed_by != created_by`, chưa quá ngày hiệu lực (`effective_from > today`), so sánh `before` hiện hành với `before` đã chụp (khác thì `409 SOURCE_CHANGED`), rồi ghi bản mới `valid_from = effective_from` và đóng `valid_to = effective_from - 1 ngày` của bản cũ trong **cùng một giao dịch**; ghi `AuditLogs`.
   - Với `REFUND`: khóa ví khách trước (`FOR UPDATE`), kiểm còn được hoàn từ `v_ride_fares` (`fare - complaint_refunded`), ghi bút toán `COMPLAINT_REFUND` idempotent (`complaint:{complaint_id}:scan:{scan_id}`, trừ nợ trước), cập nhật `complaints.status = 'ACCEPTED'`, gửi thông báo khách.
 - `PUT /api/v1/admin/routes/{route_id}/exit-suspend`: thân `{ suspended: ("APP" | "READER")[], reason }`. Quản lý Trung tâm chỉ được **tắt** thêm (không tự bật lại cách đang bị tắt); bật lại phải đi qua `ChangeRequests` `ROUTE`. Ghi `AuditLogs`.
@@ -151,7 +156,7 @@ Quy tắc `BE08`:
   - `ACCEPTED`: khóa ví khách (`FOR UPDATE`) để hai yêu cầu đồng thời không lách ngưỡng `REFUND_APPROVAL_LIMIT`; kiểm `0 < refund_amount <= tổng (v_ride_fares.fare - v_ride_fares.complaint_refunded)`; tính tổng `COMPLAINT_REFUND` + các `ChangeRequests` `REFUND` đang `PENDING` trong 30 ngày qua:
     - Nếu tổng sau khi cộng lần này `<= REFUND_APPROVAL_LIMIT`: ghi bút toán `COMPLAINT_REFUND` (trừ nợ trước, idempotent theo từng lượt), cập nhật `ACCEPTED`, gửi thông báo.
     - Nếu vượt ngưỡng: **chưa ghi sổ cái**, đặt `WAITING_ADMIN`, tạo `ChangeRequests` (`kind = 'REFUND'`, `status = 'PENDING'`, `complaint_id`). Admin duyệt mới ghi sổ cái.
-- `GET /api/v1/admin/audit-logs`: lọc theo `entity`, `actor_id`, `from`, `to`, phân trang cursor/limit; tự động che các trường nhạy cảm (`password`, `password_hash`, `token`, `secret`, `hmac_key`, `otp`, `code_hash`, `private_key`, `cccd_number`).
+- `GET /api/v1/admin/audit-logs`: lọc theo `entity`, `actor_id`, `from`, `to`, phân trang cursor/limit (cursor là chuỗi mờ, sai dạng trả `422`; áp cho cả danh sách yêu cầu thay đổi và khiếu nại); tự động che các trường nhạy cảm (`password`, `password_hash`, `token`, `secret`, `hmac_key`, `otp`, `code_hash`, `private_key`, `cccd_number`).
 
 ### Lịch chạy, điều độ, hỗ trợ, độ đông (`BE09`)
 - `GET /api/v1/admin/timetables?route_id=` & `POST /api/v1/admin/timetables`
@@ -195,4 +200,5 @@ Quy tắc `BE08`:
 - `GET /api/v1/staff/payroll?month=YYYY-MM`
 - `GET /api/v1/staff/absences` & `POST /api/v1/staff/absences`
 - `GET /api/v1/staff/support-tickets` & `POST /api/v1/staff/support-tickets`
-- `GET /api/v1/staff/notifications`
+- `GET /api/v1/staff/notifications`: đã có, hợp đồng ở bảng mục 3.
+- Token `client = staff` gọi ngoài `/api/v1/staff/*` trả `403 FORBIDDEN`.

@@ -8,7 +8,7 @@ import type {
   ResolveComplaintPayload,
   UpdateChangeRequestPayload,
 } from "../../types/be08";
-import { fail, type Endpoint } from "../core";
+import { created, fail, type Endpoint } from "../core";
 
 const mockMeta: ChangeRequestMeta = {
   today: "2026-12-23",
@@ -27,9 +27,8 @@ const mockMeta: ChangeRequestMeta = {
     },
   ],
   policies: [
-    { key: "OFF_PEAK_PERCENT", value: "20", valid_from: "2026-01-01" },
-    { key: "STUDENT_DISCOUNT_PERCENT", value: "50", valid_from: "2026-01-01" },
-    { key: "ELDERLY_FLAT_FARE", value: "3000", valid_from: "2026-01-01" },
+    { key: "STUDENT_PERCENT", value: "50", valid_from: "2026-01-01" },
+    { key: "ELDERLY_FARE", value: "0", valid_from: "2026-01-01" },
     { key: "ELDERLY_MIN_AGE", value: "60", valid_from: "2026-01-01" },
     { key: "INFANT_MAX_AGE", value: "6", valid_from: "2026-01-01" },
     { key: "CHILD_MAX_AGE", value: "16", valid_from: "2026-01-01" },
@@ -233,7 +232,7 @@ export const be08Endpoints: Endpoint[] = [
     method: "GET",
     pattern: "/api/v1/admin/change-requests/meta",
     roles: ["ADMIN", "MANAGER:CENTER"],
-    handle: () => ({ status: 200, body: mockMeta }),
+    handle: () => mockMeta,
   },
   {
     method: "GET",
@@ -245,7 +244,7 @@ export const be08Endpoints: Endpoint[] = [
       const items = mockChangeRequests.filter(
         (r) => (!st || r.status === st) && (!kind || r.kind === kind),
       );
-      return { status: 200, body: { items, next_cursor: null } };
+      return { items, next_cursor: null };
     },
   },
   {
@@ -266,7 +265,11 @@ export const be08Endpoints: Endpoint[] = [
         complaint_id: null,
         company_id: b.company_id ?? null,
         target_key: b.target_key,
-        before: null,
+        // Đủ để màn duyệt cho thấy việc bật lại cờ tắt khẩn cấp
+        before:
+          b.kind === "ROUTE"
+            ? { exit_methods_suspended: mockMeta.routes.find((r) => `route:${r.id}` === b.target_key)?.exit_methods_suspended ?? null }
+            : null,
         after: b.after,
         reason: b.reason,
         decision_no: b.decision_no ?? null,
@@ -282,7 +285,7 @@ export const be08Endpoints: Endpoint[] = [
         affected_routes: [],
       };
       mockChangeRequests.unshift(item);
-      return { status: 201, body: item };
+      return created(item);
     },
   },
   {
@@ -292,7 +295,7 @@ export const be08Endpoints: Endpoint[] = [
     handle: ({ params }) => {
       const item = mockChangeRequests.find((r) => r.id === params.id);
       if (!item) fail(404, "NOT_FOUND", "Không tìm thấy yêu cầu thay đổi.");
-      return { status: 200, body: item };
+      return item;
     },
   },
   {
@@ -308,7 +311,7 @@ export const be08Endpoints: Endpoint[] = [
       if (b.reason) item.reason = b.reason;
       if (b.decision_no !== undefined) item.decision_no = b.decision_no;
       if (b.effective_from !== undefined) item.effective_from = b.effective_from;
-      return { status: 200, body: item };
+      return item;
     },
   },
   {
@@ -319,7 +322,7 @@ export const be08Endpoints: Endpoint[] = [
       const item = mockChangeRequests.find((r) => r.id === params.id);
       if (!item) fail(404, "NOT_FOUND", "Không tìm thấy yêu cầu thay đổi.");
       item.status = "PENDING";
-      return { status: 200, body: item };
+      return item;
     },
   },
   {
@@ -330,7 +333,7 @@ export const be08Endpoints: Endpoint[] = [
       const item = mockChangeRequests.find((r) => r.id === params.id);
       if (!item) fail(404, "NOT_FOUND", "Không tìm thấy yêu cầu thay đổi.");
       item.status = "CANCELLED";
-      return { status: 200, body: item };
+      return item;
     },
   },
   {
@@ -344,11 +347,16 @@ export const be08Endpoints: Endpoint[] = [
         fail(403, "SELF_APPROVAL_FORBIDDEN", "Người duyệt phải khác người soạn.");
       }
       if (item.status !== "PENDING") fail(409, "INVALID_STATUS", "Yêu cầu không ở trạng thái chờ duyệt.");
+      // Như server: cờ tắt khẩn cấp đổi ngay khi duyệt, và chỉ khi yêu cầu có gửi
+      const route = mockMeta.routes.find((r) => `route:${r.id}` === item.target_key);
+      if (route && item.after && "exit_methods_suspended" in item.after) {
+        route.exit_methods_suspended = String(item.after.exit_methods_suspended || "") || null;
+      }
       item.status = "APPROVED";
       item.reviewed_by = auth.user.id;
       item.reviewed_by_name = auth.user.full_name;
       item.reviewed_at = new Date().toISOString();
-      return { status: 200, body: item };
+      return item;
     },
   },
   {
@@ -368,7 +376,7 @@ export const be08Endpoints: Endpoint[] = [
       item.reviewed_by = auth.user.id;
       item.reviewed_by_name = auth.user.full_name;
       item.reviewed_at = new Date().toISOString();
-      return { status: 200, body: item };
+      return item;
     },
   },
   {
@@ -380,7 +388,7 @@ export const be08Endpoints: Endpoint[] = [
       if (!route) fail(404, "NOT_FOUND", "Không tìm thấy tuyến.");
       const susp = ((body as { suspended?: string[] }).suspended ?? []).join(",") || null;
       route.exit_methods_suspended = susp;
-      return { status: 200, body: { route_id: route.id, ref: route.ref, name: route.name, exit_methods_suspended: susp } };
+      return { route_id: route.id, ref: route.ref, name: route.name, exit_methods_suspended: susp };
     },
   },
   {
@@ -391,7 +399,7 @@ export const be08Endpoints: Endpoint[] = [
       const ent = query.get("entity");
       const allowed = ent ? ent.split(",").map((x) => x.trim().toUpperCase()) : null;
       const items = mockAuditLogs.filter((l) => !allowed || allowed.includes(l.entity.toUpperCase()));
-      return { status: 200, body: { items, next_cursor: null } };
+      return { items, next_cursor: null };
     },
   },
   {
@@ -401,7 +409,7 @@ export const be08Endpoints: Endpoint[] = [
     handle: ({ query }) => {
       const st = query.get("status");
       const items = mockAdminComplaints.filter((c) => !st || c.status === st).map(summarizeComplaint);
-      return { status: 200, body: { items, next_cursor: null } };
+      return { items, next_cursor: null };
     },
   },
   {
@@ -411,7 +419,7 @@ export const be08Endpoints: Endpoint[] = [
     handle: ({ params }) => {
       const c = mockAdminComplaints.find((x) => x.id === params.id);
       if (!c) fail(404, "NOT_FOUND", "Không tìm thấy khiếu nại.");
-      return { status: 200, body: c };
+      return c;
     },
   },
   {
@@ -465,7 +473,7 @@ export const be08Endpoints: Endpoint[] = [
       }
       c.handled_by = auth.user.id;
       c.handled_by_name = auth.user.full_name;
-      return { status: 200, body: c };
+      return c;
     },
   },
 ];

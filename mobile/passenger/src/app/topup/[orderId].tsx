@@ -15,7 +15,7 @@ const POLL_MAX_MS = 8000;
 
 /** K2 · Chờ kết quả nạp: hỏi lại theo mã lệnh tới khi cổng trả lời. */
 export default function TopupOrderRoute() {
-  const { orderId } = useLocalSearchParams<{ orderId: string }>();
+  const { orderId, cardId } = useLocalSearchParams<{ orderId: string; cardId?: string }>();
   const router = useRouter();
   const { api, session } = usePassengerApi();
   const [order, setOrder] = useState<TopupOrder | null>(null);
@@ -84,7 +84,7 @@ export default function TopupOrderRoute() {
   const name = gatewayName(order.gateway);
   const view = {
     PENDING: { title: "Đang xử lý", inGlass: `Đang chờ ${name} xác nhận`, text: "Không cần nạp lại. Bạn có thể thoát màn này, số dư tự cập nhật khi có kết quả." },
-    SUCCEEDED: { title: "Nạp thành công", inGlass: `${name} đã xác nhận`, text: "Tiền đã vào ví. Nếu đang nợ, nợ được trừ trước." },
+    SUCCEEDED: { title: "Nạp thành công", inGlass: `${name} đã xác nhận`, text: cardId ? "Tiền đã vào ví của người thân. Nếu đang nợ, nợ được trừ trước." : "Tiền đã vào ví. Nếu đang nợ, nợ được trừ trước." },
     FAILED: { title: "Nạp không thành công", inGlass: `${name} báo thất bại`, text: "Ví không được cộng tiền. Bạn có thể nạp lại." },
   }[order.status];
 
@@ -114,7 +114,7 @@ export default function TopupOrderRoute() {
       footer={
         order.status === "FAILED" ? (
           <>
-            <Button label="Nạp lại" onPress={() => router.replace("/topup")} />
+            <Button label="Nạp lại" onPress={() => router.replace(cardId ? { pathname: "/topup", params: { cardId } } : "/topup")} />
             <Button label="Về trang chủ" variant="outline" onPress={goHome} />
           </>
         ) : (

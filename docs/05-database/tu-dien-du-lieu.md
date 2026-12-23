@@ -2,7 +2,7 @@
 
 Sinh từ [ERD](../diagrams/erd/erd.md) bằng `python3 docs/src/build_tu_dien.py`; không sửa tay. Sai kiểu, khóa, ghi chú thì sửa ERD; sai ý nghĩa thì sửa trong script.
 
-53 bảng, 493 cột. PK: khóa chính (nhiều cột PK là khóa ghép). FK: khóa ngoại. UK: không trùng. Cột "Trống": có được để trống không.
+53 bảng, 496 cột. PK: khóa chính (nhiều cột PK là khóa ghép). FK: khóa ngoại. UK: không trùng. Cột "Trống": có được để trống không.
 
 ## Đơn vị, người, thiết bị (`identity`)
 
@@ -190,6 +190,7 @@ Nhóm giá, cách tính, cách xác nhận xuống của tuyến theo từng th�
 | `fare_group_id` | uuid | FK → `FareGroups` | không | Nhóm giá |
 | `fare_mode` | text |  | không | FLAT, STOP_COUNT |
 | `exit_methods` | text |  | có | tập con của APP, READER; NONE = tắt hết; rỗng = theo mặc định |
+| `name` | text |  | không | Tên. tên tuyến mới từ valid_from; rỗng = không đổi tên |
 | `valid_from` | date |  | không | Ngày bắt đầu hiệu lực |
 | `valid_to` | date |  | có | Ngày hết hiệu lực; rỗng = chưa có hạn |
 
@@ -799,6 +800,8 @@ Thay đổi chờ Admin duyệt.
 | `reject_reason` | text |  | có | Lý do từ chối |
 | `created_at` | timestamptz |  | không | Lúc tạo |
 | `reviewed_at` | timestamptz |  | có | Lúc duyệt hoặc từ chối |
+| `notice` | jsonb |  | không | nội dung thông báo để nhắc vào ngày hiệu lực |
+| `reminded_at` | timestamptz |  | không | đã nhắc; mỗi yêu cầu một lần |
 
 ### `AuditLogs`
 Nhật ký thao tác, chỉ thêm.

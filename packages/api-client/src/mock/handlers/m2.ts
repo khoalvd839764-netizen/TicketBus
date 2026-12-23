@@ -1,5 +1,6 @@
 import { fail, type Endpoint } from "../core";
 import { getRouteDetail } from "../routes";
+import { walletOf } from "../state";
 import type {
   ActiveTrip,
   ChildPass,
@@ -21,7 +22,7 @@ const mockOwnedCards: PassengerCard[] = [
     uid: "TB-NFC-001042",
     card_type: "STANDARD",
     status: "ACTIVE",
-    owner_user_id: "user-passenger-1",
+    owner_user_id: "user-pax-ok",
     managed_by_user_id: null,
     deposit_amount: 20000,
     expiry_date: "2029-12-31",
@@ -30,14 +31,15 @@ const mockOwnedCards: PassengerCard[] = [
   },
 ];
 
-const mockManagedCards: PassengerCard[] = [
+export const mockManagedCards: PassengerCard[] = [
   {
     id: "card-mgd-1",
     uid: "TB-NFC-008819",
     card_type: "CONCESSION",
     status: "ACTIVE",
     owner_user_id: "user-relative-1",
-    managed_by_user_id: "user-passenger-1",
+    owner_name: "Người thân (mẫu)",
+    managed_by_user_id: "user-pax-ok",
     deposit_amount: 20000,
     expiry_date: "2027-09-30",
     issued_at: "2026-09-01T02:00:00Z",
@@ -68,6 +70,27 @@ const mockNotifications: PassengerNotification[] = [
     created_at: new Date().toISOString(),
     read_at: null,
   },
+  {
+    id: "notif-2",
+    kind: "FARE_CHANGE",
+    title: "Thay đổi giá vé",
+    body: "Tuyến 150: giá vé đổi từ 7.000đ thành 8.000đ từ 01/01/2027.",
+    data: { audience: "PASSENGER", phase: "APPROVED", effective_from: "2027-01-01" },
+    created_at: new Date().toISOString(),
+    read_at: null,
+  },
+];
+
+const mockStaffNotifications: PassengerNotification[] = [
+  {
+    id: "notif-staff-1",
+    kind: "ROUTE_CHANGE",
+    title: "Thay đổi tuyến 150",
+    body: "Tuyến 150: tên tuyến đổi từ “Bến xe Chợ Lớn - Ngã ba Tân Vạn” thành “Chợ Lớn - Tân Vạn” từ 01/01/2027.",
+    data: { audience: "STAFF", phase: "APPROVED", effective_from: "2027-01-01" },
+    created_at: new Date().toISOString(),
+    read_at: null,
+  },
 ];
 
 const mockActiveTrip: { current: ActiveTrip | null } = {
@@ -80,7 +103,13 @@ export const m2Endpoints: Endpoint[] = [
     method: "GET",
     pattern: "/api/v1/passenger/cards",
     roles: ["PASSENGER"],
-    handle: () => ({ status: 200, body: { owned: mockOwnedCards, managed: mockManagedCards } }),
+    handle: ({ state }) => ({
+      owned: mockOwnedCards,
+      managed: mockManagedCards.map((card) => {
+        const wallet = walletOf(state, card.owner_user_id);
+        return { ...card, balance: wallet.balance, debt_balance: wallet.debt };
+      }),
+    }),
   },
   {
     method: "POST",
@@ -448,6 +477,23 @@ export const m2Endpoints: Endpoint[] = [
     roles: ["PASSENGER"],
     handle: ({ params }) => {
       const n = mockNotifications.find((x) => x.id === params.id);
+      if (!n) fail(404, "NOT_FOUND", "Không tìm thấy thông báo.");
+      n.read_at = new Date().toISOString();
+      return { status: 200, body: n };
+    },
+  },
+  {
+    method: "GET",
+    pattern: "/api/v1/staff/notifications",
+    roles: ["CREW", "CASHIER"],
+    handle: () => ({ status: 200, body: { items: mockStaffNotifications, next_cursor: null } }),
+  },
+  {
+    method: "POST",
+    pattern: "/api/v1/staff/notifications/{id}/read",
+    roles: ["CREW", "CASHIER"],
+    handle: ({ params }) => {
+      const n = mockStaffNotifications.find((x) => x.id === params.id);
       if (!n) fail(404, "NOT_FOUND", "Không tìm thấy thông báo.");
       n.read_at = new Date().toISOString();
       return { status: 200, body: n };

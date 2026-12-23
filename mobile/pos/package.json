@@ -7,7 +7,8 @@
     "start": "expo start",
     "android": "expo run:android",
     "test": "node --require sucrase/register/ts --test src/lib/*.test.ts",
-    "typecheck": "tsc --noEmit -p tsconfig.json"
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "ios": "expo run:ios"
   },
   "dependencies": {
     "@noble/curves": "^1.8.1",
