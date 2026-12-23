@@ -1,6 +1,6 @@
-import React, { useCallback } from "react";
-import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
-import { useRouter } from "expo-router";
+import React, { useCallback, useEffect } from "react";
+import { AppState, Pressable, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
+import { useFocusEffect, useRouter } from "expo-router";
 import { colors } from "@ticketbus/tokens";
 import { Alert, Button, Icon, Txt } from "@ticketbus/ui-mobile";
 import { headerColor, StaffShell } from "../features/common/StaffShell";
@@ -18,6 +18,17 @@ export default function ScheduleScreen() {
   const now = useNow();
   const { api, online, session, weeks, shifts, shiftsUpdatedAt, shiftsLoading, shiftsError, refreshShifts } =
     useStaffApi();
+
+  // Ca có thể vừa bị đổi hoặc giao cho người khác: tải lại khi mở màn và khi quay lại app
+  useFocusEffect(
+    useCallback(() => {
+      void refreshShifts();
+    }, [refreshShifts]),
+  );
+  useEffect(() => {
+    const sub = AppState.addEventListener("change", (state) => state === "active" && void refreshShifts());
+    return () => sub.remove();
+  }, [refreshShifts]);
 
   const view = todayView(shifts, now);
   const featured = view.primary ?? view.next;

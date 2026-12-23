@@ -26,6 +26,7 @@ from app.modules.fare_wallet.domain.fare_engine import (
 from app.modules.pos_ops.domain.hmac_chain import compute_event_hmac_b64
 from qr_helper import make_real_qr
 from sqlalchemy.orm import Session
+from tests.vn_time import shift_start
 
 
 # ---------- Helpers ----------
@@ -431,7 +432,7 @@ def test_be03_full_shift_scan_and_force_close():
 
     # Schedule assignment via AD2 API
     now = datetime.now(timezone.utc)
-    start_at = (now - timedelta(minutes=30)).isoformat()
+    start_at = shift_start(now, timedelta(minutes=30)).isoformat()
     end_at = (now + timedelta(hours=6)).isoformat()
     r_asg = client.post(
         "/api/v1/admin/assignments",

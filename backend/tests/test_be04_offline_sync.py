@@ -13,6 +13,7 @@ from app.core.database import get_app_engine
 from app.main import app
 from app.modules.pos_ops.domain.hmac_chain import compute_event_hmac_b64
 from qr_helper import make_real_qr
+from tests.vn_time import shift_start
 
 
 def _open_crew_pos_shift(client: TestClient, *, company_id: uuid.UUID, route_id: uuid.UUID, plate: str = "51B-400.01"):
@@ -46,7 +47,7 @@ def _open_crew_pos_shift(client: TestClient, *, company_id: uuid.UUID, route_id:
             "vehicle_plate": plate,
             "duty": "ATTENDANT",
             "work_date": now.date().isoformat(),
-            "start_at": (now - timedelta(hours=1)).isoformat(),
+            "start_at": shift_start(now, timedelta(hours=1)).isoformat(),
             "end_at": (now + timedelta(hours=8)).isoformat(),
         },
     )

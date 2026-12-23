@@ -160,14 +160,16 @@ export default function CustomerScreen() {
                   <RouteBadge refCode={t.route_ref ?? "--"} />
                   <View style={{ flex: 1 }}>
                     <Txt weight="bold" size={15} color={colors.muc}>
-                      Lên tại Trạm {t.board_stop_seq ?? "?"}
+                      Lên trạm {t.board_stop_seq ?? "?"}
+                      {t.exit_stop_seq ? `, xuống trạm ${t.exit_stop_seq}` : ", chưa ghi nhận xuống"}
                     </Txt>
                     <Txt size={13} color={colors.chuPhu}>
                       {formatDateTimeVn(t.scanned_at)}
+                      {t.fare_paid < t.fare_charged ? `, thu ${formatVnd(t.fare_charged)} lúc lên` : ""}
                     </Txt>
                   </View>
                   <Txt weight="number" size={18} color={colors.muc}>
-                    {formatVnd(t.fare_charged)}
+                    {formatVnd(t.fare_paid)}
                   </Txt>
                   <Button
                     compact

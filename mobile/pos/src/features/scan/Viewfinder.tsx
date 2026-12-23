@@ -4,6 +4,7 @@ import Svg, { Defs, LinearGradient, Polygon, Rect, Stop } from "react-native-svg
 import { Camera, useCameraDevice, useCameraFormat, useCameraPermission, useCodeScanner } from "react-native-vision-camera";
 import { colors } from "@ticketbus/tokens";
 import { Button, Txt } from "@ticketbus/ui-mobile";
+import { askPermission } from "../../lib/askPermission";
 import { createAimer, FRAME, type Aim, type AimCode, type Frame } from "../../lib/aim";
 import type { Size } from "../../lib/track";
 
@@ -138,7 +139,7 @@ export function Viewfinder({
   useEffect(() => {
     if (!active || asked.current) return;
     asked.current = true;
-    if (!hasPermission) void requestPermission();
+    if (!hasPermission) void askPermission(() => requestPermission());
   }, [active, hasPermission, requestPermission]);
 
   useEffect(() => {

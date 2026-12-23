@@ -216,3 +216,10 @@ test("yeu cau ho tro: mo lai trong 24 gio va tien do", () => {
   };
   assert.deepEqual(ticketTimeline(ticket).map((s) => s.state), ["done", "done", "current", "todo"]);
 });
+
+test("ca da ket som khong con ghi dang trong ca", () => {
+  const now = Date.parse("2026-12-24T03:00:00Z");
+  const shift = { start_at: "2026-12-24T01:00:00Z", end_at: "2026-12-24T09:00:00Z" };
+  assert.equal(countdownText({ ...shift, status: "OPEN" }, now), "Đang trong ca, còn 6 giờ");
+  assert.equal(countdownText({ ...shift, status: "DONE" }, now), "Đã kết ca");
+});

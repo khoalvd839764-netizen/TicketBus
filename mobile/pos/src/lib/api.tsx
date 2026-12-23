@@ -17,6 +17,7 @@ import {
 import { generateKeyPair, getKeyInfo, sign } from "@ticketbus/tb-keystore";
 import * as Location from "expo-location";
 import * as Network from "expo-network";
+import { askPermission } from "./askPermission";
 import { EventChain } from "./chain";
 import { CIRCUIT_DEFAULTS, CircuitBreaker } from "./circuitBreaker";
 import { classifyCode } from "./codes";
@@ -478,7 +479,7 @@ function usePosState() {
     let subscription: Location.LocationSubscription | null = null;
     void (async () => {
       try {
-        const { status } = await Location.requestForegroundPermissionsAsync();
+        const { status } = await askPermission(() => Location.requestForegroundPermissionsAsync());
         if (cancelled || status !== "granted") return;
         const watching = await Location.watchPositionAsync(
           { accuracy: Location.Accuracy.Balanced, timeInterval: 5000, distanceInterval: 0, mayShowUserSettingsDialog: false },

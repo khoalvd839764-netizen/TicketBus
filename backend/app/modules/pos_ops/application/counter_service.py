@@ -1098,9 +1098,16 @@ class CounterService:
                     text(
                         """
                         SELECT s.id, s.scanned_at, s.fare_charged, s.fare_rule_applied,
-                               s.method, s.stop_seq, s.matched_on_id,
-                               r.ref AS route_ref, r.name AS route_name
+                               s.method, s.stop_seq,
+                               r.ref AS route_ref, r.name AS route_name,
+                               v.fare AS paid, v.complaint_refunded, o.stop_seq AS exit_stop_seq
                         FROM scan_logs s
+                        LEFT JOIN v_ride_fares v ON v.scan_log_id = s.id
+                        LEFT JOIN LATERAL (
+                            SELECT stop_seq FROM scan_logs
+                            WHERE matched_on_id = s.id AND tap = 'OFF'
+                            ORDER BY scanned_at DESC LIMIT 1
+                        ) o ON TRUE
                         LEFT JOIN trips t ON t.id = s.trip_id
                         LEFT JOIN shifts sh ON sh.id = t.shift_id
                         LEFT JOIN routes r ON r.id = sh.route_id
@@ -1122,6 +1129,9 @@ class CounterService:
                     "route_name": tr["route_name"],
                     "method": tr["method"],
                     "board_stop_seq": tr["stop_seq"],
+                    "exit_stop_seq": tr["exit_stop_seq"],
+                    # Số thực trả lấy từ sổ cái; fare_charged chỉ là giá lúc lên xe
+                    "fare_paid": max(0, int(tr["paid"] or 0) - int(tr["complaint_refunded"] or 0)),
                     "fare_charged": int(tr["fare_charged"] or 0),
                     "fare_rule_applied": tr["fare_rule_applied"],
                 }

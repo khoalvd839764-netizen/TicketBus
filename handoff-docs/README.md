@@ -84,7 +84,7 @@ Backend và frontend cùng theo hợp đồng API ở `FE01` (mốc 1) và `FE08
 | [TS02](test/TS02-offline-va-e2e-moc-1.md) | Mất mạng, đồng bộ và E2E Mốc 1 | 1 | P05, P07, P08, P10 | FE05, FE07, BE04, BE05 | chờ kiểm máy thật | còn Playwright, Maestro |
 | [TS03](test/TS03-nghiem-thu-moc-1-demo.md) | Nghiệm thu Mốc 1 và tập demo | 1 | P11 | TS01, TS02, BE06 | chờ kiểm máy thật | |
 | [TS04](test/TS04-nghiem-thu-moc-2.md) | Luồng nghiệp vụ và nghiệm thu Mốc 2 | 2 | P04–P07, P10 | TS03, DB03, FE08, FE09, FE10, BE07–BE10, BE13 | chờ review | Đợt 8: `test_ts04_moc2.py` + 335/335 backend, 181/181 frontend |
-| [TS05](test/TS05-luong-lien-app-moc-3.md) | Luồng liên app và nghiệm thu Mốc 3 | 3 | P07–P11, P13 | TS04, FE11, FE12, BE11, BE12 | đang làm | Mới chạy từng app trên máy ảo; chưa chạy trọn luồng liên app |
+| [TS05](test/TS05-luong-lien-app-moc-3.md) | Luồng liên app và nghiệm thu Mốc 3 | 3 | P07–P11, P13 | TS04, FE11, FE12, BE11, BE12 | chờ kiểm máy thật | Đã chạy luồng liên app trên máy ảo; còn NFC, QR, GPS thật và bấm trên Web Admin |
 
 ## Tài liệu
 | Gói | Việc | Mốc | Thuộc | Cần trước | Trạng thái | Đang giữ |

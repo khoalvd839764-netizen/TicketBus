@@ -20,6 +20,7 @@ from app.core.security import DataScope
 from app.main import app
 from app.modules.fare_wallet.application.service import FareWalletService
 from app.modules.reporting.application.be08_service import Be08Service
+from tests.vn_time import vn_today
 
 pytestmark = pytest.mark.usefixtures("db_ready")
 
@@ -241,7 +242,7 @@ def test_a2_a3_a4_a5_change_request_lifecycle_and_concurrency():
     admin1_scope = _session_scope(admin1, "ADMIN")
     admin2_scope = _session_scope(admin2, "ADMIN")
 
-    today = date.today()
+    today = vn_today()
     eff_future = today + timedelta(days=30)
 
     # A5: FARE subsidized requires decision_no

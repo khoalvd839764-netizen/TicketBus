@@ -228,6 +228,8 @@ export const dot9Endpoints: Endpoint[] = [
                 route_name: "Chợ Lớn – Ngã ba Tân Vạn",
                 method: "NFC",
                 board_stop_seq: 1,
+                exit_stop_seq: 4,
+                fare_paid: 5_000,
                 fare_charged: 15_000,
                 fare_rule_applied: "MAX_BAND",
               },

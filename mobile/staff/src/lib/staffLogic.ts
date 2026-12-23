@@ -169,7 +169,11 @@ export function durationText(ms: number): string {
   return `${mins} phút`;
 }
 
-export function countdownText(s: Pick<StaffShiftItem, "start_at" | "end_at">, now = Date.now()): string {
+export function countdownText(
+  s: Pick<StaffShiftItem, "start_at" | "end_at"> & Partial<Pick<StaffShiftItem, "status">>,
+  now = Date.now(),
+): string {
+  if (s.status === "DONE") return "Đã kết ca";
   const start = Date.parse(s.start_at);
   const end = Date.parse(s.end_at);
   if (now < start) return `Bắt đầu sau ${durationText(start - now)}`;

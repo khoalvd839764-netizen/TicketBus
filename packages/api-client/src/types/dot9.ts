@@ -256,6 +256,10 @@ export interface CounterCustomerLookupResponse {
     route_name: string | null;
     method: string;
     board_stop_seq: number | null;
+    exit_stop_seq: number | null;
+    /** Khách thực trả tới lúc này (đã trừ hoàn chênh, hoàn khiếu nại). */
+    fare_paid: number;
+    /** Giá trừ lúc lên xe. */
     fare_charged: number;
     fare_rule_applied: string | null;
   }> | null;

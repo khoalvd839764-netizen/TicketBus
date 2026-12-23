@@ -17,6 +17,7 @@ from app.core.database import get_app_engine
 from app.main import app
 from app.modules.fare_wallet.application.service import FareWalletService
 from qr_helper import make_real_qr
+from tests.vn_time import shift_start
 
 client = TestClient(app, raise_server_exceptions=False)
 
@@ -59,7 +60,7 @@ class Pos:
         t,s.key,s.priv,s.pub=H._prepare_and_login_pos(client,s.it,s.crew); s.h={"Authorization":"Bearer "+t}
     def assign(s, **o):
         n=datetime.now(timezone.utc)
-        b=dict(user_id=str(s.crew_id),role="CREW",duty="ATTENDANT",pos_holder=True,route_id=str(s.rid),vehicle_plate=s.plate,start_at=(n-timedelta(minutes=5)).isoformat(),end_at=(n+timedelta(hours=1)).isoformat()); b.update(o)
+        b=dict(user_id=str(s.crew_id),role="CREW",duty="ATTENDANT",pos_holder=True,route_id=str(s.rid),vehicle_plate=s.plate,start_at=shift_start(n,timedelta(minutes=5)).isoformat(),end_at=(n+timedelta(hours=1)).isoformat()); b.update(o)
         return client.post("/api/v1/admin/assignments",json=b,headers=s.hm)
     def open(s, asg=None, dt=None): return client.post("/api/v1/pos/shifts/open",json={"assignment_id":asg or s.asg,"device_time":int(time.time()*1000) if dt is None else dt},headers=s.h)
     def make(s, **o):
