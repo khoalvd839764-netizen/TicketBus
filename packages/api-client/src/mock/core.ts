@@ -35,7 +35,7 @@ export interface Ctx {
 }
 
 export interface Endpoint {
-  method: "GET" | "POST" | "PATCH";
+  method: "GET" | "POST" | "PUT" | "PATCH";
   pattern: string;
   /** Vai trò được gọi, ghi như cột "Vai trò" của docs; rỗng = công khai hoặc chỉ cần phiên. */
   roles: string[];

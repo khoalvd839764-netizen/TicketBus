@@ -6,10 +6,19 @@ import { resolveRoute, type PageName } from "./features/auth/routing";
 import { AdminSessionsPage } from "./pages/AdminSessionsPage";
 import { AdminUserFormPage } from "./pages/AdminUserFormPage";
 import { AdminUsersPage } from "./pages/AdminUsersPage";
+import { AuditLogsPage } from "./pages/AuditLogsPage";
 import { BlockedItemsPage } from "./pages/BlockedItemsPage";
 import { CardDetailPage } from "./pages/CardDetailPage";
+import { ChangeRequestDetailPage } from "./pages/ChangeRequestDetailPage";
+import { ChangeRequestsPage } from "./pages/ChangeRequestsPage";
 import { CompanyStaffDetailPage } from "./pages/CompanyStaffDetailPage";
+import { ComplaintDetailPage } from "./pages/ComplaintDetailPage";
+import { ComplaintsPage } from "./pages/ComplaintsPage";
+import { ConcessionsPage } from "./pages/ConcessionsPage";
 import { DashboardPage } from "./pages/DashboardPage";
+import { FaresPoliciesPage } from "./pages/FaresPoliciesPage";
+import { RoutesCenterPage } from "./pages/RoutesCenterPage";
+import { TimetablesPage } from "./pages/TimetablesPage";
 import { DeviceApprovePage } from "./pages/DeviceApprovePage";
 import { DeviceBatchApprovePage } from "./pages/DeviceBatchApprovePage";
 import { DeviceRevokePage } from "./pages/DeviceRevokePage";
@@ -36,10 +45,13 @@ type Navigate = (path: string) => void;
 
 const PAGES: Record<PageName, (id: string, go: Navigate) => React.ReactElement> = {
   "admin-dashboard": () => <DashboardPage mode="admin" />,
+  "admin-change-requests": (_, go) => <ChangeRequestsPage onNavigate={go} />,
+  "admin-change-request-detail": (id, go) => <ChangeRequestDetailPage requestId={id} onNavigate={go} />,
   "admin-reports": () => <ReportsPage mode="admin" />,
   "admin-users": (_, go) => <AdminUsersPage onNavigate={go} />,
   "admin-user-form": (id, go) => <AdminUserFormPage userId={id || null} onNavigate={go} />,
   "admin-sessions": (_, go) => <AdminSessionsPage onNavigate={go} />,
+  "admin-audit-logs": () => <AuditLogsPage />,
   "it-staff": (_, go) => <StaffListPage mode="it" onNavigate={go} />,
   "it-staff-form": (id, go) => <StaffFormPage userId={id || null} onNavigate={go} />,
   "it-offboard": (id, go) => <StaffOffboardPage userId={id} onNavigate={go} />,
@@ -65,8 +77,14 @@ const PAGES: Record<PageName, (id: string, go: Navigate) => React.ReactElement> 
   "company-shift-force-close": (_, go) => <ForceCloseShiftPage onNavigate={go} />,
   "company-reports": () => <ReportsPage mode="company" />,
   "center-dashboard": () => <DashboardPage mode="center" />,
+  "center-routes": () => <RoutesCenterPage />,
+  "center-fares": () => <FaresPoliciesPage />,
+  "center-timetables": () => <TimetablesPage />,
   "center-blocked": (_, go) => <BlockedItemsPage onNavigate={go} />,
   "center-card-detail": (id) => <CardDetailPage cardId={id} />,
+  "center-concessions": () => <ConcessionsPage />,
+  "center-complaints": (_, go) => <ComplaintsPage onNavigate={go} />,
+  "center-complaint-detail": (id, go) => <ComplaintDetailPage complaintId={id} onNavigate={go} />,
   "center-review-flags": (_, go) => <ReviewFlagsPage onNavigate={go} />,
   "center-review-flag-detail": (id, go) => <ReviewFlagDetailPage flagId={id} onNavigate={go} />,
   "center-reports": () => <ReportsPage mode="center" />,

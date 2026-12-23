@@ -80,6 +80,14 @@ import type {
   CreateChildPassRequest,
   CreateComplaintRequest,
   CreateConcessionApplicationRequest,
+  AdminComplaintDetail,
+  AdminComplaintSummary,
+  AuditLogItem,
+  ChangeRequestItem,
+  ChangeRequestMeta,
+  CreateChangeRequestPayload,
+  ResolveComplaintPayload,
+  UpdateChangeRequestPayload,
   EkycVerifyRequest,
   EkycVerifyResult,
   ExitConfirmRequest,
@@ -881,6 +889,10 @@ export function createApiClient(config: ApiClientConfig) {
       });
     },
 
+    getAdminConcessionDocument(id: string): Promise<Blob> {
+      return request<Blob>(`/api/v1/admin/concession-applications/${id}/document`, undefined, { parse: "blob" });
+    },
+
     listChildPasses(): Promise<Page<ChildPass>> {
       return request<Page<ChildPass>>("/api/v1/passenger/child-passes");
     },
@@ -917,6 +929,72 @@ export function createApiClient(config: ApiClientConfig) {
         method: "POST",
         body: JSON.stringify(body),
       });
+    },
+
+    // --- BE08: Duyệt thay đổi, nhật ký, khiếu nại, tắt khẩn cấp ---
+    getChangeRequestMeta(): Promise<ChangeRequestMeta> {
+      return request<ChangeRequestMeta>("/api/v1/admin/change-requests/meta");
+    },
+
+    listChangeRequests(query?: { status?: string; kind?: string; cursor?: string; limit?: number }): Promise<Page<ChangeRequestItem>> {
+      return request<Page<ChangeRequestItem>>(`/api/v1/admin/change-requests${buildQuery(query)}`);
+    },
+
+    getChangeRequest(id: string): Promise<ChangeRequestItem> {
+      return request<ChangeRequestItem>(`/api/v1/admin/change-requests/${id}`);
+    },
+
+    createChangeRequest(body: CreateChangeRequestPayload): Promise<ChangeRequestItem> {
+      return request<ChangeRequestItem>("/api/v1/admin/change-requests", {
+        method: "POST",
+        body: JSON.stringify(body),
+      });
+    },
+
+    updateChangeRequest(id: string, body: UpdateChangeRequestPayload): Promise<ChangeRequestItem> {
+      return request<ChangeRequestItem>(`/api/v1/admin/change-requests/${id}`, {
+        method: "PUT",
+        body: JSON.stringify(body),
+      });
+    },
+
+    submitChangeRequest(id: string): Promise<ChangeRequestItem> {
+      return post<ChangeRequestItem>(`/api/v1/admin/change-requests/${id}/submit`);
+    },
+
+    cancelChangeRequest(id: string): Promise<ChangeRequestItem> {
+      return post<ChangeRequestItem>(`/api/v1/admin/change-requests/${id}/cancel`);
+    },
+
+    approveChangeRequest(id: string): Promise<ChangeRequestItem> {
+      return post<ChangeRequestItem>(`/api/v1/admin/change-requests/${id}/approve`);
+    },
+
+    rejectChangeRequest(id: string, rejectReason: string): Promise<ChangeRequestItem> {
+      return post<ChangeRequestItem>(`/api/v1/admin/change-requests/${id}/reject`, { reject_reason: rejectReason });
+    },
+
+    suspendRouteExitMethods(routeId: string, suspended: Array<"APP" | "READER">, reason: string): Promise<{ route_id: string; ref: string; name: string; exit_methods_suspended: string | null }> {
+      return request(`/api/v1/admin/routes/${routeId}/exit-suspend`, {
+        method: "PUT",
+        body: JSON.stringify({ suspended, reason }),
+      });
+    },
+
+    listAuditLogs(query?: { entity?: string; actor_id?: string; from?: string; to?: string; cursor?: string; limit?: number }): Promise<Page<AuditLogItem>> {
+      return request<Page<AuditLogItem>>(`/api/v1/admin/audit-logs${buildQuery(query)}`);
+    },
+
+    listAdminComplaints(query?: { status?: string; cursor?: string; limit?: number }): Promise<Page<AdminComplaintSummary>> {
+      return request<Page<AdminComplaintSummary>>(`/api/v1/admin/complaints${buildQuery(query)}`);
+    },
+
+    getAdminComplaint(id: string): Promise<AdminComplaintDetail> {
+      return request<AdminComplaintDetail>(`/api/v1/admin/complaints/${id}`);
+    },
+
+    resolveAdminComplaint(id: string, body: ResolveComplaintPayload): Promise<AdminComplaintDetail> {
+      return post<AdminComplaintDetail>(`/api/v1/admin/complaints/${id}/resolve`, body);
     },
   };
 }

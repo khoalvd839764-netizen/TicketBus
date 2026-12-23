@@ -19,10 +19,13 @@ export function canAccessPath(role: PrimaryRole, pathname: string): boolean {
 
 export type PageName =
   | "admin-dashboard"
+  | "admin-change-requests"
+  | "admin-change-request-detail"
   | "admin-reports"
   | "admin-users"
   | "admin-user-form"
   | "admin-sessions"
+  | "admin-audit-logs"
   | "it-staff"
   | "it-staff-form"
   | "it-offboard"
@@ -44,8 +47,14 @@ export type PageName =
   | "company-shift-force-close"
   | "company-reports"
   | "center-dashboard"
+  | "center-routes"
+  | "center-fares"
+  | "center-timetables"
   | "center-blocked"
   | "center-card-detail"
+  | "center-concessions"
+  | "center-complaints"
+  | "center-complaint-detail"
   | "center-review-flags"
   | "center-review-flag-detail"
   | "center-reports"
@@ -62,11 +71,14 @@ export type Route =
 const PAGES: Record<PrimaryRole, Array<[string, PageName]>> = {
   ADMIN: [
     ["/admin/dashboard", "admin-dashboard"],
+    ["/admin/change-requests", "admin-change-requests"],
+    ["/admin/change-requests/:id", "admin-change-request-detail"],
     ["/admin/reports", "admin-reports"],
     ["/admin/users", "admin-users"],
     ["/admin/users/new", "admin-user-form"],
     ["/admin/users/:id", "admin-user-form"],
     ["/admin/sessions", "admin-sessions"],
+    ["/admin/audit-logs", "admin-audit-logs"],
   ],
   IT: [
     ["/it/staff", "it-staff"],
@@ -95,8 +107,14 @@ const PAGES: Record<PrimaryRole, Array<[string, PageName]>> = {
   ],
   MANAGER_CENTER: [
     ["/center/dashboard", "center-dashboard"],
+    ["/center/routes", "center-routes"],
+    ["/center/fares", "center-fares"],
+    ["/center/timetables", "center-timetables"],
     ["/center/blocked", "center-blocked"],
     ["/center/cards/:id", "center-card-detail"],
+    ["/center/concessions", "center-concessions"],
+    ["/center/complaints", "center-complaints"],
+    ["/center/complaints/:id", "center-complaint-detail"],
     ["/center/review-flags", "center-review-flags"],
     ["/center/review-flags/:id", "center-review-flag-detail"],
     ["/center/reports", "center-reports"],

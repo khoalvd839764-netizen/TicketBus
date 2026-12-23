@@ -34,6 +34,7 @@ export function getRoleMeta(role: PrimaryRole, companyName: string | null): Role
         sessionGroupLabel: "Tài khoản cấp quản lý",
         navItems: [
           { path: "/admin/dashboard", label: "Tổng quan", icon: "chart" },
+          { path: "/admin/change-requests", label: "Chờ duyệt", icon: "check" },
           { path: "/admin/reports", label: "Báo cáo", icon: "doc" },
           {
             path: "/admin/users",
@@ -41,6 +42,7 @@ export function getRoleMeta(role: PrimaryRole, companyName: string | null): Role
             icon: "users",
             also: ["/admin/sessions"],
           },
+          { path: "/admin/audit-logs", label: "Nhật ký thay đổi", icon: "doc" },
         ],
       };
     case "MANAGER_CENTER":
@@ -52,7 +54,12 @@ export function getRoleMeta(role: PrimaryRole, companyName: string | null): Role
         sessionGroupLabel: "Mọi đơn vị, chỉ xem",
         navItems: [
           { path: "/center/dashboard", label: "Tổng quan", icon: "chart" },
+          { path: "/center/routes", label: "Tuyến", icon: "shield" },
+          { path: "/center/fares", label: "Giá và chính sách", icon: "money" },
+          { path: "/center/timetables", label: "Lịch chạy", icon: "cal" },
           { path: "/center/blocked", label: "Thẻ, chặn, nợ", icon: "nfc", also: ["/center/cards"] },
+          { path: "/center/concessions", label: "Hồ sơ ưu đãi", icon: "doc" },
+          { path: "/center/complaints", label: "Khiếu nại", icon: "bell" },
           { path: "/center/review-flags", label: "Lượt nghi vấn", icon: "shield" },
           { path: "/center/reports", label: "Báo cáo", icon: "doc" },
           { path: "/center/staff", label: "Nhân viên", icon: "users", group: "readonly" },
