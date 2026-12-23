@@ -15,26 +15,48 @@ import {
   type ShiftSummary,
 } from "@ticketbus/api-client";
 import { generateKeyPair, getKeyInfo, sign } from "@ticketbus/tb-keystore";
-import { EventChain, type Ack } from "./chain";
+import * as Location from "expo-location";
+import * as Network from "expo-network";
+import { EventChain } from "./chain";
+import { CIRCUIT_DEFAULTS, CircuitBreaker } from "./circuitBreaker";
 import { classifyCode } from "./codes";
+import { checkHealth, probeHealth } from "./connectivity";
+import { migrateDb } from "./db";
+import { openExpoSqliteDb } from "./expoDb";
 import { ageFromBirthYear } from "./format";
-import { cccdHash, sha256Hex } from "./hmac";
+import { detectReverseDirection, findNearestStop, type GeoPoint, type GeoStop } from "./gps";
+import { cccdHash } from "./hmac";
 import { delLong, readJson, serial, writeJson } from "./kv";
-import { fromServer, localOutcome, type Outcome } from "./outcome";
+import type { Outcome } from "./outcome";
 import { loadReference, type RefBundle } from "./reference";
-import { receiptNo } from "./sale";
-import { confirmEvent, countEvent, endTrip as logEndTrip, newLog, startTrip as logStartTrip, type ShiftLog } from "./shiftLog";
+import { drainQueue, retryDelayMs } from "./revokedSync";
+import { warmUpQrVerify } from "./qrVerify";
+import { receiptNo, type SalePlan } from "./sale";
+import { submitScan } from "./scanFlow";
+import type { ShiftLog } from "./shiftLog";
 import { playResult } from "./sound";
-import { clearAuth, kv, loadAuth, loadDevice, nextReceiptNumber, saveAuth, saveDevice, type DeviceLabel, type PosAuth } from "./storage";
+import { PosSqliteStore } from "./sqliteStore";
+import {
+  clearAuth,
+  kv,
+  loadAuth,
+  loadChainKey,
+  loadDevice,
+  nextReceiptNumber,
+  saveAuth,
+  saveChainKey,
+  saveDevice,
+  type DeviceLabel,
+  type PosAuth,
+} from "./storage";
 import { moveStop } from "./stops";
 import { createRandom, uuid7, type RandomBytes } from "./uuid7";
 
 const POS_KEY_ALIAS = "ticketbus_pos_device_key";
-/** Quá mốc này thì hiện kết quả của máy, yêu cầu vẫn chạy ngầm (scan-ticket). */
-const SHOW_LOCAL_AFTER_MS = 700;
-const RETRY_EVERY_MS = 8000;
-const KEY_SHIFT = "tb_pos_shift";
-const KEY_LOG = "tb_pos_shiftlog";
+const HEALTH_EVERY_MS = CIRCUIT_DEFAULTS.healthIntervalMs;
+const REF_REFRESH_EVERY_MS = 60_000;
+/** Nhắc chạy ngược chiều lặp lại tới khi kết thúc chuyến. */
+const REVERSE_REMIND_MS = 6_000;
 const KEY_SUMMARY = "tb_pos_summary";
 
 export type DeviceStatusState =
@@ -67,7 +89,6 @@ export interface LastCard {
 export interface DevFlags {
   holdResult: boolean;
   paperOut: boolean;
-  reverseWarn: boolean;
   codeHint: boolean;
 }
 
@@ -95,19 +116,6 @@ export function formatPosError(err: unknown): string {
   return err instanceof Error ? err.message : "Đã có lỗi xảy ra.";
 }
 
-const sleep = (ms: number) => new Promise<null>((r) => setTimeout(() => r(null), ms));
-
-/** Mã tài khoản trong QR tạm (dev, giả lập); QR ký thật làm ở FE05. */
-const qrAccount = (qr: string) => /^(?:DEVQR|TBQR):([^:]+):/.exec(qr)?.[1] ?? null;
-
-/** Chủ thể của lượt, để nhận ra quẹt lại khi mất mạng. */
-function subjectKey(s: ScanSubject): string | null {
-  if (s.method === "NFC") return sha256Hex(`nfc:${s.card_uid}`).slice(0, 16);
-  if (s.method === "CCCD") return s.cccd_hash.slice(0, 16);
-  if (s.method === "QR") return sha256Hex(`qr:${qrAccount(s.qr) ?? s.qr}`).slice(0, 16);
-  return null;
-}
-
 function usePosState() {
   const [hydrated, setHydrated] = useState(false);
   const [session, setSession] = useState<SessionInfo | null>(null);
@@ -124,7 +132,14 @@ function usePosState() {
   const [lastCard, setLastCard] = useState<LastCard | null>(null);
   /** Đang hỏi kết thúc chuyến trên màn quét; "close" = xong thì sang kết ca. */
   const [endAsk, setEndAsk] = useState<null | "trip" | "close">(null);
-  const [devFlags, setDevFlags] = useState<DevFlags>({ holdResult: false, paperOut: false, reverseWarn: false, codeHint: false });
+  const [devFlags, setDevFlags] = useState<DevFlags>({ holdResult: false, paperOut: false, codeHint: false });
+  /** Xe đã rời trạm cuối chạy ngược chiều mà chưa kết thúc chuyến (B8). */
+  const [reverseWarn, setReverseWarn] = useState(false);
+  const [bootError, setBootError] = useState<string | null>(null);
+  /** Gửi nốt hàng đợi khi chưa đăng nhập (máy đã thu hồi). */
+  const [drainState, setDrainState] = useState<null | "sending" | "done">(null);
+  /** Tăng mỗi lần có mạng lại, để thử gửi ngay. */
+  const [reconnects, setReconnects] = useState(0);
 
   const tokensRef = useRef<AuthTokens | null>(null);
   const authRef = useRef<PosAuth | null>(null);
@@ -132,6 +147,9 @@ function usePosState() {
   const shiftRef = useRef<PosShift | null>(null);
   const refRef = useRef<RefBundle | null>(null);
   const offlineRef = useRef(false);
+  const breakerRef = useRef(new CircuitBreaker(CIRCUIT_DEFAULTS));
+  const storeRef = useRef<PosSqliteStore | null>(null);
+  const gpsRef = useRef<GeoPoint | null>(null);
   const chainRef = useRef<EventChain | null>(null);
   const randomRef = useRef<RandomBytes>(createRandom(`${Date.now()}|${Math.random()}|${Math.random()}`));
   const lastSentRef = useRef<number | null>(null);
@@ -180,28 +198,75 @@ function usePosState() {
     setOfflineState(v);
   }, []);
 
+  const recordNetFailure = useCallback(() => {
+    breakerRef.current.onFailure();
+    if (breakerRef.current.isOffline) setOffline(true);
+  }, [setOffline]);
+
+  const recordNetSuccess = useCallback(() => {
+    breakerRef.current.onSuccess();
+    if (!breakerRef.current.isOffline) setOffline(false);
+  }, [setOffline]);
+
+  const db = useCallback(() => {
+    if (!storeRef.current) throw new Error("Chưa mở được dữ liệu trên máy.");
+    return storeRef.current;
+  }, []);
+
+  const setLogNow = useCallback((next: ShiftLog | null) => {
+    logRef.current = next;
+    setLogState(next);
+  }, []);
+
+  /** Dựng lại sổ ca từ SQLite; xếp hàng sau các lần ghi trước đó. */
+  const refreshLog = useCallback(
+    () =>
+      persist(async () => {
+        const id = shiftRef.current?.id;
+        if (!id) return;
+        const next = await db().buildShiftLog(id);
+        if (shiftRef.current?.id === id) setLogNow(next);
+      }),
+    [db, persist, setLogNow],
+  );
+
   const setShift = useCallback(
-    (s: PosShift | null) => {
-      shiftRef.current = s;
-      setShiftState(s);
-      const userId = authRef.current?.session.user_id;
-      void persist(() => (s ? writeJson(kv, KEY_SHIFT, { userId, shift: s }) : delLong(kv, KEY_SHIFT)));
+    async (next: PosShift, complete: boolean) => {
+      await db().saveShift(next, authRef.current!.session.user_id, complete);
+      shiftRef.current = next;
+      setShiftState(next);
     },
-    [persist],
+    [db],
   );
 
-  const setLog = useCallback(
-    (next: ShiftLog | null) => {
-      logRef.current = next;
-      setLogState(next);
-      return persist(() => (next ? writeJson(kv, KEY_LOG, next) : delLong(kv, KEY_LOG)));
+  /** Ca đã đóng: bỏ khỏi máy, sự kiện chưa gửi vẫn giữ. */
+  const dropShift = useCallback(async () => {
+    const id = shiftRef.current?.id;
+    shiftRef.current = null;
+    setShiftState(null);
+    setLogNow(null);
+    if (id) await db().clearShift(id);
+  }, [db, setLogNow]);
+
+  const saveSale = useCallback(
+    (sale: SalePlan | null) => {
+      const log = logRef.current;
+      if (!log) return Promise.resolve();
+      setLogNow({ ...log, sale });
+      return persist(() => db().saveSale(log.shiftId, sale));
     },
-    [persist],
+    [db, persist, setLogNow],
   );
 
-  const updateLog = useCallback(
-    (fn: (l: ShiftLog) => ShiftLog) => (logRef.current ? setLog(fn(logRef.current)) : Promise.resolve()),
-    [setLog],
+  const setStop = useCallback(
+    (stopIndex: number, adjusted: boolean) => {
+      const log = logRef.current;
+      if (!log?.trip) return;
+      const tripId = log.trip.id;
+      setLogNow({ ...log, trip: { ...log.trip, stopIndex, adjusted } });
+      void persist(() => db().setTripStop(tripId, stopIndex, adjusted));
+    },
+    [db, persist, setLogNow],
   );
 
   const syncQueueState = useCallback(() => {
@@ -219,14 +284,12 @@ function usePosState() {
 
   if (!chainRef.current) {
     chainRef.current = new EventChain({
-      kv,
       send: (events) => api.syncPosEvents(events),
       onChange: () => syncQueueState(),
-      onAck: async (entry, ack) => {
+      onAck: async (_entry, ack) => {
         lastSentRef.current = Date.now();
-        const accepted = ack.status !== "REJECTED" && (!ack.scan || ack.scan.result === "GREEN");
         if (ack.status === "REJECTED") rejectedRef.current += 1;
-        if (logRef.current?.unconfirmed[entry.eventId]) await updateLog((l) => confirmEvent(l, entry.eventId, accepted));
+        await refreshLog();
       },
     });
   }
@@ -249,11 +312,12 @@ function usePosState() {
       setFlash(null);
       setLastCard(null);
       setEndAsk(null);
-      setOffline(false);
+      setDrainState(null);
       setNotice(message);
+      syncQueueState();
       await clearAuth();
     },
-    [chain, setOffline],
+    [chain, syncQueueState],
   );
   lostRef.current = (message) => void leave(message);
 
@@ -261,58 +325,55 @@ function usePosState() {
     const res = await chain.flush();
     syncQueueState();
     if (res.ok) {
-      if (res.sent) setOffline(false);
+      if (res.sent) recordNetSuccess();
     } else if (res.error) {
       const code = errorCode(res.error);
       if (code === "DEVICE_REVOKED") lostRef.current("Máy này đã bị thu hồi. Liên hệ IT đơn vị.");
       else if (!tokensRef.current) return res;
-      else setOffline(true);
+      else recordNetFailure();
     }
     return res;
-  }, [chain, setOffline, syncQueueState]);
+  }, [chain, recordNetFailure, recordNetSuccess, syncQueueState]);
 
-  /** Nạp phần đã lưu trên máy của người đang đăng nhập. */
-  const loadLocal = useCallback(async (userId: string) => {
-    const [saved, savedLog, savedSummary] = await Promise.all([
-      readJson<{ userId: string; shift: PosShift }>(kv, KEY_SHIFT),
-      readJson<ShiftLog>(kv, KEY_LOG),
-      readJson<{ userId: string; summary: ClosedShift }>(kv, KEY_SUMMARY),
-    ]);
-    if (savedSummary?.userId === userId) setSummary(savedSummary.summary);
-    if (saved?.userId !== userId) return null;
-    shiftRef.current = saved.shift;
-    setShiftState(saved.shift);
-    logRef.current = savedLog?.shiftId === saved.shift.id ? savedLog : newLog(saved.shift.id, false);
-    setLogState(logRef.current);
-    return saved.shift;
-  }, []);
+  /** Nạp phần đã lưu trên máy của người đang đăng nhập; chạy được khi mất mạng. */
+  const loadLocal = useCallback(
+    async (userId: string) => {
+      const savedSummary = await readJson<{ userId: string; summary: ClosedShift }>(kv, KEY_SUMMARY);
+      if (savedSummary?.userId === userId) setSummary(savedSummary.summary);
+      const saved = await db().getShift();
+      if (saved?.userId !== userId) return null;
+      shiftRef.current = saved.shift;
+      setShiftState(saved.shift);
+      await refreshLog();
+      const local = await db().loadRefBundle(saved.shift.assignment);
+      if (local) {
+        refRef.current = local;
+        setRefState({ status: "ok", data: local, error: null });
+      }
+      return saved.shift;
+    },
+    [db, refreshLog],
+  );
 
   /** Hỏi server ca và chuyến đang chạy; không có mạng thì dùng bản trên máy. */
   const refreshCurrentShift = useCallback(async () => {
-    const cur = await api.getCurrentPosShift();
+    const cur = await guard(api.getCurrentPosShift());
     if (!cur.shift) {
-      if (shiftRef.current) {
-        setShift(null);
-        await setLog(null);
-      }
+      if (shiftRef.current) await dropShift();
       return;
     }
-    setShift(cur.shift);
-    let next = logRef.current?.shiftId === cur.shift.id ? logRef.current : newLog(cur.shift.id, false);
+    await setShift(cur.shift, false);
     // Còn sự kiện chưa gửi thì server chưa biết hết, tin bản trên máy.
-    if (!chain.pending().length) {
-      if (cur.open_trip && next.trip?.id !== cur.open_trip.id) {
-        const t = cur.open_trip;
-        next = { ...logStartTrip(next, { id: t.id, direction: t.direction, startedAt: t.started_at }), complete: false };
-      } else if (!cur.open_trip && next.trip) {
-        next = logEndTrip(next);
-      }
-    }
-    await setLog(next);
-  }, [api, chain, setLog, setShift]);
+    if (!chain.pending().length) await db().adoptServerTrip(cur.shift.id, cur.open_trip);
+    await refreshLog();
+  }, [api, chain, db, dropShift, guard, refreshLog, setShift]);
 
-  useEffect(() => {
-    void (async () => {
+  const booting = useRef(false);
+  const boot = useCallback(async () => {
+    if (booting.current) return;
+    booting.current = true;
+    setBootError(null);
+    try {
       try {
         // Chữ ký ECDSA của Keystore có số ngẫu nhiên bên trong, dùng làm hạt giống.
         if (!(await getKeyInfo(POS_KEY_ALIAS))) await generateKeyPair(POS_KEY_ALIAS);
@@ -321,7 +382,19 @@ function usePosState() {
       } catch {
         // giữ hạt giống theo giờ máy
       }
-      const [auth, dev] = await Promise.all([loadAuth(), loadDevice(), chain.load()]);
+      // Không mở được SQLite thì dừng ở màn lỗi: chạy tiếp bằng kho khác sẽ dùng lại seq, rẽ nhánh chuỗi.
+      if (!storeRef.current) {
+        const sqlite = await openExpoSqliteDb("ticketbus_pos.db");
+        await migrateDb(sqlite);
+        storeRef.current = new PosSqliteStore(sqlite);
+        chain.attachStore(storeRef.current);
+      }
+      // Trước mọi thứ, kể cả khi chưa đăng nhập: lượt chờ của bản cũ phải vào SQLite.
+      await db().migrateFromSecureStore(kv);
+      await chain.load();
+      const [auth, dev, chainKey] = await Promise.all([loadAuth(), loadDevice(), loadChainKey()]);
+      const key = chainKey ?? auth?.hmacKey;
+      if (key) chain.setKey(key);
       setDevice(dev);
       if (auth) {
         authRef.current = auth;
@@ -330,34 +403,113 @@ function usePosState() {
         setSession(auth.session);
         const local = await loadLocal(auth.session.user_id);
         const refresh = refreshCurrentShift().catch((err) => {
-          if (errorCode(err) === "NETWORK_ERROR" || errorCode(err) === "TIMEOUT_ERROR") setOffline(true);
+          if (errorCode(err) === "NETWORK_ERROR" || errorCode(err) === "TIMEOUT_ERROR") {
+            breakerRef.current.onOsOffline();
+            setOffline(true);
+          }
         });
         if (!local) await refresh;
       }
       syncQueueState();
       setHydrated(true);
-    })();
+    } catch {
+      setBootError("Không mở được dữ liệu trên máy. Thử lại; nếu vẫn lỗi, báo IT đơn vị.");
+    } finally {
+      booting.current = false;
+    }
+  }, [chain, db, loadLocal, refreshCurrentShift, setOffline, syncQueueState]);
+
+  useEffect(() => {
+    const warm = setTimeout(warmUpQrVerify, 0);
+    void boot();
+    return () => clearTimeout(warm);
   }, []);
 
-  // Gửi lại hàng đợi, hoặc dò mạng khi đang mất mạng.
+  // Gửi lại hàng đợi, hoặc health check mỗi 10 giây (2 lần liên tiếp < 300 ms mới đóng cầu dao).
   useEffect(() => {
     if (!session) return;
     const tick = () => {
       if (chain.pending().length) void flush();
-      else if (offlineRef.current) {
-        void api.health().then(
-          () => setOffline(false),
-          () => {},
-        );
+      if (offlineRef.current) {
+        void checkHealth(breakerRef.current, () => api.health()).then(() => setOffline(breakerRef.current.isOffline));
       }
     };
-    const timer = setInterval(tick, RETRY_EVERY_MS);
+    const timer = setInterval(tick, HEALTH_EVERY_MS);
     const sub = AppState.addEventListener("change", (s) => s === "active" && tick());
     return () => {
       clearInterval(timer);
       sub.remove();
     };
   }, [session, api, chain, flush, setOffline]);
+
+  // Hệ điều hành báo mất mạng thì mở cầu dao ngay; có lại thì kiểm và gửi ngay.
+  const flushRef = useRef(flush);
+  flushRef.current = flush;
+  useEffect(() => {
+    let connected = true;
+    const onState = (state: Network.NetworkState) => {
+      if (state.isConnected === false) {
+        connected = false;
+        breakerRef.current.onOsOffline();
+        setOffline(true);
+      } else if (state.isConnected && !connected) {
+        connected = true;
+        setReconnects((n) => n + 1);
+        void probeHealth({ breaker: breakerRef.current, health: () => api.health() }).then(() => setOffline(breakerRef.current.isOffline));
+        if (chain.pending().length) void flushRef.current();
+      }
+    };
+    void Network.getNetworkStateAsync().then(onState, () => {});
+    const sub = Network.addNetworkStateListener(onState);
+    return () => sub.remove();
+  }, [api, chain, setOffline]);
+
+  // Theo dõi GPS khi đang có chuyến chạy; không có quyền hoặc không có GPS vẫn chỉnh trạm tay được.
+  const activeTripId = log?.trip?.id ?? null;
+  useEffect(() => {
+    setReverseWarn(false);
+    if (!activeTripId) return;
+    let cancelled = false;
+    let subscription: Location.LocationSubscription | null = null;
+    void (async () => {
+      try {
+        const { status } = await Location.requestForegroundPermissionsAsync();
+        if (cancelled || status !== "granted") return;
+        const watching = await Location.watchPositionAsync(
+          { accuracy: Location.Accuracy.Balanced, timeInterval: 5000, distanceInterval: 15, mayShowUserSettingsDialog: false },
+          (loc) => {
+            const { latitude: lat, longitude: lng } = loc.coords;
+            gpsRef.current = { lat, lng };
+            const trip = logRef.current?.trip;
+            const rawStops = trip ? refRef.current?.stops[trip.direction] : undefined;
+            if (!trip || !rawStops?.length) return;
+            const geoStops = rawStops.filter((s): s is GeoStop => typeof s.lat === "number" && typeof s.lng === "number");
+            if (!geoStops.length) return;
+            if (!trip.adjusted) {
+              const idx = findNearestStop(geoStops, lat, lng, trip.stopIndex);
+              if (idx !== trip.stopIndex) setStop(idx, false);
+            }
+            if (detectReverseDirection(geoStops, lat, lng, trip.stopIndex)) setReverseWarn(true);
+          },
+        );
+        if (cancelled) watching.remove();
+        else subscription = watching;
+      } catch {
+        // Bỏ qua nếu thiết bị không có GPS
+      }
+    })();
+    return () => {
+      cancelled = true;
+      subscription?.remove();
+    };
+  }, [activeTripId, setStop]);
+
+  useEffect(() => {
+    if (!reverseWarn) return;
+    playResult("YELLOW");
+    const t = setInterval(() => playResult("YELLOW"), REVERSE_REMIND_MS);
+    return () => clearInterval(t);
+  }, [reverseWarn]);
 
   const newId = useCallback(() => uuid7(randomRef.current), []);
 
@@ -367,6 +519,35 @@ function usePosState() {
     const sig = await sign(POS_KEY_ALIAS, ch.nonce);
     return { public_key: info.publicKeyPem, challenge_id: ch.challenge_id, signature: sig.signatureBase64 };
   }, [api]);
+
+  // Chưa đăng nhập mà còn lượt chờ: nếu máy đã bị thu hồi thì gửi nốt; không thì thử lại thưa dần.
+  useEffect(() => {
+    if (!hydrated || session || !chain.pendingAll()) return;
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout>;
+    let attempt = 0;
+    const run = async () => {
+      const res = await drainQueue({
+        chain,
+        requestToken: async () => api.createPosSyncToken(await buildDeviceProof()),
+        send: (events, token) => api.syncPosEvents(events, { accessToken: token, timeoutMs: 15_000 }),
+        onSending: () => !stopped && setDrainState("sending"),
+      }).catch(() => "failed" as const);
+      if (res === "done") {
+        await db().purgeSentShifts().catch(() => {});
+        syncQueueState();
+        if (!stopped) setDrainState("done");
+      } else if (!stopped) {
+        setDrainState(null);
+        timer = setTimeout(() => void run(), retryDelayMs(attempt++));
+      }
+    };
+    void run();
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+    };
+  }, [hydrated, session, reconnects, api, chain, db, buildDeviceProof, syncQueueState]);
 
   const applyActiveLogin = useCallback(
     async (res: Extract<PosLoginResult, { device_status: "ACTIVE" }>) => {
@@ -378,7 +559,8 @@ function usePosState() {
       };
       authRef.current = auth;
       tokensRef.current = auth.tokens;
-      await Promise.all([saveAuth(auth), saveDevice(res.device)]);
+      await Promise.all([saveAuth(auth), saveDevice(res.device), saveChainKey(res.hmac_key)]);
+      setDrainState(null);
       await chain.bind(res.session.user_id, res.hmac_key, res.event_chain);
       await loadLocal(res.session.user_id);
       await refreshCurrentShift().catch(() => {});
@@ -403,24 +585,43 @@ function usePosState() {
     await leave(null);
   }, [api, leave]);
 
+  /** SQLite là nguồn duy nhất: tải về ghi vào đó rồi đọc lại. */
   const loadRef = useCallback(
-    async (assignment: ShiftAssignment) => {
-      setRefState((r) => ({ status: "loading", data: r.data?.assignmentId === assignment.id ? r.data : null, error: null }));
+    async (assignment: ShiftAssignment, incremental: boolean = false) => {
       try {
-        const data = await loadReference(api, assignment);
-        refRef.current = data;
-        setRefState({ status: "ok", data, error: null });
+        if (!incremental) {
+          const local = await db().loadRefBundle(assignment);
+          if (local) refRef.current = local;
+          else if (refRef.current?.assignmentId !== assignment.id) refRef.current = null;
+          setRefState({ status: "loading", data: refRef.current, error: null });
+        }
+        const known = incremental ? await db().getRefVersions() : undefined;
+        const data = await loadReference(api, assignment, Date.now(), known);
+        if (data.rawItems) for (const item of data.rawItems) await db().applyReferenceItem(item, data.loadedAt);
+        else await db().saveRoute(assignment, data);
+        const saved = await db().loadRefBundle(assignment);
+        if (!saved) throw new Error("Máy chủ chưa có giá vé và trạm của tuyến.");
+        refRef.current = { ...saved, loadedAt: data.loadedAt };
+        setRefState({ status: "ok", data: refRef.current, error: null });
       } catch (err) {
-        refRef.current = refRef.current?.assignmentId === assignment.id ? refRef.current : null;
-        setRefState({ status: "error", data: refRef.current, error: formatPosError(err) });
+        if (!incremental) setRefState({ status: "error", data: refRef.current, error: formatPosError(err) });
       }
     },
-    [api],
+    [api, db],
   );
 
+  // Cập nhật danh sách chặn & thu hồi ngầm trong ca khi có mạng
   useEffect(() => {
-    if (shift && refRef.current?.assignmentId !== shift.assignment.id) void loadRef(shift.assignment);
-  }, [shift, loadRef]);
+    if (!session || !shift) return;
+    const t = setInterval(() => {
+      if (!offlineRef.current && shiftRef.current) void loadRef(shiftRef.current.assignment, true);
+    }, REF_REFRESH_EVERY_MS);
+    return () => clearInterval(t);
+  }, [session, shift, loadRef]);
+
+  useEffect(() => {
+    if (shift) void loadRef(shift.assignment);
+  }, [shift?.id, loadRef]);
 
   // Có mạng lại thì tải lại phần chưa tải được.
   useEffect(() => {
@@ -430,20 +631,20 @@ function usePosState() {
   const openShift = useCallback(
     async (assignment: ShiftAssignment) => {
       const opened = await guard(api.openPosShift({ assignment_id: assignment.id, device_time: Date.now() }));
-      await setLog(newLog(opened.id, true));
       setSummary(null);
       await delLong(kv, KEY_SUMMARY);
-      setShift(opened);
+      await setShift(opened, true);
+      await refreshLog();
     },
-    [api, guard, setLog, setShift],
+    [api, guard, refreshLog, setShift],
   );
 
   const appendEvent = useCallback(
-    async (body: Record<string, unknown>) => {
+    async (body: Record<string, unknown>, metaOpts?: { subjectKey?: string | null; sendState?: "SENDING" | "QUEUED" }) => {
       const s = shiftRef.current;
       if (!s) throw new Error("Chưa mở ca.");
       const eventId = (body.event_id as string | undefined) ?? newId();
-      await chain.append({ ...body, shift_id: s.id, event_id: eventId });
+      await chain.append({ ...body, shift_id: s.id, event_id: eventId }, Date.now(), metaOpts);
       return eventId;
     },
     [chain, newId],
@@ -451,13 +652,12 @@ function usePosState() {
 
   const startTrip = useCallback(
     async (direction: Direction) => {
-      const id = newId();
-      await appendEvent({ kind: "TRIP_START", trip_id: id, direction });
-      await updateLog((l) => logStartTrip(l, { id, direction, startedAt: new Date().toISOString() }));
+      await appendEvent({ kind: "TRIP_START", trip_id: newId(), direction });
+      await refreshLog();
       setLastCard(null);
       void flush();
     },
-    [appendEvent, updateLog, flush, newId],
+    [appendEvent, refreshLog, flush, newId],
   );
 
   const endTrip = useCallback(
@@ -465,12 +665,12 @@ function usePosState() {
       const trip = logRef.current?.trip;
       if (!trip) return;
       await appendEvent({ kind: "TRIP_END", trip_id: trip.id, incident, auto_closed: false });
-      await updateLog(logEndTrip);
+      await refreshLog();
       setLastCard(null);
-      setDevFlags((f) => ({ ...f, reverseWarn: false }));
+      setReverseWarn(false);
       void flush();
     },
-    [appendEvent, updateLog, flush],
+    [appendEvent, refreshLog, flush],
   );
 
   const moveStopBy = useCallback(
@@ -478,86 +678,38 @@ function usePosState() {
       const trip = logRef.current?.trip;
       if (!trip) return;
       const length = refRef.current?.stops[trip.direction].length ?? 0;
-      const stopIndex = moveStop(length, trip.stopIndex, delta);
-      void updateLog((l) => (l.trip ? { ...l, trip: { ...l.trip, stopIndex, adjusted: true } } : l));
+      setStop(moveStop(length, trip.stopIndex, delta), true);
     },
-    [updateLog],
+    [setStop],
   );
 
   /** Ghi một lượt. `eventId` truyền vào khi ghi lại phần còn thiếu của một đợt bán. */
   const submit = useCallback(
-    async (subject: ScanSubject, opts: { eventId?: string; birthYear?: number } = {}): Promise<Outcome> => {
+    async (subject: ScanSubject, opts: { eventId?: string } = {}): Promise<Outcome> => {
       const trip = logRef.current?.trip;
       if (!shiftRef.current || !trip) throw new Error("Chưa bắt đầu chuyến.");
-      const method = subject.method;
-      const key = subjectKey(subject);
-      const isOffline = offlineRef.current;
-      const data = refRef.current;
-
-      // Mất mạng: máy tự kiểm danh sách chặn, tuổi và lượt trùng.
-      if (isOffline) {
-        const [type, matchKey] =
-          subject.method === "NFC" ? ["CARD", subject.card_uid] : subject.method === "QR" ? ["USER", qrAccount(subject.qr)] : [null, null];
-        const blocked = data?.blacklist?.find((b) => b.target_type === type && b.match_key === matchKey);
-        if (blocked) return localOutcome({ method, color: "RED", code: blocked.reason === "DEBT" ? "IN_DEBT" : "BLOCKED" });
-        const minAge = Number(data?.policy?.ELDERLY_MIN_AGE);
-        if (subject.method === "CCCD" && minAge && ageFromBirthYear(subject.birth_year) < minAge) {
-          return localOutcome({ method, color: "RED", code: "AGE_NOT_ELIGIBLE" });
-        }
-        const seenAt = key ? trip.subjects[key] : undefined;
-        if (seenAt) return localOutcome({ method, color: "YELLOW", code: "ALREADY_SCANNED", previousAt: seenAt });
-      }
-
-      const eventId = opts.eventId ?? newId();
-      const stops = data?.stops[trip.direction];
-      await appendEvent({
-        event_id: eventId,
-        kind: "SCAN",
-        tap: "ON",
-        trip_id: trip.id,
-        lat: null,
-        lng: null,
-        stop_seq: stops?.[trip.stopIndex]?.seq ?? null,
-        stop_source: trip.adjusted ? "MANUAL" : null,
-        mode: isOffline ? "OFFLINE" : "ONLINE",
-        pos_result: isOffline || method === "CASH" ? "GREEN" : null,
-        ...subject,
-      });
-
-      const sending = flush();
-      let ack: Ack | null = null;
-      let pending: Outcome["pending"] = "offline";
-      if (!isOffline) {
-        const done = await Promise.race([sending, sleep(SHOW_LOCAL_AFTER_MS)]);
-        ack = chain.ackOf(eventId);
-        if (!ack) pending = done && !done.ok ? "offline" : "waiting";
-      }
-
-      let outcome: Outcome;
-      if (!ack) {
-        outcome = localOutcome({ method, color: "GREEN", code: "OK", eventId, pending, fare: subject.method === "CASH" ? subject.cash_amount : null });
-      } else if (ack.status === "REJECTED") {
-        outcome = localOutcome({ method, color: "RED", code: "REJECTED", eventId, rejectCode: ack.reject_code });
-      } else if (ack.scan) {
-        outcome = fromServer(ack.scan);
-      } else {
-        outcome = localOutcome({ method, color: "GREEN", code: "OK", eventId });
-      }
-
-      if (outcome.color === "GREEN") {
-        const cash = subject.method === "CASH" ? subject.cash_amount : 0;
-        await updateLog((l) => {
-          const next = countEvent(l, eventId, { method, cash, tripId: trip.id }, !!ack);
-          if (!key || !next.trip) return next;
-          return { ...next, trip: { ...next.trip, subjects: { ...next.trip.subjects, [key]: Date.now() } } };
-        });
-        // Ack tới trong lúc đang ghi sổ
-        const late = !ack && chain.ackOf(eventId);
-        if (late) await updateLog((l) => confirmEvent(l, eventId, late.status !== "REJECTED" && late.scan?.result !== "RED"));
-      }
+      const outcome = await submitScan(
+        {
+          store: db(),
+          chain,
+          shift: shiftRef.current,
+          trip,
+          ref: refRef.current,
+          offline: offlineRef.current,
+          gps: gpsRef.current,
+          newId,
+          flush,
+          onNetFailure: recordNetFailure,
+          showAfterMs: CIRCUIT_DEFAULTS.showLocalAfterMs,
+          bgTimeoutMs: CIRCUIT_DEFAULTS.bgTimeoutMs,
+        },
+        subject,
+        opts,
+      );
+      await refreshLog();
       return outcome;
     },
-    [appendEvent, chain, flush, newId, updateLog],
+    [chain, db, flush, newId, recordNetFailure, refreshLog],
   );
 
   const show = useCallback((f: Flash, card = true) => {
@@ -602,17 +754,21 @@ function usePosState() {
     } catch (err) {
       if (errorCode(err) !== "SHIFT_ALREADY_CLOSED") throw err;
     }
-    setShift(null);
-    await setLog(null);
+    await dropShift();
     refRef.current = null;
     setRefState({ status: "idle", data: null, error: null });
     setLastCard(null);
-  }, [api, chain, flush, guard, setLog, setShift]);
+  }, [api, chain, flush, guard, dropShift]);
 
   return {
     api,
     mode,
     hydrated,
+    bootError,
+    retryBoot: boot,
+    drainState,
+    reverseWarn,
+    setReverseWarn,
     session,
     device,
     deviceStatus,
@@ -647,7 +803,7 @@ function usePosState() {
     scanText,
     tapCard,
     newReceipt,
-    updateLog,
+    saveSale,
     closeShift,
     flush,
   };

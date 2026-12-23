@@ -41,6 +41,8 @@ export interface Endpoint {
   roles: string[];
   /** Cần phiên (mặc định: có khi `roles` khác rỗng). */
   session?: boolean;
+  /** Nhận thêm sync-token của máy đã thu hồi; khi đó `auth` rỗng. */
+  syncToken?: boolean;
   handle: (ctx: Ctx) => unknown;
 }
 

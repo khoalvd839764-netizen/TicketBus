@@ -15,6 +15,7 @@ Sau đó thêm một dòng vào bảng dưới (mới nhất ở trên).
 
 | Ngày | Gói | Tóm tắt một dòng | File |
 |---|---|---|---|
+| 2026-12-23 | P05, P07, P08 | Nghiệm thu đợt 4: soát vé khi mất mạng, đồng bộ, QR ký thật; còn phần kiểm trên máy thật | `2026-12-23-dot-4.md` |
 | 2026-12-23 | P04, P05, P07, P08, P10 | Nghiệm thu đợt 3: ví, ca, quét online, app Hành khách và Soát vé chạy với server thật; giữ phiên Web Admin | `2026-12-22-dot-3.md` |
 | 2026-12-22 | P03, P06, P10 | Đợt 2: Web Admin 32 khung, duyệt máy bằng khóa ECDSA, tuyến và trạm; đã ghép server thật | `2026-12-22-dot-2.md` |
 | 2026-12-22 | P01, P07, P08, P10 | FE01: hợp đồng API mốc 1, chốt `cccd_hash_key`, sửa BE00 bỏ `password`, client + giả lập fetch, 10/10 test | `2026-12-22-fe01.md` |

@@ -159,7 +159,10 @@ export function PassengerApiProvider({ children }: { children: React.ReactNode }
           deviceLabel(),
           change,
         );
-        await saveRegistration(userId, { refreshSeconds: device.qr_refresh_seconds });
+        await saveRegistration(userId, {
+          refreshSeconds: device.qr_refresh_seconds,
+          certificate: device.certificate,
+        });
         return {
           kind: "registered",
           refreshSeconds: device.qr_refresh_seconds,

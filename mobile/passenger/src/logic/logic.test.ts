@@ -4,7 +4,9 @@ import { KeystoreError, registerDevice, type DeviceApi, type KeyStoreApi } from 
 import { describeTrip, describeTx } from "./history";
 import { needsNewCode, sanitizeOtp, secondsUntil } from "./otp";
 import { mergePage } from "./paging";
-import { qrPayload, qrSecondsLeft } from "./qr";
+import crypto from "node:crypto";
+import { cborEncode, decodeDynamicQr, QR_PREFIX } from "@ticketbus/api-client";
+import { generateSignedQr, qrSecondsLeft } from "./qr";
 import { dayLabel, groupByDay, timeOf } from "./time";
 import { createIntentKeys } from "./topupIntent";
 
@@ -33,12 +35,40 @@ test("khóa chống gửi trùng giữ nguyên tới khi tạo xong lệnh", () 
   assert.notEqual(keys.keyFor(50000, "MOMO"), first);
 });
 
-test("mã QR đổi sau đúng chu kỳ và khi đồng hồ lùi", () => {
-  assert.equal(qrPayload("u1", 1_700_000_000_999), "DEVQR:u1:1700000000");
+test("mã QR đổi sau đúng chu kỳ và ký thật ECDSA P-256 + CBOR + Base45", async () => {
   assert.equal(qrSecondsLeft(0, 30, 0), 30);
   assert.equal(qrSecondsLeft(0, 30, 8_000), 22);
   assert.equal(qrSecondsLeft(0, 30, 30_000), 0);
   assert.equal(qrSecondsLeft(10_000, 30, 0), 0);
+
+  const { privateKey } = crypto.generateKeyPairSync("ec", { namedCurve: "prime256v1" });
+  const fakeCert = cborEncode([
+    1,
+    1,
+    new Uint8Array(16).fill(1),
+    new Uint8Array(16).fill(2),
+    new Uint8Array(33).fill(2),
+    2_000_000_000,
+    new Uint8Array(8).fill(3),
+    new Uint8Array(64).fill(4),
+  ]);
+  const qr = await generateSignedQr(
+    {
+      async sign(_alias, payload) {
+        const sig = crypto.sign("sha256", Buffer.from(payload, "utf8"), privateKey);
+        return { signatureBase64: sig.toString("base64") };
+      },
+    },
+    "tb_pax_test",
+    Buffer.from(fakeCert).toString("base64"),
+    1_700_000_000_999,
+    new Uint8Array(8).fill(9),
+  );
+  assert.ok(qr.startsWith(QR_PREFIX));
+  const decoded = decodeDynamicQr(qr);
+  assert.equal(decoded.issuedAtSec, 1_700_000_000);
+  assert.equal(decoded.cert.kind, 1);
+  assert.equal(decoded.signatureRs64.length, 64);
 });
 
 test("OTP: dán mã, đếm ngược, mã hỏng", () => {

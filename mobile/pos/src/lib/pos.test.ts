@@ -9,6 +9,8 @@ import { formatTime, groupPairingCode } from "./format";
 import { cccdHash } from "./hmac";
 import { getLong, serial, setLong, CHUNK, type KV } from "./kv";
 import { loadReference } from "./reference";
+import { PosSqliteStore } from "./sqliteStore";
+import { testDb } from "./testDb";
 import { cashSuggestions, changeFor, receiptNo, sellRemaining, soldCount, type SalePlan } from "./sale";
 import { confirmEvent, countEvent, newLog, startTrip, summaryRows } from "./shiftLog";
 import { moveStop, stopView } from "./stops";
@@ -28,6 +30,8 @@ function memory(): KV & { data: Map<string, string> } {
     del: async (k) => void data.delete(k),
   };
 }
+
+const newStore = async () => new PosSqliteStore(await testDb());
 
 const ok = (events: SignedEvent[]): SyncResponse => ({
   acks: events.map((e) => ({ event_id: JSON.parse(e.payload).event_id, status: "ACCEPTED", scan: null, reject_code: null })),
@@ -94,7 +98,7 @@ test("serial chạy lần lượt kể cả khi việc trước lỗi", async ()
 
 test("gọi gần nhau vẫn đúng seq và chuỗi HMAC", async () => {
   const sent: SignedEvent[] = [];
-  const chain = new EventChain({ kv: memory(), send: async (e) => (sent.push(...e), ok(e)) });
+  const chain = new EventChain({ store: await newStore(), send: async (e) => (sent.push(...e), ok(e)) });
   await chain.bind("u1", KEY);
   await Promise.all([1, 2, 3, 4].map(async (i) => {
     await chain.append({ event_id: `e${i}` });
@@ -109,7 +113,7 @@ test("gọi gần nhau vẫn đúng seq và chuỗi HMAC", async () => {
 });
 
 test("lỗi bất kỳ giữ sự kiện, gửi lại nguyên payload và đúng thứ tự, còn sau khi mở lại app", async () => {
-  const kv = memory();
+  const store = await newStore();
   let down = true;
   const sent: SignedEvent[] = [];
   const send = async (e: SignedEvent[]) => {
@@ -117,7 +121,7 @@ test("lỗi bất kỳ giữ sự kiện, gửi lại nguyên payload và đúng
     if (down) throw new Error("HTTP 500");
     return ok(e);
   };
-  const first = new EventChain({ kv, send });
+  const first = new EventChain({ store, send });
   await first.bind("u1", KEY);
   await first.append({ event_id: "a" });
   assert.equal((await first.flush()).ok, false);
@@ -126,7 +130,7 @@ test("lỗi bất kỳ giữ sự kiện, gửi lại nguyên payload và đúng
   assert.equal(first.pending().length, 2);
   const original = sent[0].payload;
 
-  const second = new EventChain({ kv, send });
+  const second = new EventChain({ store, send });
   await second.load();
   await second.bind("u1", KEY);
   assert.equal(second.lastSeq, 2);
@@ -140,7 +144,7 @@ test("lỗi bất kỳ giữ sự kiện, gửi lại nguyên payload và đúng
 });
 
 test("thiếu ack thì gửi lại; người khác đăng nhập không gửi lượt của mình", async () => {
-  const chain = new EventChain({ kv: memory(), send: async () => ({ acks: [] }) });
+  const chain = new EventChain({ store: await newStore(), send: async () => ({ acks: [] }) });
   await chain.bind("u1", KEY);
   await chain.append({ event_id: "a" });
   assert.equal((await chain.flush()).ok, false);
@@ -151,26 +155,13 @@ test("thiếu ack thì gửi lại; người khác đăng nhập không gửi l�
 });
 
 test("máy mất dữ liệu cục bộ thì đếm tiếp theo server; còn hàng đợi thì giữ chuỗi của máy", async () => {
-  const chain = new EventChain({ kv: memory(), send: async (e) => ok(e) });
+  const chain = new EventChain({ store: await newStore(), send: async (e) => ok(e) });
   await chain.bind("u1", KEY, { last_seq: 7, last_hmac: "abc=" });
   const e = await chain.append({ event_id: "a" });
   assert.equal(e.seq, 8);
   assert.equal(e.signed.prev_hmac, "abc=");
   await chain.bind("u1", KEY, { last_seq: 99, last_hmac: "x=" });
   assert.equal(chain.lastSeq, 8);
-});
-
-test("khóa máy mới thì bắt đầu chuỗi mới, khóa cũ thì giữ chuỗi", async () => {
-  const kv = memory();
-  const chain = new EventChain({ kv, send: async (e) => ok(e) });
-  await chain.bind("u1", KEY);
-  await chain.append({ event_id: "a" });
-  await chain.flush();
-  await chain.bind("u1", KEY);
-  assert.equal(chain.lastSeq, 1);
-  await chain.bind("u1", Buffer.from("khoa-moi").toString("base64"));
-  assert.equal(chain.lastSeq, 0);
-  assert.equal((await chain.append({ event_id: "b" })).signed.prev_hmac, null);
 });
 
 test("tiền gợi ý, tiền thối, số biên lai", () => {

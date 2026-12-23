@@ -13,7 +13,7 @@ import { ApiError } from "@ticketbus/api-client";
 export default function LoginRoute() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { api, hydrated, session, device, shift, log, summary, notice, setNotice, buildDeviceProof, applyActiveLogin, setDeviceStatus } = usePosApi();
+  const { api, hydrated, session, device, shift, log, summary, notice, setNotice, buildDeviceProof, applyActiveLogin, setDeviceStatus, queue, drainState } = usePosApi();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -78,6 +78,8 @@ export default function LoginRoute() {
         </View>
         <View style={styles.sheet}>
           {notice ? <Alert title={notice} /> : null}
+          {drainState === "sending" ? <Alert title={`Máy còn ${queue.otherPending} lượt chưa gửi. Đang gửi…`} /> : null}
+          {drainState === "done" ? <Alert title="Đã gửi hết" /> : null}
           <TextInput label="Tài khoản" value={username} onChangeText={change(setUsername)} autoCapitalize="none" autoCorrect={false} />
           <TextInput label="Mật khẩu" value={password} onChangeText={change(setPassword)} secureTextEntry onSubmitEditing={() => void login()} />
           {info ? <Alert title="Đã chuẩn bị máy" message={info} /> : null}

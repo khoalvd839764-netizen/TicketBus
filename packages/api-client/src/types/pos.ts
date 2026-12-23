@@ -8,6 +8,13 @@ export interface PosLoginRequest {
   device_name?: string;
 }
 
+/** Token cho máy đã bị thu hồi: chỉ gọi được POST /pos/events/sync, không lưu lại. */
+export interface PosSyncToken {
+  sync_token: string;
+  expires_in: number;
+  revoked_at: string | null;
+}
+
 /** Máy vừa được IT chuẩn bị: chưa có chứng chỉ. */
 export interface PosDeviceInfo {
   id: string;

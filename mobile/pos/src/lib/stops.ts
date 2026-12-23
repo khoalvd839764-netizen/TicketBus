@@ -3,6 +3,8 @@ import type { Direction } from "@ticketbus/api-client";
 export interface StopItem {
   seq: number;
   name: string;
+  lat?: number;
+  lng?: number;
 }
 
 export interface StopView {

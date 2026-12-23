@@ -30,6 +30,8 @@ export interface MockControl {
   approveDevice(id?: string): void;
   rejectDevice(id?: string, reason?: string): void;
   settleTopup(orderId: string, status: "SUCCEEDED" | "FAILED"): void;
+  /** Thu hồi mọi máy POS đang hoạt động. */
+  revokeDevice(): void;
   /** Kết quả khi app hỏi lệnh nạp đang chờ; HOLD = giữ PENDING. */
   setTopupOutcome(outcome: "SUCCEEDED" | "FAILED" | "HOLD"): void;
 }
@@ -116,7 +118,8 @@ function respond(state: MockState, method: string, url: URL, init?: RequestInit)
       const match = endpoint.method === method && regex.exec(url.pathname);
       if (!match) continue;
       const needsSession = endpoint.session ?? endpoint.roles.length > 0;
-      const auth = needsSession ? authenticate(state, endpoint, headers, url.pathname) : (undefined as unknown as Auth);
+      const bySyncToken = endpoint.syncToken && headers.authorization?.startsWith("Bearer mock-sync|");
+      const auth = needsSession && !bySyncToken ? authenticate(state, endpoint, headers, url.pathname) : (undefined as unknown as Auth);
       const out = endpoint.handle({ state, auth, body, headers, query: url.searchParams, params: Object.fromEntries(names.map((n, i) => [n, match[i + 1]])) });
       if (!(out instanceof Reply)) return json(out, 200);
       return out.contentType
@@ -172,6 +175,9 @@ export function createMockServer(options: MockFetchOptions = {}): MockServer {
     },
     setWallet: (wallet) => {
       Object.assign(walletOf(state, state.passengerId), wallet);
+    },
+    revokeDevice: () => {
+      for (const d of state.devices) if (d.kind === "POS" && d.status === "ACTIVE") d.status = "REVOKED";
     },
     approveDevice: (id) => decide(id, "ACTIVE", null),
     rejectDevice: (id, reason = "Không phải máy của đơn vị.") => decide(id, "REJECTED", reason),

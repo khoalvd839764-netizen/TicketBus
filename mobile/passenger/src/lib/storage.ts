@@ -55,6 +55,7 @@ export const loadHomeCache = <T>(userId: string) => readJson<T>(scoped("home", u
 /** Máy này đã đăng ký cho tài khoản, để mở được mã QR khi mất mạng. */
 export interface DeviceRegistration {
   refreshSeconds: number;
+  certificate?: string;
 }
 
 export const saveRegistration = (userId: string, reg: DeviceRegistration) => writeCache(scoped("device", userId), reg);

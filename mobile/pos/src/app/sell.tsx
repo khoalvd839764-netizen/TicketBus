@@ -33,7 +33,7 @@ function Step({ icon, label, disabled, onPress }: { icon: "plus" | "minus"; labe
 export default function SellRoute() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { session, shift, log, ref, loadRef, device, devFlags, setDevFlags, submit, newReceipt, updateLog } = usePosApi();
+  const { session, shift, log, ref, loadRef, device, devFlags, setDevFlags, submit, newReceipt, saveSale } = usePosApi();
   const [qty, setQty] = useState(1);
   const [given, setGiven] = useState<number | null>(null);
   const [confirming, setConfirming] = useState(false);
@@ -49,7 +49,7 @@ export default function SellRoute() {
 
   const close = () => {
     if (busy) return;
-    if (finished) void updateLog((l) => ({ ...l, sale: null }));
+    if (finished) void saveSale(null);
     router.back();
   };
   useBack(() => {
@@ -86,7 +86,7 @@ export default function SellRoute() {
       setConfirming(false);
       setMessage(null);
       const next: SalePlan = plan ? { ...plan, items: [...plan.items] } : { tripId: trip.id, qty, price, given, items: [] };
-      const save = (p: SalePlan) => updateLog((l) => ({ ...l, sale: { ...p, items: p.items.map((i) => ({ ...i })) } }));
+      const save = (p: SalePlan) => saveSale({ ...p, items: p.items.map((i) => ({ ...i })) });
       try {
         const res = await sellRemaining(next, {
           newItem: newReceipt,

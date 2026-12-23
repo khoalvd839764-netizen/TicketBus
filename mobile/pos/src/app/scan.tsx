@@ -12,6 +12,7 @@ import { Viewfinder } from "../features/scan/Viewfinder";
 import { plannedTrips } from "../features/trip/schedule";
 import { formatPosError, usePosApi } from "../lib/api";
 import { createScanGate } from "../lib/codes";
+import { createNfcReader } from "../lib/nfc";
 import { formatTime } from "../lib/format";
 import { methodName } from "../lib/outcome";
 import { directionName, stopView } from "../lib/stops";
@@ -39,10 +40,12 @@ export default function ScanRoute() {
     setFlash,
     lastCard,
     devFlags,
-    setDevFlags,
+    reverseWarn,
+    setReverseWarn,
     endAsk,
     setEndAsk,
     scanText,
+    tapCard,
     endTrip,
     moveStopBy,
   } = usePosApi();
@@ -71,6 +74,16 @@ export default function ScanRoute() {
 
   useEffect(() => () => clearTimeout(undoTimer.current), []);
 
+  // Đầu đọc NFC (nếu có) chỉ nghe khi màn quét đang mở; chạy cùng đường với nút giả lập.
+  const onCard = useRef<(uid: string) => void>(() => {});
+  const listening = focused && !endAsk && !!session && !!log?.trip;
+  useEffect(() => {
+    if (!listening) return;
+    const reader = createNfcReader();
+    void reader.start((uid) => onCard.current(uid));
+    return () => void reader.stop();
+  }, [listening]);
+
   useBack(() => {
     if (flash) setFlash(null);
     else if (endAsk) setEndAsk(null);
@@ -87,15 +100,18 @@ export default function ScanRoute() {
   const view = stopView(stops, trip.stopIndex);
   const plan = plannedTrips(mode, shift.assignment, ref.data)[log.trips];
 
-  const onCode = (raw: string) => {
+  const read = (raw: string, job: () => Promise<void>) => {
     if (!gate(raw, Date.now(), blocked.current || scanning.current)) return;
     scanning.current = true;
-    void scanText(raw)
+    void job()
       .catch((err) => Dialog.alert("Chưa ghi được lượt", formatPosError(err)))
       .finally(() => {
         scanning.current = false;
       });
   };
+
+  const onCode = (raw: string) => read(raw, () => scanText(raw));
+  onCard.current = (uid) => read(`nfc:${uid}`, () => tapCard(uid));
 
   const arrive = () => {
     if (Date.now() < stopLock.current || !view.next) return;
@@ -146,9 +162,9 @@ export default function ScanRoute() {
         moveStopBy(-1);
         setArrived(null);
       })
-    : devFlags.reverseWarn
+    : reverseWarn
       ? banner(`Xe đang chạy ${directionName(trip.direction === "OUT" ? "BACK" : "OUT")}.\nKết thúc chuyến?`, "Kết thúc", () => {
-          setDevFlags((f) => ({ ...f, reverseWarn: false }));
+          setReverseWarn(false);
           setEndAsk("trip");
         })
       : ref.status === "error" && !ref.data
@@ -246,7 +262,7 @@ export default function ScanRoute() {
                 </>
               ) : (
                 <Txt size={15} color={colors.chuPhu} style={styles.flex} align="center">
-                  Chưa có lượt nào trong chuyến này
+                  {log?.trip?.count ? "Sẵn sàng quét lượt tiếp theo" : "Chưa có lượt nào trong chuyến này"}
                 </Txt>
               )}
             </View>

@@ -17,7 +17,8 @@ export function classifyCode(raw: string): ScannedCode {
   }
   // Mã trẻ em chưa có định dạng chuẩn (BE13); tiền tố này chỉ dùng cho bản giả lập.
   if (text.startsWith("TBCHILD:")) return { type: "CHILD", qr: text };
-  return { type: "TICKET", qr: text };
+  // Giữ nguyên chuỗi: Base45 có dấu cách, cắt đuôi là hỏng mã thật.
+  return { type: "TICKET", qr: raw };
 }
 
 /**

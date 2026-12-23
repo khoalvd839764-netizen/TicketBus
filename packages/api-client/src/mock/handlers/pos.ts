@@ -361,7 +361,8 @@ function judge(state: MockState, event: ScanEvent): ScanResult {
 
 function sync({ state, body, auth }: Ctx): SyncResponse {
   const events = Array.isArray(body.events) ? (body.events as SignedEvent[]) : [];
-  const own = openShiftOf(state, auth.user.id);
+  // auth rỗng: gửi bằng sync-token của máy đã thu hồi
+  const own = auth ? openShiftOf(state, auth.user.id) : undefined;
   if (own) own.device_last_seen = now();
   return {
     acks: events.map((signed): SyncResponse["acks"][number] => {
@@ -448,7 +449,18 @@ export const posEndpoints: Endpoint[] = [
     },
   },
   { method: "GET", pattern: "/api/v1/pos/reference", roles: CREW, handle: reference },
-  { method: "POST", pattern: "/api/v1/pos/events/sync", roles: CREW, handle: sync },
+  { method: "POST", pattern: "/api/v1/pos/events/sync", roles: CREW, syncToken: true, handle: sync },
+  {
+    method: "POST",
+    pattern: "/api/v1/pos/devices/sync-token",
+    roles: [],
+    handle: ({ state, body }) => {
+      const key = checkProof(state, body);
+      const device = state.devices.find((d) => d.id === state.deviceKeys.get(key));
+      if (device?.status !== "REVOKED") fail(403, "DEVICE_PROOF_INVALID", "Chỉ máy đã bị thu hồi mới gửi bù được.");
+      return { sync_token: `mock-sync|${device.id}`, expires_in: 300, revoked_at: iso() };
+    },
+  },
   {
     method: "POST",
     pattern: "/api/v1/pos/shifts/{shift_id}/close",

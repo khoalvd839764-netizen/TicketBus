@@ -5,11 +5,12 @@ import { useFocusEffect, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import type { PassengerHome } from "@ticketbus/api-client";
+import { sign } from "@ticketbus/tb-keystore";
 import { colors, glass } from "@ticketbus/tokens";
 import { Button, QrCode, Txt } from "@ticketbus/ui-mobile";
 import { Backdrop, Banner, ErrorView, Header, LoadingView } from "../features/common/ui";
 import { formatMoney } from "../features/home/money";
-import { qrPayload, qrSecondsLeft } from "../logic/qr";
+import { generateSignedQr, qrSecondsLeft } from "../logic/qr";
 import { formatApiError, usePassengerApi } from "../lib/api";
 import { loadRegistration } from "../lib/storage";
 
@@ -50,6 +51,8 @@ export default function QrRoute() {
   const [offline, setOffline] = useState(false);
   const [madeAt, setMadeAt] = useState(() => Date.now());
   const [now, setNow] = useState(madeAt);
+  const [cert, setCert] = useState<string | null>(null);
+  const [qrValue, setQrValue] = useState<string | null>(null);
   const registering = useRef(false);
 
   const loadHome = useCallback(async () => {
@@ -66,7 +69,8 @@ export default function QrRoute() {
     if (!userId || registering.current) return;
     registering.current = true;
     const saved = await loadRegistration(userId);
-    if (saved) {
+    if (saved?.certificate) {
+      setCert(saved.certificate);
       setRefreshSec(saved.refreshSeconds || DEFAULT_REFRESH_SEC);
       setDevice({ status: "ready" });
     } else {
@@ -77,12 +81,14 @@ export default function QrRoute() {
       if (res.kind === "change_required") {
         router.replace("/change-device?from=qr");
       } else {
+        const latest = await loadRegistration(userId);
+        if (latest?.certificate) setCert(latest.certificate);
         setRefreshSec(res.refreshSeconds || DEFAULT_REFRESH_SEC);
         setClockOff(res.clockOff);
         setDevice({ status: "ready" });
       }
     } catch (err) {
-      if (!saved) setDevice({ status: "error", ...formatApiError(err) });
+      if (!saved?.certificate) setDevice({ status: "error", ...formatApiError(err) });
     } finally {
       registering.current = false;
     }
@@ -124,6 +130,21 @@ export default function QrRoute() {
     return () => clearInterval(id);
   }, []);
 
+  useEffect(() => {
+    if (!userId || !cert) return;
+    let cancelled = false;
+    void generateSignedQr({ sign }, `tb_pax_${userId}`, cert, madeAt)
+      .then((val) => {
+        if (!cancelled) setQrValue(val);
+      })
+      .catch(() => {
+        if (!cancelled) setDevice({ status: "error", message: "Không ký được mã lên xe bằng kho khóa bảo mật.", isOffline: false });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [userId, cert, madeAt]);
+
   const left = qrSecondsLeft(madeAt, refreshSec, Math.max(now, madeAt - 1000));
   useEffect(() => {
     if (left === 0) renew();
@@ -164,7 +185,11 @@ export default function QrRoute() {
             {clockOff ? <Banner tone="nhac" title="Đồng hồ điện thoại đang lệch" message="Hãy bật giờ tự động, nếu không mã sẽ bị từ chối." /> : null}
 
             <QrFrame size={frameSize}>
-              <QrCode value={qrPayload(session.user_id, madeAt)} size={frameSize - 44} accessibilityLabel="Mã lên xe" />
+              {qrValue ? (
+                <QrCode value={qrValue} size={frameSize - 44} accessibilityLabel="Mã lên xe" />
+              ) : (
+                <LoadingView message="Đang ký mã…" />
+              )}
             </QrFrame>
 
             <View style={styles.timer}>

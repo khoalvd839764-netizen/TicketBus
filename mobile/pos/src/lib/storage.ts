@@ -8,7 +8,7 @@ export const kv: KV = {
   del: (k) => SecureStore.deleteItemAsync(k),
 };
 
-/** Phiên và khóa: xóa khi đăng xuất. Chuỗi sự kiện, hàng đợi, sổ ca thì giữ lại. */
+/** Phiên và khóa của người: xóa khi đăng xuất. Chuỗi sự kiện, hàng đợi, sổ ca nằm trong SQLite, giữ lại. */
 export interface PosAuth {
   tokens: AuthTokens;
   session: SessionInfo;
@@ -27,6 +27,10 @@ export const clearAuth = () => delLong(kv, KEY_AUTH);
 export type DeviceLabel = Pick<PosDevice, "id" | "name" | "company_name">;
 export const saveDevice = (d: PosDevice) => writeJson(kv, KEY_DEVICE, { id: d.id, name: d.name, company_name: d.company_name });
 export const loadDevice = () => readJson<DeviceLabel>(kv, KEY_DEVICE);
+
+/** Khóa HMAC của máy, giữ lại sau đăng xuất để còn ký được lượt bù khi gửi nốt hàng đợi. */
+export const saveChainKey = (key: string) => writeJson(kv, "tb_pos_hmac", key);
+export const loadChainKey = () => readJson<string>(kv, "tb_pos_hmac");
 
 /** Số biên lai tăng dần trên máy, không đặt lại, nên mở lại app không trùng. */
 export async function nextReceiptNumber(): Promise<number> {

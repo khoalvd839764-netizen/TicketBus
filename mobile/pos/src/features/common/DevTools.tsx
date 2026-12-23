@@ -23,7 +23,7 @@ function Chip({ label, onPress, on }: { label: string; onPress: () => void; on?:
 }
 
 function Panel({ scope, close }: { scope: DevScope; close: () => void }) {
-  const { api, devFlags, setDevFlags, scanText, tapCard } = usePosApi();
+  const { api, devFlags, setDevFlags, reverseWarn, setReverseWarn, scanText, tapCard } = usePosApi();
   const [raw, setRaw] = useState("");
   const [card, setCard] = useState("");
   const [cccd, setCccd] = useState("079059000123");
@@ -64,7 +64,16 @@ function Panel({ scope, close }: { scope: DevScope; close: () => void }) {
       <View style={styles.row}>
         {flag("holdResult", "Giữ màn kết quả")}
         {scope === "sell" ? flag("paperOut", "Máy in hết giấy") : null}
-        {scope === "scan" ? flag("reverseWarn", "Xe chạy ngược chiều") : null}
+        {scope === "scan" ? (
+          <Chip
+            label="Xe chạy ngược chiều"
+            on={reverseWarn}
+            onPress={() => {
+              setReverseWarn((v) => !v);
+              close();
+            }}
+          />
+        ) : null}
         {scope === "scan" ? flag("codeHint", "Nhắc đưa mã gần hơn") : null}
         {mock ? (
           <Chip

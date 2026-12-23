@@ -17,3 +17,23 @@ export {
   type MockServer,
 } from "./mock/mockFetch";
 export { getReferenceRoute, getRouteDetail, getRouteRef, listRouteSummaries, SEED_ROUTES } from "./mock/routes";
+export {
+  QR_PREFIX,
+  CERT_VERSION,
+  base45Encode,
+  base45Decode,
+  cborEncode,
+  cborDecode,
+  base64ToBytesQr,
+  bytesToBase64Qr,
+  bytesToHex,
+  bytesToUuid,
+  derSignatureToRs64,
+  parseDeviceCertificateBytes,
+  buildQrBodyToSign,
+  encodeDynamicQr,
+  decodeDynamicQr,
+  type CborValue,
+  type DecodedCert,
+  type DecodedDynamicQr,
+} from "./qr";

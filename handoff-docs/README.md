@@ -42,10 +42,10 @@ Backend và frontend cùng theo hợp đồng API ở `FE01` (mốc 1) và `FE08
 | [FE01](frontend/FE01-hop-dong-api-moc-1.md) | Hợp đồng API và dữ liệu giả lập (Mốc 1) | 1 | P01, P07, P08, P10 | FE00, TL01 | xong | |
 | [FE02](frontend/FE02-app-hanh-khach-loi.md) | App Hành khách, phần lõi | 1 | P07 | FE00, FE01 | xong | |
 | [FE03](frontend/FE03-app-soat-ve-giao-dien.md) | App Soát vé, giao diện | 1 | P08 | FE00, FE01 | xong | |
-| [FE04](frontend/FE04-app-soat-ve-sqlite-mat-mang.md) | App Soát vé, SQLite và chạy khi mất mạng | 1 | P08 | FE03 | chưa làm | |
-| [FE05](frontend/FE05-khoa-thiet-bi-qr-that.md) | Khóa thiết bị, mã QR ký thật và code NFC | 1 | P07, P08 | FE02, FE04, BE01 | chưa làm | |
+| [FE04](frontend/FE04-app-soat-ve-sqlite-mat-mang.md) | App Soát vé, SQLite và chạy khi mất mạng | 1 | P08 | FE03 | xong | |
+| [FE05](frontend/FE05-khoa-thiet-bi-qr-that.md) | Khóa thiết bị, mã QR ký thật và code NFC | 1 | P07, P08 | FE02, FE04, BE01 | chờ kiểm máy thật | |
 | [FE06](frontend/FE06-web-admin-khung-tai-khoan-thiet-bi.md) | Web Admin: khung, đăng nhập, tài khoản, thiết bị, phân ca | 1 | P10 | FE00, FE01 | xong | |
-| [FE07](frontend/FE07-web-admin-doi-soat-bao-cao-loi.md) | Web Admin: đối soát, chặn, nợ, nghi vấn và báo cáo lõi | 1 | P10 | FE06 | chưa làm | |
+| [FE07](frontend/FE07-web-admin-doi-soat-bao-cao-loi.md) | Web Admin: đối soát, chặn, nợ, nghi vấn và báo cáo lõi | 1 | P10 | FE06 | chờ review | |
 | [FE08](frontend/FE08-api-moc-2-app-hanh-khach-mo-rong.md) | Hợp đồng API Mốc 2–3 và App Hành khách mở rộng | 2 | P01, P07, P08 | FE02, FE04 | chưa làm | |
 | [FE09](frontend/FE09-web-admin-gia-tuyen-duyet-khieu-nai.md) | Web Admin: giá, tuyến, duyệt và khiếu nại | 2 | P10 | FE07, FE08 | chưa làm | |
 | [FE10](frontend/FE10-web-admin-dieu-do-don-vi-van-tai.md) | Web Admin: điều độ, nghỉ, lương, hỗ trợ, đơn vị vận tải và xe | 2 | P10 | FE07, FE09 | chưa làm | |
@@ -59,9 +59,9 @@ Backend và frontend cùng theo hợp đồng API ở `FE01` (mốc 1) và `FE08
 | [BE01](backend/BE01-thiet-bi-qr-tuyen-tram.md) | Chứng chỉ thiết bị, QR động và tuyến/trạm | 1 | P03, P06 | BE00 | xong | |
 | [BE02](backend/BE02-vi-so-cai-tinh-gia-co-ban.md) | Ví, sổ cái, nạp tiền giả lập và tính giá cơ bản | 1 | P04 | BE01 | xong | |
 | [BE03](backend/BE03-ca-chuyen-quet-online.md) | Phân ca, mở ca, chuyến, quét online và bán vé lẻ | 1 | P05 | BE01, BE02 | xong | |
-| [BE04](backend/BE04-dong-bo-offline.md) | Đồng bộ lượt offline | 1 | P05 | BE03 | chưa làm | |
-| [BE05](backend/BE05-doi-soat-bao-cao-the-chan.md) | Đối soát ca, báo cáo, thẻ, chặn, nợ và lượt nghi vấn | 1 | P04, P05, P10 | BE04 | chưa làm | |
-| [BE06](backend/BE06-dong-goi-demo.md) | Đóng gói và chạy demo | 1 | P02, P11 | BE05, FE05, FE07 | chưa làm | |
+| [BE04](backend/BE04-dong-bo-offline.md) | Đồng bộ lượt offline | 1 | P05 | BE03 | xong | |
+| [BE05](backend/BE05-doi-soat-bao-cao-the-chan.md) | Đối soát ca, báo cáo, thẻ, chặn, nợ và lượt nghi vấn | 1 | P04, P05, P10 | BE04 | xong | |
+| [BE06](backend/BE06-dong-goi-demo.md) | Đóng gói và chạy demo | 1 | P02, P11 | BE05, FE05, FE07 | xong | |
 | [BE07](backend/BE07-gia-day-du-xuong-xe.md) | Giá đầy đủ, vé kỳ và xác nhận xuống | 2 | P04, P05 | BE04, DB02 | chưa làm | |
 | [BE08](backend/BE08-duyet-khieu-nai.md) | Duyệt thay đổi, nhật ký và khiếu nại | 2 | P04, P05, P10 | BE07 | chưa làm | |
 | [BE09](backend/BE09-lich-chay-dieu-do-ho-tro-do-dong.md) | Lịch chạy, phân ca tuần, điều độ, hỗ trợ và độ đông | 2 | P03, P06, P10 | BE03, DB02 | chưa làm | |
@@ -81,8 +81,8 @@ Backend và frontend cùng theo hợp đồng API ở `FE01` (mốc 1) và `FE08
 | Gói | Việc | Mốc | Thuộc | Cần trước | Trạng thái | Đang giữ |
 |---|---|---|---|---|---|---|
 | [TS01](test/TS01-tien-gia-api-phan-quyen.md) | Kiểm thử tiền, giá, hợp đồng API và phân quyền | 1 | P03–P06 | FE01, BE02 | xong | |
-| [TS02](test/TS02-offline-va-e2e-moc-1.md) | Mất mạng, đồng bộ và E2E Mốc 1 | 1 | P05, P07, P08, P10 | FE05, FE07, BE04, BE05 | chưa làm | |
-| [TS03](test/TS03-nghiem-thu-moc-1-demo.md) | Nghiệm thu Mốc 1 và tập demo | 1 | P11 | TS01, TS02, BE06 | chưa làm | |
+| [TS02](test/TS02-offline-va-e2e-moc-1.md) | Mất mạng, đồng bộ và E2E Mốc 1 | 1 | P05, P07, P08, P10 | FE05, FE07, BE04, BE05 | chờ review | còn Playwright/Maestro/máy thật |
+| [TS03](test/TS03-nghiem-thu-moc-1-demo.md) | Nghiệm thu Mốc 1 và tập demo | 1 | P11 | TS01, TS02, BE06 | chờ review | còn 2 máy thật |
 | [TS04](test/TS04-nghiem-thu-moc-2.md) | Luồng nghiệp vụ và nghiệm thu Mốc 2 | 2 | P04–P07, P10 | TS03, DB03, FE08, FE09, FE10, BE07–BE10, BE13 | chưa làm | |
 | [TS05](test/TS05-luong-lien-app-moc-3.md) | Luồng liên app và nghiệm thu Mốc 3 | 3 | P07–P11, P13 | TS04, FE11, FE12, BE11, BE12 | chưa làm | |
 

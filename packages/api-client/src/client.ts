@@ -35,6 +35,7 @@ import type {
   PosLoginRequest,
   PosLoginResult,
   PosShift,
+  PosSyncToken,
   ProblemDetail,
   ReasonRequest,
   ReceiveCashRequest,
@@ -137,7 +138,7 @@ function isAbortError(err: unknown): boolean {
 
 /** Đường dẫn công khai: 401 ở đây không phải do access token hết hạn. */
 function isPublicAuthPath(path: string): boolean {
-  return /\/auth\/(refresh|login|otp\/request|otp\/verify|password-reset\/\w+)$|\/pos\/devices\/(challenge|enrollments\/[^/]+\/claim)$/.test(
+  return /\/auth\/(refresh|login|otp\/request|otp\/verify|password-reset\/\w+)$|\/pos\/devices\/(challenge|sync-token|enrollments\/[^/]+\/claim)$/.test(
     path,
   );
 }
@@ -150,6 +151,8 @@ interface CallOptions {
   timeoutMs?: number;
   parse?: "json" | "blob";
   refresh?: boolean;
+  /** Dùng riêng token này: không lấy token phiên, không refresh, không báo mất phiên. */
+  accessToken?: string;
 }
 
 export function createApiClient(config: ApiClientConfig) {
@@ -266,6 +269,7 @@ export function createApiClient(config: ApiClientConfig) {
   }
 
   async function request<T>(path: string, init?: RequestInit, opts: CallOptions = {}): Promise<T> {
+    if (opts.accessToken) return send<T>(path, init, opts.accessToken, opts);
     const used = readTokens();
     try {
       return await send<T>(path, init, used?.access_token ?? null, opts);
@@ -481,11 +485,16 @@ export function createApiClient(config: ApiClientConfig) {
       );
     },
 
-    syncPosEvents(events: SignedEvent[], opts?: { timeoutMs?: number }): Promise<SyncResponse> {
+    /** Máy đã bị thu hồi xin token gửi nốt hàng đợi; máy khác bị 403 DEVICE_PROOF_INVALID. */
+    createPosSyncToken(proof: DeviceProof): Promise<PosSyncToken> {
+      return post<PosSyncToken>("/api/v1/pos/devices/sync-token", proof);
+    },
+
+    syncPosEvents(events: SignedEvent[], opts?: { timeoutMs?: number; accessToken?: string }): Promise<SyncResponse> {
       return post<SyncResponse>(
         "/api/v1/pos/events/sync",
         { events },
-        { timeoutMs: opts?.timeoutMs ?? config.syncTimeoutMs ?? DEFAULT_SYNC_TIMEOUT_MS },
+        { timeoutMs: opts?.timeoutMs ?? config.syncTimeoutMs ?? DEFAULT_SYNC_TIMEOUT_MS, accessToken: opts?.accessToken },
       );
     },
 
