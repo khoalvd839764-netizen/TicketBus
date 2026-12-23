@@ -6,6 +6,10 @@ export interface PosLoginRequest {
   device: DeviceProof;
   /** Chỉ khi IT đơn vị chuẩn bị máy trước: đặt tên máy. */
   device_name?: string;
+  /** Chỉ khi IT chuẩn bị máy; không gửi thì là POS. */
+  device_kind?: "POS" | "EXIT_READER";
+  /** Bắt buộc với EXIT_READER; thiếu thì lỗi VEHICLE_REQUIRED kèm `vehicles` là các biển số chọn được. */
+  vehicle_plate?: string;
 }
 
 /** Token cho máy đã bị thu hồi: chỉ gọi được POST /pos/events/sync, không lưu lại. */
@@ -21,6 +25,8 @@ export interface PosDeviceInfo {
   name: string;
   kind: DeviceKind;
   company_name: string;
+  /** Chỉ có ở máy đầu đọc vừa chuẩn bị. */
+  vehicle_plate?: string | null;
 }
 
 export interface PosDevice extends PosDeviceInfo {

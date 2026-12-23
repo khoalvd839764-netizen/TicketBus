@@ -361,6 +361,25 @@ class DeviceRepository:
     def rename_device(self, device_id: uuid.UUID, name: str) -> None:
         self.db.execute(text("UPDATE devices SET name = :name WHERE id = :id"), {"id": device_id, "name": name})
 
+    def set_device_kind(self, device_id: uuid.UUID, kind: str) -> None:
+        self.db.execute(text("UPDATE devices SET kind = :k WHERE id = :id"), {"id": device_id, "k": kind})
+
+    def set_vehicle_plate(self, device_id: uuid.UUID, plate: str) -> None:
+        self.db.execute(text("UPDATE devices SET vehicle_plate = :p WHERE id = :id"), {"id": device_id, "p": plate})
+
+    def get_vehicle_status(self, company_id: uuid.UUID, plate: str) -> str | None:
+        return self.db.execute(
+            text("SELECT status FROM vehicles WHERE company_id = :cid AND plate = :p"),
+            {"cid": company_id, "p": plate},
+        ).scalar_one_or_none()
+
+    def list_active_vehicle_plates(self, company_id: uuid.UUID) -> list[str]:
+        rows = self.db.execute(
+            text("SELECT plate FROM vehicles WHERE company_id = :cid AND status = 'ACTIVE' ORDER BY plate"),
+            {"cid": company_id},
+        ).scalars()
+        return [str(r) for r in rows]
+
     def set_cert_expiry(self, device_id: uuid.UUID, expires_at: datetime) -> None:
         self.db.execute(
             text("UPDATE devices SET cert_expires_at = :exp WHERE id = :id"),

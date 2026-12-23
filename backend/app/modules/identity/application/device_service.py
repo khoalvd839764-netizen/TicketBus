@@ -4,7 +4,7 @@ import base64
 import secrets
 import uuid
 from datetime import datetime, timedelta, timezone
-from typing import Any
+from typing import Any, Callable
 
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -54,7 +54,8 @@ def _is_expired(dev: dict[str, Any]) -> bool:
 def _serialize_admin_device(row: dict[str, Any], repo: DeviceRepository) -> dict[str, Any]:
     req_shift = None
     if row["status"] == "PENDING" and row.get("enrolled_by_user_id"):
-        shift = repo.get_today_shift_for_user(row["enrolled_by_user_id"], role="CREW")
+        role = "CASHIER" if row["kind"] == "COUNTER" else "CREW"
+        shift = repo.get_today_shift_for_user(row["enrolled_by_user_id"], role=role)
         if shift:
             req_shift = {
                 "start_at": shift["start_at"].isoformat(),
@@ -126,6 +127,15 @@ def _company_mismatch(device_company: str | None, user_company: str | None) -> P
         title="Khác đơn vị với máy",
         detail="Nhân viên và máy không thuộc cùng đơn vị vận tải.",
         extensions={"device_company_name": device_company or "", "user_company_name": user_company or ""},
+    )
+
+
+def _device_kind_mismatch() -> ProblemException:
+    return ProblemException(
+        status=409,
+        code="DEVICE_KIND_MISMATCH",
+        title="Sai loại máy",
+        detail="Máy này đang được ghi nhận là loại khác. Thu hồi và cài lại app nếu cần đổi loại máy.",
     )
 
 
@@ -305,6 +315,12 @@ class DeviceService:
         self.repo.set_cert_expiry(dev["id"], new_exp)
         return {**dev, "cert_expires_at": new_exp}
 
+    def device_credentials(self, dev: dict[str, Any]) -> tuple[str, str]:
+        """(chứng chỉ, khóa HMAC base64) của máy ACTIVE; chỉ gọi sau khi máy đã chứng minh khóa riêng."""
+        dev = self._renew_cert_if_needed(dev)
+        key = decrypt_secret_key(bytes(dev["hmac_key_enc"])) if dev.get("hmac_key_enc") else ""
+        return _build_device_cert(dev), key
+
     # ---------- POS Login & Enrollment (device-enrollment.md) ----------
     def _build_active_pos_response(self, user: Any, dev: dict[str, Any]) -> dict[str, Any]:
         dev = self._renew_cert_if_needed(dev)
@@ -355,6 +371,8 @@ class DeviceService:
         challenge_id: uuid.UUID,
         signature: str,
         device_name: str | None = None,
+        device_kind: str | None = None,
+        vehicle_plate: str | None = None,
     ) -> dict[str, Any]:
         pk_der = self._verify_proof(
             client="pos",
@@ -392,21 +410,107 @@ class DeviceService:
         if company_status != "ACTIVE":
             raise _company_suspended()
 
-        flow = self._prepare_device if is_it and "CREW" not in role_names else self._crew_on_device
+        kind = device_kind or "POS"  # app cũ không gửi loại máy
+        if is_it and ("CREW" not in role_names or kind == "EXIT_READER"):
+            return self.prepare_device(
+                user, pk_der, device_name, user_company_name or "", kind=kind, vehicle_plate=vehicle_plate
+            )
+        if kind != "POS":
+            raise ProblemException(
+                status=403,
+                code="IT_REQUIRED",
+                title="Cần IT đơn vị",
+                detail="Đầu đọc cửa ra chỉ do IT đơn vị chuẩn bị.",
+            )
+        return self.staff_on_device(
+            user, pk_der, None, user_company_name or "",
+            kind="POS", shift_role="CREW", on_active=self._build_active_pos_response,
+        )
+
+    def prepare_device(
+        self,
+        user: Any,
+        pk_der: bytes,
+        device_name: str | None,
+        user_company_name: str,
+        *,
+        kind: str,
+        vehicle_plate: str | None = None,
+    ) -> dict[str, Any]:
+        args = (user, pk_der, device_name, user_company_name)
         try:
-            return flow(user, pk_der, device_name, user_company_name or "")
+            return self._prepare_device(*args, kind=kind, vehicle_plate=vehicle_plate)
         except IntegrityError:
             # Yêu cầu song song vừa ghi cùng khóa: làm lại trên dòng đã có (chỉ lệnh chèn bị hoàn tác)
-            return flow(user, pk_der, device_name, user_company_name or "")
+            return self._prepare_device(*args, kind=kind, vehicle_plate=vehicle_plate)
+
+    def staff_on_device(
+        self,
+        user: Any,
+        pk_der: bytes,
+        device_name: str | None,
+        user_company_name: str,
+        *,
+        kind: str,
+        shift_role: str,
+        on_active: Callable[[Any, dict[str, Any]], dict[str, Any]],
+    ) -> dict[str, Any]:
+        def run() -> dict[str, Any]:
+            return self._staff_on_device(
+                user, pk_der, device_name, user_company_name,
+                kind=kind, shift_role=shift_role, on_active=on_active,
+            )
+
+        try:
+            return run()
+        except IntegrityError:
+            return run()
+
+    def _require_vehicle(self, company_id: uuid.UUID, vehicle_plate: str | None) -> str:
+        plate = (vehicle_plate or "").strip().upper()
+        if not plate:
+            raise ProblemException(
+                status=422,
+                code="VEHICLE_REQUIRED",
+                title="Chưa chọn xe",
+                detail="Đầu đọc cửa ra phải gắn với một xe đang hoạt động của đơn vị.",
+                extensions={"vehicles": self.repo.list_active_vehicle_plates(company_id)},
+            )
+        status = self.repo.get_vehicle_status(company_id, plate)
+        if status is None:
+            raise ProblemException(
+                status=404,
+                code="VEHICLE_NOT_FOUND",
+                title="Không tìm thấy xe",
+                detail=f"Biển số {plate} không thuộc danh sách xe của đơn vị.",
+            )
+        if status != "ACTIVE":
+            raise ProblemException(
+                status=409,
+                code="VEHICLE_INACTIVE",
+                title="Xe không hoạt động",
+                detail=f"Xe {plate} đang ngừng hoạt động, không thể gắn đầu đọc.",
+            )
+        return plate
 
     def _check_same_company(self, user: Any, dev: dict[str, Any], user_company_name: str) -> None:
         if dev["company_id"] != user.company_id:
             raise _company_mismatch(dev.get("company_name"), user_company_name)
 
     def _prepare_device(
-        self, user: Any, pk_der: bytes, device_name: str | None, user_company_name: str
+        self,
+        user: Any,
+        pk_der: bytes,
+        device_name: str | None,
+        user_company_name: str,
+        *,
+        kind: str,
+        vehicle_plate: str | None,
     ) -> dict[str, Any]:
-        """Cách 1: IT đơn vị chuẩn bị máy trước -> ACTIVE ngay, KHÔNG cấp token/cert/hmac."""
+        """Cách 1: IT đơn vị chuẩn bị máy trước -> ACTIVE ngay, KHÔNG cấp token cho IT.
+
+        Chứng chỉ và khóa HMAC máy nhận ở lần đăng nhập sau (đầu đọc: /pos/exit-reader/auth).
+        """
         existing = self.repo.get_by_public_key_and_kinds(pk_der, POS_KINDS)
         if existing:
             self._check_same_company(user, existing, user_company_name)
@@ -417,16 +521,19 @@ class DeviceService:
                     title="Máy đã thu hồi",
                     detail="Máy này đã bị thu hồi, không thể chuẩn bị lại.",
                 )
+            if existing["kind"] != kind and existing["status"] == "ACTIVE":
+                raise _device_kind_mismatch()
+        plate = self._require_vehicle(user.company_id, vehicle_plate) if kind == "EXIT_READER" else None
         clean_name = (
             (device_name or "").strip()
             or (existing.get("name") if existing else None)
-            or f"POS-{derive_pairing_code(pk_der)}"
+            or f"{kind}-{derive_pairing_code(pk_der)}"
         )
         if not existing:
             with self.db.begin_nested():
                 dev = self.repo.insert_pos_device(
                     device_id=uuid.uuid4(),
-                    kind="POS",
+                    kind=kind,
                     name=clean_name,
                     status="ACTIVE",
                     company_id=user.company_id,
@@ -462,26 +569,40 @@ class DeviceService:
                     title="Máy vừa đổi trạng thái",
                     detail="Vui lòng đăng nhập lại.",
                 )
+        if existing and existing["kind"] != kind:
+            self.repo.set_device_kind(dev["id"], kind)
+        if plate:
+            try:
+                with self.db.begin_nested():
+                    self.repo.set_vehicle_plate(dev["id"], plate)
+            except IntegrityError as exc:
+                raise ProblemException(
+                    status=409,
+                    code="VEHICLE_HAS_EXIT_READER",
+                    title="Xe đã có đầu đọc",
+                    detail=f"Xe {plate} đã có một đầu đọc cửa ra đang hoạt động (tối đa 1 đầu đọc/xe).",
+                ) from exc
         write_audit_log(
             self.db,
             actor_id=user.id,
             action="DEVICE_PREPARE",
             entity="devices",
             entity_id=dev["id"],
-            after={"name": clean_name, "status": "ACTIVE"},
+            after={"name": clean_name, "status": "ACTIVE", "kind": kind, "vehicle_plate": plate},
         )
         return {
             "device_status": "PREPARED",
             "device": {
                 "id": str(dev["id"]),
                 "name": clean_name,
-                "kind": dev["kind"],
+                "kind": kind,
                 "company_name": user_company_name,
+                "vehicle_plate": plate,
             },
         }
 
-    def _require_today_shift(self, user_id: uuid.UUID) -> None:
-        if not self.repo.get_today_shift_for_user(user_id, role="CREW"):
+    def _require_today_shift(self, user_id: uuid.UUID, role: str) -> None:
+        if not self.repo.get_today_shift_for_user(user_id, role=role):
             raise ProblemException(
                 status=403,
                 code="NO_SHIFT_TODAY",
@@ -489,10 +610,18 @@ class DeviceService:
                 detail="Bạn chưa được phân ca hôm nay nên chưa thể đăng ký máy mới.",
             )
 
-    def _crew_on_device(
-        self, user: Any, pk_der: bytes, device_name: str | None, user_company_name: str
+    def _staff_on_device(
+        self,
+        user: Any,
+        pk_der: bytes,
+        device_name: str | None,
+        user_company_name: str,
+        *,
+        kind: str,
+        shift_role: str,
+        on_active: Callable[[Any, dict[str, Any]], dict[str, Any]],
     ) -> dict[str, Any]:
-        """Cách 2 và các lần sau: nhân viên xe đăng nhập."""
+        """Cách 2 và các lần sau: nhân viên đăng nhập (dùng chung cho POS và máy quầy)."""
         existing = self.repo.get_by_public_key_and_kinds(pk_der, POS_KINDS)
         pairing_code = derive_pairing_code(pk_der)
         if existing:
@@ -506,15 +635,17 @@ class DeviceService:
                 )
             if existing["status"] == "REJECTED":
                 raise _device_rejected(existing)
+            if existing["kind"] != kind:
+                raise _device_kind_mismatch()
             if existing["status"] == "ACTIVE":
                 self.repo.touch_device_used(existing["id"])
                 self.repo.close_claim(existing["id"])
-                return self._build_active_pos_response(user, existing)
+                return on_active(user, existing)
 
             expired = _is_expired(existing)
             expires_at = existing.get("enrollment_expires_at")
             if expired or existing.get("enrolled_by_user_id") != user.id:
-                self._require_today_shift(user.id)
+                self._require_today_shift(user.id, shift_role)
                 if expired:
                     expires_at = self._new_enrollment_expiry()
                     self.repo.renew_enrollment(device_id=existing["id"], user_id=user.id, expires_at=expires_at)
@@ -525,13 +656,13 @@ class DeviceService:
             return self._pending_response(existing["id"], pairing_code, user, expires_at)
 
         # Máy lạ: kiểm ca hôm nay trước khi ghi nhận PENDING
-        self._require_today_shift(user.id)
+        self._require_today_shift(user.id, shift_role)
         expires_at = self._new_enrollment_expiry()
         with self.db.begin_nested():
             dev = self.repo.insert_pos_device(
                 device_id=uuid.uuid4(),
-                kind="POS",
-                name=None,
+                kind=kind,
+                name=device_name,
                 status="PENDING",
                 company_id=user.company_id,
                 public_key_der=pk_der,

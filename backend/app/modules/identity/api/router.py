@@ -68,6 +68,9 @@ class PosLoginBody(BaseModel):
     password: str = Field(min_length=1, max_length=200)
     device: DeviceProofBody
     device_name: str | None = Field(default=None, max_length=120)
+    # Chỉ IT đơn vị dùng khi chuẩn bị máy; app cũ không gửi thì là POS
+    device_kind: Literal["POS", "EXIT_READER"] | None = None
+    vehicle_plate: str | None = Field(default=None, max_length=32)
 
 
 class ApproveDeviceItem(BaseModel):
@@ -232,6 +235,8 @@ def pos_login(body: PosLoginBody, db: Session = Depends(get_db)):
         challenge_id=body.device.challenge_id,
         signature=body.device.signature,
         device_name=body.device_name,
+        device_kind=body.device_kind,
+        vehicle_plate=body.vehicle_plate,
     )
 
 

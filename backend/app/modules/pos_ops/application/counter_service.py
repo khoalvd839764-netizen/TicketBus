@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import secrets
 import uuid
 from datetime import date, datetime, timedelta, timezone
@@ -15,7 +16,6 @@ from app.core.audit import write_audit_log
 from app.core.config import get_settings
 from app.core.errors import ProblemException
 from app.core.rbac import not_found
-from app.core.crypto import derive_pairing_code, hash_public_key, parse_public_key_bytes
 from app.core.security import (
     DataScope,
     create_access_token,
@@ -28,6 +28,7 @@ from app.modules.fare_wallet.infrastructure.repository import FareWalletReposito
 from app.modules.identity.application.be13_service import Be13Service, _hash_cccd
 from app.modules.identity.application.device_service import DeviceService
 from app.modules.identity.application.service import IdentityService
+from app.modules.identity.infrastructure.repository import IdentityRepository
 from app.modules.pos_ops.domain.counter_models import (
     CounterCashTopupRequest,
     CounterCloseShiftRequest,
@@ -75,6 +76,17 @@ def _parse_cccd_dob(raw: str) -> date | None:
         except ValueError:
             return None
     return None
+
+
+# Tra cứu theo lý do chấp nhận OTP tra cứu hoặc OTP của đúng nghiệp vụ đó, khỏi bắt khách nhập hai mã
+LOOKUP_OTP_PURPOSES: dict[str, tuple[str, ...]] = {
+    "TOPUP": ("LOOKUP",),
+    "CARD_ISSUE_REPLACE": ("LOOKUP", "CARD_ISSUE", "REPLACE_CARD", "REPORT_LOST"),
+    "REPORT_LOST": ("LOOKUP", "REPORT_LOST"),
+    "CARD_RETURN": ("LOOKUP",),
+    "CONCESSION": ("LOOKUP",),
+    "COMPLAINT": ("LOOKUP",),
+}
 
 
 class CounterService:
@@ -218,7 +230,7 @@ class CounterService:
         return FareWalletRepository(self.db).compute_balance(wallet_id)
 
     def _verify_otp_challenge(
-        self, challenge_id: uuid.UUID, *, phone: str | None = None, purpose: str | None = None
+        self, challenge_id: uuid.UUID, *, phone: str, purposes: tuple[str, ...]
     ) -> dict[str, Any]:
         row = (
             self.db.execute(
@@ -240,14 +252,14 @@ class CounterService:
                 title="Chưa xác nhận OTP",
                 detail="Cần xác nhận mã OTP của khách hàng trước khi thực hiện thao tác này.",
             )
-        if purpose is not None and row["purpose"] != purpose:
+        if row["purpose"] not in purposes:
             raise ProblemException(
                 status=400,
                 code="OTP_REQUIRED",
                 title="OTP sai mục đích",
                 detail="Mã OTP không dùng cho nghiệp vụ này.",
             )
-        if phone is not None and _normalize_phone(row["phone"]) != _normalize_phone(phone):
+        if _normalize_phone(row["phone"]) != _normalize_phone(phone):
             raise ProblemException(
                 status=400,
                 code="OTP_REQUIRED",
@@ -262,6 +274,27 @@ class CounterService:
                 detail="Phiên xác nhận OTP đã quá hạn, vui lòng gửi lại mã mới.",
             )
         return dict(row)
+
+    def _consume_otp(self, challenge_id: uuid.UUID, operation: str, **data: Any) -> None:
+        """Mỗi mã OTP chỉ dùng một lần cho mỗi thao tác; lỗi về sau thì rollback cùng giao dịch."""
+        done = self.db.execute(
+            text(
+                """
+                UPDATE otp_challenges
+                SET consumed_ops = consumed_ops || jsonb_build_object(CAST(:op AS text), CAST(:data AS jsonb))
+                WHERE id = :cid AND consumed_ops -> CAST(:op AS text) IS NULL
+                RETURNING 1
+                """
+            ),
+            {"cid": challenge_id, "op": operation, "data": json.dumps(data)},
+        ).scalar_one_or_none()
+        if done is None:
+            raise ProblemException(
+                status=400,
+                code="OTP_USED",
+                title="OTP đã dùng",
+                detail="Mã OTP này đã được dùng cho thao tác này, vui lòng gửi mã mới.",
+            )
 
     # ---------- Auth (theo device-enrollment.md: chữ ký ECDSA P-256 trên nonce dùng một lần) ----------
     def login(self, body: CounterLoginRequest) -> dict[str, Any]:
@@ -303,12 +336,13 @@ class CounterService:
             text("SELECT role FROM user_roles WHERE user_id = :uid"),
             {"uid": user["id"]},
         ).scalars().all()
-        if "CASHIER" not in roles:
+        is_it_only = "IT" in roles and "CASHIER" not in roles
+        if "CASHIER" not in roles and not is_it_only:
             raise ProblemException(
                 status=403,
                 code="CLIENT_ROLE_MISMATCH",
                 title="Sai loại ứng dụng",
-                detail="Chỉ tài khoản Thu ngân (CASHIER) mới được đăng nhập App Quầy.",
+                detail="Chỉ Thu ngân (CASHIER) hoặc IT đơn vị (chuẩn bị máy) được đăng nhập App Quầy.",
             )
         comp_status = self.db.execute(
             text("SELECT status FROM transport_companies WHERE id = :cid"),
@@ -321,73 +355,33 @@ class CounterService:
                 title="Đơn vị chưa hoạt động",
                 detail="Đơn vị vận tải hiện không ở trạng thái hoạt động.",
             )
-        dev = (
-            self.db.execute(
-                text(
-                    """
-                    SELECT id, kind, status, company_id, name, pairing_code
-                    FROM devices
-                    WHERE public_key = :pk AND kind = 'COUNTER'
-                    LIMIT 1
-                    """
-                ),
-                {"pk": pk_der},
-            )
-            .mappings()
-            .first()
+        company_name = self.db.execute(
+            text("SELECT name FROM transport_companies WHERE id = :cid"), {"cid": user["company_id"]}
+        ).scalar_one()
+        device_svc = DeviceService(self.db)
+        account = IdentityRepository(self.db).get_user_by_id_raw(user["id"])
+        if is_it_only:
+            res = device_svc.prepare_device(account, pk_der, body.device_name, company_name, kind="COUNTER")
+            return {"status": "PREPARED", **res}
+
+        def open_session(_: Any, dev: dict[str, Any]) -> dict[str, Any]:
+            return self._open_counter_session(user, dev, body.device_label)
+
+        res = device_svc.staff_on_device(
+            account, pk_der, body.device_name or "Máy quầy mới", company_name,
+            kind="COUNTER", shift_role="CASHIER", on_active=open_session,
         )
-        if not dev:
-            # Máy mới: tạo yêu cầu chờ IT đơn vị duyệt (không cấp token/chứng chỉ)
-            new_did = uuid.uuid4()
-            code = derive_pairing_code(pk_der)
-            self.db.execute(
-                text(
-                    """
-                    INSERT INTO devices (
-                        id, kind, status, company_id, name, public_key,
-                        pairing_code, enrolled_by_user_id, enrolled_at, enrollment_expires_at
-                    ) VALUES (
-                        :id, 'COUNTER', 'PENDING', :cid, :n, :pk,
-                        :pc, :uid, now(), now() + interval '24 hours'
-                    )
-                    """
-                ),
-                {
-                    "id": new_did,
-                    "cid": user["company_id"],
-                    "n": body.device_name or "Máy quầy mới",
-                    "pk": pk_der,
-                    "pc": code,
-                    "uid": user["id"],
-                },
-            )
+        if res["device_status"] == "PENDING":
             return {
+                **res,
                 "status": "PENDING",
-                "device_id": str(new_did),
-                "pairing_code": code,
+                "device_id": res["enrollment_id"],
                 "message": "Máy quầy đang chờ IT đơn vị duyệt.",
             }
-        if dev["company_id"] != user["company_id"]:
-            raise ProblemException(
-                status=403,
-                code="COMPANY_MISMATCH",
-                title="Sai đơn vị vận tải",
-                detail="Máy quầy này không thuộc đơn vị của thu ngân.",
-            )
-        if dev["status"] == "PENDING":
-            return {
-                "status": "PENDING",
-                "device_id": str(dev["id"]),
-                "pairing_code": dev["pairing_code"],
-                "message": "Máy quầy đang chờ IT đơn vị duyệt.",
-            }
-        if dev["status"] != "ACTIVE":
-            raise ProblemException(
-                status=403,
-                code="DEVICE_NOT_ACTIVE",
-                title="Máy quầy chưa được duyệt",
-                detail="Máy quầy đã bị từ chối hoặc thu hồi.",
-            )
+        return res
+
+    def _open_counter_session(self, user: Any, dev: dict[str, Any], device_label: str | None) -> dict[str, Any]:
+        certificate, hmac_key = DeviceService(self.db).device_credentials(dev)
         now_utc = datetime.now(timezone.utc)
         sid = uuid.uuid4()
         refresh_token = generate_refresh_token()
@@ -403,7 +397,7 @@ class CounterService:
                 "id": sid,
                 "uid": user["id"],
                 "did": dev["id"],
-                "label": body.device_label or dev["name"] or "COUNTER",
+                "label": device_label or dev["name"] or "COUNTER",
                 "rh": hash_secret(refresh_token),
                 "exp": expires_at,
             },
@@ -428,7 +422,10 @@ class CounterService:
                 "name": dev["name"],
                 "kind": dev["kind"],
                 "status": dev["status"],
+                "certificate": certificate,
             },
+            "device_status": "ACTIVE",
+            "hmac_key": hmac_key,
         }
 
     # ---------- Shifts ----------
@@ -811,6 +808,7 @@ class CounterService:
         self._require_open_counter_shift(scope)
         user_id: uuid.UUID | None = None
         card_row: dict[str, Any] | None = None
+        used_otp: uuid.UUID | None = None
 
         if body.card_uid:
             cr = (
@@ -832,7 +830,8 @@ class CounterService:
                 user_id = cr["owner_user_id"]
         elif body.phone:
             phone = _normalize_phone(body.phone)
-            if body.reason != "TOPUP":
+            # Nạp tiền không cần OTP, nhưng đã đưa mã thì mã phải đúng mới được xem đầy đủ
+            if body.reason != "TOPUP" or body.otp_challenge_id:
                 if not body.otp_challenge_id:
                     raise ProblemException(
                         status=400,
@@ -840,7 +839,10 @@ class CounterService:
                         title="Cần xác nhận OTP",
                         detail="Tra cứu bằng số điện thoại cho nghiệp vụ này cần OTP.",
                     )
-                self._verify_otp_challenge(body.otp_challenge_id, phone=phone)
+                self._verify_otp_challenge(
+                    body.otp_challenge_id, phone=phone, purposes=LOOKUP_OTP_PURPOSES[body.reason]
+                )
+                used_otp = body.otp_challenge_id
             ur = self.db.execute(text("SELECT id FROM users WHERE phone = :p"), {"p": phone}).scalar_one_or_none()
             user_id = ur
         elif body.complaint_id:
@@ -894,6 +896,9 @@ class CounterService:
             after={"reason": body.reason, "found": True},
             reason=body.reason,
         )
+        # Chỉ tiêu thụ khi tra được: lượt không thấy khách đã commit nhật ký trước khi trả 404
+        if used_otp:
+            self._consume_otp(used_otp, "LOOKUP")
 
         # Nạp tiền bằng SĐT không OTP: chỉ hiện tên rút gọn
         if body.phone and body.reason == "TOPUP" and not body.otp_challenge_id:
@@ -1219,7 +1224,7 @@ class CounterService:
             }
 
         phone = _normalize_phone(body.phone)
-        self._verify_otp_challenge(body.otp_challenge_id, phone=phone, purpose="CARD_ISSUE")
+        self._verify_otp_challenge(body.otp_challenge_id, phone=phone, purposes=("CARD_ISSUE",))
 
         dup = self.db.execute(
             text("SELECT id FROM physical_cards WHERE uid = :u"),
@@ -1258,6 +1263,8 @@ class CounterService:
             managed_by_id = self.db.execute(text("SELECT id FROM users WHERE phone = :p"), {"p": mp}).scalar_one_or_none()
             if managed_by_id:
                 self._forbid_self(scope, uid, managed_by_id)
+
+        self._consume_otp(body.otp_challenge_id, "CARD_ISSUE")
 
         # Tiền cọc luôn lấy từ cấu hình CARD_DEPOSIT, không nhận từ client
         deposit = self._get_policy_int("CARD_DEPOSIT", 20_000)
@@ -1355,9 +1362,10 @@ class CounterService:
         if not card:
             raise not_found("Thẻ NFC")
         self._forbid_self(scope, card["owner_user_id"], card["managed_by_user_id"])
-        self._verify_otp_challenge(body.otp_challenge_id, phone=card["phone"])
+        self._verify_otp_challenge(body.otp_challenge_id, phone=card["phone"], purposes=("REPORT_LOST",))
         if card["status"] != "ACTIVE":
             raise ProblemException(status=409, code="CARD_NOT_ACTIVE", title="Thẻ không hoạt động", detail="Chỉ báo mất được thẻ đang ACTIVE.")
+        self._consume_otp(body.otp_challenge_id, "REPORT_LOST")
         now_utc = datetime.now(timezone.utc)
         self.db.execute(
             text("UPDATE physical_cards SET status = 'LOCKED', locked_at = :now WHERE id = :id"),
@@ -1414,7 +1422,7 @@ class CounterService:
         if not old:
             raise not_found("Thẻ cũ")
         self._forbid_self(scope, old["owner_user_id"], old["managed_by_user_id"])
-        self._verify_otp_challenge(body.otp_challenge_id, phone=old["phone"], purpose="REPORT_LOST")
+        self._verify_otp_challenge(body.otp_challenge_id, phone=old["phone"], purposes=("REPORT_LOST",))
         if old["status"] != "LOCKED":
             raise ProblemException(
                 status=409,
@@ -1442,6 +1450,8 @@ class CounterService:
         dup = self.db.execute(text("SELECT id FROM physical_cards WHERE uid = :u"), {"u": body.new_card_uid.strip()}).scalar_one_or_none()
         if dup:
             raise ProblemException(status=409, code="CARD_UID_EXISTS", title="Thẻ mới đã tồn tại", detail="Mã thẻ mới đã gắn tài khoản khác.")
+
+        self._consume_otp(body.otp_challenge_id, "REISSUE")
 
         # Tiền cọc luôn lấy từ cấu hình CARD_DEPOSIT, không nhận từ client
         deposit = self._get_policy_int("CARD_DEPOSIT", 20_000)
@@ -1498,8 +1508,14 @@ class CounterService:
         self, scope: DataScope, old_card_id: uuid.UUID, body: CounterReplaceCardRequest, idempotency_key: str | None
     ) -> dict[str, Any]:
         """Đổi thẻ lỗi không do khách: KHÔNG ghi bút toán tiền, chuyển cọc, blacklist REPLACED, ghi audit log."""
-        self._require_idempotency_key(idempotency_key)
-        self._require_open_counter_shift(scope)
+        idem = self._require_idempotency_key(idempotency_key)
+        self._require_open_counter_shift(scope, for_update=True)
+        done = self.db.execute(
+            text("SELECT consumed_ops -> 'REPLACE_CARD' FROM otp_challenges WHERE id = :cid"),
+            {"cid": body.otp_challenge_id},
+        ).scalar_one_or_none()
+        if done and done.get("key") == idem and done["result"]["old_card_id"] == str(old_card_id):
+            return {**done["result"], "idempotent": True}
         reason = body.reason.strip()
         if not reason:
             raise ProblemException(status=400, code="REASON_REQUIRED", title="Thiếu ghi chú", detail="Bắt buộc ghi rõ lý do lỗi thẻ.")
@@ -1521,7 +1537,7 @@ class CounterService:
         if not old:
             raise not_found("Thẻ cũ")
         self._forbid_self(scope, old["owner_user_id"], old["managed_by_user_id"])
-        self._verify_otp_challenge(body.otp_challenge_id, phone=old["phone"])
+        self._verify_otp_challenge(body.otp_challenge_id, phone=old["phone"], purposes=("REPLACE_CARD",))
         if old["status"] != "ACTIVE":
             raise ProblemException(status=409, code="CARD_NOT_ACTIVE", title="Thẻ không hoạt động", detail="Thẻ cũ không ở trạng thái ACTIVE.")
         dup = self.db.execute(text("SELECT id FROM physical_cards WHERE uid = :u"), {"u": body.new_card_uid.strip()}).scalar_one_or_none()
@@ -1565,7 +1581,7 @@ class CounterService:
             after={"old_card_status": "RETURNED", "new_card_id": str(new_id), "new_card_uid": body.new_card_uid.strip(), "deposit_carried": int(old["deposit_amount"])},
             reason=reason,
         )
-        return {
+        result = {
             "old_card_id": str(old_card_id),
             "new_card_id": str(new_id),
             "new_card_uid": body.new_card_uid.strip(),
@@ -1573,6 +1589,8 @@ class CounterService:
             "ledger_entries": 0,
             "guide_slip": body.print_guide,
         }
+        self._consume_otp(body.otp_challenge_id, "REPLACE_CARD", key=idem, result=result)
+        return result
 
     def return_card(
         self, scope: DataScope, card_id: uuid.UUID, body: CounterReturnCardRequest, idempotency_key: str | None
