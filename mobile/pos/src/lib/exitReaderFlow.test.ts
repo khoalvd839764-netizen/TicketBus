@@ -17,7 +17,7 @@ import {
   viewOf,
   type TapDeps,
 } from "./exitReaderFlow";
-import { currentService, locateStop, stopsOf, usableFix, vnDate } from "./exitReaderPlace";
+import { currentService, isResting, locateStop, stopsOf, usableFix, vnDate } from "./exitReaderPlace";
 import { ExitReaderStore } from "./exitReaderStore";
 import { hmacSha256Hex } from "./hmac";
 import { fakeExpoDatabase } from "./testDb";
@@ -259,6 +259,7 @@ test("lịch: theo ca của giờ hiện tại, chiều theo chuyến, không d�
     exit_methods: ["READER"],
     vehicle_plate: "51B-1",
     reader_enabled: true,
+    accept_until: null,
     start_at: new Date(NOW + from * 3600_000).toISOString(),
     end_at: new Date(NOW + to * 3600_000).toISOString(),
     running_trip_id: null,
@@ -308,4 +309,12 @@ test("mã sai thì không đọc; mã chưa giải được và nhỏ thì nhắ
   assert.equal(unreadSmallCode([{ corners: square(200) }], image, view, true), false);
   assert.equal(unreadSmallCode([{ value: "a", corners: square(50) }], image, view, true), false);
   assert.equal(unreadSmallCode([], image, view, true), false);
+});
+
+test("tat dau doc giua ngay: con nhan quet toi moc accept_until roi moi nghi", () => {
+  const now = Date.parse("2026-12-24T05:00:00Z");
+  assert.equal(isResting({ reader_enabled: true, accept_until: null }, now), false);
+  assert.equal(isResting({ reader_enabled: false, accept_until: "2026-12-24T07:00:00Z" }, now), false);
+  assert.equal(isResting({ reader_enabled: false, accept_until: "2026-12-24T04:59:00Z" }, now), true);
+  assert.equal(isResting({ reader_enabled: false, accept_until: null }, now), true);
 });

@@ -521,6 +521,7 @@ export const dot9Endpoints: Endpoint[] = [
           exit_methods: ["APP", "READER"],
           vehicle_plate: "51B-150.01",
           reader_enabled: true,
+          accept_until: null,
           start_at: new Date(Date.now() - 3600_000).toISOString(),
           end_at: new Date(Date.now() + 4 * 3600_000).toISOString(),
           running_trip_id: "trip-mock-1",

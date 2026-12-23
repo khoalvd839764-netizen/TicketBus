@@ -25,7 +25,7 @@ import {
   syncExitQueue,
   type ExitView,
 } from "../../lib/exitReaderFlow";
-import { currentService, locateStop, stopsOf, usableFix, type CurrentService } from "../../lib/exitReaderPlace";
+import { currentService, isResting, locateStop, stopsOf, usableFix, type CurrentService } from "../../lib/exitReaderPlace";
 import { ExitReaderStore, type QueuedExitRow } from "../../lib/exitReaderStore";
 import { createNfcReader } from "../../lib/nfc";
 import { playResult } from "../../lib/sound";
@@ -372,7 +372,7 @@ export function useExitReader() {
   }, []);
 
   const current = service();
-  const resting = !!current && !current.item.reader_enabled;
+  const resting = !!current && isResting(current.item, serverNow());
 
   const tap = async (method: "QR" | "NFC", value: string, subjectKey: string) => {
     const store = storeRef.current;

@@ -74,7 +74,7 @@ Quy tắc chuyển Online/Offline, ghi nhận khi offline, thẻ NFC: [online-of
 ## Đầu đọc cửa ra
 Tùy chọn, trên xe chạy tuyến theo số trạm ([đặc tả 8.13, 8.20](../00-dac-ta-tong-quan.md)). Cùng app POS, chạy chế độ tự phục vụ theo `Devices.kind = EXIT_READER`: không đăng nhập, không ca, không bán vé, không lượt thủ công.
 
-1. Bật xe → đầu đọc dùng lịch phân công của xe trong ngày để biết tuyến và chiều. Xe đang chạy tuyến đồng giá, hoặc tuyến đã tắt `READER` → màn nghỉ "Không cần quẹt xuống".
+1. Bật xe → đầu đọc dùng lịch phân công của xe trong ngày để biết tuyến và chiều. Xe đang chạy tuyến đồng giá, hoặc tuyến đã tắt `READER` → màn nghỉ "Không cần quẹt xuống". Tắt giữa ngày thì đầu đọc còn nhận quẹt hết thời hạn ghép (`EXIT_MATCH_HOURS`), vì khách lên trước lúc tắt vẫn được hoàn; khách lên sau đó quẹt thì báo không cần quẹt.
 2. Khách quẹt QR/thẻ → kiểm chữ ký QR (để biết tài khoản), anti-passback lượt xuống trong 10 phút (mặc định ban đầu, chỉnh khi đo) → ghi `ScanLogs` `tap = OFF`, `trip_id` rỗng, kèm `lat/lng`, `stop_seq`.
 3. Online: server ghép với lượt lên, trả số trạm đã đi và tiền hoàn. Offline: vào hàng đợi, server ghép khi đồng bộ.
 

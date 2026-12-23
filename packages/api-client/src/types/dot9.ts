@@ -301,6 +301,8 @@ export interface ExitReaderScheduleItem {
   exit_methods: string[];
   vehicle_plate: string;
   reader_enabled: boolean;
+  /** Đã tắt đầu đọc: còn nhận quẹt tới mốc này cho khách lên trước lúc tắt; null là nghỉ ngay. */
+  accept_until: string | null;
   start_at: string;
   end_at: string;
   running_trip_id: string | null;

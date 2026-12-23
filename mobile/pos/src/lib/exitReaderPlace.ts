@@ -39,6 +39,10 @@ export function currentService(schedule: ExitReaderScheduleResponse | null, fetc
   return { item, direction: planned?.direction ?? item.direction };
 }
 
+/** Màn nghỉ: đầu đọc không bật, và khách lên trước lúc tắt cũng đã hết hạn quẹt xuống. */
+export const isResting = (item: Pick<ExitReaderScheduleItem, "reader_enabled" | "accept_until">, now: number): boolean =>
+  !item.reader_enabled && !(item.accept_until && Date.parse(item.accept_until) > now);
+
 export const stopsOf = (service: CurrentService | null): GeoStop[] =>
   service?.direction
     ? service.item.stops.filter((s) => s.direction === service.direction).sort((a, b) => a.seq - b.seq)

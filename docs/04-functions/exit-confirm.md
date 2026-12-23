@@ -13,7 +13,7 @@ Quyết định và lý do: [đặc tả 8.20](../00-dac-ta-tong-quan.md). Chỉ
 - Bật một cách, cả hai, hoặc tắt hết. Có giá trị mặc định toàn hệ thống, từng tuyến đặt riêng được (tuyến không đặt thì theo mặc định). Mặc định ban đầu: bật cả hai.
 - Tắt hết: mọi lượt giữ giá bậc cao nhất; Web Admin cảnh báo trước khi gửi.
 - Đổi cấu hình: Quản lý Trung tâm soạn, Admin duyệt ([change-approval](change-approval.md)). Riêng **tắt khẩn cấp** (gian lận, lỗi) thì Quản lý Trung tâm làm được ngay, có audit log; bật lại phải qua duyệt. Tắt ghi vào `Routes.exit_methods_suspended` nên có hiệu lực ngay, không chờ ngày hiệu lực của `RouteVersions`.
-- Lượt đã lên xe theo cấu hình lúc lên; thay đổi chỉ áp cho lượt lên sau đó.
+- Lượt đã lên xe theo cấu hình lúc lên; thay đổi chỉ áp cho lượt lên sau đó. Tắt `READER` giữa ngày thì khách đã lên trước vẫn quẹt xuống và được hoàn (chốt 2026-12-24).
 - App, POS và màn nghỉ của đầu đọc chỉ hướng dẫn cách đang bật. `READER` bật mà xe chưa có đầu đọc thì app chỉ hướng dẫn `APP` (nếu bật).
 
 Tham số (chỉnh được, cùng luồng duyệt): đếm ngược 35 giây, lần đo thứ hai ở giây 30, bán kính 100 m quanh trạm, sai số GPS tối đa 50 m, khoảng cách coi là đã rời xe 100 m, chờ xe rời tối đa 3 phút, xe phải ghé trạm trong 15 phút trước đó, vị trí xe cũ quá 60 giây coi như không có.
@@ -71,5 +71,5 @@ Xe là xe của lượt lên đang ghép. So theo giờ đo (đã chỉnh lệch
 - Ngồi trên xe đang dừng lâu ở trạm rồi bấm: không hoàn; xe chạy tiếp cùng điện thoại vẫn không hoàn.
 - Xuống thật, xe chạy đi: hoàn trong vài chục giây. Tắt mạng máy trên xe: vẫn hoàn theo GPS điện thoại, lượt ghi `PHONE_ONLY`.
 - Xe hỏng giữa chuyến, khách sang xe khác rồi xuống: vẫn được hoàn chênh, không bị nghi vấn.
-- Tắt `APP`: nút không hiện và API từ chối; tắt `READER`: đầu đọc báo không áp dụng; tắt cả hai: không lượt mới nào được hoàn.
+- Tắt `APP`: nút không hiện và API từ chối; tắt `READER`: khách lên sau đó thì đầu đọc báo không áp dụng; tắt cả hai: không lượt mới nào được hoàn.
 - Chuyến lên xe trước khi tắt vẫn hoàn được.

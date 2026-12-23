@@ -272,7 +272,7 @@ Token đầu đọc có `client = exit_reader` (chỉ gắn với máy, không c
 | PUT | `/api/v1/admin/devices/{device_id}/assign-vehicle` | `IT` (cùng đơn vị; xe phải tồn tại và `ACTIVE`) | AF5 | `NOT_FOUND`, `VEHICLE_NOT_FOUND`, `VEHICLE_INACTIVE`, `VEHICLE_HAS_EXIT_READER`, `INVALID_DEVICE_KIND` |
 | POST | `/api/v1/pos/exit-reader/challenge` | Công khai (khóa công khai máy `EXIT_READER`) | P1 | `VALIDATION_ERROR` |
 | POST | `/api/v1/pos/exit-reader/auth` | Máy `EXIT_READER` `ACTIVE` (chữ ký ECDSA trên nonce từ `/exit-reader/challenge`); trả token, `device.certificate`, `hmac_key`, `event_chain` | P1 | `DEVICE_PROOF_INVALID`, `DEVICE_NOT_ACTIVE` |
-| GET | `/api/v1/pos/exit-reader/schedule` | Token `exit_reader`; trả ngày, giờ server, khóa công khai server, các ca của xe (chiều, chuyến đang chạy, chuyến dự kiến, trạm hai chiều) | P1, P2, P6 | `FORBIDDEN` |
+| GET | `/api/v1/pos/exit-reader/schedule` | Token `exit_reader`; trả ngày, giờ server, khóa công khai server, các ca của xe (chiều, chuyến đang chạy, chuyến dự kiến, trạm hai chiều; `accept_until` là mốc còn nhận quẹt sau khi tắt `READER`) | P1, P2, P6 | `FORBIDDEN` |
 | POST | `/api/v1/pos/exit-reader/tap` | Token `exit_reader` (không nhận `user_id` từ client; kiểm chữ ký QR hoặc tra `card_uid`) | P2–P5, Q1–Q4 | `FORBIDDEN` |
 | POST | `/api/v1/pos/exit-reader/sync` | Token `exit_reader` (kiểm HMAC mọi sự kiện mới; mỗi sự kiện có `status` và `reject_code` riêng) | Q5 | `FORBIDDEN`; theo sự kiện: `HMAC_INVALID`, `MISSING_HMAC_CHAIN`, `SEQ_CONFLICT`, `EVENT_ID_CONFLICT`, `EVENT_PAYLOAD_INVALID`, `EVENT_CONFLICT`, `FARE_NOT_CONFIGURED` |
 | POST | `/api/v1/pos/exit-reader/positions` | Token `exit_reader` | P2 | `FORBIDDEN` |

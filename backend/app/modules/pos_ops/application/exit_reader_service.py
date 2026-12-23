@@ -250,6 +250,9 @@ class ExitReaderService:
                     "fare_mode": r["fare_mode"] or "FLAT",
                     "exit_methods": active_methods,
                     "vehicle_plate": scope.vehicle_plate,
+                    "accept_until": None
+                    if r["fare_mode"] != "STOP_COUNT" or "READER" in active_methods
+                    else self._accept_until(scope.vehicle_plate, r["route_id"], now),
                     "reader_enabled": (r["fare_mode"] == "STOP_COUNT") and ("READER" in active_methods),
                     "start_at": r["start_at"].isoformat(),
                     "end_at": r["end_at"].isoformat(),
@@ -293,6 +296,34 @@ class ExitReaderService:
                     item["direction"] = running["direction"]
         result["items"] = list(items.values())
         return result
+
+    def _accept_until(self, plate: str, route_id: uuid.UUID, now: datetime) -> str | None:
+        """Đã tắt READER: khách lên trước lúc tắt vẫn quẹt xuống và được hoàn (exit-confirm.md).
+
+        Trả mốc ngừng nhận quẹt; None là nghỉ ngay. Lấy mốc muộn hơn giữa giờ tắt khẩn cấp (POS mất mạng có thể
+        chưa gửi lượt lên) và lượt lên gần nhất còn được dùng đầu đọc trên xe này.
+        """
+        hours = self.fare_svc._policy_int(self.fare_svc.repo.get_policies_at(self._today_vn()), "EXIT_MATCH_HOURS", 3)
+        since = self.db.execute(
+            text(
+                """
+                SELECT GREATEST(
+                    (SELECT MAX(a.at) FROM audit_logs a
+                     WHERE a.action = 'EXIT_METHOD_SUSPEND' AND a.entity_id = :rid
+                       AND a.after ->> 'exit_methods_suspended' LIKE '%READER%'
+                       AND COALESCE(a.before ->> 'exit_methods_suspended', '') NOT LIKE '%READER%'),
+                    (SELECT MAX(s.scanned_at) FROM scan_logs s
+                     JOIN trips t ON t.id = s.trip_id
+                     JOIN shifts sh ON sh.id = t.shift_id
+                     WHERE s.vehicle_plate = :plate AND sh.route_id = :rid AND s.tap = 'ON'
+                       AND s.exit_methods LIKE '%READER%' AND s.scanned_at > :oldest)
+                )
+                """
+            ),
+            {"rid": route_id, "plate": plate, "oldest": now - timedelta(hours=hours)},
+        ).scalar_one_or_none()
+        until = since + timedelta(hours=hours) if since else None
+        return until.isoformat() if until and until > now else None
 
     def _route_stops(self, route_id: uuid.UUID, on_date: Any) -> list[dict[str, Any]]:
         return [
