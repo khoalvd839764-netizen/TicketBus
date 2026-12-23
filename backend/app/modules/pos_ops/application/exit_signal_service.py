@@ -187,3 +187,14 @@ def run_exit_signal_cleanup_job() -> int:
         ).rowcount
         db.commit()
         return deleted
+
+
+def run_vehicle_positions_cleanup_job() -> int:
+    """Việc định kỳ: xóa vị trí xe quá hạn lưu VEHICLE_POS_RETENTION_DAYS."""
+    with Session(get_app_engine()) as db:
+        days = max(1, ExitSignalService(db)._policy("VEHICLE_POS_RETENTION_DAYS", 35))
+        deleted = db.execute(
+            text("DELETE FROM vehicle_positions WHERE recorded_at < now() - make_interval(days => :d)"), {"d": days}
+        ).rowcount
+        db.commit()
+        return deleted

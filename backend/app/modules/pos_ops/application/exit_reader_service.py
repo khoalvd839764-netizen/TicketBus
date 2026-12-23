@@ -875,8 +875,8 @@ class ExitReaderService:
         self.db.execute(
             text(
                 """
-                INSERT INTO vehicle_positions (id, device_id, vehicle_plate, lat, lng, accuracy_m, source, recorded_at)
-                VALUES (:id, :did, :plate, :lat, :lng, :acc, 'EXIT_READER', :rat)
+                INSERT INTO vehicle_positions (id, device_id, vehicle_plate, lat, lng, accuracy_m, recorded_at)
+                VALUES (:id, :did, :plate, :lat, :lng, :acc, :rat)
                 """
             ),
             {
