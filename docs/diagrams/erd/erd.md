@@ -460,9 +460,13 @@ erDiagram
         int cash_collected "hệ thống tính"
         int cash_received "người nhận bàn giao nhập"
         uuid received_by FK "khác user_id"
+        timestamptz received_at "lúc nhận tiền bàn giao"
+        string received_note "ghi chú lúc nhận tiền"
         uuid shift_assignment_id FK
         uuid received_in_shift_id FK "ca quầy nhận tiền, có thể rỗng"
         uuid resolved_by FK "xử lý lệch, khác received_by"
+        timestamptz resolved_at "lúc xử lý lệch"
+        int reprint_count "số vé in lại"
         string resolution "PAID_BACK | MISCOUNT | COMPANY_BEARS"
         string discrepancy_reason
         uuid force_closed_by FK "Quản lý đơn vị đóng ca cưỡng bức; rỗng = kết ca bình thường"
@@ -569,13 +573,13 @@ erDiagram
         string pos_result "GREEN | RED | YELLOW"
         int fare_charged "server, đủ 6 bước"
         string fare_rule_applied
-        string loss_reason "UNKNOWN_CARD | DELETED_ACCOUNT | CARD_LOCKED | CHILD_OVER_LIMIT; rỗng = không thất thu"
+        string loss_reason "UNKNOWN_CARD | DELETED_ACCOUNT | CARD_LOCKED | CHILD_OVER_LIMIT | DEVICE_REVOKED; rỗng = không thất thu"
         timestamptz synced_at
     }
     PosEvents {
         uuid event_id PK "UUIDv7 từ POS"
         uuid device_id FK
-        uuid shift_id FK
+        uuid shift_id FK "rỗng khi bị từ chối vì ca lạ"
         uuid trip_id "chuyến máy gửi; không có khóa ngoại"
         bigint seq "số thứ tự sự kiện của máy"
         string kind "SCAN | TRIP_START | TRIP_END"

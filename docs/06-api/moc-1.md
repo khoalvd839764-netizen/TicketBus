@@ -25,7 +25,8 @@ Quy ước chung: [README.md](README.md). Trường request, response: kiểu Ty
   - IT `approve` được cả máy `REJECTED` (máy có 24 giờ mới để `claim`); Quản lý đơn vị thì không (`DEVICE_NOT_PENDING`).
 - **Số đếm thiết bị:** `counts.POS`, `EXIT_READER`, `COUNTER` chỉ đếm máy `ACTIVE`; `PENDING` là máy đang chờ còn hạn.
 - **Sửa tài khoản (`PATCH`):** thêm `ADMIN` hoặc `MANAGER:CENTER` cho người chưa có thì tài khoản về `PENDING`, bị đăng xuất, chờ Admin khác `confirm`. Tài khoản chờ xác nhận không sửa được (`USER_NOT_ACTIVE`); đang khóa thì Admin không đổi được vai trò.
-- **Dữ liệu tham chiếu:** `?assignment_id=` (tải được trước khi mở ca; bỏ trống = ca đang mở) và `?known=BLACKLIST:12,ROUTE:3`. Chỉ trả loại đã đổi; `BLACKLIST` gửi phiên bản cũ thì `full = false`, gồm `upserts`, `removals`.
+- **Dữ liệu tham chiếu:** `?assignment_id=` (tải được trước khi mở ca; bỏ trống = ca đang mở) và `?known=BLACKLIST:12,ROUTE:3`. Chỉ trả loại đã đổi; `BLACKLIST` gửi phiên bản cũ thì `full = false`, gồm `upserts`, `removals`; mỗi (`target_type`, `match_key`) một dòng, còn lý do chặn khác thì là `upsert` chứ không `removal`. Phiên bản `ROUTE`, `POLICY`, `SERVER_KEYS` là số 48 bit rút từ nội dung: chỉ so bằng nhau, không so lớn nhỏ.
+- **Gửi nốt hàng đợi (`sync-token`):** thân `{public_key, challenge_id, signature}` (chứng minh máy như `claim`); trả `{sync_token, expires_in, revoked_at}`. Token chỉ gọi được `events/sync`. Sai chứng minh: 400 `DEVICE_PROOF_INVALID`; máy chưa bị thu hồi: 403 cùng mã.
 - **Đổi điện thoại:** `change-otp` (`purpose = CHANGE_DEVICE`), rồi gửi `change` kèm `POST /passenger/devices`.
 - **Danh sách:** `q` của `blocked-items`, `cards`, `debt-accounts` tìm theo số thẻ hoặc số điện thoại. `assignments?week_start=YYYY-MM-DD`, `review-flags?status=`, `cards?status=`, `users?q=&status=`, `devices?status=&kind=`, `shifts?status=&date=&resolved=`, `shifts/counts?date=`.
 - **Duyệt máy khẩn cấp:** Quản lý đơn vị gọi `approve` phải có `emergency_reason`.
@@ -46,12 +47,15 @@ Payload không đọc được JSON hoặc không có `event_id` hợp lệ: c�
 | `EVENT_ID_CONFLICT` | `event_id` đã thuộc máy khác |
 | `SEQ_CONFLICT` | `seq` đã dùng cho sự kiện khác; máy bị đánh dấu nghi vấn |
 | `SHIFT_NOT_FOUND` | Ca không có hoặc không phải của người và máy này |
-| `SHIFT_CLOSED` | Ca không còn `OPEN` (nhận lượt muộn của ca đóng cưỡng bức: `BE04`) |
+| `SHIFT_CLOSED` | Ca không còn `OPEN` (trừ lượt máy đã thu hồi ghi trước lúc thu hồi, gửi vào ca đóng cưỡng bức) |
 | `TRIP_NOT_FOUND` | Chuyến thuộc ca khác, hoặc `TRIP_END` của chuyến chưa có |
 | `METHOD_NOT_SUPPORTED` | `COMPANION`, `CHILD_QR` (làm ở `BE13`) |
 | `FARE_NOT_CONFIGURED` | Không có bảng giá tại thời điểm lượt đi |
+| `DEVICE_REVOKED` | Máy đã thu hồi gửi sự kiện ghi sau lúc thu hồi |
 
-Sự kiện đúng HMAC bị từ chối vẫn đẩy chuỗi của máy. Đăng nhập trả `event_chain` (sự kiện cuối server đã nhận) để máy mất dữ liệu cục bộ đếm tiếp, không trùng `seq`. Gửi lại: `DUPLICATE` kèm `reject_code` cũ và `scan = null`; sự kiện không lưu được (không có ca hợp lệ, `SEQ_CONFLICT`, `EVENT_ID_CONFLICT`) thì được xét lại.
+Sự kiện đúng HMAC bị từ chối vẫn đẩy chuỗi của máy. Đăng nhập trả `event_chain` (sự kiện cuối server đã nhận) để máy mất dữ liệu cục bộ đếm tiếp, không trùng `seq`. Gửi lại: `DUPLICATE` kèm `reject_code` cũ và `scan = null`; sự kiện bị từ chối vì ca lạ (`SHIFT_NOT_FOUND`) cũng được lưu (không kèm ca) nên nhận cùng câu trả lời và không bị tính là thiếu `seq`. Sự kiện không lưu được (không đọc được `seq` hoặc `kind`, `SEQ_CONFLICT`, `EVENT_ID_CONFLICT`) thì được xét lại.
+
+Mỗi sự kiện là một giao dịch: lỗi giữa lô (vd 422) thì các sự kiện trước đã ghi, gửi lại nhận `DUPLICATE`.
 
 ## Chung và xác thực
 
@@ -98,7 +102,8 @@ Sự kiện đúng HMAC bị từ chối vẫn đẩy chuỗi của máy. Đăng
 | GET | `/api/v1/pos/shifts/assignments` | `CREW` | A2, A4 | BE03 | `COMPANY_SUSPENDED` | Đã có |
 | POST | `/api/v1/pos/shifts/open` | `CREW` | A2 | BE03 | `SHIFT_ALREADY_OPEN`, `ASSIGNMENT_NOT_FOUND`, `COMPANY_SUSPENDED`, `DEVICE_REVOKED`, `VALIDATION_ERROR` | Đã có |
 | GET | `/api/v1/pos/shifts/current` | `CREW` | A3, B1 | BE03 | — | Đã có |
-| GET | `/api/v1/pos/reference` | `CREW` | A2, B6, FE04 | BE04 | `ASSIGNMENT_NOT_FOUND`, `DEVICE_REVOKED` | Chưa có |
+| GET | `/api/v1/pos/reference` | `CREW` | A2, B6, FE04 | BE04 | `ASSIGNMENT_NOT_FOUND`, `DEVICE_REVOKED` | Đã có |
+| POST | `/api/v1/pos/devices/sync-token` | Công khai (chữ ký khóa máy) | Máy đã thu hồi gửi nốt hàng đợi | BE04 | `DEVICE_PROOF_INVALID`, `VALIDATION_ERROR`, `RATE_LIMITED` | Đã có |
 | POST | `/api/v1/pos/events/sync` | `CREW` | A3, B1–B8, C1–C5, D1–D6, E1–E4, F1, F2, F5, FE04 | BE03, BE04 | `DEVICE_REVOKED`, `EVENT_PAYLOAD_INVALID` | Đã có |
 | POST | `/api/v1/pos/shifts/{shift_id}/close` | `CREW` | F2, F3, F4 | BE03 | `SHIFT_EVENTS_PENDING`, `SHIFT_ALREADY_CLOSED`, `NOT_FOUND` | Đã có |
 
@@ -131,23 +136,23 @@ Sự kiện đúng HMAC bị từ chối vẫn đẩy chuỗi của máy. Đăng
 | GET | `/api/v1/admin/assignments` | `MANAGER:COMPANY`, `MANAGER:CENTER` | AD2 | BE03 | — | Đã có |
 | POST | `/api/v1/admin/assignments` | `MANAGER:COMPANY` | AD2 | BE03 | `SHIFT_CONFLICT`, `USER_NOT_ACTIVE`, `NOT_FOUND`, `VALIDATION_ERROR` | Đã có |
 | POST | `/api/v1/admin/assignments/{assignment_id}/cancel` | `MANAGER:COMPANY` | AD2 | BE03 | `NOT_FOUND`, `ASSIGNMENT_NOT_CANCELLABLE` | Đã có |
-| GET | `/api/v1/admin/shifts/counts` | `MANAGER:COMPANY`, `MANAGER:CENTER` | AE2, AE6, AE7, AE14 | BE05 | — | Chưa có |
-| GET | `/api/v1/admin/shifts` | `MANAGER:COMPANY`, `MANAGER:CENTER` | AE2, AE6, AE7, AE14, AE18 | BE05 | — | Chưa có |
-| POST | `/api/v1/admin/shifts/{shift_id}/receive-cash` | `MANAGER:COMPANY` | AE15, AE16 | BE05 | `SHIFT_NOT_CLOSED`, `SELF_RECEIVE_FORBIDDEN`, `NOT_FOUND` | Chưa có |
-| POST | `/api/v1/admin/shifts/{shift_id}/resolve` | `MANAGER:COMPANY` | AE2, AE14 | BE05 | `SELF_RESOLVE_FORBIDDEN`, `SHIFT_NOT_DISCREPANCY`, `ALREADY_RESOLVED`, `REASON_REQUIRED`, `NOT_FOUND` | Chưa có |
+| GET | `/api/v1/admin/shifts/counts` | `MANAGER:COMPANY`, `MANAGER:CENTER` | AE2, AE6, AE7, AE14 | BE05 | — | Đã có |
+| GET | `/api/v1/admin/shifts` | `MANAGER:COMPANY`, `MANAGER:CENTER` | AE2, AE6, AE7, AE14, AE18 | BE05 | — | Đã có |
+| POST | `/api/v1/admin/shifts/{shift_id}/receive-cash` | `MANAGER:COMPANY` | AE15, AE16 | BE05 | `SHIFT_NOT_CLOSED`, `SELF_RECEIVE_FORBIDDEN`, `NOT_FOUND` | Đã có |
+| POST | `/api/v1/admin/shifts/{shift_id}/resolve` | `MANAGER:COMPANY` | AE2, AE14 | BE05 | `SELF_RESOLVE_FORBIDDEN`, `SHIFT_NOT_DISCREPANCY`, `ALREADY_RESOLVED`, `REASON_REQUIRED`, `NOT_FOUND` | Đã có |
 | POST | `/api/v1/admin/shifts/{shift_id}/force-close` | `MANAGER:COMPANY` | AE18 | BE03 | `DEVICE_RECENTLY_SEEN`, `SHIFT_ALREADY_CLOSED`, `REASON_REQUIRED`, `NOT_FOUND` | Đã có |
-| GET | `/api/v1/admin/blocked-items` | `MANAGER:CENTER` | AC1 | BE05 | — | Chưa có |
-| GET | `/api/v1/admin/debt-accounts` | `MANAGER:CENTER` | AC6 | BE05 | — | Chưa có |
-| GET | `/api/v1/admin/cards` | `MANAGER:CENTER` | AC7 | BE05 | — | Chưa có |
-| GET | `/api/v1/admin/cards/{card_id}` | `MANAGER:CENTER` | AC8 | BE05 | `NOT_FOUND` | Chưa có |
-| POST | `/api/v1/admin/cards/{card_id}/lock` | `MANAGER:CENTER` | AC8 | BE05 | `REASON_REQUIRED`, `NOT_FOUND` | Chưa có |
-| POST | `/api/v1/admin/cards/{card_id}/unlock` | `MANAGER:CENTER` | AC8 | BE05 | `REASON_REQUIRED`, `NOT_FOUND` | Chưa có |
-| GET | `/api/v1/admin/review-flags` | `MANAGER:CENTER` | AC4 | BE05 | — | Chưa có |
-| GET | `/api/v1/admin/review-flags/{flag_id}` | `MANAGER:CENTER` | AC10 | BE05 | `NOT_FOUND` | Chưa có |
-| POST | `/api/v1/admin/review-flags/{flag_id}/resolve` | `MANAGER:CENTER` | AC4, AC10 | BE05 | `NOT_FOUND`, `ALREADY_RESOLVED`, `REASON_REQUIRED` | Chưa có |
-| GET | `/api/v1/admin/dashboard` | `ADMIN`, `MANAGER:CENTER`, `MANAGER:COMPANY` | AA1, AB5, AD7 | BE05 | — | Chưa có |
-| GET | `/api/v1/admin/reports/{kind}` | `ADMIN`, `MANAGER:CENTER`, `MANAGER:COMPANY` | AA7, AA12, AA13, AC5, AC12, AC13, AE3, AE11, AE12 | BE05 | `INVALID_REPORT_KIND`, `VALIDATION_ERROR` | Chưa có |
-| GET | `/api/v1/admin/reports/{kind}/export` | `ADMIN`, `MANAGER:CENTER`, `MANAGER:COMPANY` | AA7, AA12, AA13, AC5, AC12, AC13, AE3, AE11, AE12 | BE05 | `INVALID_REPORT_KIND`, `VALIDATION_ERROR` | Chưa có |
+| GET | `/api/v1/admin/blocked-items` | `MANAGER:CENTER` | AC1 | BE05 | — | Đã có |
+| GET | `/api/v1/admin/debt-accounts` | `MANAGER:CENTER` | AC6 | BE05 | — | Đã có |
+| GET | `/api/v1/admin/cards` | `MANAGER:CENTER` | AC7 | BE05 | — | Đã có |
+| GET | `/api/v1/admin/cards/{card_id}` | `MANAGER:CENTER` | AC8 | BE05 | `NOT_FOUND` | Đã có |
+| POST | `/api/v1/admin/cards/{card_id}/lock` | `MANAGER:CENTER` | AC8 | BE05 | `REASON_REQUIRED`, `NOT_FOUND` | Đã có |
+| POST | `/api/v1/admin/cards/{card_id}/unlock` | `MANAGER:CENTER` | AC8 | BE05 | `REASON_REQUIRED`, `NOT_FOUND` | Đã có |
+| GET | `/api/v1/admin/review-flags` | `MANAGER:CENTER` | AC4 | BE05 | — | Đã có |
+| GET | `/api/v1/admin/review-flags/{flag_id}` | `MANAGER:CENTER` | AC10 | BE05 | `NOT_FOUND` | Đã có |
+| POST | `/api/v1/admin/review-flags/{flag_id}/resolve` | `MANAGER:CENTER` | AC4, AC10 | BE05 | `NOT_FOUND`, `ALREADY_RESOLVED`, `REASON_REQUIRED` | Đã có |
+| GET | `/api/v1/admin/dashboard` | `ADMIN`, `MANAGER:CENTER`, `MANAGER:COMPANY` | AA1, AB5, AD7 | BE05 | — | Đã có |
+| GET | `/api/v1/admin/reports/{kind}` | `ADMIN`, `MANAGER:CENTER`, `MANAGER:COMPANY` | AA7, AA12, AA13, AC5, AC12, AC13, AE3, AE11, AE12 | BE05 | `INVALID_REPORT_KIND`, `VALIDATION_ERROR` | Đã có |
+| GET | `/api/v1/admin/reports/{kind}/export` | `ADMIN`, `MANAGER:CENTER`, `MANAGER:COMPANY` | AA7, AA12, AA13, AC5, AC12, AC13, AE3, AE11, AE12 | BE05 | `INVALID_REPORT_KIND`, `VALIDATION_ERROR` | Đã có |
 
 ## Mã lỗi (RFC 9457)
 

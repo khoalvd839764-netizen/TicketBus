@@ -196,3 +196,108 @@ def verify_device_certificate(
 
 def get_cert_public_key_b64() -> str:
     return base64.b64encode(_spki_der(_load_cert_signing_key().public_key())).decode("ascii")
+
+
+# ---------- Base45 & QR động ký trên thiết bị (docs/04-functions/dynamic-qr.md) ----------
+_B45_ALPHABET = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ $%*+-./:"
+_B45_MAP = {ch: idx for idx, ch in enumerate(_B45_ALPHABET)}
+QR_PREFIX = "TB1:"
+
+
+def base45_encode(data: bytes) -> str:
+    out: list[str] = []
+    for i in range(0, len(data), 2):
+        if i + 1 < len(data):
+            x = (data[i] << 8) | data[i + 1]
+            c = x % 45
+            x //= 45
+            d = x % 45
+            e = x // 45
+            out.append(_B45_ALPHABET[c] + _B45_ALPHABET[d] + _B45_ALPHABET[e])
+        else:
+            x = data[i]
+            out.append(_B45_ALPHABET[x % 45] + _B45_ALPHABET[x // 45])
+    return "".join(out)
+
+
+def base45_decode(text: str) -> bytes:
+    out = bytearray()
+    n = len(text)
+    i = 0
+    while i < n:
+        if i + 2 < n:
+            try:
+                x = _B45_MAP[text[i]] + _B45_MAP[text[i + 1]] * 45 + _B45_MAP[text[i + 2]] * 2025
+            except KeyError as exc:
+                raise ValueError("Ký tự Base45 không hợp lệ.") from exc
+            if x > 0xFFFF:
+                raise ValueError("Giá trị Base45 tràn.")
+            out.append((x >> 8) & 0xFF)
+            out.append(x & 0xFF)
+            i += 3
+        elif i + 1 < n:
+            try:
+                x = _B45_MAP[text[i]] + _B45_MAP[text[i + 1]] * 45
+            except KeyError as exc:
+                raise ValueError("Ký tự Base45 không hợp lệ.") from exc
+            if x > 0xFF:
+                raise ValueError("Giá trị Base45 tràn.")
+            out.append(x & 0xFF)
+            i += 2
+        else:
+            raise ValueError("Độ dài Base45 không hợp lệ.")
+    return bytes(out)
+
+
+@dataclass(frozen=True)
+class DynamicQrPayload:
+    cert: DeviceCertificate
+    issued_at_sec: int
+    nonce_hex: str
+
+
+def verify_dynamic_qr(
+    qr_str: str,
+    server_public_key_der: bytes,
+    *,
+    now_sec: int,
+    max_skew_seconds: int = 90,
+) -> DynamicQrPayload:
+    """Giải mã và xác thực QR động TB1: Base45 + CBOR + chứng chỉ thiết bị + chữ ký ECDSA P-256."""
+    if not qr_str or not qr_str.startswith(QR_PREFIX):
+        raise ValueError("QR_INVALID")
+    try:
+        raw = base45_decode(qr_str[len(QR_PREFIX) :])
+        items = cbor2.loads(raw)
+        if not isinstance(items, list) or len(items) != 4 or cbor2.dumps(items) != raw:
+            raise ValueError("QR_INVALID")
+        cert_bytes, issued_at_sec, nonce_bytes, sig_rs64 = items
+        if (
+            not isinstance(cert_bytes, (bytes, bytearray))
+            or not isinstance(issued_at_sec, int)
+            or isinstance(issued_at_sec, bool)
+            or not isinstance(nonce_bytes, (bytes, bytearray))
+            or len(nonce_bytes) < 4
+            or not isinstance(sig_rs64, (bytes, bytearray))
+            or len(sig_rs64) != 64
+        ):
+            raise ValueError("QR_INVALID")
+        cert_b64 = base64.b64encode(bytes(cert_bytes)).decode("ascii")
+        # Kiểm chứng chỉ tại thời điểm quét (ref_sec = now_sec)
+        cert = verify_device_certificate(cert_b64, server_public_key_der, now=now_sec)
+        # Chứng chỉ máy nghiệp vụ cũng do server ký nhưng không được trừ tiền ví
+        if cert.kind != "PASSENGER_PHONE":
+            raise ValueError("QR_INVALID")
+        body = cbor2.dumps([bytes(cert_bytes), issued_at_sec, bytes(nonce_bytes)])
+        body_b64 = base64.b64encode(body)
+        der_sig = encode_dss_signature(
+            int.from_bytes(sig_rs64[:32], "big"),
+            int.from_bytes(sig_rs64[32:], "big"),
+        )
+        cert.public_key.verify(der_sig, body_b64, ec.ECDSA(hashes.SHA256()))
+    except (InvalidSignature, cbor2.CBORError, TypeError, ValueError) as exc:
+        raise ValueError("QR_INVALID") from exc
+
+    if abs(now_sec - issued_at_sec) > max_skew_seconds:
+        raise ValueError("QR_EXPIRED")
+    return DynamicQrPayload(cert=cert, issued_at_sec=issued_at_sec, nonce_hex=bytes(nonce_bytes).hex())

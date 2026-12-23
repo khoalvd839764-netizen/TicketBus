@@ -103,6 +103,23 @@ class RoleGrant:
         return f"{self.role}:{self.scope}" if self.scope else self.role
 
 
+def create_revoked_sync_token(*, device_id: uuid.UUID) -> tuple[str, int]:
+    """Token ngắn hạn CHỈ cho máy bị thu hồi gửi nốt hàng đợi /pos/events/sync."""
+    settings = get_settings()
+    now = datetime.now(timezone.utc)
+    ttl = settings.revoked_sync_token_ttl_seconds
+    payload = {
+        "sub": str(uuid.UUID(int=0)),
+        "sid": str(uuid.UUID(int=0)),
+        "did": str(device_id),
+        "client": "pos_revoked_sync",
+        "scope": "SYNC_ONLY",
+        "iat": int(now.timestamp()),
+        "exp": int((now + timedelta(seconds=ttl)).timestamp()),
+    }
+    return jwt.encode(payload, settings.jwt_secret_key, algorithm=settings.jwt_algorithm), ttl
+
+
 @dataclass(frozen=True)
 class DataScope:
     """Phạm vi dữ liệu bắt buộc truyền vào repository và reporting."""
@@ -114,6 +131,7 @@ class DataScope:
     roles: tuple[RoleGrant, ...]
     device_id: uuid.UUID | None = None
     global_access: bool = False
+    sync_only: bool = False
 
     def has_role(self, role: str, scope: str | None = None) -> bool:
         for r in self.roles:
@@ -143,6 +161,13 @@ def resolve_current_scope(request: Request, db: Session = Depends(get_db)) -> Da
         )
     token = auth_header[7:].strip()
     payload = decode_access_token(token)
+    if payload.get("client") == "pos_revoked_sync" or payload.get("scope") == "SYNC_ONLY":
+        raise ProblemException(
+            status=403,
+            code="DEVICE_REVOKED",
+            title="Thiết bị đã bị thu hồi",
+            detail="Máy đã bị thu hồi chỉ được phép gửi nốt hàng đợi sự kiện.",
+        )
     try:
         sid = uuid.UUID(str(payload["sid"]))
         uid = uuid.UUID(str(payload["sub"]))
@@ -269,6 +294,69 @@ def require_roles(*allowed_role_keys: str) -> Callable[..., DataScope]:
 def require_authenticated() -> Callable[..., DataScope]:
     """Chỉ yêu cầu phiên hợp lệ (ví dụ: logout chính mình)."""
     return require_roles()
+
+
+def require_pos_sync_scope() -> Callable[..., DataScope]:
+    """Cho phép phiên CREW bình thường HOẶC token SYNC_ONLY của máy bị thu hồi."""
+
+    def dependency(request: Request, db: Session = Depends(get_db)) -> DataScope:
+        auth = request.headers.get("Authorization") or ""
+        if not auth.lower().startswith("bearer "):
+            raise ProblemException(
+                status=401,
+                code="MISSING_TOKEN",
+                title="Thiếu xác thực",
+                detail="Vui lòng đăng nhập trước khi tiếp tục.",
+            )
+        token = auth.split(" ", 1)[1].strip()
+        payload = decode_access_token(token)
+        if payload.get("client") == "pos_revoked_sync" and payload.get("scope") == "SYNC_ONLY":
+            try:
+                did = uuid.UUID(str(payload["did"]))
+            except (KeyError, ValueError) as exc:
+                raise ProblemException(
+                    status=401,
+                    code="INVALID_TOKEN",
+                    title="Token không hợp lệ",
+                    detail="Token đồng bộ không đúng định dạng.",
+                ) from exc
+            row = (
+                db.execute(
+                    text("SELECT id, company_id, status FROM devices WHERE id = :did"),
+                    {"did": did},
+                )
+                .mappings()
+                .first()
+            )
+            if not row or row["status"] != "REVOKED":
+                raise ProblemException(
+                    status=403,
+                    code="DEVICE_REVOKED",
+                    title="Thiết bị không hợp lệ",
+                    detail="Token đồng bộ chỉ dành cho máy đã bị thu hồi.",
+                )
+            return DataScope(
+                user_id=uuid.UUID(int=0),
+                session_id=uuid.UUID(int=0),
+                client="pos_revoked_sync",
+                company_id=row["company_id"],
+                roles=(RoleGrant(role="CREW"),),
+                device_id=did,
+                global_access=False,
+                sync_only=True,
+            )
+        scope = resolve_current_scope(request, db)
+        if "CREW" not in scope.role_keys:
+            raise ProblemException(
+                status=403,
+                code="FORBIDDEN",
+                title="Không đủ quyền",
+                detail="Bạn không có quyền thực hiện thao tác này.",
+            )
+        return scope
+
+    setattr(dependency, "_tb_rbac_dep", True)
+    return dependency
 
 
 def _dep_has_rbac(dependant: Any) -> bool:

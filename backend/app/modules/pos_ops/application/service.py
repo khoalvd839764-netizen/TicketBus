@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import base64
+import hashlib
 import json
+import math
 import secrets
 import uuid
 from datetime import datetime, timedelta, timezone
@@ -13,18 +15,30 @@ from sqlalchemy.orm import Session
 
 from app.core.audit import write_audit_log
 from app.core.config import get_settings
-from app.core.crypto import decrypt_secret_key
+from app.core.crypto import (
+    cert_key_id,
+    decrypt_secret_key,
+    get_cert_public_key_b64,
+    hash_public_key,
+    parse_public_key_bytes,
+    verify_dynamic_qr,
+    verify_ecdsa_p256_signature,
+)
 from app.core.errors import ProblemException
 from app.core.rbac import assert_company_access, not_found
-from app.core.security import DataScope
+from app.core.security import DataScope, create_revoked_sync_token, mask_phone
 from app.modules.fare_wallet.application.service import FareWalletService
-from app.modules.pos_ops.domain.hmac_chain import parse_dev_qr, verify_event_hmac
+from app.modules.identity.infrastructure.device_repository import DeviceRepository
+from app.modules.pos_ops.domain.hmac_chain import verify_event_hmac
 from app.modules.pos_ops.domain.models import (
     POS_EVENT_ADAPTER,
     SEQ_ADAPTER,
     CloseShiftRequest,
     ForceCloseShiftRequest,
     OpenShiftRequest,
+    ReceiveCashRequest,
+    ResolveReviewFlagRequest,
+    ResolveShiftRequest,
     SignedEventInput,
 )
 from app.modules.pos_ops.infrastructure.repository import PosOpsRepository
@@ -39,6 +53,15 @@ class _Reject(Exception):
         self.code = code
 
 
+def _haversine_meters(lat1: float, lng1: float, lat2: float, lng2: float) -> float:
+    r = 6_371_000.0
+    p1, p2 = math.radians(lat1), math.radians(lat2)
+    dp = math.radians(lat2 - lat1)
+    dl = math.radians(lng2 - lng1)
+    a = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
+    return 2 * r * math.asin(min(1.0, math.sqrt(a)))
+
+
 def _encode_cursor(offset: int) -> str:
     return base64.urlsafe_b64encode(str(offset).encode("ascii")).decode("ascii")
 
@@ -50,6 +73,12 @@ def _decode_cursor(cursor: str | None) -> int:
         return max(0, int(base64.urlsafe_b64decode(cursor.encode("ascii")).decode("ascii")))
     except Exception:
         return 0
+
+
+def _content_version(data: Any) -> int:
+    """Phiên bản theo nội dung: 48 bit đầu SHA-256 của JSON chuẩn hóa (số nguyên an toàn của JavaScript)."""
+    raw = json.dumps(data, sort_keys=True, separators=(",", ":"), ensure_ascii=False, default=str)
+    return int.from_bytes(hashlib.sha256(raw.encode("utf-8")).digest()[:6], "big") or 1
 
 
 def _route_ref(row: dict[str, Any]) -> dict[str, str]:
@@ -259,7 +288,22 @@ class PosOpsService:
                 title="Còn lượt chưa gửi",
                 detail="Server chưa nhận đủ sự kiện của máy. Vui lòng đồng bộ trước khi kết ca.",
             )
+        # Chỉ kết luận đứt chuỗi (thiếu seq) tại thời điểm kết ca (offline-sync.md)
+        gaps = self.repo.has_seq_gap(device["id"], shift_id, max(body.last_seq, int(device["last_seq"] or 0)))
+        if gaps:
+            self._flag_chain(
+                device,
+                {"shift_id": str(shift_id), "missing_seqs": gaps, "reason": "SEQ_GAP_AT_CLOSE"},
+            )
         closed_at = datetime.now(timezone.utc)
+        device = self.repo.get_device_for_sync(shift["device_id"])
+        if device is not None:
+            gaps = self.repo.has_seq_gap(device["id"], shift_id, int(device["last_seq"] or 0))
+            if gaps:
+                self._flag_chain(
+                    device,
+                    {"shift_id": str(shift_id), "missing_seqs": gaps, "reason": "SEQ_GAP_AT_FORCE_CLOSE"},
+                )
         self.repo.close_open_trips_in_shift(shift_id, closed_at)
         cash_collected, counts = self.repo.get_shift_scan_summary(shift_id)
         trip_count = self.repo.count_shift_trips(shift_id)
@@ -327,6 +371,14 @@ class PosOpsService:
             )
 
         closed_at = datetime.now(timezone.utc)
+        device = self.repo.get_device_for_sync(shift["device_id"])
+        if device is not None:
+            gaps = self.repo.has_seq_gap(device["id"], shift_id, int(device["last_seq"] or 0))
+            if gaps:
+                self._flag_chain(
+                    device,
+                    {"shift_id": str(shift_id), "missing_seqs": gaps, "reason": "SEQ_GAP_AT_FORCE_CLOSE"},
+                )
         self.repo.close_open_trips_in_shift(shift_id, closed_at)
         cash_collected, _ = self.repo.get_shift_scan_summary(shift_id)
         self.repo.close_shift(
@@ -368,6 +420,157 @@ class PosOpsService:
             "force_closed": True,
         }
 
+    # ---------- Reference Sync & Revoked Device Sync Auth ----------
+    def get_pos_reference(
+        self,
+        scope: DataScope,
+        *,
+        assignment_id: uuid.UUID | None = None,
+        known: str | None = None,
+    ) -> dict[str, Any]:
+        known_map: dict[str, int] = {}
+        if known:
+            for part in known.split(","):
+                if ":" not in part:
+                    continue
+                k, v = part.split(":", 1)
+                k = k.strip().upper()
+                try:
+                    known_map[k] = int(v.strip())
+                except ValueError:
+                    continue
+
+        route_id: uuid.UUID | None = None
+        if assignment_id is not None:
+            assignment = self.sched_svc.get_assignment_by_id(assignment_id)
+            if not assignment or assignment["user_id"] != scope.user_id:
+                raise ProblemException(
+                    status=404,
+                    code="ASSIGNMENT_NOT_FOUND",
+                    title="Không tìm thấy phân ca",
+                    detail="Ca phân công không tồn tại.",
+                )
+            route_id = assignment["route_id"]
+        else:
+            open_shift = self.repo.get_open_shift_for_user(scope.user_id)
+            if open_shift:
+                route_id = open_shift["route_id"]
+
+        today = self.fare_svc.today_business_date()
+        now_iso = datetime.now(timezone.utc).isoformat()
+        items: list[dict[str, Any]] = []
+
+        # BLACKLIST (ưu tiên đầu tiên)
+        bl_ver = self.repo.get_blacklist_version()
+        known_bl = known_map.get("BLACKLIST")
+        if known_bl is None or known_bl != bl_ver:
+            if known_bl is not None and known_bl < bl_ver:
+                upserts, removals = self.repo.get_blacklist_entries(since_version=known_bl)
+                full = False
+            else:
+                upserts, removals = self.repo.get_blacklist_entries(since_version=None)
+                full = True
+            items.append(
+                {
+                    "kind": "BLACKLIST",
+                    "version": bl_ver,
+                    "data": {"full": full, "upserts": upserts, "removals": removals},
+                }
+            )
+
+        # REVOKED_CERTS
+        rev_ver = self.repo.get_revoked_certs_version()
+        if known_map.get("REVOKED_CERTS") != rev_ver:
+            items.append(
+                {
+                    "kind": "REVOKED_CERTS",
+                    "version": rev_ver,
+                    "data": self.repo.get_revoked_certs(),
+                }
+            )
+
+        # SERVER_KEYS
+        spki_b64 = get_cert_public_key_b64()
+        keys = [
+            {
+                "key_id": cert_key_id(base64.b64decode(spki_b64)).hex(),
+                "public_key": spki_b64,
+                "valid_to": None,
+            }
+        ]
+        keys_ver = _content_version(keys)
+        if known_map.get("SERVER_KEYS") != keys_ver:
+            items.append({"kind": "SERVER_KEYS", "version": keys_ver, "data": keys})
+
+        # POLICY
+        policy_data = self.repo.get_reference_policies(today)
+        policy_ver = _content_version(policy_data)
+        if known_map.get("POLICY") != policy_ver:
+            items.append({"kind": "POLICY", "version": policy_ver, "data": policy_data})
+
+        # ROUTE
+        if route_id is not None:
+            route_data = self.repo.get_reference_route(route_id, today)
+            if route_data:
+                route_ver = _content_version(route_data)
+                if known_map.get("ROUTE") != route_ver:
+                    items.append({"kind": "ROUTE", "version": route_ver, "data": route_data})
+
+        # PLANNED_TRIPS (mốc 1 để mảng rỗng)
+        if known_map.get("PLANNED_TRIPS") != 1:
+            items.append({"kind": "PLANNED_TRIPS", "version": 1, "data": []})
+
+        return {"server_time": now_iso, "items": items}
+
+    def issue_revoked_sync_token(
+        self, *, public_key_pem: str, challenge_id: uuid.UUID, signature: str
+    ) -> dict[str, Any]:
+        """Xác thực khóa máy đã bị thu hồi để CHỈ gửi nốt hàng đợi /pos/events/sync."""
+        try:
+            spki = parse_public_key_bytes(public_key_pem)
+        except Exception as exc:
+            raise ProblemException(
+                status=400,
+                code="DEVICE_PROOF_INVALID",
+                title="Chữ ký máy không hợp lệ",
+                detail="Khóa công khai không đúng định dạng.",
+            ) from exc
+
+        dev_repo = DeviceRepository(self.db)
+        nonce = dev_repo.consume_challenge(
+            challenge_id=challenge_id,
+            client="pos",
+            public_key_hash=hash_public_key(spki),
+        )
+        if not nonce:
+            raise ProblemException(
+                status=400,
+                code="DEVICE_PROOF_INVALID",
+                title="Challenge không hợp lệ",
+                detail="Challenge không tồn tại, đã dùng hoặc không khớp khóa.",
+            )
+        if not verify_ecdsa_p256_signature(spki, nonce, signature):
+            raise ProblemException(
+                status=400,
+                code="DEVICE_PROOF_INVALID",
+                title="Chữ ký máy không hợp lệ",
+                detail="Chữ ký challenge không khớp.",
+            )
+        dev = self.repo.get_device_for_revoked_sync(spki)
+        if not dev or dev["status"] != "REVOKED":
+            raise ProblemException(
+                status=403,
+                code="DEVICE_PROOF_INVALID",
+                title="Không đủ điều kiện đồng bộ bù",
+                detail="Chỉ thiết bị đã bị thu hồi mới dùng luồng gửi nốt hàng đợi.",
+            )
+        token, ttl = create_revoked_sync_token(device_id=dev["id"])
+        return {
+            "sync_token": token,
+            "expires_in": ttl,
+            "revoked_at": dev["revoked_at"].isoformat() if dev.get("revoked_at") else None,
+        }
+
     # ---------- POS Events Sync & Online Scan ----------
     def sync_pos_events(self, scope: DataScope, events: list[SignedEventInput]) -> dict[str, Any]:
         if scope.device_id is None:
@@ -377,20 +580,33 @@ class PosOpsService:
                 title="Thiếu thiết bị POS",
                 detail="Phiên POS phải gắn với thiết bị đã duyệt.",
             )
-        device = self.repo.get_device_for_sync(scope.device_id)
-        if not device or device["status"] != "ACTIVE":
+        self._lock_sync_device(scope)
+        acks: list[dict[str, Any]] = []
+        for env in events:
+            # Mỗi sự kiện một giao dịch: khóa theo thứ tự máy, ca, ví, cấp số rồi nhả ngay, hai xe không deadlock
+            device = self._lock_sync_device(scope)
+            hmac_key_b64 = decrypt_secret_key(bytes(device["hmac_key_enc"])) if device.get("hmac_key_enc") else ""
+            acks.append(self._process_one_event(scope, device, hmac_key_b64, env))
+            self.db.commit()
+        return {"acks": acks}
+
+    def _lock_sync_device(self, scope: DataScope) -> dict[str, Any]:
+        device = self.repo.get_device_for_sync(scope.device_id)  # type: ignore[arg-type]
+        if not device:
+            raise ProblemException(
+                status=403,
+                code="DEVICE_REVOKED",
+                title="Thiết bị đã bị thu hồi",
+                detail="Thiết bị không tồn tại.",
+            )
+        if device["status"] != "ACTIVE" and not (scope.sync_only and device["status"] == "REVOKED"):
             raise ProblemException(
                 status=403,
                 code="DEVICE_REVOKED",
                 title="Thiết bị đã bị thu hồi",
                 detail="Thiết bị không còn hoạt động.",
             )
-        hmac_key_b64 = decrypt_secret_key(bytes(device["hmac_key_enc"])) if device.get("hmac_key_enc") else ""
-        acks: list[dict[str, Any]] = []
-        for env in events:
-            ack = self._process_one_event(scope, device, hmac_key_b64, env)
-            acks.append(ack)
-        return {"acks": acks}
+        return device
 
     def _process_one_event(
         self,
@@ -438,12 +654,16 @@ class PosOpsService:
             self._flag_chain(device, {"event_id": str(event_id), "seq": seq, "reason": "SEQ_CONFLICT"})
             return self._rejected_ack(event_id, "SEQ_CONFLICT")
 
-        # Gửi lại đúng sự kiện cuối (bị từ chối mà không lưu được) thì không tính đứt chuỗi
+        # Gửi lại đúng sự kiện cuối (bị từ chối mà không lưu được) thì không tính đứt chuỗi.
+        # Thiếu seq (seq > last_seq + 1) chỉ là "đang chờ" — chỉ kết luận đứt chuỗi lúc kết ca (offline-sync.md).
         last_seq = device.get("last_seq")
         last_hmac = bytes(device["last_hmac"]) if device.get("last_hmac") else None
         if seq is not None and last_seq is not None and hmac_bytes != last_hmac:
-            if seq != int(last_seq) + 1 or prev_hmac_bytes != last_hmac:
-                self._flag_chain(device, {"event_id": str(event_id), "expected_seq": int(last_seq) + 1, "got_seq": seq})
+            if seq == int(last_seq) + 1 and prev_hmac_bytes != last_hmac:
+                self._flag_chain(
+                    device,
+                    {"event_id": str(event_id), "expected_seq": int(last_seq) + 1, "got_seq": seq, "reason": "HMAC_CHAIN_MISMATCH"},
+                )
 
         # 3. Kiểm nội dung, ca, chuyến; lỗi thì chỉ từ chối riêng sự kiện này
         reject_code: str | None = None
@@ -460,7 +680,7 @@ class PosOpsService:
             shift_id = None
         if shift_id is not None:
             shift = self.repo.get_shift_by_id(shift_id, for_update=True)
-        if shift and (shift["user_id"] != scope.user_id or shift["device_id"] != device["id"]):
+        if shift and (shift["device_id"] != device["id"] or (not scope.sync_only and shift["user_id"] != scope.user_id)):
             shift = None
 
         occurred_at = datetime.now(timezone.utc)
@@ -472,7 +692,15 @@ class PosOpsService:
                 occurred_at = datetime.fromtimestamp(
                     (ev.occurred_at + int(shift["clock_offset_ms"])) / 1000.0, tz=timezone.utc
                 )
-                if shift["status"] != "OPEN":
+                is_revoked_late = (
+                    scope.sync_only
+                    and shift.get("force_closed_by") is not None
+                    and device.get("revoked_at") is not None
+                    and occurred_at <= device["revoked_at"]
+                )
+                if scope.sync_only and device.get("revoked_at") is not None and occurred_at > device["revoked_at"]:
+                    reject_code = "DEVICE_REVOKED"
+                elif shift["status"] != "OPEN" and not is_revoked_late:
                     reject_code = "SHIFT_CLOSED"
 
         if ev is not None and reject_code is None:
@@ -506,6 +734,12 @@ class PosOpsService:
                 if not inserted:  # máy khác vừa ghi cùng event_id
                     raise _Reject("EVENT_ID_CONFLICT")
                 savepoint.commit()
+                # Ca đóng cưỡng bức nhận thêm vé lẻ muộn -> tính lại cash_collected, mở lại DISCREPANCY nếu đã xử lý
+                if scope.sync_only and ev.kind == "SCAN" and ev.method == "CASH" and shift.get("force_closed_by") is not None:
+                    old_cash = int(shift.get("cash_collected") or 0)
+                    new_cash, _ = self.repo.get_shift_scan_summary(shift["id"])
+                    if new_cash > old_cash:
+                        self._apply_late_cash(shift, old_cash=old_cash, new_cash=new_cash)
             except _Reject as exc:
                 savepoint.rollback()
                 reject_code, scan_result = exc.code, None
@@ -521,12 +755,13 @@ class PosOpsService:
 
         # Lưu sự kiện bị từ chối để gửi lại vẫn nhận cùng câu trả lời
         kind = raw.get("kind")
-        if shift and seq is not None and kind in ("SCAN", "TRIP_START", "TRIP_END") and reject_code != "EVENT_ID_CONFLICT":
+        if seq is not None and kind in ("SCAN", "TRIP_START", "TRIP_END") and reject_code != "EVENT_ID_CONFLICT":
+            # Ca lạ vẫn lưu (không kèm ca, chuyến) để không bị coi là thiếu seq lúc kết ca
             self.repo.insert_pos_event(
                 event_id=event_id,
                 device_id=device["id"],
-                shift_id=shift["id"],
-                trip_id=ev.trip_id if ev is not None else None,
+                shift_id=shift["id"] if shift else None,
+                trip_id=ev.trip_id if ev is not None and shift else None,
                 seq=seq,
                 kind=kind,
                 payload=env.payload,
@@ -538,6 +773,43 @@ class PosOpsService:
                 occurred_at=occurred_at,
             )
         return self._rejected_ack(event_id, reject_code)
+
+    def _apply_late_cash(self, shift: dict[str, Any], *, old_cash: int, new_cash: int) -> None:
+        reopen = shift["status"] == "RECONCILED" or shift.get("resolved_by") is not None
+        self.repo.update_shift_cash_and_reopen_if_resolved(
+            shift["id"], new_cash_collected=new_cash, reopen_discrepancy=reopen
+        )
+        write_audit_log(
+            self.db,
+            actor_id=shift["user_id"],
+            action="SHIFT_LATE_CASH_SYNC",
+            entity="shifts",
+            entity_id=shift["id"],
+            before=(
+                {
+                    "status": shift["status"],
+                    "cash_collected": old_cash,
+                    "resolved_by": str(shift["resolved_by"]) if shift.get("resolved_by") else None,
+                    "resolution": shift.get("resolution"),
+                    "discrepancy_reason": shift.get("discrepancy_reason"),
+                }
+                if reopen
+                else None
+            ),
+            after={"old_cash": old_cash, "new_cash": new_cash, "reopened_discrepancy": reopen},
+        )
+        if not reopen:
+            return
+        slip = shift.get("slip_code") or str(shift["id"])[:6].upper()
+        for manager_id in self.repo.list_company_manager_ids(shift["company_id"]):
+            # Không ghi số tiền: người nhận tiền phải đếm trước khi thấy số phải nộp
+            self.repo.create_notification(
+                user_id=manager_id,
+                kind="SHIFT_REOPENED",
+                title="Ca đã xử lý được mở lại",
+                body=f"Ca {slip} nhận thêm vé lẻ gửi muộn từ máy đã thu hồi. Vui lòng kiểm tra và xử lý lại.",
+                data={"shift_id": str(shift["id"])},
+            )
 
     @staticmethod
     def _rejected_ack(event_id: uuid.UUID, code: str) -> dict[str, Any]:
@@ -649,7 +921,21 @@ class PosOpsService:
         trip_id: uuid.UUID = ev.trip_id
         method: str = ev.method
         mode: str = ev.mode
-        allow_debt = mode in ("OFFLINE", "PENDING")
+        now_utc = datetime.now(timezone.utc)
+        is_late_online = (
+            mode == "ONLINE"
+            and (
+                (now_utc - occurred_at).total_seconds() > self.settings.online_late_grace_seconds
+                or ev.pos_result == "GREEN"
+            )
+        )
+        allow_debt = mode in ("OFFLINE", "PENDING") or is_late_online
+        # POS đã cho lên trước khi server kịp xét: không từ chối suông, phải tính tiền hoặc ghi thất thu
+        boarded = allow_debt and ev.pos_result not in ("RED", "YELLOW")
+        # Sự kiện OFFLINE/PENDING mà POS đã từ chối hoặc cảnh báo -> KHÔNG trừ tiền
+        if allow_debt and ev.pos_result in ("RED", "YELLOW"):
+            code = "OFFLINE_REJECTED" if ev.pos_result == "RED" else "ALREADY_SCANNED"
+            return self._scan_response(event_id=event_id, result=ev.pos_result, code=code, method=method)
         lat, lng, stop_seq, stop_source = ev.lat, ev.lng, ev.stop_seq, ev.stop_source
         route_id = shift["route_id"]
 
@@ -664,30 +950,60 @@ class PosOpsService:
         qr_issued_at: datetime | None = None
 
         if method == "QR":
-            if self.settings.app_env.strip().lower() != "dev":
-                return self._scan_response(event_id=event_id, result="RED", code="QR_INVALID", method=method)
-            parsed = parse_dev_qr(ev.qr)
-            if not parsed:
-                return self._scan_response(event_id=event_id, result="RED", code="QR_INVALID", method=method)
-            now_sec = int(datetime.now(timezone.utc).timestamp())
-            if abs(now_sec - parsed.issued_at_sec) > self.settings.qr_max_skew_seconds:
-                return self._scan_response(event_id=event_id, result="RED", code="QR_EXPIRED", method=method)
-            user_id = parsed.user_id
-            qr_nonce = parsed.nonce
-            if "\x00" in qr_nonce:
-                return self._scan_response(event_id=event_id, result="RED", code="QR_INVALID", method=method)
-            qr_issued_at = datetime.fromtimestamp(parsed.issued_at_sec, tz=timezone.utc)
+            # Lượt được ghi nợ xét QR theo lúc đi; ONLINE đúng giờ xét theo giờ server
+            ref_sec = int((occurred_at if allow_debt else now_utc).timestamp())
+            server_spki = base64.b64decode(get_cert_public_key_b64())
+            try:
+                dyn = verify_dynamic_qr(
+                    ev.qr,
+                    server_spki,
+                    now_sec=ref_sec,
+                    max_skew_seconds=self.settings.qr_max_skew_seconds,
+                )
+            except ValueError as exc:
+                code = "QR_EXPIRED" if str(exc) == "QR_EXPIRED" else "QR_INVALID"
+                return self._scan_response(event_id=event_id, result="RED", code=code, method=method)
+            if self.repo.is_device_revoked(dyn.cert.device_id, at=occurred_at if allow_debt else None):
+                if boarded:
+                    self.repo.insert_scan_log(
+                        scan_id=event_id,
+                        device_id=device["id"],
+                        device_seq=seq,
+                        prev_hmac=prev_hmac_bytes,
+                        event_hmac=hmac_bytes,
+                        trip_id=trip_id,
+                        vehicle_plate=shift.get("vehicle_plate"),
+                        stop_seq=stop_seq,
+                        stop_source=stop_source,
+                        method=method,
+                        qr_nonce=dyn.nonce_hex,
+                        qr_issued_at=datetime.fromtimestamp(dyn.issued_at_sec, tz=timezone.utc),
+                        scanned_at=occurred_at,
+                        lat=lat,
+                        lng=lng,
+                        mode=mode,
+                        pos_result="GREEN",
+                        fare_charged=0,
+                        loss_reason="DEVICE_REVOKED",
+                    )
+                return self._scan_response(event_id=event_id, result="RED", code="DEVICE_CERT_REVOKED", method=method)
+            user_id = dyn.cert.subject_id
+            qr_nonce = dyn.nonce_hex
+            qr_issued_at = datetime.fromtimestamp(dyn.issued_at_sec, tz=timezone.utc)
         elif method == "NFC":
             raw_card_uid = ev.card_uid.strip()
             card = self.fare_svc.lookup_card_for_scan(raw_card_uid)
             if not card:
-                return self._scan_response(event_id=event_id, result="RED", code="UNKNOWN_CARD", method=method)
-            card_id = card["id"]
-            user_id = card["owner_user_id"]
-            card_bl = self.fare_svc.check_card_blacklist(card_id)
-            if card["status"] != "ACTIVE" or card_bl is not None:
-                code = "IN_DEBT" if card_bl == "DEBT" else "BLOCKED"
-                return self._scan_response(event_id=event_id, result="RED", code=code, method=method)
+                if not boarded:
+                    return self._scan_response(event_id=event_id, result="RED", code="UNKNOWN_CARD", method=method)
+            else:
+                card_id = card["id"]
+                user_id = card["owner_user_id"]
+                card_bl = self.fare_svc.check_card_blacklist(card_id)
+                if card["status"] != "ACTIVE" or card_bl is not None:
+                    if not boarded:
+                        code = "IN_DEBT" if card_bl == "DEBT" else "BLOCKED"
+                        return self._scan_response(event_id=event_id, result="RED", code=code, method=method)
         elif method == "CCCD":
             cccd_hash = ev.cccd_hash
             birth_year = ev.birth_year
@@ -696,12 +1012,63 @@ class PosOpsService:
         elif method == "MANUAL_FREE":
             manual_reason = ev.manual_reason
 
-        if user_id is not None:
+        loss: tuple[str, str] | None = None  # (loss_reason, mã trả POS)
+        if method == "NFC" and boarded:
+            if card_id is None:
+                loss = ("UNKNOWN_CARD", "UNKNOWN_CARD")
+            elif card["status"] != "ACTIVE" or card_bl not in (None, "DEBT"):
+                blocked_at = self.repo.get_card_blocked_at(card_id)
+                if blocked_at is None or blocked_at <= occurred_at:
+                    loss = ("CARD_LOCKED", "BLOCKED")
+
+        if user_id is not None and loss is None:
             profile = self.repo.get_user_profile_for_home(user_id)
-            if not profile:
+            gone = not profile or profile["status"] == "DELETED"
+            if gone and boarded:
+                loss = ("DELETED_ACCOUNT", "BLOCKED" if profile else "QR_INVALID")
+            elif not profile:
                 return self._scan_response(event_id=event_id, result="RED", code="QR_INVALID", method=method)
-            if profile["status"] != "ACTIVE":
+            elif profile["status"] != "ACTIVE" and not boarded:
+                # Tài khoản chỉ bị khóa vẫn đòi được nên lượt đã đi vẫn tính tiền
                 return self._scan_response(event_id=event_id, result="RED", code="BLOCKED", method=method)
+
+        if loss is not None:
+            prev_scan = (
+                self.repo.find_previous_green_scan_in_trip(trip_id=trip_id, card_id=card_id) if card_id else None
+            )
+            if prev_scan:
+                return self._scan_response(
+                    event_id=event_id,
+                    result="YELLOW",
+                    code="ALREADY_SCANNED",
+                    method=method,
+                    previous_scanned_at=prev_scan["scanned_at"],
+                )
+            # Thất thu: POS đã cho lên nhưng không trừ được ai, để trống user_id
+            self.repo.insert_scan_log(
+                scan_id=event_id,
+                device_id=device["id"],
+                device_seq=seq,
+                prev_hmac=prev_hmac_bytes,
+                event_hmac=hmac_bytes,
+                trip_id=trip_id,
+                vehicle_plate=shift.get("vehicle_plate"),
+                stop_seq=stop_seq,
+                stop_source=stop_source,
+                method=method,
+                card_id=card_id,
+                raw_card_uid=raw_card_uid,
+                qr_nonce=qr_nonce,
+                qr_issued_at=qr_issued_at,
+                scanned_at=occurred_at,
+                lat=lat,
+                lng=lng,
+                mode=mode,
+                pos_result="GREEN",
+                fare_charged=0,
+                loss_reason=loss[0],
+            )
+            return self._scan_response(event_id=event_id, result="RED", code=loss[1], method=method)
 
         # Blacklist user (trừ vé lẻ và miễn vé thủ công)
         if user_id is not None and method in ("QR", "NFC"):
@@ -816,7 +1183,7 @@ class PosOpsService:
                 evidence={"reason": "NO_INCIDENT_TRIP", "event_id": str(event_id)},
             )
         if needs_debit:
-            self.fare_svc.debit_for_scan_in_tx(
+            debit_status = self.fare_svc.debit_for_scan_in_tx(
                 user_id=user_id,  # type: ignore[arg-type]
                 amount=fare_result.fare_charged,
                 scan_log_id=event_id,
@@ -824,6 +1191,89 @@ class PosOpsService:
                 allow_debt=allow_debt,
                 idempotency_key=f"scan:{event_id}",
             )
+            if debit_status == "DEBT_RECORDED":
+                self.repo.create_notification(
+                    user_id=user_id,  # type: ignore[arg-type]
+                    kind="DEBT_RECORDED",
+                    title="Tài khoản phát sinh nợ chuyến đi",
+                    body="Chuyến đi lúc mất mạng hoặc xác nhận trễ không đủ số dư nên đã ghi nợ. Vui lòng nạp tiền để tiếp tục sử dụng.",
+                    data={"scan_log_id": str(event_id), "amount": fare_result.fare_charged},
+                )
+
+        # Phát hiện gian lận: cùng thẻ NFC trên 2 xe quá gần nhau (nghi sao chép)
+        if method == "NFC" and card_id is not None:
+            other_card = self.repo.find_recent_card_scan_other_bus(
+                card_id=card_id,
+                vehicle_plate=shift.get("vehicle_plate"),
+                occurred_at=occurred_at,
+                window=timedelta(minutes=self.settings.card_clone_window_minutes),
+                exclude_scan_id=event_id,
+            )
+            if other_card:
+                dt_sec = abs((occurred_at - other_card["scanned_at"]).total_seconds())
+                dist_m: float | None = None
+                speed_kmh: float | None = None
+                impossible_travel = False
+                if (
+                    lat is not None
+                    and lng is not None
+                    and other_card.get("lat") is not None
+                    and other_card.get("lng") is not None
+                ):
+                    dist_m = _haversine_meters(float(lat), float(lng), float(other_card["lat"]), float(other_card["lng"]))
+                    if dist_m >= self.settings.card_clone_min_distance_m:
+                        speed_kmh = (dist_m / 1000.0) / max(dt_sec / 3600.0, 1e-6)
+                        impossible_travel = speed_kmh > self.settings.card_clone_max_speed_kmh
+                if impossible_travel:
+                    self.repo.lock_card_suspected_clone(card_id)
+                self.repo.insert_review_flag(
+                    kind="CARD_TWO_BUSES",
+                    target_type="CARD",
+                    target_id=card_id,
+                    scan_log_id=event_id,
+                    evidence={
+                        "vehicle_plate": shift.get("vehicle_plate"),
+                        "other_vehicle_plate": other_card["vehicle_plate"],
+                        "other_scan_id": str(other_card["id"]),
+                        "other_scanned_at": other_card["scanned_at"].isoformat(),
+                        "distance_m": round(dist_m, 1) if dist_m is not None else None,
+                        "elapsed_seconds": round(dt_sec, 1),
+                        "speed_kmh": round(speed_kmh, 1) if speed_kmh is not None else None,
+                        "auto_locked": impossible_travel,
+                    },
+                )
+                if impossible_travel and user_id is not None:
+                    self.repo.create_notification(
+                        user_id=user_id,
+                        kind="CARD_LOCKED",
+                        title="Thẻ tạm khóa do nghi sao chép",
+                        body="Thẻ của bạn được ghi nhận trên hai xe ở hai vị trí không thể di chuyển kịp. Thẻ đã tạm khóa để bảo vệ tài khoản.",
+                        data={"card_id": str(card_id), "scan_log_id": str(event_id)},
+                    )
+
+        # Phát hiện gian lận: cùng QR (cùng nonce + issued_at) trên 2 xe khác nhau
+        if method == "QR" and user_id is not None and qr_nonce and qr_issued_at is not None:
+            other_qr = self.repo.find_recent_qr_scan_other_bus(
+                user_id=user_id,
+                qr_nonce=qr_nonce,
+                qr_issued_at=qr_issued_at,
+                vehicle_plate=shift.get("vehicle_plate"),
+                exclude_scan_id=event_id,
+            )
+            if other_qr:
+                self.repo.insert_review_flag(
+                    kind="QR_TWO_BUSES",
+                    target_type="USER",
+                    target_id=user_id,
+                    scan_log_id=event_id,
+                    evidence={
+                        "vehicle_plate": shift.get("vehicle_plate"),
+                        "other_vehicle_plate": other_qr["vehicle_plate"],
+                        "other_scan_id": str(other_qr["id"]),
+                        "qr_nonce": qr_nonce,
+                        "qr_issued_at": qr_issued_at.isoformat(),
+                    },
+                )
         return self._scan_response(
             event_id=event_id,
             result="GREEN",
@@ -957,3 +1407,504 @@ class PosOpsService:
             "fare_charged": None if status == "PENDING" else (int(row["fare_charged"]) if row.get("fare_charged") is not None else None),
             "fare_rule_applied": row.get("fare_rule_applied"),
         }
+
+    # ---------- BE05: Admin Shift Reconciliation ----------
+    def _serialize_admin_shift(self, scope: DataScope, row: dict[str, Any]) -> dict[str, Any]:
+        """Tuyệt đối KHÔNG trả expected_cash/cash_collected/ticket_count/counts khi ca OPEN hoặc CLOSED."""
+        base: dict[str, Any] = {
+            "id": str(row["id"]),
+            "slip_code": row.get("slip_code") or f"CA-{str(row['id'])[:6].upper()}",
+            "user_id": str(row["user_id"]),
+            "user_name": row.get("user_name") or "",
+            "role": row["role"],
+            "duty": row.get("duty"),
+            "company_id": str(row["company_id"]),
+            "route": _route_ref(row) if row.get("route_id") else None,
+            "vehicle_plate": row.get("vehicle_plate"),
+            "device_name": row.get("device_name") or "",
+            "opened_at": row["opened_at"].isoformat(),
+        }
+        status = row["status"]
+        if status == "OPEN":
+            last_seen = row.get("device_last_seen_at")
+            return {
+                **base,
+                "status": "OPEN",
+                "device_last_seen_at": last_seen.isoformat() if last_seen else None,
+            }
+        closed_at = row.get("closed_at")
+        closed_iso = closed_at.isoformat() if closed_at else row["opened_at"].isoformat()
+        force_closed = row.get("force_closed_by") is not None
+        if status == "CLOSED":
+            overdue = False
+            if closed_at is not None:
+                overdue = (datetime.now(timezone.utc) - closed_at) > timedelta(hours=self.settings.shift_overdue_hours)
+            return {
+                **base,
+                "status": "CLOSED",
+                "closed_at": closed_iso,
+                "overdue": overdue,
+                "force_closed": force_closed,
+            }
+        expected = int(row.get("cash_collected") or 0)
+        received = int(row.get("cash_received") or 0)
+        can_resolve = (
+            status == "DISCREPANCY"
+            and row.get("resolved_by") is None
+            and scope.has_role("MANAGER", "COMPANY")
+            and scope.user_id not in (row["user_id"], row.get("received_by"))
+        )
+        return {
+            **base,
+            "status": status,
+            "closed_at": closed_iso,
+            "force_closed": force_closed,
+            "ticket_count": int(row.get("ticket_count") or 0),
+            "expected_cash": expected,
+            "received_cash": received,
+            "difference": received - expected,
+            "received_by_name": row.get("received_by_name") or "",
+            "received_at": row["received_at"].isoformat() if row.get("received_at") else closed_iso,
+            "received_note": row.get("received_note"),
+            "reprint_count": int(row["reprint_count"]) if row.get("reprint_count") is not None else None,
+            "resolution": row.get("resolution"),
+            "discrepancy_reason": row.get("discrepancy_reason"),
+            "resolved_by_name": row.get("resolved_by_name"),
+            "can_resolve": can_resolve,
+        }
+
+    def get_admin_shift_counts(self, scope: DataScope, *, work_date: str | None) -> dict[str, int]:
+        return self.repo.count_admin_shifts(
+            company_id=scope.company_id,
+            global_access=scope.global_access,
+            work_date=work_date,
+            tz=self.settings.business_timezone,
+        )
+
+    def list_admin_shifts(
+        self,
+        scope: DataScope,
+        *,
+        status: str,
+        work_date: str | None,
+        resolved: bool | None,
+        cursor: str | None,
+        limit: int,
+    ) -> dict[str, Any]:
+        if status not in ("OPEN", "CLOSED", "RECONCILED", "DISCREPANCY"):
+            raise ProblemException(
+                status=422,
+                code="VALIDATION_ERROR",
+                title="Trạng thái ca không hợp lệ",
+                detail="Trạng thái ca phải là OPEN, CLOSED, RECONCILED hoặc DISCREPANCY.",
+            )
+        offset = _decode_cursor(cursor)
+        safe_limit = min(max(1, limit), 100)
+        rows = self.repo.list_admin_shifts(
+            company_id=scope.company_id,
+            global_access=scope.global_access,
+            status=status,
+            work_date=work_date,
+            resolved=resolved,
+            tz=self.settings.business_timezone,
+            limit=safe_limit + 1,
+            offset=offset,
+        )
+        items = [self._serialize_admin_shift(scope, r) for r in rows[:safe_limit]]
+        return {
+            "items": items,
+            "next_cursor": _encode_cursor(offset + safe_limit) if len(rows) > safe_limit else None,
+        }
+
+    def receive_shift_cash(
+        self, scope: DataScope, shift_id: uuid.UUID, body: ReceiveCashRequest
+    ) -> dict[str, Any]:
+        shift = self.repo.get_shift_by_id(shift_id, for_update=True)
+        if not shift:
+            raise not_found("Ca làm việc")
+        assert_company_access(scope, shift.get("company_id"), "Ca làm việc")
+        if shift["status"] != "CLOSED":
+            raise ProblemException(
+                status=409,
+                code="SHIFT_NOT_CLOSED",
+                title="Ca chưa sẵn sàng nhận tiền",
+                detail="Ca không ở trạng thái chờ nộp tiền.",
+            )
+        if shift["user_id"] == scope.user_id:
+            raise ProblemException(
+                status=403,
+                code="SELF_RECEIVE_FORBIDDEN",
+                title="Không được tự nhận tiền",
+                detail="Người nộp tiền không được tự nhận tiền ca của chính mình.",
+            )
+        expected = int(shift.get("cash_collected") or 0)
+        received = int(body.received_cash)
+        force_closed = shift.get("force_closed_by") is not None
+        new_status = "RECONCILED" if received == expected and not force_closed else "DISCREPANCY"
+        now_utc = datetime.now(timezone.utc)
+        ok = self.repo.receive_shift_cash(
+            shift_id,
+            received_cash=received,
+            received_by=scope.user_id,
+            received_note=(body.note or "").strip() or None,
+            new_status=new_status,
+            received_at=now_utc,
+        )
+        if not ok:
+            raise ProblemException(
+                status=409,
+                code="SHIFT_NOT_CLOSED",
+                title="Ca chưa sẵn sàng nhận tiền",
+                detail="Ca đã được nhận tiền trước đó.",
+            )
+        write_audit_log(
+            self.db,
+            actor_id=scope.user_id,
+            action="SHIFT_RECEIVE_CASH",
+            entity="shifts",
+            entity_id=shift_id,
+            after={"status": new_status, "received_cash": received, "expected_cash": expected, "difference": received - expected},
+            reason=(body.note or "").strip() or None,
+        )
+        updated = self.repo.get_shift_by_id(shift_id)
+        assert updated is not None
+        updated["ticket_count"] = self.repo.get_cash_ticket_count(shift_id)
+        return self._serialize_admin_shift(scope, updated)
+
+    def resolve_shift_discrepancy(
+        self, scope: DataScope, shift_id: uuid.UUID, body: ResolveShiftRequest
+    ) -> dict[str, Any]:
+        reason = body.reason.strip()
+        if not reason:
+            raise ProblemException(
+                status=400,
+                code="REASON_REQUIRED",
+                title="Thiếu lý do",
+                detail="Bắt buộc ghi lý do xử lý lệch tiền.",
+            )
+        shift = self.repo.get_shift_by_id(shift_id, for_update=True)
+        if not shift:
+            raise not_found("Ca làm việc")
+        assert_company_access(scope, shift.get("company_id"), "Ca làm việc")
+        if shift["status"] != "DISCREPANCY":
+            raise ProblemException(
+                status=409,
+                code="SHIFT_NOT_DISCREPANCY",
+                title="Ca không bị lệch",
+                detail="Chỉ xử lý các ca ở trạng thái DISCREPANCY.",
+            )
+        if shift.get("resolved_by") is not None:
+            raise ProblemException(
+                status=409,
+                code="ALREADY_RESOLVED",
+                title="Ca đã xử lý",
+                detail="Ca lệch này đã được xử lý trước đó.",
+            )
+        if scope.user_id in (shift["user_id"], shift.get("received_by")):
+            raise ProblemException(
+                status=403,
+                code="SELF_RESOLVE_FORBIDDEN",
+                title="Không được tự xử lý lệch",
+                detail="Người nộp tiền và người nhận tiền không được tự xử lý lệch.",
+            )
+        now_utc = datetime.now(timezone.utc)
+        ok = self.repo.resolve_shift_discrepancy(
+            shift_id,
+            resolved_by=scope.user_id,
+            resolution=body.resolution,
+            reason=reason,
+            resolved_at=now_utc,
+        )
+        if not ok:
+            raise ProblemException(
+                status=409,
+                code="ALREADY_RESOLVED",
+                title="Ca đã xử lý",
+                detail="Ca lệch này đã được xử lý trước đó.",
+            )
+        write_audit_log(
+            self.db,
+            actor_id=scope.user_id,
+            action="SHIFT_RESOLVE_DISCREPANCY",
+            entity="shifts",
+            entity_id=shift_id,
+            after={"resolution": body.resolution},
+            reason=reason,
+        )
+        updated = self.repo.get_shift_by_id(shift_id)
+        assert updated is not None
+        updated["ticket_count"] = self.repo.get_cash_ticket_count(shift_id)
+        return self._serialize_admin_shift(scope, updated)
+
+    # ---------- BE05: Cards, Blacklist, Debt & Review Flags ----------
+    def list_blocked_items(self, *, q: str | None, cursor: str | None, limit: int) -> dict[str, Any]:
+        offset = _decode_cursor(cursor)
+        safe_limit = min(max(1, limit), 100)
+        rows = self.repo.list_blocked_items(q=(q or "").strip() or None, limit=safe_limit + 1, offset=offset)
+        items = []
+        for r in rows[:safe_limit]:
+            if r["target_type"] == "CARD":
+                uid = str(r.get("card_uid") or "")
+                label = f"Thẻ {uid[-4:]}" if uid else "Thẻ"
+                state = "UNDER_REVIEW" if r.get("under_review") else ("LOCKED" if r.get("card_status") == "LOCKED" else "BLOCKED")
+            else:
+                label = mask_phone(r.get("phone")) or str(r["target_id"])[:8]
+                state = "UNDER_REVIEW" if r.get("under_review") else "BLOCKED"
+            items.append(
+                {
+                    "id": str(r["id"]),
+                    "target_type": r["target_type"],
+                    "target_id": str(r["target_id"]),
+                    "label": label,
+                    "reason": r["reason"],
+                    "debt": int(r.get("debt") or 0),
+                    "blocked_at": r["blocked_at"].isoformat(),
+                    "state": state,
+                }
+            )
+        return {
+            "items": items,
+            "next_cursor": _encode_cursor(offset + safe_limit) if len(rows) > safe_limit else None,
+        }
+
+    def list_debt_accounts(self, *, q: str | None, cursor: str | None, limit: int) -> dict[str, Any]:
+        offset = _decode_cursor(cursor)
+        safe_limit = min(max(1, limit), 100)
+        rows, total_accounts, total_debt = self.repo.list_debt_accounts(
+            q=(q or "").strip() or None, limit=safe_limit + 1, offset=offset
+        )
+        items = [
+            {
+                "user_id": str(r["user_id"]),
+                "phone_masked": mask_phone(r.get("phone")),
+                "debt": int(r["debt"]),
+                "scan_count": int(r.get("scan_count") or 0),
+                "routes": r.get("routes") or [],
+                "since": r["since"].isoformat(),
+            }
+            for r in rows[:safe_limit]
+        ]
+        return {
+            "items": items,
+            "next_cursor": _encode_cursor(offset + safe_limit) if len(rows) > safe_limit else None,
+            "total_accounts": total_accounts,
+            "total_debt": total_debt,
+        }
+
+    def list_admin_cards(
+        self, *, q: str | None, status: str | None, cursor: str | None, limit: int
+    ) -> dict[str, Any]:
+        offset = _decode_cursor(cursor)
+        safe_limit = min(max(1, limit), 100)
+        rows = self.repo.list_admin_cards(
+            q=(q or "").strip() or None, status=status or None, limit=safe_limit + 1, offset=offset
+        )
+        items = [
+            {
+                "id": str(r["id"]),
+                "uid_suffix": str(r["uid"])[-4:],
+                "owner_phone_masked": mask_phone(r.get("owner_phone")),
+                "manager_phone_masked": mask_phone(r.get("manager_phone")) if r.get("manager_phone") else None,
+                "card_type": r["card_type"],
+                "status": r["status"],
+                "under_review": bool(r.get("under_review")),
+                "issued_at": r["issued_at"].isoformat(),
+            }
+            for r in rows[:safe_limit]
+        ]
+        return {
+            "items": items,
+            "next_cursor": _encode_cursor(offset + safe_limit) if len(rows) > safe_limit else None,
+        }
+
+    def get_admin_card_detail(self, card_id: uuid.UUID) -> dict[str, Any]:
+        r = self.repo.get_admin_card_detail(card_id)
+        if not r:
+            raise not_found("Thẻ")
+        return {
+            "id": str(r["id"]),
+            "uid_suffix": str(r["uid"])[-4:],
+            "owner_phone_masked": mask_phone(r.get("owner_phone")),
+            "manager_phone_masked": mask_phone(r.get("manager_phone")) if r.get("manager_phone") else None,
+            "card_type": r["card_type"],
+            "status": r["status"],
+            "under_review": bool(r.get("under_review")),
+            "issued_at": r["issued_at"].isoformat(),
+            "locked_at": r["locked_at"].isoformat() if r.get("locked_at") else None,
+            "lock_reason": r.get("lock_reason"),
+            "balance": int(r.get("balance") or 0),
+            "suspicious_scans": [
+                {
+                    "scan_id": str(s["scan_id"]) if s.get("scan_id") else None,
+                    "device_seq": int(s["device_seq"]) if s.get("device_seq") is not None else None,
+                    "scanned_at": s["scanned_at"].isoformat() if s.get("scanned_at") else None,
+                    "method": s.get("method"),
+                    "route": _route_ref(s) if s.get("route_id") else None,
+                    "vehicle_plate": s.get("vehicle_plate"),
+                    "direction": s.get("direction"),
+                    "stop_name": s.get("stop_name"),
+                    "note": None,
+                    "missing": False,
+                }
+                for s in (r.get("suspicious_scans") or [])
+            ],
+        }
+
+    def set_admin_card_status(
+        self, scope: DataScope, card_id: uuid.UUID, *, status: str, reason: str
+    ) -> dict[str, Any]:
+        clean_reason = reason.strip()
+        if not clean_reason:
+            raise ProblemException(
+                status=400,
+                code="REASON_REQUIRED",
+                title="Thiếu lý do",
+                detail="Bắt buộc ghi lý do khi khóa hoặc mở khóa thẻ.",
+            )
+        if status == "LOCKED":
+            ok = self.repo.admin_lock_card(card_id, reason="SUSPECTED_CLONE")
+            action = "CARD_LOCK"
+        else:
+            ok = self.repo.admin_unlock_card(card_id)
+            action = "CARD_UNLOCK"
+        if not ok:
+            raise not_found("Thẻ")
+        write_audit_log(
+            self.db,
+            actor_id=scope.user_id,
+            action=action,
+            entity="physical_cards",
+            entity_id=card_id,
+            after={"status": status},
+            reason=clean_reason,
+        )
+        return {"id": str(card_id), "status": status}
+
+    @staticmethod
+    def _format_flag_summary(r: dict[str, Any]) -> dict[str, Any]:
+        ev = r.get("evidence") or {}
+        if r["target_type"] == "CARD":
+            uid = str(r.get("card_uid") or "")
+            target_label = f"Thẻ {uid[-4:]}" if uid else "Thẻ"
+        elif r["target_type"] == "USER":
+            target_label = mask_phone(r.get("user_phone")) or "Khách"
+        elif r["target_type"] == "DEVICE":
+            target_label = r.get("device_name") or "Thiết bị POS"
+        else:
+            target_label = r.get("shift_slip") or "Ca làm việc"
+        missing = ev.get("missing_seqs") if isinstance(ev, dict) else None
+        scan_count = len(missing) if isinstance(missing, list) else (1 if r.get("scan_log_id") else 0)
+        return {
+            "id": str(r["id"]),
+            "kind": r["kind"],
+            "target_type": r["target_type"],
+            "target_label": target_label,
+            "scan_count": scan_count,
+            "occurred_at": r["created_at"].isoformat(),
+            "status": r["status"],
+            "conclusion": r.get("conclusion"),
+        }
+
+    def list_review_flags(self, *, status: str | None, cursor: str | None, limit: int) -> dict[str, Any]:
+        offset = _decode_cursor(cursor)
+        safe_limit = min(max(1, limit), 100)
+        rows = self.repo.list_review_flags(status=status or None, limit=safe_limit + 1, offset=offset)
+        items = [self._format_flag_summary(r) for r in rows[:safe_limit]]
+        return {
+            "items": items,
+            "next_cursor": _encode_cursor(offset + safe_limit) if len(rows) > safe_limit else None,
+        }
+
+    def get_review_flag_detail(self, flag_id: uuid.UUID) -> dict[str, Any]:
+        r = self.repo.get_review_flag_by_id(flag_id)
+        if not r:
+            raise not_found("Lượt nghi vấn")
+        ev = r.get("evidence") or {}
+        missing = ev.get("missing_seqs") if isinstance(ev, dict) else None
+        scans: list[dict[str, Any]] = []
+        if isinstance(missing, list):
+            for seq in missing:
+                scans.append(
+                    {
+                        "scan_id": None,
+                        "device_seq": int(seq),
+                        "scanned_at": None,
+                        "method": None,
+                        "route": None,
+                        "vehicle_plate": None,
+                        "direction": None,
+                        "stop_name": None,
+                        "note": "Thiếu sự kiện ở số thứ tự này",
+                        "missing": True,
+                    }
+                )
+        elif r.get("scan_log_id"):
+            brief = self.repo.get_scan_brief(r["scan_log_id"])
+            if brief:
+                scans.append(
+                    {
+                        "scan_id": str(brief["id"]),
+                        "device_seq": None,
+                        "scanned_at": brief["scanned_at"].isoformat(),
+                        "method": None,
+                        "route": _route_ref(brief) if brief.get("route_id") else None,
+                        "vehicle_plate": ev.get("vehicle_plate") if isinstance(ev, dict) else None,
+                        "direction": None,
+                        "stop_name": None,
+                        "note": None,
+                        "missing": False,
+                    }
+                )
+        return {
+            **self._format_flag_summary(r),
+            "company": {"id": str(r["company_id"]), "name": r["company_name"]} if r.get("company_id") else None,
+            "user_name": r.get("user_name"),
+            "missing_count": len(missing) if isinstance(missing, list) else None,
+            "shift_scan_count": None,
+            "scans": scans,
+        }
+
+    def resolve_review_flag(
+        self, scope: DataScope, flag_id: uuid.UUID, body: ResolveReviewFlagRequest
+    ) -> dict[str, Any]:
+        conclusion = body.conclusion.strip()
+        if not conclusion:
+            raise ProblemException(
+                status=400,
+                code="REASON_REQUIRED",
+                title="Thiếu kết luận",
+                detail="Bắt buộc ghi kết luận khi xử lý lượt nghi vấn.",
+            )
+        r = self.repo.get_review_flag_by_id(flag_id)
+        if not r:
+            raise not_found("Lượt nghi vấn")
+        if r["status"] != "OPEN":
+            raise ProblemException(
+                status=409,
+                code="ALREADY_RESOLVED",
+                title="Đã xử lý",
+                detail="Lượt nghi vấn này đã được xử lý trước đó.",
+            )
+        ok = self.repo.resolve_review_flag(
+            flag_id, status=body.status, conclusion=conclusion, reviewed_by=scope.user_id
+        )
+        if not ok:
+            raise ProblemException(
+                status=409,
+                code="ALREADY_RESOLVED",
+                title="Đã xử lý",
+                detail="Lượt nghi vấn này đã được xử lý trước đó.",
+            )
+        # KHÔNG sửa scan_logs
+        write_audit_log(
+            self.db,
+            actor_id=scope.user_id,
+            action="REVIEW_FLAG_RESOLVE",
+            entity="review_flags",
+            entity_id=flag_id,
+            after={"status": body.status},
+            reason=conclusion,
+        )
+        updated = self.repo.get_review_flag_by_id(flag_id)
+        assert updated is not None
+        return self._format_flag_summary(updated)

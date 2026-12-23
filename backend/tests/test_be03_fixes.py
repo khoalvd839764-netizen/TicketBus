@@ -16,6 +16,7 @@ import test_ts01_be02_be03 as H
 from app.core.database import get_app_engine
 from app.main import app
 from app.modules.fare_wallet.application.service import FareWalletService
+from qr_helper import make_real_qr
 
 client = TestClient(app, raise_server_exceptions=False)
 
@@ -63,21 +64,21 @@ class Pos:
     def send(s,*sg): return client.post("/api/v1/pos/events/sync",json={"events":list(sg)},headers=s.h)
     def ev(s,**o):
         e,sg=s.make(**o); r=s.send(sg); s.last=(e,sg); return r
-    def qr(s,uid,**o): return s.ev(method="QR",qr=f"DEVQR:{uid}:{int(time.time())}",**o)
+    def qr(s,uid,**o): return s.ev(method="QR",qr=make_real_qr(uid),**o)
     def close(s,**o):
         b=dict(last_seq=s.seq,pending_count=0); b.update(o); return client.post(f"/api/v1/pos/shifts/{s.shift}/close",json=b,headers=s.h)
 def ack(r): assert r.status_code==200,(r.status_code,r.text[:300]); return r.json()["acks"][0]
 
 # ---------- Sự kiện POS ----------
 def test_concurrent_same_event():
-    p=Pos(); u,_=pax(50000); e,sg=p.make(method="QR",qr=f"DEVQR:{u}:{int(time.time())}")
+    p=Pos(); u,_=pax(50000); e,sg=p.make(method="QR",qr=make_real_qr(u))
     with ThreadPoolExecutor(8) as ex: rs=list(ex.map(lambda _:p.send(sg),range(8)))
     assert [r.status_code for r in rs]==[200]*8
     assert sorted(ack(r)["status"] for r in rs)==["ACCEPTED"]+["DUPLICATE"]*7
     assert bal(u)["balance"]==43000
 def test_two_buses_same_wallet():
     a,b=Pos(),Pos(); u,_=pax(10000)
-    sa=a.make(method="QR",qr=f"DEVQR:{u}:{int(time.time())}")[1]; sb=b.make(method="QR",qr=f"DEVQR:{u}:{int(time.time())}")[1]
+    sa=a.make(method="QR",qr=make_real_qr(u))[1]; sb=b.make(method="QR",qr=make_real_qr(u))[1]
     with ThreadPoolExecutor(2) as ex: r=list(ex.map(lambda f:f(),[lambda:a.send(sa),lambda:b.send(sb)]))
     assert sorted(ack(x)["scan"]["result"] for x in r)==["GREEN","RED"]; assert bal(u)["balance"]==3000
 def test_same_event_diff_content():
@@ -90,7 +91,7 @@ def test_same_seq_new_event():
     p=Pos(); p.ev(method="CASH",receipt_no="1",cash_amount=7000); p.seq-=1
     r=p.ev(method="CASH",receipt_no="2",cash_amount=7000); assert r.status_code<500,r.text; assert ack(r)["status"]=="REJECTED"
 def test_bad_hmac():
-    p=Pos(); u,_=pax(50000); e,sg=p.make(method="QR",qr=f"DEVQR:{u}:{int(time.time())}"); sg["hmac"]=sg["hmac"][:-4]+"AAA="
+    p=Pos(); u,_=pax(50000); e,sg=p.make(method="QR",qr=make_real_qr(u)); sg["hmac"]=sg["hmac"][:-4]+"AAA="
     a=ack(p.send(sg)); assert a["status"]=="REJECTED"; assert bal(u)["balance"]==50000
 def test_chain_gap_flag():
     p=Pos(); p.seq+=3; p.ev(method="CASH",receipt_no="1",cash_amount=7000)
@@ -120,7 +121,7 @@ def test_qr_unknown_user():
 def test_qr_locked_user(st):
     p=Pos(); u,_=pax(50000); q("update users set status=:s where id=:u",s=st,u=u); assert ack(p.qr(u))["scan"]["result"]=="RED"
 def test_qr_expired():
-    p=Pos(); u,_=pax(50000); x=ack(p.ev(method="QR",qr=f"DEVQR:{u}:{int(time.time())-120}")); assert x["scan"]["code"]=="QR_EXPIRED"
+    p=Pos(); u,_=pax(50000); x=ack(p.ev(method="QR",qr=make_real_qr(u,issued_at_sec=int(time.time())-120))); assert x["scan"]["code"]=="QR_EXPIRED"
 def test_companion_not_free_and_unpaid():
     p=Pos(); u,_=pax(50000); p.qr(u); r=p.ev(method="COMPANION",companion_of_id=p.last[0]["event_id"]); x=ack(r)
     assert not(x["scan"] and x["scan"]["result"]=="GREEN" and x["scan"]["fare_charged"] and bal(u)["balance"]==43000),x
@@ -215,19 +216,23 @@ def test_topup_other_user():
 def test_topup_and_scan_concurrent():
     p=Pos(); u,ph=pax(7000); t,_=H._login_passenger(client,ph); h={"Authorization":"Bearer "+t}
     ids=[client.post("/api/v1/passenger/topup/orders",json={"amount":10000,"gateway":"MOMO"},headers={**h,"Idempotency-Key":uuid.uuid4().hex}).json()["id"] for _ in range(4)]; time.sleep(2.2)
-    e,sg=p.make(method="QR",qr=f"DEVQR:{u}:{int(time.time())}")
+    e,sg=p.make(method="QR",qr=make_real_qr(u))
     fs=[lambda i=i:client.get("/api/v1/passenger/topup/orders/"+i,headers=h) for i in ids*2]+[lambda:p.send(sg)]
     with ThreadPoolExecutor(9) as ex: rs=list(ex.map(lambda f:f(),fs))
     assert all(r.status_code==200 for r in rs),[r.text for r in rs]; assert bal(u)["balance"]==40000
 def test_same_card_debt_race():
-    a,b=Pos(),Pos(); u,_=pax(0); sa=a.make(method="QR",qr=f"DEVQR:{u}:{int(time.time())}",mode="PENDING")[1]; sb=b.make(method="QR",qr=f"DEVQR:{u}:{int(time.time())}",mode="PENDING")[1]
+    a,b=Pos(),Pos(); u,_=pax(0); sa=a.make(method="QR",qr=make_real_qr(u),mode="PENDING")[1]; sb=b.make(method="QR",qr=make_real_qr(u),mode="PENDING")[1]
     with ThreadPoolExecutor(2) as ex: r=list(ex.map(lambda f:f(),[lambda:a.send(sa),lambda:b.send(sb)]))
     assert bal(u)["debt_balance"]==14000; assert q("select count(*) from blacklist where target_id=:u and removed_at is null",u=u)[0][0]==1
 def test_pos_no_leak():
     p=Pos(); u,ph=pax(50000); x=p.qr(u).text+client.get("/api/v1/pos/shifts/current",headers=p.h).text; assert "50000" not in x and "43000" not in x and ph not in x and "Khach" not in x
 def test_devqr_only_dev(monkeypatch):
     from app.core.config import get_settings
-    p=Pos(); u,_=pax(50000); monkeypatch.setattr(get_settings(),"app_env","production"); x=ack(p.qr(u)); assert x["scan"]["code"]=="QR_INVALID"
+    p=Pos(); u,_=pax(50000)
+    # DEVQR bị từ chối ở cả dev và production (FE05)
+    assert ack(p.ev(method="QR", qr=f"DEVQR:{u}:{int(time.time())}"))["scan"]["code"]=="QR_INVALID"
+    monkeypatch.setattr(get_settings(),"app_env","production")
+    assert ack(p.ev(method="QR", qr=f"DEVQR:{u}:{int(time.time())}"))["scan"]["code"]=="QR_INVALID"
 
 
 # ---------- Bổ sung ----------

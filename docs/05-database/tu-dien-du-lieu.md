@@ -2,7 +2,7 @@
 
 Sinh từ [ERD](../diagrams/erd/erd.md) bằng `python3 docs/src/build_tu_dien.py`; không sửa tay. Sai kiểu, khóa, ghi chú thì sửa ERD; sai ý nghĩa thì sửa trong script.
 
-50 bảng, 455 cột. PK: khóa chính (nhiều cột PK là khóa ghép). FK: khóa ngoại. UK: không trùng. Cột "Trống": có được để trống không.
+50 bảng, 459 cột. PK: khóa chính (nhiều cột PK là khóa ghép). FK: khóa ngoại. UK: không trùng. Cột "Trống": có được để trống không.
 
 ## Đơn vị, người, thiết bị (`identity`)
 
@@ -586,9 +586,13 @@ Ca thực tế trên POS hoặc quầy.
 | `cash_collected` | integer |  | có | hệ thống tính |
 | `cash_received` | integer |  | có | người nhận bàn giao nhập |
 | `received_by` | uuid | FK → `Users` | có | khác user_id |
+| `received_at` | timestamptz |  | không | lúc nhận tiền bàn giao |
+| `received_note` | text |  | không | ghi chú lúc nhận tiền |
 | `shift_assignment_id` | uuid | FK → `ShiftAssignments` | không | Ca được phân |
 | `received_in_shift_id` | uuid | FK → `Shifts` | có | ca quầy nhận tiền, có thể rỗng |
 | `resolved_by` | uuid | FK → `Users` | có | xử lý lệch, khác received_by |
+| `resolved_at` | timestamptz |  | không | Lúc xử lý xong. lúc xử lý lệch |
+| `reprint_count` | integer |  | không | số vé in lại |
 | `resolution` | text |  | có | Cách xử lý. PAID_BACK, MISCOUNT, COMPANY_BEARS |
 | `discrepancy_reason` | text |  | có | Lý do lệch tiền |
 | `force_closed_by` | uuid | FK → `Users` | có | Quản lý đơn vị đóng ca cưỡng bức; rỗng = kết ca bình thường |
@@ -664,7 +668,7 @@ Từng lượt lên, xuống xe; chỉ thêm.
 | `pos_result` | text |  | có | GREEN, RED, YELLOW |
 | `fare_charged` | integer |  | có | server, đủ 6 bước |
 | `fare_rule_applied` | text |  | có | Bước quyết định giá, vd `PASS`, `TRANSFER` |
-| `loss_reason` | text |  | có | UNKNOWN_CARD, DELETED_ACCOUNT, CARD_LOCKED, CHILD_OVER_LIMIT; rỗng = không thất thu |
+| `loss_reason` | text |  | có | UNKNOWN_CARD, DELETED_ACCOUNT, CARD_LOCKED, CHILD_OVER_LIMIT, DEVICE_REVOKED; rỗng = không thất thu |
 | `synced_at` | timestamptz |  | không | Lúc server nhận |
 
 ### `PosEvents`
@@ -674,7 +678,7 @@ Sự kiện POS gửi lên, kể cả bị từ chối; chỉ thêm.
 |---|---|---|---|---|
 | `event_id` | uuid | PK | không | Khóa chính, chống ghi trùng khi gửi lại. UUIDv7 từ POS |
 | `device_id` | uuid | FK → `Devices` | không | Máy |
-| `shift_id` | uuid | FK → `Shifts` | không | Ca |
+| `shift_id` | uuid | FK → `Shifts` | có | Ca. rỗng khi bị từ chối vì ca lạ |
 | `trip_id` | uuid |  | có | Chuyến. chuyến máy gửi; không có khóa ngoại |
 | `seq` | bigint |  | không | Thứ tự trong chuỗi của máy. số thứ tự sự kiện của máy |
 | `kind` | text |  | không | Loại sự kiện. SCAN, TRIP_START, TRIP_END |

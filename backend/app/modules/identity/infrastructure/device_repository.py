@@ -7,6 +7,8 @@ from typing import Any
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from app.core.versioning import next_revoke_version
+
 from app.core.security import DataScope
 
 
@@ -137,12 +139,6 @@ class DeviceRepository:
         )
         return dict(row) if row else None
 
-    def next_revoke_version(self) -> int:
-        val = self.db.execute(
-            text("SELECT COALESCE(MAX(revoke_version), 0) + 1 FROM devices")
-        ).scalar_one()
-        return int(val)
-
     def revoke_device(
         self,
         *,
@@ -150,7 +146,9 @@ class DeviceRepository:
         reason: str,
         actor_id: uuid.UUID | None = None,
     ) -> dict[str, Any] | None:
-        rev_ver = self.next_revoke_version()
+        # Khóa máy trước, khóa cấp số sau (cùng thứ tự với đóng ca cưỡng bức)
+        self.db.execute(text("SELECT 1 FROM devices WHERE id = :id FOR UPDATE"), {"id": device_id})
+        rev_ver = next_revoke_version(self.db)
         row = (
             self.db.execute(
                 text(

@@ -24,6 +24,7 @@ from app.modules.fare_wallet.domain.fare_engine import (
     round_down_1000,
 )
 from app.modules.pos_ops.domain.hmac_chain import compute_event_hmac_b64
+from qr_helper import make_real_qr
 from sqlalchemy.orm import Session
 
 
@@ -171,7 +172,7 @@ def _prepare_and_login_pos(
 def _create_route_with_two_prices() -> uuid.UUID:
     rid = uuid.uuid4()
     fg_id = uuid.uuid4()
-    ref = f"T{rid.hex[:4]}"
+    ref = f"T{rid.hex[:10]}"
     with get_app_engine().begin() as conn:
         conn.execute(text("INSERT INTO fare_groups (id, name) VALUES (:id, :name)"), {"id": fg_id, "name": f"FG-{rid.hex[:6]}"})
         conn.execute(
@@ -505,7 +506,7 @@ def test_be03_full_shift_scan_and_force_close():
             "kind": "SCAN",
             "tap": "ON",
             "method": "QR",
-            "qr": f"DEVQR:{pax_id}:{int(time.time())}",
+            "qr": make_real_qr(pax_id),
             "lat": 10.77,
             "lng": 106.70,
             "stop_seq": 1,
@@ -553,7 +554,7 @@ def test_be03_full_shift_scan_and_force_close():
             "kind": "SCAN",
             "tap": "ON",
             "method": "QR",
-            "qr": f"DEVQR:{pax_id}:{int(time.time())}",
+            "qr": make_real_qr(pax_id),
             "lat": 10.77,
             "lng": 106.70,
             "stop_seq": 1,
@@ -580,7 +581,7 @@ def test_be03_full_shift_scan_and_force_close():
             "kind": "SCAN",
             "tap": "ON",
             "method": "QR",
-            "qr": f"DEVQR:{pax_zero_id}:{int(time.time())}",
+            "qr": make_real_qr(pax_zero_id),
             "lat": None,
             "lng": None,
             "stop_seq": None,

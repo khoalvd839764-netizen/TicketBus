@@ -57,11 +57,17 @@ class Settings(BaseSettings):
     mock_gateway_settle_seconds: int = 2
     topup_max_amount: int = 10_000_000  # trần kỹ thuật mỗi lệnh nạp, đồng
 
-    # Soát vé & đóng ca cưỡng bức (BE03)
+    # Soát vé, đồng bộ offline & đóng ca cưỡng bức (BE03, BE04)
     qr_max_skew_seconds: int = 90
     qr_refresh_seconds: int = 30
     force_close_recent_contact_minutes: int = 15
     vehicle_transfer_window_hours: int = 3  # tìm chuyến sự cố trước lượt chuyển xe
+    online_late_grace_seconds: int = 5  # ngưỡng lượt ONLINE đến muộn -> ghi nợ thay vì từ chối
+    card_clone_window_minutes: int = 10  # khoảng quẹt cùng thẻ trên 2 xe nghi sao chép
+    card_clone_max_speed_kmh: float = 120.0  # tốc độ di chuyển tối đa coi là hợp lý giữa 2 lượt quét thẻ
+    card_clone_min_distance_m: float = 500.0  # khoảng cách tối thiểu trước khi tự động khóa do nghi sao chép
+    shift_overdue_hours: int = 12  # ca CLOSED chờ nộp tiền quá thời gian này đánh dấu overdue
+    revoked_sync_token_ttl_seconds: int = 300  # token gửi nốt hàng đợi cho máy bị thu hồi
 
     # Lưu tệp ảnh (volume Docker)
     uploads_dir: str = "/app/uploads"

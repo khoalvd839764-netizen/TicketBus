@@ -21,6 +21,12 @@ class SyncEventsRequest(BaseModel):
     events: list[SignedEventInput] = Field(default_factory=list)
 
 
+class RevokedSyncTokenRequest(BaseModel):
+    public_key: str
+    challenge_id: uuid.UUID
+    signature: str
+
+
 class CloseShiftRequest(BaseModel):
     last_seq: int
     pending_count: int = 0
@@ -30,6 +36,21 @@ class ForceCloseShiftRequest(BaseModel):
     reason_code: Literal["DEVICE_BROKEN", "DEVICE_LOST", "OTHER"]
     note: str = Field(max_length=500)  # rỗng -> 400 REASON_REQUIRED ở service
     confirm_recent_contact: bool = False
+
+
+class ReceiveCashRequest(BaseModel):
+    received_cash: int = Field(ge=0)
+    note: str | None = Field(default=None, max_length=500)
+
+
+class ResolveShiftRequest(BaseModel):
+    resolution: Literal["PAID_BACK", "MISCOUNT", "COMPANY_BEARS"]
+    reason: str = Field(max_length=500)
+
+
+class ResolveReviewFlagRequest(BaseModel):
+    status: Literal["DISMISSED", "CONFIRMED"]
+    conclusion: str = Field(max_length=500)
 
 
 # ---------- Nội dung sự kiện POS (khớp packages/api-client/src/types/pos.ts) ----------

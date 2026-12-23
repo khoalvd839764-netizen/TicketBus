@@ -7,6 +7,8 @@ from typing import Any
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from app.core.versioning import next_blacklist_version
+
 
 class FareWalletRepository:
     def __init__(self, db: Session) -> None:
@@ -206,14 +208,15 @@ class FareWalletRepository:
             text(
                 """
                 UPDATE blacklist
-                SET removed_at = now()
+                SET removed_at = now(), version = :ver
                 WHERE target_type = 'USER'
                   AND target_id = :uid
                   AND reason = 'DEBT'
                   AND removed_at IS NULL
                 """
             ),
-            {"uid": user_id},
+            # Gỡ chặn cũng là thay đổi: phải có số mới thì POS mới nhận
+            {"uid": user_id, "ver": next_blacklist_version(self.db)},
         )
 
     def add_user_debt_blacklist(self, user_id: uuid.UUID) -> None:
@@ -229,7 +232,7 @@ class FareWalletRepository:
         ).scalar_one_or_none()
         if exists:
             return
-        next_ver = self.db.execute(text("SELECT COALESCE(MAX(version), 0) + 1 FROM blacklist")).scalar_one()
+        next_ver = next_blacklist_version(self.db)
         self.db.execute(
             text(
                 """
@@ -237,7 +240,7 @@ class FareWalletRepository:
                 VALUES (:id, 'USER', :uid, 'DEBT', :ver)
                 """
             ),
-            {"id": uuid.uuid4(), "uid": user_id, "ver": int(next_ver)},
+            {"id": uuid.uuid4(), "uid": user_id, "ver": next_ver},
         )
 
     def is_user_blacklisted(self, user_id: uuid.UUID) -> str | None:

@@ -23,9 +23,9 @@ Nguyên tắc đồng bộ (dữ liệu xuống, sự kiện lên, chuỗi băm,
 4. Ghi sổ cái (`WalletTransactions`), không sửa bản ghi gốc:
    - Đủ tiền → bút toán trừ lượt.
    - Thiếu tiền → trừ phần có, phần còn lại ghi nợ, đưa vào blacklist lý do nợ ([đặc tả 8.12](../00-dac-ta-tong-quan.md)).
-   - Mã thẻ chưa đăng ký hoặc QR của tài khoản đã xóa → không trừ được ai, ghi thất thu.
+   - Mã thẻ chưa đăng ký hoặc QR của tài khoản đã xóa → không trừ được ai, ghi thất thu. Thẻ khóa trước lượt đi cũng ghi thất thu; khóa sau lượt đi, hoặc tài khoản chỉ bị khóa, thì vẫn tính cho khách.
 5. Phát hiện gian lận:
-   - Cùng thẻ NFC quẹt trên hai xe quá gần nhau về thời gian (nghi sao chép) → vẫn tính tiền, khóa thẻ, đẩy blacklist, báo Quản lý Trung tâm điều tra và hoàn cho chủ thẻ nếu đúng là thẻ giả.
+   - Cùng thẻ NFC quẹt trên hai xe quá gần nhau về thời gian (nghi sao chép) → vẫn tính tiền; chỉ tự động khóa thẻ và đẩy blacklist khi khoảng cách GPS giữa hai lượt không thể đi kịp (ngưỡng cấu hình), còn lại chỉ đánh dấu nghi vấn (`ReviewFlags`) để Quản lý Trung tâm xem xét.
    - Cùng QR (cùng timestamp) dùng trên hai xe → tính cả hai lượt cho chủ tài khoản, đánh dấu nghi vấn.
 6. Tạo thông báo trong app cho khách nếu có ghi nợ hoặc khóa thẻ ([đặc tả mục 4](../00-dac-ta-tong-quan.md)).
 
