@@ -75,7 +75,7 @@ Backend và frontend cùng theo hợp đồng API ở `FE01` (mốc 1), `FE08` (
 | [BE11](backend/BE11-quay-va-dau-doc-cua-ra.md) | API App Quầy và Đầu đọc cửa ra | 3 | P03, P04, P05, P09 | BE05, BE08, BE10, BE13 | chờ review | Đã sửa sau 2 vòng review, xem `2026-12-23-review-part-1.md` |
 | [BE12](backend/BE12-nhan-vien.md) | API App Nhân viên | 3 | P13 | BE09 | chờ review | Đợt 10: `/api/v1/staff/*`, tính công theo giờ bắt đầu chuyến |
 | [BE14](backend/BE14-bao-xuong-xe-pos.md) | Báo xuống xe lên POS | 4 | P05 | BE07 | chờ review | Migration `0019`, 3 API, 15 test |
-| [BE15](backend/BE15-tim-dia-diem-goi-y-tuyen.md) | Tìm địa điểm và gợi ý tuyến | 4 | P04, P06 | DB04 | chưa làm | |
+| [BE15](backend/BE15-tim-dia-diem-goi-y-tuyen.md) | Tìm địa điểm và gợi ý tuyến | 4 | P04, P06 | DB04 | chờ review | |
 
 ## Database
 | Gói | Việc | Mốc | Thuộc | Cần trước | Trạng thái | Đang giữ |

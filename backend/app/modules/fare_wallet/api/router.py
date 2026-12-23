@@ -8,7 +8,9 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.security import DataScope, public_endpoint, require_roles
+from app.modules.fare_wallet.application.journey_fare_service import JourneyFareService
 from app.modules.fare_wallet.application.service import FareWalletService
+from app.modules.route_crowding.domain.journey_models import JourneySearchRequest
 from app.modules.fare_wallet.domain.models import (
     CreateTopupOrderRequest,
     ExitConfirmRequest,
@@ -74,6 +76,12 @@ def preview_fare(
         to_seq=to_seq,
         user_id=None,
     )
+
+
+@router.post("/public/journeys/search")
+@public_endpoint
+def search_journeys(body: JourneySearchRequest, db: Session = Depends(get_db)) -> dict[str, Any]:
+    return JourneyFareService(db).search_journeys(body)
 
 
 # ---------- BE07: Vé kỳ ----------
