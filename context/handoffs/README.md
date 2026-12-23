@@ -15,6 +15,7 @@ Sau đó thêm một dòng vào bảng dưới (mới nhất ở trên).
 
 | Ngày | Gói | Tóm tắt một dòng | File |
 |---|---|---|---|
+| 2026-12-23 | P07–P11, P13 | Đợt 10 (chờ review): BE12, FE12 (`mobile/staff`), TS05 (FE 189 pass, BE 342/344 pass) | `2026-12-23-dot-10.md` |
 | 2026-12-23 | P03–P05, P08, P09 | Đợt 9 (chờ review): BE11 + FE11 App Quầy (`mobile/counter`) và Đầu đọc cửa ra (`EXIT_READER`) | `2026-12-23-dot-9.md` |
 | 2026-12-23 | P02, P03, P06, P10 | Đợt 8 (chờ review): đóng nợ Đợt 6–7, hoàn thành BE09, BE10, FE10, TS04 (DB 8, BE 335, FE 181 pass, gateway demo đạt) | `2026-12-23-dot-8.md` |
 | 2026-12-23 | P02, P03, P07, P10, P13 | Tên tuyến đổi đúng ngày hiệu lực; báo khách và nhân viên khi duyệt và vào ngày hiệu lực (migration `0013`); App Nhân viên mới có API | `2026-12-23-dot-7.md` |

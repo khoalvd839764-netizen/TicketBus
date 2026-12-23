@@ -20,4 +20,4 @@ Mỗi gói P chia thành gói nhỏ (FE, BE, DB, TS, TL) kèm trạng thái riê
 | P10 | Web Admin (`web/admin`) và backend `scheduling`, `reporting` | chờ review | | `2026-12-23-dot-8.md` | Đợt 8: xong BE09, BE10, FE10 (điều độ, đơn nghỉ, lương, xe, hỗ trợ, đơn vị vận tải, báo cáo đúng lịch & mất mạng) và TS04 |
 | P11 | Kịch bản demo & báo cáo | đang làm | | `2026-12-23-dot-5.md` | TS02, TS03 chờ kiểm trên hai điện thoại thật; luồng demo tắt/bật mạng đã chạy trên cụm riêng và máy ảo |
 | P12 | Thiết kế UI & prototype Figma (28 màn) | đang làm | Claude Code | `2026-12-20-figma-prototype.md` | Giao diện "Kính trước" đã áp cho 246 khung (Web Admin phân biệt theo vai trò), người dùng đã duyệt, đã nối prototype; còn bấm thử, đo tương phản; logo, icon, màu đã xuất về `docs/07-ui-ux/` |
-| P13 | App Nhân viên (`mobile/staff`) | chưa làm | | `2026-12-22-ke-hoach-code.md` | Mốc 3: `docs/04-functions/staff-app.md`, báo lỗi: `support-ticket.md` |
+| P13 | App Nhân viên (`mobile/staff`) | chờ review | | `2026-12-23-dot-10.md` | Đợt 10: BE12 (`/api/v1/staff/*`) + FE12 `mobile/staff` + TS05 |
