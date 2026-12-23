@@ -5,11 +5,12 @@
     "packages/*",
     "mobile/passenger",
     "mobile/pos",
+    "mobile/counter",
     "web/admin"
   ],
   "scripts": {
     "typecheck": "npm run typecheck --workspaces --if-present",
-    "lint": "eslint packages web/admin/src mobile/passenger/src mobile/pos/src --ext .ts,.tsx",
+    "lint": "eslint packages web/admin/src mobile/passenger/src mobile/pos/src mobile/counter/src --ext .ts,.tsx",
     "format": "prettier --write \"packages/**/*.{ts,tsx,json}\" \"web/admin/src/**/*.{ts,tsx,css}\" \"mobile/*/src/**/*.{ts,tsx}\"",
     "web:dev": "npm --workspace=web/admin run dev",
     "web:build": "npm --workspace=web/admin run build"

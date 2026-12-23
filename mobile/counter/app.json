@@ -1,0 +1,21 @@
+{
+  "expo": {
+    "name": "TicketBus Quầy vé",
+    "slug": "ticketbus-counter",
+    "version": "0.1.0",
+    "scheme": "ticketbus-counter",
+    "orientation": "landscape",
+    "userInterfaceStyle": "light",
+    "android": {
+      "package": "vn.ticketbus.counter",
+      "adaptiveIcon": {
+        "backgroundColor": "#06281C"
+      }
+    },
+    "plugins": [
+      "../plugins/with-lan-http.js",
+      "expo-router",
+      "expo-font"
+    ]
+  }
+}
