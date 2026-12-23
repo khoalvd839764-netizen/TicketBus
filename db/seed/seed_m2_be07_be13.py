@@ -120,6 +120,7 @@ def seed_m2_be07_be13() -> None:
             ("VEHICLE_POS_RETENTION_DAYS", "35"),
             ("POS_GPS_INTERVAL_S", "15"),
             ("EXIT_MATCH_HOURS", "3"),
+            ("EXIT_SIGNAL_TTL_S", "60"),
             ("STOP_MISMATCH_THRESHOLD", "3"),
             ("OFFLINE_EXIT_MAX_HOURS", "24"),
             ("STUDENT_EXPIRE_REMIND_DAYS", "14"),

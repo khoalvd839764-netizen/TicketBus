@@ -19,7 +19,9 @@ from app.modules.identity.api.support_router import router as support_router
 from app.modules.identity.application.be10_service import run_company_jobs
 from app.modules.pos_ops.api.counter_router import router as counter_router
 from app.modules.pos_ops.api.exit_reader_router import router as exit_reader_router
+from app.modules.pos_ops.api.exit_signal_router import router as exit_signal_router
 from app.modules.pos_ops.api.router import router as pos_ops_router
+from app.modules.pos_ops.application.exit_signal_service import run_exit_signal_cleanup_job
 from app.modules.reporting.api.router import router as reporting_router
 from app.modules.reporting.application.change_notice import run_change_jobs
 from app.modules.route_crowding.api.router import router as route_router
@@ -37,6 +39,7 @@ def create_app() -> FastAPI:
     scheduler.register("change_jobs", 300, run_change_jobs)
     scheduler.register("company_jobs", 300, run_company_jobs)
     scheduler.register("absence_expiry_jobs", 300, run_absence_expiry_job)
+    scheduler.register("exit_signal_cleanup", 3600, run_exit_signal_cleanup_job)
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
@@ -86,6 +89,7 @@ def create_app() -> FastAPI:
     app.include_router(staff_router)
     app.include_router(pos_ops_router)
     app.include_router(exit_reader_router)
+    app.include_router(exit_signal_router)
     app.include_router(reporting_router)
 
     # Mặc định từ chối: ứng dụng không khởi động nếu có endpoint thiếu khai báo quyền
