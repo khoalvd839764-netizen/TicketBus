@@ -3,6 +3,7 @@ import { Sidebar, StateView } from "./components";
 import { AuthProvider, useAuth } from "./features/auth/AuthContext";
 import { getRoleMeta } from "./features/auth/roles";
 import { resolveRoute, type PageName } from "./features/auth/routing";
+import { AbsencesPage } from "./pages/AbsencesPage";
 import { AdminSessionsPage } from "./pages/AdminSessionsPage";
 import { AdminUserFormPage } from "./pages/AdminUserFormPage";
 import { AdminUsersPage } from "./pages/AdminUsersPage";
@@ -11,14 +12,19 @@ import { BlockedItemsPage } from "./pages/BlockedItemsPage";
 import { CardDetailPage } from "./pages/CardDetailPage";
 import { ChangeRequestDetailPage } from "./pages/ChangeRequestDetailPage";
 import { ChangeRequestsPage } from "./pages/ChangeRequestsPage";
+import { CompaniesPage } from "./pages/CompaniesPage";
 import { CompanyStaffDetailPage } from "./pages/CompanyStaffDetailPage";
 import { ComplaintDetailPage } from "./pages/ComplaintDetailPage";
 import { ComplaintsPage } from "./pages/ComplaintsPage";
 import { ConcessionsPage } from "./pages/ConcessionsPage";
 import { DashboardPage } from "./pages/DashboardPage";
+import { DispatchPage } from "./pages/DispatchPage";
 import { FaresPoliciesPage } from "./pages/FaresPoliciesPage";
+import { PayrollPage } from "./pages/PayrollPage";
 import { RoutesCenterPage } from "./pages/RoutesCenterPage";
+import { SupportTicketsPage } from "./pages/SupportTicketsPage";
 import { TimetablesPage } from "./pages/TimetablesPage";
+import { VehiclesPage } from "./pages/VehiclesPage";
 import { DeviceApprovePage } from "./pages/DeviceApprovePage";
 import { DeviceBatchApprovePage } from "./pages/DeviceBatchApprovePage";
 import { DeviceRevokePage } from "./pages/DeviceRevokePage";
@@ -60,8 +66,14 @@ const PAGES: Record<PageName, (id: string, go: Navigate) => React.ReactElement> 
   "it-device-approve": (id, go) => <DeviceApprovePage deviceId={id} mode="it" onNavigate={go} />,
   "it-device-revoke": (id, go) => <DeviceRevokePage deviceId={id} mode="it" onNavigate={go} />,
   "it-sessions": (_, go) => <ItSessionsPage onNavigate={go} />,
+  "it-support": () => <SupportTicketsPage mode="it" />,
   "company-dashboard": () => <DashboardPage mode="company" />,
+  "company-dispatch": () => <DispatchPage />,
   "company-schedule": () => <WeeklySchedulePage />,
+  "company-absences": () => <AbsencesPage />,
+  "company-payroll": () => <PayrollPage />,
+  "company-vehicles": () => <VehiclesPage />,
+  "company-support": () => <SupportTicketsPage mode="company" />,
   "company-staff": (_, go) => <StaffListPage mode="company" onNavigate={go} />,
   "company-staff-detail": (id, go) => <CompanyStaffDetailPage userId={id} onNavigate={go} />,
   "company-staff-lock": (id, go) => <EmergencyLockUserPage userId={id} onNavigate={go} />,
@@ -90,6 +102,7 @@ const PAGES: Record<PageName, (id: string, go: Navigate) => React.ReactElement> 
   "center-reports": () => <ReportsPage mode="center" />,
   "center-staff": (_, go) => <StaffListPage mode="center" onNavigate={go} />,
   "center-devices": (_, go) => <DevicesPage mode="center" onNavigate={go} />,
+  "center-companies": () => <CompaniesPage />,
 };
 
 function Redirect({

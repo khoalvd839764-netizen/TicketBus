@@ -34,8 +34,14 @@ export type PageName =
   | "it-device-approve"
   | "it-device-revoke"
   | "it-sessions"
+  | "it-support"
   | "company-dashboard"
+  | "company-dispatch"
   | "company-schedule"
+  | "company-absences"
+  | "company-payroll"
+  | "company-vehicles"
+  | "company-support"
   | "company-staff"
   | "company-staff-detail"
   | "company-staff-lock"
@@ -59,7 +65,8 @@ export type PageName =
   | "center-review-flag-detail"
   | "center-reports"
   | "center-staff"
-  | "center-devices";
+  | "center-devices"
+  | "center-companies";
 
 export type Route =
   | { kind: "page"; page: PageName; id: string | null }
@@ -90,10 +97,16 @@ const PAGES: Record<PrimaryRole, Array<[string, PageName]>> = {
     ["/it/devices/:id/approve", "it-device-approve"],
     ["/it/devices/:id/revoke", "it-device-revoke"],
     ["/it/sessions", "it-sessions"],
+    ["/it/support", "it-support"],
   ],
   MANAGER_COMPANY: [
     ["/company/dashboard", "company-dashboard"],
+    ["/company/dispatch", "company-dispatch"],
     ["/company/schedule", "company-schedule"],
+    ["/company/absences", "company-absences"],
+    ["/company/payroll", "company-payroll"],
+    ["/company/vehicles", "company-vehicles"],
+    ["/company/support", "company-support"],
     ["/company/staff", "company-staff"],
     ["/company/staff/:id/lock", "company-staff-lock"],
     ["/company/staff/:id", "company-staff-detail"],
@@ -120,6 +133,7 @@ const PAGES: Record<PrimaryRole, Array<[string, PageName]>> = {
     ["/center/reports", "center-reports"],
     ["/center/staff", "center-staff"],
     ["/center/devices", "center-devices"],
+    ["/center/companies", "center-companies"],
   ],
 };
 

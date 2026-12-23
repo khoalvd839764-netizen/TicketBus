@@ -132,6 +132,17 @@ function buildComparisonRows(item: ChangeRequestItem): Array<{ label: string; be
     });
   }
 
+  if (item.kind === "COMPANY") {
+    const ct = (a.contract ?? a) as Record<string, unknown>;
+    const rows = [
+      { label: "Mục đơn vị", before: "—", after: String(a.name ?? item.target_key), diff: "Hồ sơ" },
+    ];
+    if (a.business_code) rows.push({ label: "Mã số doanh nghiệp", before: "—", after: String(a.business_code), diff: "Mới" });
+    if (a.license_no) rows.push({ label: "Giấy phép vận tải", before: "—", after: String(a.license_no), diff: "Mới" });
+    if (ct.contract_no) rows.push({ label: "Số hợp đồng", before: "—", after: `${String(ct.contract_no)} (${String(ct.starts_on ?? "")} → ${String(ct.ends_on ?? "")})`, diff: "Hợp đồng" });
+    return rows;
+  }
+
   const keys = Array.from(new Set([...Object.keys(b), ...Object.keys(a)]));
   return keys
     .filter((k) => k !== "subsidized")

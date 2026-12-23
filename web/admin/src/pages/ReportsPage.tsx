@@ -1,5 +1,5 @@
 import React, { useCallback, useState } from "react";
-import type { ReportKind, ReportRows } from "@ticketbus/api-client";
+import type { OfflineSyncReport, ReportKind, ReportRows, ScheduleAdherenceReport } from "@ticketbus/api-client";
 import {
   AlertBanner,
   Button,
@@ -32,23 +32,26 @@ export interface ReportsPageProps {
 }
 
 type VisibleReportKind = Exclude<ReportKind, "offline">;
+type ExtendedReportTab = VisibleReportKind | "adherence" | "offline_sync";
 type Row<K extends VisibleReportKind> = ReportRows[K] & {
   id: string;
   label: string;
   total?: boolean;
 };
 
-const TABS: Array<{ value: VisibleReportKind; label: string }> = [
+const TABS: Array<{ value: ExtendedReportTab; label: string }> = [
   { value: "revenue", label: "Doanh thu, lượt" },
   { value: "debt", label: "Nợ, thất thu" },
   { value: "reconciliation", label: "Đối soát tiền" },
+  { value: "adherence", label: "Đúng lịch" },
+  { value: "offline_sync", label: "Mất mạng" },
 ];
 
 const fig = (text: string) => <span className="tb-fig">{text}</span>;
 
 export function ReportsPage({ mode }: ReportsPageProps) {
   const { api, adminMe } = useAuth();
-  const [kind, setKind] = useState<VisibleReportKind>("revenue");
+  const [kind, setKind] = useState<ExtendedReportTab>("revenue");
   const today = todayIsoLocal();
   const [from, setFrom] = useState(`${today.slice(0, 8)}01`);
   const [to, setTo] = useState(today);
@@ -61,10 +64,24 @@ export function ReportsPage({ mode }: ReportsPageProps) {
   const rangeErr = !from || !to ? "Chọn đủ từ ngày và đến ngày." : from > to ? "Từ ngày phải trước hoặc trùng đến ngày." : null;
   const load = useCallback(
     () =>
-      rangeErr ? Promise.resolve(null) : api.getReport(kind, { from, to, group_by: groupBy }),
+      rangeErr || kind === "adherence" || kind === "offline_sync"
+        ? Promise.resolve(null)
+        : api.getReport(kind, { from, to, group_by: groupBy }),
     [api, kind, from, to, groupBy, rangeErr],
   );
   const state = useResource(load);
+  const adhRes = useResource<ScheduleAdherenceReport | null>(
+    useCallback(
+      () => (rangeErr || kind !== "adherence" ? Promise.resolve(null) : api.getScheduleAdherenceReport({ from_date: from, to_date: to })),
+      [api, kind, from, to, rangeErr],
+    ),
+  );
+  const offRes = useResource<OfflineSyncReport | null>(
+    useCallback(
+      () => (rangeErr || kind !== "offline_sync" ? Promise.resolve(null) : api.getOfflineSyncReport({ from_date: from, to_date: to })),
+      [api, kind, from, to, rangeErr],
+    ),
+  );
 
   const scope = mode === "company" ? (adminMe?.company?.name ?? "Đơn vị của bạn") : "Toàn hệ thống";
   const heading = rangeErr
@@ -75,7 +92,8 @@ export function ReportsPage({ mode }: ReportsPageProps) {
     runExport(async () => {
       setExportErr(null);
       try {
-        const blob = await api.downloadReport(kind, { from, to, group_by: groupBy });
+        const exportKind: VisibleReportKind = kind === "adherence" || kind === "offline_sync" ? "revenue" : kind;
+        const blob = await api.downloadReport(exportKind, { from, to, group_by: groupBy });
         const url = URL.createObjectURL(blob);
         const a = document.createElement("a");
         a.href = url;
@@ -261,7 +279,88 @@ export function ReportsPage({ mode }: ReportsPageProps) {
         </div>
       </div>
 
-      {renderReport()}
+      {kind === "adherence" ? (
+        adhRes.loading && !adhRes.data ? (
+          <StateView kind="loading" />
+        ) : adhRes.error ? (
+          <StateView kind="error" message={errorText(adhRes.error, "Không tải được báo cáo đúng lịch.")} />
+        ) : adhRes.data ? (
+          <div>
+            <StatPanel
+              stats={[
+                { label: "Tỷ lệ thực hiện", value: `${adhRes.data.adherence_pct}%` },
+                { label: "Đúng giờ", value: formatNumber(adhRes.data.on_time) },
+                { label: "Trễ", value: formatNumber(adhRes.data.late) },
+                { label: "Bỏ chuyến / Ngoài lịch", value: `${adhRes.data.missed} / ${adhRes.data.unscheduled}` },
+              ]}
+            />
+            <table className="tb-table" style={{ marginTop: 16 }}>
+              <thead>
+                <tr>
+                  <th>Tuyến</th>
+                  <th>Kế hoạch</th>
+                  <th>Đúng giờ</th>
+                  <th>Trễ</th>
+                  <th>Bỏ chuyến</th>
+                  <th>Ngoài lịch</th>
+                </tr>
+              </thead>
+              <tbody>
+                {adhRes.data.by_route.map((r) => (
+                  <tr key={r.route_id}>
+                    <td>
+                      <RoutePlate routeRef={r.ref} /> {r.name}
+                    </td>
+                    <td className="tb-num">{r.planned}</td>
+                    <td className="tb-num">{r.on_time}</td>
+                    <td className="tb-num">{r.late}</td>
+                    <td className="tb-num">{r.missed}</td>
+                    <td className="tb-num">{r.unscheduled}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : null
+      ) : kind === "offline_sync" ? (
+        offRes.loading && !offRes.data ? (
+          <StateView kind="loading" />
+        ) : offRes.error ? (
+          <StateView kind="error" message={errorText(offRes.error, "Không tải được báo cáo mất mạng.")} />
+        ) : offRes.data ? (
+          <div>
+            <StatPanel
+              stats={[
+                { label: "Tổng lượt", value: formatNumber(offRes.data.total_scans) },
+                { label: "Lượt mất mạng", value: formatNumber(offRes.data.offline_scans) },
+                { label: "Tỷ lệ mất mạng", value: `${offRes.data.offline_pct}%` },
+              ]}
+            />
+            <table className="tb-table" style={{ marginTop: 16 }}>
+              <thead>
+                <tr>
+                  <th>Thiết bị POS</th>
+                  <th>Tổng lượt</th>
+                  <th>Lượt mất mạng</th>
+                  <th>Trễ đồng bộ TB (giây)</th>
+                </tr>
+              </thead>
+              <tbody>
+                {offRes.data.by_device.map((d) => (
+                  <tr key={d.device_id}>
+                    <td>{d.device_name}</td>
+                    <td className="tb-num">{d.total_scans}</td>
+                    <td className="tb-num">{d.offline_scans}</td>
+                    <td className="tb-num">{d.avg_delay_s}s</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : null
+      ) : (
+        renderReport()
+      )}
     </section>
   );
 }

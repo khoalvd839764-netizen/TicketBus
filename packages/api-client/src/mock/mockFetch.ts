@@ -3,6 +3,7 @@ import { fail, MockProblem, Reply, type Auth, type Endpoint, type MockScenario }
 import { adminEndpoints } from "./handlers/admin";
 import { authEndpoints, CLIENT_ROLES } from "./handlers/auth";
 import { be08Endpoints } from "./handlers/be08";
+import { dot8Endpoints } from "./handlers/dot8";
 import { m2Endpoints } from "./handlers/m2";
 import { passengerEndpoints, settleTopup } from "./handlers/passenger";
 import { posEndpoints } from "./handlers/pos";
@@ -49,7 +50,7 @@ export interface MockRouteSpec {
   roles: string[];
 }
 
-const ENDPOINTS: Endpoint[] = [...authEndpoints, ...passengerEndpoints, ...posEndpoints, ...adminEndpoints, ...m2Endpoints, ...be08Endpoints];
+const ENDPOINTS: Endpoint[] = [...authEndpoints, ...passengerEndpoints, ...posEndpoints, ...adminEndpoints, ...m2Endpoints, ...be08Endpoints, ...dot8Endpoints];
 
 /** Cùng bảng với phần xử lý, nên danh sách và handler không lệch nhau. */
 export const MOCK_ROUTES: MockRouteSpec[] = ENDPOINTS.map(({ method, pattern, roles }) => ({ method, pattern, roles }));

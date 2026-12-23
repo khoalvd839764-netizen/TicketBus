@@ -14,6 +14,7 @@ import {
   type MockUser,
 } from "../state";
 import { sessionInfo } from "./auth";
+import { getMockCompanyMeta } from "./dot8";
 
 const ALL = ["ADMIN", "MANAGER:CENTER", "MANAGER:COMPANY", "IT"];
 const CENTER = ["MANAGER:CENTER"];
@@ -513,14 +514,21 @@ export const adminEndpoints: Endpoint[] = [
     staff_count: auth.user.company_id ? state.users.filter((u) => isStaff(u) && u.company_id === auth.user.company_id).length : null,
   })),
   get("/companies", ALL, ({ state, auth }) => ({
-    items: (Object.keys(COMPANY_NAMES) as CompanyId[]).map((id) => ({
-      id,
-      name: COMPANY_NAMES[id],
-      status: "ACTIVE",
-      manager_count: auth.has("ADMIN")
-        ? state.users.filter((u) => u.company_id === id && u.status === "ACTIVE" && u.roles.some((r) => r.role === "MANAGER")).length
-        : null,
-    })),
+    items: (Object.keys(COMPANY_NAMES) as CompanyId[]).map((id) => {
+      const meta = getMockCompanyMeta(id);
+      return {
+        id,
+        name: COMPANY_NAMES[id],
+        status: meta.status,
+        business_code: meta.business_code,
+        active_routes_count: meta.active_routes_count,
+        vehicle_count: meta.vehicle_count,
+        status_reason: meta.status_reason,
+        manager_count: auth.has("ADMIN")
+          ? state.users.filter((u) => u.company_id === id && u.status === "ACTIVE" && u.roles.some((r) => r.role === "MANAGER")).length
+          : null,
+      };
+    }),
   })),
   post("/auth/report-wrong-company", UNIT_ROLES, ({ state, auth, body }) => {
     if (!COMPANY_NAMES[str(body.claimed_company_id) as CompanyId]) notFound("Đơn vị");

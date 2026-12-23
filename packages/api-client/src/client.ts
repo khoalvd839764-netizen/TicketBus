@@ -85,9 +85,25 @@ import type {
   AuditLogItem,
   ChangeRequestItem,
   ChangeRequestMeta,
+  CompanyContractItem,
+  CompanyDetailBe10,
+  CompanySummaryBe10,
   CreateChangeRequestPayload,
+  CreateTimetablePayload,
+  DispatchShiftItem,
+  GenerateShiftsResult,
+  OfflineSyncReport,
+  PayRateItem,
+  PayrollPreview,
+  PlannedTripItem,
+  ReplacementStaff,
   ResolveComplaintPayload,
+  ScheduleAdherenceReport,
+  StaffAbsenceItem,
+  SupportTicketItem,
+  TimetableItem,
   UpdateChangeRequestPayload,
+  VehicleItem,
   EkycVerifyRequest,
   EkycVerifyResult,
   ExitConfirmRequest,
@@ -1003,6 +1019,119 @@ export function createApiClient(config: ApiClientConfig) {
 
     resolveAdminComplaint(id: string, body: ResolveComplaintPayload): Promise<AdminComplaintDetail> {
       return post<AdminComplaintDetail>(`/api/v1/admin/complaints/${id}/resolve`, body);
+    },
+
+    // --- Đợt 8: BE09 & BE10 ---
+    listTimetables(query?: { route_id?: string; day_type?: string; direction?: string; on_date?: string }): Promise<{ items: TimetableItem[] }> {
+      return request<{ items: TimetableItem[] }>(`/api/v1/admin/timetables${buildQuery(query)}`);
+    },
+
+    createTimetable(body: CreateTimetablePayload): Promise<TimetableItem> {
+      return post<TimetableItem>("/api/v1/admin/timetables", body);
+    },
+
+    listTimetableTrips(id: string): Promise<{ timetable_id: string; items: PlannedTripItem[] }> {
+      return request<{ timetable_id: string; items: PlannedTripItem[] }>(`/api/v1/admin/timetables/${id}/trips`);
+    },
+
+    generateShifts(body: { route_id: string; work_date: string; num_vehicles: number; vehicle_plates?: string[]; duty?: "DRIVER" | "ATTENDANT" }): Promise<GenerateShiftsResult> {
+      return post<GenerateShiftsResult>("/api/v1/admin/assignments/generate-shifts", body);
+    },
+
+    assignShift(id: string, body: { user_id: string; vehicle_plate?: string; start_at?: string; end_at?: string; override_reason?: string }): Promise<Record<string, unknown>> {
+      return request(`/api/v1/admin/assignments/${id}/assign`, { method: "PUT", body: JSON.stringify(body) });
+    },
+
+    getDispatchToday(query?: { date?: string; company_id?: string }): Promise<{ date: string; items: DispatchShiftItem[] }> {
+      return request<{ date: string; items: DispatchShiftItem[] }>(`/api/v1/admin/dispatch/today${buildQuery(query)}`);
+    },
+
+    markShiftAbsent(id: string, reason?: string): Promise<{ id: string; status: string; replacements: ReplacementStaff[] }> {
+      return post(`/api/v1/admin/dispatch/${id}/mark-absent`, { reason });
+    },
+
+    listShiftReplacements(id: string): Promise<{ assignment_id: string; items: ReplacementStaff[] }> {
+      return request(`/api/v1/admin/dispatch/${id}/replacements`);
+    },
+
+    replaceShiftStaff(id: string, body: { user_id: string; override_reason?: string }): Promise<Record<string, unknown>> {
+      return post(`/api/v1/admin/dispatch/${id}/replace`, body);
+    },
+
+    listAdminAbsences(query?: { status?: string; company_id?: string; cursor?: string; limit?: number }): Promise<Page<StaffAbsenceItem>> {
+      return request<Page<StaffAbsenceItem>>(`/api/v1/admin/absences${buildQuery(query)}`);
+    },
+
+    reviewAdminAbsence(id: string, body: { decision: "APPROVED" | "REJECTED"; reject_reason?: string }): Promise<{ id: string; status: string; affected_shifts: number }> {
+      return post(`/api/v1/admin/absences/${id}/review`, body);
+    },
+
+    listPayRates(query?: { company_id?: string }): Promise<{ items: PayRateItem[] }> {
+      return request<{ items: PayRateItem[] }>(`/api/v1/admin/pay-rates${buildQuery(query)}`);
+    },
+
+    createPayRate(body: { duty: "DRIVER" | "ATTENDANT" | "CASHIER"; unit: "TRIP" | "HOUR"; rate: number; valid_from: string }): Promise<PayRateItem> {
+      return post<PayRateItem>("/api/v1/admin/pay-rates", body);
+    },
+
+    getPayrollPreview(month: string, companyId?: string): Promise<PayrollPreview> {
+      return request<PayrollPreview>(`/api/v1/admin/payroll/preview${buildQuery({ month, company_id: companyId })}`);
+    },
+
+    getOpsSettings(): Promise<{ settings: Record<string, string> }> {
+      return request("/api/v1/admin/ops-settings");
+    },
+
+    updateOpsSettings(settings: Record<string, string>): Promise<{ settings: Record<string, string> }> {
+      return request("/api/v1/admin/ops-settings", { method: "PUT", body: JSON.stringify({ settings }) });
+    },
+
+    listAdminSupportTickets(query?: { status?: string; company_id?: string; cursor?: string; limit?: number }): Promise<Page<SupportTicketItem>> {
+      return request<Page<SupportTicketItem>>(`/api/v1/admin/support-tickets${buildQuery(query)}`);
+    },
+
+    createAdminSupportTicket(body: { kind: "ACCOUNT" | "DEVICE" | "NETWORK" | "OTHER"; description: string; device_id?: string; for_user_id?: string }): Promise<SupportTicketItem> {
+      return post<SupportTicketItem>("/api/v1/admin/support-tickets", body);
+    },
+
+    updateAdminSupportTicket(id: string, body: { status: "IN_PROGRESS" | "WAITING_MANAGER" | "RESOLVED"; resolution?: string; new_phone?: string }): Promise<SupportTicketItem> {
+      return post<SupportTicketItem>(`/api/v1/admin/support-tickets/${id}/update`, body);
+    },
+
+    listCompaniesBe10(): Promise<{ items: CompanySummaryBe10[] }> {
+      return request<{ items: CompanySummaryBe10[] }>("/api/v1/admin/companies");
+    },
+
+    getCompanyDetail(id: string): Promise<CompanyDetailBe10> {
+      return request<CompanyDetailBe10>(`/api/v1/admin/companies/${id}`);
+    },
+
+    suspendCompany(id: string, reason: string): Promise<CompanyDetailBe10> {
+      return post<CompanyDetailBe10>(`/api/v1/admin/companies/${id}/suspend`, { reason });
+    },
+
+    listCompanyContracts(id: string): Promise<{ items: CompanyContractItem[] }> {
+      return request<{ items: CompanyContractItem[] }>(`/api/v1/admin/companies/${id}/contracts`);
+    },
+
+    listVehicles(query?: { company_id?: string; status?: string }): Promise<{ items: VehicleItem[] }> {
+      return request<{ items: VehicleItem[] }>(`/api/v1/admin/vehicles${buildQuery(query)}`);
+    },
+
+    createVehicle(body: { plate: string; seats: number; badge_no: string; badge_expires_on: string }): Promise<VehicleItem> {
+      return post<VehicleItem>("/api/v1/admin/vehicles", body);
+    },
+
+    updateVehicle(id: string, body: { seats?: number; badge_no?: string; badge_expires_on?: string; status?: "ACTIVE" | "INACTIVE" }): Promise<VehicleItem> {
+      return request<VehicleItem>(`/api/v1/admin/vehicles/${id}`, { method: "PATCH", body: JSON.stringify(body) });
+    },
+
+    getScheduleAdherenceReport(query: { from_date: string; to_date: string; route_id?: string; company_id?: string }): Promise<ScheduleAdherenceReport> {
+      return request<ScheduleAdherenceReport>(`/api/v1/admin/reports/schedule-adherence${buildQuery(query)}`);
+    },
+
+    getOfflineSyncReport(query: { from_date: string; to_date: string; company_id?: string }): Promise<OfflineSyncReport> {
+      return request<OfflineSyncReport>(`/api/v1/admin/reports/offline-sync${buildQuery(query)}`);
     },
   };
 }
