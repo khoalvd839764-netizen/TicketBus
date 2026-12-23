@@ -13,6 +13,7 @@
       }
     },
     "plugins": [
+      "../plugins/with-lan-http.js",
       "expo-router",
       "expo-font",
       [

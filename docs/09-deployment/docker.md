@@ -37,19 +37,36 @@ Trạng thái: các dịch vụ dưới đây đã có (2026-12-22); còn lại 
 Build hai image `backend` và `web` từ gốc repo, vì `web` cần `packages/`; có `.dockerignore` để bỏ `data/raw`, `demo`, `docs`, `node_modules`, `.env`.
 
 ## Lệnh
-Đã chạy được: `init`, `dev`, `stop`, `status`, `logs`, `psql`, `backup`, `restore`, `reset`. Chưa có: `demo`, `test`.
+Đã chạy được: `init`, `dev`, `demo`, `stop`, `status`, `logs`, `psql`, `test`, `backup`, `restore`, `reset`.
 
 | Lệnh | Việc |
 |---|---|
 | `bash scripts/tb.sh init` | Tạo `.env` nếu chưa có; không bao giờ ghi đè |
 | `bash scripts/tb.sh dev` | Bật bản để code |
-| `bash scripts/tb.sh demo` | Build và bật bản demo có dữ liệu, in ra địa chỉ IP để nhập vào app |
+| `bash scripts/tb.sh demo` | Build và bật bản demo có dữ liệu (`APP_ENV=demo`, không trả `dev_otp`), in ra địa chỉ IP LAN để nhập vào app |
+| `bash scripts/tb.sh otp` | Xem 5 mã OTP mới nhất của bản demo (mã không trả ra API) |
 | `bash scripts/tb.sh stop` | Tắt, giữ nguyên dữ liệu |
 | `bash scripts/tb.sh status` · `logs <dịch vụ>` | Xem tình trạng, xem log |
 | `bash scripts/tb.sh psql [migrate, app, report]` | Mở database bằng một trong ba tài khoản |
 | `bash scripts/tb.sh test` | Chạy test database rồi test backend, mỗi loại trên một `db_test` mới, rồi tắt |
-| `bash scripts/tb.sh backup` · `restore <file>` | Sao lưu vào `backups/` (không commit), khôi phục; phải gõ `KHOIPHUC`. Hiện chỉ gồm database, ảnh thêm ở BE06 |
+| `bash scripts/tb.sh backup` · `restore <file>` | Sao lưu database và ảnh (`uploads`) vào `backups/` (không commit), khôi phục; phải gõ `KHOIPHUC` |
 | `bash scripts/tb.sh reset` | **Xóa hết dữ liệu**, nạp lại từ đầu; phải gõ `XOA` để xác nhận, tự sao lưu trước |
+
+## Build APK cài độc lập (không cần Metro)
+Thay `<LAN_IP>` bằng địa chỉ máy chủ in ra từ `bash scripts/tb.sh demo`:
+```bash
+# App Hành khách
+cd mobile/passenger && EXPO_PUBLIC_API_MODE=real EXPO_PUBLIC_API_BASE_URL=http://<LAN_IP>:8080 npx expo prebuild --platform android && cd android && ./gradlew assembleRelease
+# App Soát vé (POS) — bản release tự ẩn DevTools (__DEV__ = false)
+cd mobile/pos && EXPO_PUBLIC_API_MODE=real EXPO_PUBLIC_API_BASE_URL=http://<LAN_IP>:8080 npx expo prebuild --platform android && cd android && ./gradlew assembleRelease
+```
+File APK xuất ra tại `android/app/build/outputs/apk/release/app-release.apk`. Cài bằng `adb install -r <file.apk>`.
+- Android chặn `http://` ở bản release; `mobile/plugins/with-lan-http.js` chỉ mở khi `EXPO_PUBLIC_API_BASE_URL` là `http://`, nên phải đặt biến này ở **cả** bước `prebuild`. Đổi địa chỉ máy chủ thì build lại APK.
+
+## Chạy thử "máy sạch" (không đụng dữ liệu đang có)
+```bash
+COMPOSE_PROJECT_NAME=tb_clean GATEWAY_PORT=8082 bash scripts/tb.sh demo
+```
 
 ## Điều dễ vướng
 - Tài khoản database: `tb_migrate`, `tb_app`, `tb_report`. `postgres` chỉ để khởi tạo và sao lưu, không dùng trong code. Bảng mới không ai đọc được cho tới khi migration cấp quyền.
@@ -57,6 +74,7 @@ Build hai image `backend` và `web` từ gốc repo, vì `web` cần `packages/`
 - Đổi mật khẩu database trong `.env` không có tác dụng khi volume đã có dữ liệu; phải đổi trong database hoặc `reset`.
 - `depends_on` phải dùng điều kiện `service_healthy` và `service_completed_successfully`, nếu không backend chạy trước khi có bảng.
 - Điện thoại không gọi được: kiểm tường lửa của máy cho cổng `8080`, và Wi-Fi có chặn các máy thấy nhau không; dự phòng bằng `adb reverse tcp:8080 tcp:8080`.
+- Bản demo dùng cookie `Secure`: mở Web Admin ngay trên máy chủ (`http://127.0.0.1:<cổng>`). Mở từ máy khác bằng `http://<IP>` thì tải lại trang là phải đăng nhập lại.
 - Bản demo không cần Internet: build image và tải sẵn trước ngày trình bày.
 
 ## Chia theo gói

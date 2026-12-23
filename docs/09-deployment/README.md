@@ -1,6 +1,6 @@
 # Deployment
 
-Trạng thái: mô hình đã chốt; file cấu hình chưa có.
+Trạng thái: đã có Docker Compose, `scripts/tb.sh` (`init`, `dev`, `demo`, `backup`, `restore`), quy trình build APK cài độc lập qua LAN ([docker.md](docker.md)).
 
 Nguồn chuẩn: [../00-dac-ta-tong-quan.md – mục 6, 9](../00-dac-ta-tong-quan.md).
 
@@ -15,8 +15,8 @@ Nguồn chuẩn: [../00-dac-ta-tong-quan.md – mục 6, 9](../00-dac-ta-tong-qu
 - Demo bản đồ tĩnh: `python3 -m http.server 8000` (cấu hình `demo` trong `.claude/launch.json`), mở `http://localhost:8000/demo/`.
 
 ## Cần làm
-- Dựng Docker theo [docker.md](docker.md).
-- TODO: cách build APK (EAS hay build local) và cấu hình địa chỉ gateway cho máy thật trong mạng LAN.
+- Đã hoàn tất Docker Compose, sao lưu/khôi phục kèm ảnh, sửa DNS gateway hết 502 và hướng dẫn build APK cài độc lập (local release APK, không cần Metro, trỏ địa chỉ gateway LAN) ở [docker.md](docker.md).
+- Mốc 2–3 chỉ thêm APK mới vào cùng quy trình build ở [docker.md](docker.md).
 
 ## File con
 

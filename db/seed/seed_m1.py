@@ -324,6 +324,9 @@ def seed_all() -> None:
     shift_end = datetime.combine(today, time(13, 30), tzinfo=VN_TZ)
 
     with engine.begin() as conn:
+        # Tài khoản đã có thì giữ mật khẩu cũ, mật khẩu vừa sinh không có tác dụng
+        had_staff = conn.execute(text("SELECT EXISTS (SELECT 1 FROM users WHERE password_hash IS NOT NULL)")).scalar_one()
+
         # 1. Đơn vị vận tải (2 đơn vị hoạt động)
         samco_id = upsert_company(
             conn, "samco", "Công ty TNHH MTV Xe khách Sài Gòn (SAMCO)",
@@ -593,7 +596,9 @@ def seed_all() -> None:
                 )
 
     print("Seed mốc 1 hoàn tất (idempotent). Ngày ca phân:", today.isoformat())
-    if generated_pw:
+    if generated_pw and had_staff:
+        print("Tài khoản mẫu đã có từ trước, giữ mật khẩu cũ. Quên thì dùng 'Quên mật khẩu' trên Web Admin.")
+    elif generated_pw:
         print("Mật khẩu nhân viên mẫu vừa sinh (chỉ hiện lần này, không lưu file):", staff_password)
 
 
