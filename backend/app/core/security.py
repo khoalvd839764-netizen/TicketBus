@@ -103,6 +103,24 @@ class RoleGrant:
         return f"{self.role}:{self.scope}" if self.scope else self.role
 
 
+def create_exit_reader_token(*, device_id: uuid.UUID, company_id: uuid.UUID) -> tuple[str, int]:
+    """Token chỉ của máy đầu đọc cửa ra (EXIT_READER). Không gọi được API ca/bán vé/quầy/admin."""
+    settings = get_settings()
+    now = datetime.now(timezone.utc)
+    ttl = 12 * 3600
+    payload = {
+        "sub": str(uuid.UUID(int=0)),
+        "sid": str(uuid.UUID(int=0)),
+        "did": str(device_id),
+        "cid": str(company_id),
+        "client": "exit_reader",
+        "scope": "EXIT_READER",
+        "iat": int(now.timestamp()),
+        "exp": int((now + timedelta(seconds=ttl)).timestamp()),
+    }
+    return jwt.encode(payload, settings.jwt_secret_key, algorithm=settings.jwt_algorithm), ttl
+
+
 def create_revoked_sync_token(*, device_id: uuid.UUID) -> tuple[str, int]:
     """Token ngắn hạn CHỈ cho máy bị thu hồi gửi nốt hàng đợi /pos/events/sync."""
     settings = get_settings()
