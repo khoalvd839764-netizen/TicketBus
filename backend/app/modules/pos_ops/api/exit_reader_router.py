@@ -4,6 +4,7 @@ import uuid
 from typing import Any
 
 from fastapi import APIRouter, Depends
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
@@ -14,6 +15,7 @@ from app.core.security import (
     require_exit_reader_scope,
     require_roles,
 )
+from app.modules.identity.application.device_service import DeviceService
 from app.modules.pos_ops.application.exit_reader_service import ExitReaderService
 from app.modules.pos_ops.domain.exit_reader_models import (
     AssignVehicleRequest,
@@ -24,6 +26,19 @@ from app.modules.pos_ops.domain.exit_reader_models import (
 )
 
 router = APIRouter(tags=["exit_reader"])
+
+
+class ExitReaderChallengeBody(BaseModel):
+    public_key: str = Field(min_length=16, max_length=4096)
+
+
+@router.post("/api/v1/pos/exit-reader/challenge")
+@public_endpoint
+def exit_reader_challenge(
+    body: ExitReaderChallengeBody,
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    return DeviceService(db).create_challenge(client="exit_reader", public_key=body.public_key)
 
 
 @router.put("/api/v1/admin/devices/{device_id}/assign-vehicle")

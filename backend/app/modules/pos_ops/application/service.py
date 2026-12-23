@@ -1627,6 +1627,9 @@ class PosOpsService:
             if self.repo.has_later_boarding_scan(user_id, occurred_at, exclude=event_id):
                 self.fare_svc.recalculate_week_scans_in_tx(user_id, occurred_at)
             self.fare_svc.process_pending_exits_for_user(user_id)
+            # A5: ghép lượt xuống từ đầu đọc cửa ra về trước lượt lên trong cùng giao dịch
+            from app.modules.pos_ops.application.exit_reader_service import ExitReaderService
+            ExitReaderService(self.db).reconcile_pending_exit_taps(user_id)
 
         return self._scan_response(
             event_id=event_id,

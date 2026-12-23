@@ -5,10 +5,12 @@ from datetime import date
 from typing import Any
 
 from fastapi import APIRouter, Depends, Header, Query
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.security import DataScope, public_endpoint, require_roles
+from app.modules.identity.application.device_service import DeviceService
 from app.modules.pos_ops.application.counter_service import CounterService
 from app.modules.pos_ops.domain.counter_models import (
     CounterCashTopupRequest,
@@ -31,6 +33,16 @@ from app.modules.pos_ops.domain.counter_models import (
 )
 
 router = APIRouter(tags=["counter"])
+
+
+class CounterChallengeBody(BaseModel):
+    public_key: str = Field(min_length=16, max_length=4096)
+
+
+@router.post("/api/v1/counter/devices/challenge")
+@public_endpoint
+def counter_device_challenge(body: CounterChallengeBody, db: Session = Depends(get_db)) -> dict[str, Any]:
+    return DeviceService(db).create_challenge(client="counter", public_key=body.public_key)
 
 
 @router.post("/api/v1/counter/auth/login")

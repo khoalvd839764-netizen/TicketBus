@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from fastapi.testclient import TestClient
 from sqlalchemy import text
@@ -9,6 +9,7 @@ from sqlalchemy import text
 from app.core.database import get_app_engine
 from app.core.security import hash_password
 from app.main import app
+from tests.device_auth_helpers import counter_signed_login, exit_reader_signed_auth, generate_device_keypair
 
 
 def test_ts05_cross_app_milestone3_end_to_end():
@@ -69,9 +70,11 @@ def test_ts05_cross_app_milestone3_end_to_end():
                 {"uid": uid, "r": role},
             )
 
+        c_priv, c_der, c_pub = generate_device_keypair()
+        r_priv, r_der, r_pub = generate_device_keypair()
         counter_dev = uuid.uuid4()
         reader_dev = uuid.uuid4()
-        for did, kind in [(counter_dev, "COUNTER"), (reader_dev, "EXIT_READER")]:
+        for did, kind, pk in [(counter_dev, "COUNTER", c_der), (reader_dev, "EXIT_READER", r_der)]:
             conn.execute(
                 text(
                     """
@@ -79,15 +82,37 @@ def test_ts05_cross_app_milestone3_end_to_end():
                     VALUES (:id, :k, 'ACTIVE', :cid, :n, :pk, now())
                     """
                 ),
-                {"id": did, "k": kind, "cid": comp_id, "n": f"{kind}-{suffix}", "pk": f"pk-{did}".encode("utf-8")},
+                {"id": did, "k": kind, "cid": comp_id, "n": f"{kind}-{suffix}", "pk": pk},
             )
+        # B19 & A8: phân ca CASHIER và tạo xe ACTIVE thuộc đơn vị
+        now_utc = datetime.now(timezone.utc)
+        conn.execute(
+            text(
+                """
+                INSERT INTO shift_assignments (
+                    id, user_id, company_id, work_date, role, duty, pos_holder,
+                    start_at, end_at, counter_location, status
+                ) VALUES (
+                    :id, :uid, :cid, (now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date,
+                    'CASHIER', NULL, FALSE, :sa, :ea, 'Quầy TS05', 'PUBLISHED'
+                )
+                """
+            ),
+            {"id": uuid.uuid4(), "uid": cashier_id, "cid": comp_id, "sa": now_utc - timedelta(minutes=5), "ea": now_utc + timedelta(hours=8)},
+        )
+        conn.execute(
+            text(
+                """
+                INSERT INTO vehicles (id, company_id, plate, seats, badge_no, badge_expires_on, status)
+                VALUES (:id, :cid, :plate, 45, :bn, '2029-12-31', 'ACTIVE')
+                """
+            ),
+            {"id": uuid.uuid4(), "cid": comp_id, "plate": plate, "bn": f"PH5-{suffix}"},
+        )
 
     with TestClient(app) as client:
-        # 1. Counter lifecycle: login -> open -> OTP -> issue -> topup -> replace -> return
-        c_tok = client.post(
-            "/api/v1/counter/auth/login",
-            json={"username": c_user, "password": pw, "device_id": str(counter_dev)},
-        ).json()["access_token"]
+        # 1. Counter lifecycle: signed login -> open -> OTP -> issue -> topup -> replace -> return
+        c_tok = counter_signed_login(client, c_user, pw, c_priv, c_pub).json()["access_token"]
         ch = {"Authorization": f"Bearer {c_tok}"}
         s_open = client.post("/api/v1/counter/shifts/open", json={"opening_cash": 100_000}, headers=ch)
         assert s_open.status_code == 201
@@ -105,7 +130,6 @@ def test_ts05_cross_app_milestone3_end_to_end():
                 "phone": p_pax,
                 "otp_challenge_id": otp_req["challenge_id"],
                 "card_uid": uid_card,
-                "deposit_amount": 20_000,
                 "initial_topup": 50_000,
             },
             headers={**ch, "Idempotency-Key": f"ts05-iss-{uuid.uuid4()}"},
@@ -126,7 +150,7 @@ def test_ts05_cross_app_milestone3_end_to_end():
         it_hdr = {"Authorization": f"Bearer {it_tok}"}
         assert client.put(f"/api/v1/admin/devices/{reader_dev}/assign-vehicle", json={"vehicle_plate": plate}, headers=it_hdr).status_code == 200
 
-        rtok = client.post("/api/v1/pos/exit-reader/auth", json={"device_id": str(reader_dev)}).json()["access_token"]
+        rtok = exit_reader_signed_auth(client, r_priv, r_pub).json()["access_token"]
         rhdr = {"Authorization": f"Bearer {rtok}"}
         tap = client.post(
             "/api/v1/pos/exit-reader/tap",

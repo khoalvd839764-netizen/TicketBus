@@ -12,22 +12,23 @@ class AssignVehicleRequest(BaseModel):
 
 
 class ExitReaderAuthRequest(BaseModel):
-    device_id: uuid.UUID
-    signature_b64: str | None = None
-    nonce: str | None = None
+    public_key: str = Field(..., min_length=32, max_length=2048)
+    challenge_id: uuid.UUID
+    signature: str = Field(..., min_length=16, max_length=1024)
 
 
 class ExitReaderTapRequest(BaseModel):
     event_id: uuid.UUID
     method: Literal["QR", "NFC"] = "NFC"
     card_uid: str | None = None
-    user_id: uuid.UUID | None = None
+    qr_token: str | None = None
     stop_seq: int = Field(..., ge=1, le=500)
     scanned_at: datetime | None = None
     lat: float | None = Field(default=None, ge=-90, le=90)
     lng: float | None = Field(default=None, ge=-180, le=180)
     device_seq: int | None = Field(default=None, ge=1)
     prev_hmac_hex: str | None = None
+    hmac_hex: str | None = None
 
 
 class ExitReaderSyncRequest(BaseModel):

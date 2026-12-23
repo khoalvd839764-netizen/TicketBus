@@ -10,6 +10,7 @@ from sqlalchemy import text
 from app.core.database import get_app_engine
 from app.core.security import hash_password
 from app.main import app
+from tests.device_auth_helpers import counter_signed_login, generate_device_keypair
 
 
 def _seed_counter_env():
@@ -82,7 +83,9 @@ def _seed_counter_env():
                 {"uid": uid, "r": role},
             )
 
-        for did, status in [(dev_active_id, "ACTIVE"), (dev_pending_id, "PENDING")]:
+        priv_active, der_active, pub_active = generate_device_keypair()
+        priv_pending, der_pending, pub_pending = generate_device_keypair()
+        for did, status, pk_der in [(dev_active_id, "ACTIVE", der_active), (dev_pending_id, "PENDING", der_pending)]:
             conn.execute(
                 text(
                     """
@@ -95,7 +98,7 @@ def _seed_counter_env():
                     "st": status,
                     "cid": comp_id,
                     "n": f"QUAY-{suffix}-{status}",
-                    "pk": f"pk-{did}".encode("utf-8"),
+                    "pk": pk_der,
                 },
             )
         # B19: thu ngân phải có phân ca CASHIER trong ngày mới mở ca được
@@ -134,16 +137,17 @@ def _seed_counter_env():
         "pw": pw,
         "dev_active_id": dev_active_id,
         "dev_pending_id": dev_pending_id,
+        "priv_active": priv_active,
+        "pub_active": pub_active,
+        "priv_pending": priv_pending,
+        "pub_pending": pub_pending,
         "suffix": suffix,
     }
 
 
-def _login_counter(client: TestClient, username: str, password: str, device_id: uuid.UUID) -> str:
-    r = client.post(
-        "/api/v1/counter/auth/login",
-        json={"username": username, "password": password, "device_id": str(device_id)},
-    )
-    assert r.status_code == 200, r.text
+def _login_counter(client: TestClient, username: str, password: str, priv, pub_b64: str) -> str:
+    r = counter_signed_login(client, username, password, priv, pub_b64)
+    assert r.status_code == 200 and "access_token" in r.json(), r.text
     return r.json()["access_token"]
 
 
@@ -168,14 +172,18 @@ def _get_verified_otp(client: TestClient, headers: dict[str, str], phone: str, p
 def test_counter_three_conditions_and_self_action_forbidden():
     env = _seed_counter_env()
     with TestClient(app) as client:
-        # Pending device cannot login
-        r = client.post(
+        # Just knowing device_id (no signature) is rejected
+        r_bad = client.post(
             "/api/v1/counter/auth/login",
-            json={"username": env["uname1"], "password": env["pw"], "device_id": str(env["dev_pending_id"])},
+            json={"username": env["uname1"], "password": env["pw"], "device_id": str(env["dev_active_id"])},
         )
-        assert r.status_code == 403 and r.json()["code"] == "DEVICE_NOT_ACTIVE"
+        assert r_bad.status_code == 422
 
-        tok = _login_counter(client, env["uname1"], env["pw"], env["dev_active_id"])
+        # Pending device returns PENDING + pairing_code, NO token!
+        r = counter_signed_login(client, env["uname1"], env["pw"], env["priv_pending"], env["pub_pending"])
+        assert r.status_code == 200 and r.json()["status"] == "PENDING" and "access_token" not in r.json()
+
+        tok = _login_counter(client, env["uname1"], env["pw"], env["priv_active"], env["pub_active"])
         hdr = {"Authorization": f"Bearer {tok}"}
 
         # Without open shift, counter operations fail 409 SHIFT_NOT_OPEN
@@ -210,7 +218,7 @@ def test_counter_three_conditions_and_self_action_forbidden():
 def test_counter_issue_topup_debt_lookup_replace_and_return_card():
     env = _seed_counter_env()
     with TestClient(app) as client:
-        tok = _login_counter(client, env["uname1"], env["pw"], env["dev_active_id"])
+        tok = _login_counter(client, env["uname1"], env["pw"], env["priv_active"], env["pub_active"])
         hdr = {"Authorization": f"Bearer {tok}"}
         open_r = client.post("/api/v1/counter/shifts/open", json={"opening_cash": 50_000}, headers=hdr)
         assert open_r.status_code == 201
@@ -355,7 +363,7 @@ def test_counter_issue_topup_debt_lookup_replace_and_return_card():
 def test_counter_blind_handover_and_force_close_discrepancy():
     env = _seed_counter_env()
     with TestClient(app) as client:
-        tok1 = _login_counter(client, env["uname1"], env["pw"], env["dev_active_id"])
+        tok1 = _login_counter(client, env["uname1"], env["pw"], env["priv_active"], env["pub_active"])
         hdr1 = {"Authorization": f"Bearer {tok1}"}
         s1 = client.post("/api/v1/counter/shifts/open", json={"opening_cash": 40_000}, headers=hdr1)
         assert s1.status_code == 201
@@ -368,7 +376,7 @@ def test_counter_blind_handover_and_force_close_discrepancy():
             assert forbidden not in cl.json()
 
         # Login cashier 2 on same active counter device after cashier 1 closed
-        tok2 = _login_counter(client, env["uname2"], env["pw"], env["dev_active_id"])
+        tok2 = _login_counter(client, env["uname2"], env["pw"], env["priv_active"], env["pub_active"])
         hdr2 = {"Authorization": f"Bearer {tok2}"}
         s2 = client.post("/api/v1/counter/shifts/open", json={"opening_cash": 10_000}, headers=hdr2)
         assert s2.status_code == 201

@@ -12,6 +12,7 @@ from app.core.security import create_access_token, hash_password
 from app.main import app
 from app.modules.fare_wallet.infrastructure.repository import FareWalletRepository
 from app.modules.identity.application.be13_service import _hash_cccd
+from tests.device_auth_helpers import counter_signed_login, generate_device_keypair
 
 
 def _setup_env(*, assign_cashier: bool = True):
@@ -65,6 +66,7 @@ def _setup_env(*, assign_cashier: bool = True):
                 text("INSERT INTO user_roles (user_id, role, scope) VALUES (:uid, :r, NULL)"),
                 {"uid": uid, "r": role},
             )
+        priv, der, pub_b64 = generate_device_keypair()
         conn.execute(
             text(
                 """
@@ -72,7 +74,7 @@ def _setup_env(*, assign_cashier: bool = True):
                 VALUES (:id, 'COUNTER', 'ACTIVE', :cid, :n, :pk, now())
                 """
             ),
-            {"id": dev_id, "cid": comp_id, "n": f"QUAY-{suffix}", "pk": f"pk-{dev_id}".encode("utf-8")},
+            {"id": dev_id, "cid": comp_id, "n": f"QUAY-{suffix}", "pk": der},
         )
         if assign_cashier:
             now_utc = datetime.now(timezone.utc)
@@ -100,15 +102,14 @@ def _setup_env(*, assign_cashier: bool = True):
         "p_pax": p_pax,
         "p_other": p_other,
         "dev_id": dev_id,
+        "priv": priv,
+        "pub_b64": pub_b64,
         "suffix": suffix,
     }
 
 
 def _login_and_open(client: TestClient, env: dict) -> dict[str, str]:
-    tok = client.post(
-        "/api/v1/counter/auth/login",
-        json={"username": env["uname"], "password": env["pw"], "device_id": str(env["dev_id"])},
-    ).json()["access_token"]
+    tok = counter_signed_login(client, env["uname"], env["pw"], env["priv"], env["pub_b64"]).json()["access_token"]
     hdr = {"Authorization": f"Bearer {tok}"}
     r = client.post("/api/v1/counter/shifts/open", json={"opening_cash": 100_000}, headers=hdr)
     assert r.status_code == 201, r.text
@@ -127,10 +128,7 @@ def _otp_verify(client: TestClient, hdr: dict[str, str], phone: str, purpose: st
 def test_b19_cashier_without_assignment_cannot_open_shift():
     env = _setup_env(assign_cashier=False)
     with TestClient(app) as client:
-        tok = client.post(
-            "/api/v1/counter/auth/login",
-            json={"username": env["uname"], "password": env["pw"], "device_id": str(env["dev_id"])},
-        ).json()["access_token"]
+        tok = counter_signed_login(client, env["uname"], env["pw"], env["priv"], env["pub_b64"]).json()["access_token"]
         r = client.post("/api/v1/counter/shifts/open", json={"opening_cash": 50_000}, headers={"Authorization": f"Bearer {tok}"})
         assert r.status_code == 409 and r.json()["code"] == "NO_ASSIGNMENT_TODAY"
 

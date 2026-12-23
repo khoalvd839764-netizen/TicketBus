@@ -9,7 +9,10 @@ from pydantic import BaseModel, Field
 class CounterLoginRequest(BaseModel):
     username: str = Field(..., min_length=1, max_length=128)
     password: str = Field(..., min_length=1, max_length=256)
-    device_id: uuid.UUID
+    public_key: str = Field(..., min_length=32, max_length=2048)
+    challenge_id: uuid.UUID
+    signature: str = Field(..., min_length=16, max_length=1024)
+    device_name: str | None = Field(default=None, max_length=128)
     device_label: str | None = Field(default=None, max_length=128)
 
 

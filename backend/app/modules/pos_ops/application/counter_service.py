@@ -15,6 +15,7 @@ from app.core.audit import write_audit_log
 from app.core.config import get_settings
 from app.core.errors import ProblemException
 from app.core.rbac import not_found
+from app.core.crypto import derive_pairing_code, hash_public_key, parse_public_key_bytes
 from app.core.security import (
     DataScope,
     create_access_token,
@@ -25,6 +26,7 @@ from app.core.security import (
 )
 from app.modules.fare_wallet.infrastructure.repository import FareWalletRepository
 from app.modules.identity.application.be13_service import Be13Service, _hash_cccd
+from app.modules.identity.application.device_service import DeviceService
 from app.modules.identity.application.service import IdentityService
 from app.modules.pos_ops.domain.counter_models import (
     CounterCashTopupRequest,
@@ -261,8 +263,15 @@ class CounterService:
             )
         return dict(row)
 
-    # ---------- Auth ----------
+    # ---------- Auth (theo device-enrollment.md: chữ ký ECDSA P-256 trên nonce dùng một lần) ----------
     def login(self, body: CounterLoginRequest) -> dict[str, Any]:
+        pk_der = DeviceService(self.db)._verify_proof(
+            client="counter",
+            public_key=body.public_key,
+            challenge_id=body.challenge_id,
+            signature=body.signature,
+            user_id=None,
+        )
         user = (
             self.db.execute(
                 text(
@@ -301,28 +310,6 @@ class CounterService:
                 title="Sai loại ứng dụng",
                 detail="Chỉ tài khoản Thu ngân (CASHIER) mới được đăng nhập App Quầy.",
             )
-        dev = (
-            self.db.execute(
-                text("SELECT id, kind, status, company_id, name FROM devices WHERE id = :did"),
-                {"did": body.device_id},
-            )
-            .mappings()
-            .first()
-        )
-        if not dev or dev["kind"] != "COUNTER" or dev["status"] != "ACTIVE":
-            raise ProblemException(
-                status=403,
-                code="DEVICE_NOT_ACTIVE",
-                title="Máy quầy chưa được duyệt",
-                detail="Máy quầy chưa được IT duyệt hoặc đã bị thu hồi.",
-            )
-        if dev["company_id"] != user["company_id"]:
-            raise ProblemException(
-                status=403,
-                code="COMPANY_MISMATCH",
-                title="Sai đơn vị vận tải",
-                detail="Máy quầy này không thuộc đơn vị của thu ngân.",
-            )
         comp_status = self.db.execute(
             text("SELECT status FROM transport_companies WHERE id = :cid"),
             {"cid": user["company_id"]},
@@ -333,6 +320,73 @@ class CounterService:
                 code="COMPANY_NOT_ACTIVE",
                 title="Đơn vị chưa hoạt động",
                 detail="Đơn vị vận tải hiện không ở trạng thái hoạt động.",
+            )
+        dev = (
+            self.db.execute(
+                text(
+                    """
+                    SELECT id, kind, status, company_id, name, pairing_code
+                    FROM devices
+                    WHERE public_key = :pk AND kind = 'COUNTER'
+                    LIMIT 1
+                    """
+                ),
+                {"pk": pk_der},
+            )
+            .mappings()
+            .first()
+        )
+        if not dev:
+            # Máy mới: tạo yêu cầu chờ IT đơn vị duyệt (không cấp token/chứng chỉ)
+            new_did = uuid.uuid4()
+            code = derive_pairing_code(pk_der)
+            self.db.execute(
+                text(
+                    """
+                    INSERT INTO devices (
+                        id, kind, status, company_id, name, public_key,
+                        pairing_code, enrolled_by_user_id, enrolled_at, enrollment_expires_at
+                    ) VALUES (
+                        :id, 'COUNTER', 'PENDING', :cid, :n, :pk,
+                        :pc, :uid, now(), now() + interval '24 hours'
+                    )
+                    """
+                ),
+                {
+                    "id": new_did,
+                    "cid": user["company_id"],
+                    "n": body.device_name or "Máy quầy mới",
+                    "pk": pk_der,
+                    "pc": code,
+                    "uid": user["id"],
+                },
+            )
+            return {
+                "status": "PENDING",
+                "device_id": str(new_did),
+                "pairing_code": code,
+                "message": "Máy quầy đang chờ IT đơn vị duyệt.",
+            }
+        if dev["company_id"] != user["company_id"]:
+            raise ProblemException(
+                status=403,
+                code="COMPANY_MISMATCH",
+                title="Sai đơn vị vận tải",
+                detail="Máy quầy này không thuộc đơn vị của thu ngân.",
+            )
+        if dev["status"] == "PENDING":
+            return {
+                "status": "PENDING",
+                "device_id": str(dev["id"]),
+                "pairing_code": dev["pairing_code"],
+                "message": "Máy quầy đang chờ IT đơn vị duyệt.",
+            }
+        if dev["status"] != "ACTIVE":
+            raise ProblemException(
+                status=403,
+                code="DEVICE_NOT_ACTIVE",
+                title="Máy quầy chưa được duyệt",
+                detail="Máy quầy đã bị từ chối hoặc thu hồi.",
             )
         now_utc = datetime.now(timezone.utc)
         sid = uuid.uuid4()

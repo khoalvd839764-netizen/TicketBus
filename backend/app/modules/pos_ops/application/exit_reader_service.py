@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import base64
 import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Any
@@ -13,9 +14,11 @@ from app.core.audit import write_audit_log
 from app.core.config import get_settings
 from app.core.errors import ProblemException
 from app.core.rbac import not_found
+from app.core.crypto import get_cert_public_key_b64, verify_dynamic_qr
 from app.core.security import DataScope, ExitReaderScope, create_exit_reader_token
 from app.modules.fare_wallet.application.service import FareWalletService
 from app.modules.fare_wallet.infrastructure.repository import FareWalletRepository
+from app.modules.identity.application.device_service import DeviceService
 from app.modules.pos_ops.domain.exit_reader_models import (
     AssignVehicleRequest,
     ExitReaderAuthRequest,
@@ -54,6 +57,29 @@ class ExitReaderService:
                 title="Loại máy không hợp lệ",
                 detail="Chỉ gắn biển số xe cho thiết bị loại EXIT_READER.",
             )
+        # A8: xe phải thuộc đơn vị vận tải của IT và đang hoạt động
+        veh = (
+            self.db.execute(
+                text("SELECT id, status FROM vehicles WHERE company_id = :cid AND plate = :p"),
+                {"cid": scope.company_id, "p": plate},
+            )
+            .mappings()
+            .first()
+        )
+        if not veh:
+            raise ProblemException(
+                status=404,
+                code="VEHICLE_NOT_FOUND",
+                title="Không tìm thấy xe",
+                detail=f"Biển số {plate} không thuộc danh sách xe của đơn vị.",
+            )
+        if veh["status"] != "ACTIVE":
+            raise ProblemException(
+                status=409,
+                code="VEHICLE_INACTIVE",
+                title="Xe không hoạt động",
+                detail=f"Xe {plate} đang ngừng hoạt động, không thể gắn đầu đọc.",
+            )
         try:
             with self.db.begin_nested():
                 self.db.execute(
@@ -78,17 +104,30 @@ class ExitReaderService:
         )
         return {"device_id": str(device_id), "vehicle_plate": plate, "status": dev["status"]}
 
-    # ---------- Device-only auth ----------
+    # ---------- Device-only auth (chữ ký ECDSA P-256 trên nonce dùng một lần) ----------
     def auth(self, body: ExitReaderAuthRequest) -> dict[str, Any]:
+        pk_der = DeviceService(self.db)._verify_proof(
+            client="exit_reader",
+            public_key=body.public_key,
+            challenge_id=body.challenge_id,
+            signature=body.signature,
+            user_id=None,
+        )
         dev = (
             self.db.execute(
-                text("SELECT id, company_id, kind, status, vehicle_plate, name FROM devices WHERE id = :id"),
-                {"id": body.device_id},
+                text(
+                    """
+                    SELECT id, company_id, kind, status, vehicle_plate, name
+                    FROM devices WHERE public_key = :pk AND kind = 'EXIT_READER'
+                    LIMIT 1
+                    """
+                ),
+                {"pk": pk_der},
             )
             .mappings()
             .first()
         )
-        if not dev or dev["kind"] != "EXIT_READER" or dev["status"] != "ACTIVE":
+        if not dev or dev["status"] != "ACTIVE":
             raise ProblemException(
                 status=403,
                 code="DEVICE_NOT_ACTIVE",
@@ -159,10 +198,20 @@ class ExitReaderService:
             )
         return {"items": items}
 
-    # ---------- Single exit tap (NEVER returns RED!) ----------
-    def _resolve_user_from_tap(self, body: ExitReaderTapRequest) -> tuple[uuid.UUID | None, uuid.UUID | None]:
-        user_id = body.user_id
-        card_id: uuid.UUID | None = None
+    # ---------- Single exit tap (NEVER returns RED!; A3: không nhận user_id từ client) ----------
+    def _resolve_user_from_tap(self, body: ExitReaderTapRequest, tap_time: datetime) -> tuple[uuid.UUID | None, uuid.UUID | None]:
+        if body.method == "QR":
+            if not body.qr_token:
+                return None, None
+            try:
+                payload = verify_dynamic_qr(
+                    body.qr_token,
+                    base64.b64decode(get_cert_public_key_b64()),
+                    now_sec=int(tap_time.timestamp()),
+                )
+                return payload.subject_id, None
+            except ValueError:
+                return None, None
         if body.card_uid:
             c = (
                 self.db.execute(
@@ -173,10 +222,8 @@ class ExitReaderService:
                 .first()
             )
             if c:
-                card_id = c["id"]
-                if not user_id:
-                    user_id = c["owner_user_id"]
-        return user_id, card_id
+                return c["owner_user_id"], c["id"]
+        return None, None
 
     def _find_matching_boarding(
         self, user_id: uuid.UUID, vehicle_plate: str | None, tap_time: datetime
@@ -187,9 +234,12 @@ class ExitReaderService:
                 text(
                     """
                     SELECT s.id, s.trip_id, s.stop_seq, s.scanned_at, s.vehicle_plate,
-                           s.fare_charged, COALESCE(t.incident, FALSE) AS incident
+                           s.fare_charged, s.exit_methods,
+                           COALESCE(t.incident, FALSE) AS incident,
+                           sh.route_id
                     FROM scan_logs s
                     LEFT JOIN trips t ON t.id = s.trip_id
+                    LEFT JOIN shifts sh ON sh.id = t.shift_id
                     WHERE s.user_id = :uid
                       AND s.tap = 'ON'
                       AND s.scanned_at BETWEEN :ws AND :te
@@ -208,6 +258,32 @@ class ExitReaderService:
             .first()
         )
         return dict(row) if row else None
+
+    def _is_reader_enabled_at_boarding(self, boarding: dict[str, Any]) -> bool:
+        """A4: kiểm cách READER đã bật LÚC LÊN XE và tuyến tính theo số trạm."""
+        route_id = boarding.get("route_id")
+        if not route_id:
+            return False
+        board_date = boarding["scanned_at"].astimezone(ZoneInfo(self.settings.business_timezone)).date()
+        fare_mode = self.db.execute(
+            text(
+                """
+                SELECT fare_mode FROM route_versions
+                WHERE route_id = :rid AND valid_from <= :d
+                ORDER BY valid_from DESC LIMIT 1
+                """
+            ),
+            {"rid": route_id, "d": board_date},
+        ).scalar_one_or_none()
+        if fare_mode != "STOP_COUNT":
+            return False
+        raw_methods = (boarding.get("exit_methods") or "").strip()
+        if not raw_methods:
+            return True
+        if raw_methods.upper() == "NONE":
+            return False
+        methods = {m.strip().upper() for m in raw_methods.split(",") if m.strip()}
+        return "READER" in methods
 
     def _wallet_balance(self, user_id: uuid.UUID) -> int:
         repo = FareWalletRepository(self.db)
@@ -241,7 +317,7 @@ class ExitReaderService:
             }
 
         tap_time = body.scanned_at or datetime.now(timezone.utc)
-        user_id, card_id = self._resolve_user_from_tap(body)
+        user_id, card_id = self._resolve_user_from_tap(body, tap_time)
         if not user_id:
             return {
                 "event_id": str(body.event_id),
@@ -324,6 +400,40 @@ class ExitReaderService:
                 "refund_amount": 0,
             }
 
+        # A4: kiểm cách READER đã bật lúc lên xe và tuyến tính theo số trạm
+        if not self._is_reader_enabled_at_boarding(boarding):
+            return {
+                "event_id": str(body.event_id),
+                "result": "GRAY",
+                "message": "Không cần quẹt xuống",
+                "mode": "ONLINE",
+                "matched_on_id": str(boarding["id"]),
+                "stop_seq": body.stop_seq,
+                "refund_amount": 0,
+            }
+
+        # A5: đã quẹt đầu đọc cửa ra cho cùng lượt lên (kể cả sau 10 phút) -> không hoàn thêm
+        already_reader = self.db.execute(
+            text(
+                """
+                SELECT 1 FROM scan_logs
+                WHERE matched_on_id = :bid AND tap = 'OFF' AND method IN ('QR', 'NFC')
+                LIMIT 1
+                """
+            ),
+            {"bid": boarding["id"]},
+        ).scalar_one_or_none()
+        if already_reader:
+            return {
+                "event_id": str(body.event_id),
+                "result": "YELLOW",
+                "message": "Đã quẹt xuống",
+                "mode": "DUPLICATE",
+                "matched_on_id": str(boarding["id"]),
+                "stop_seq": body.stop_seq,
+                "refund_amount": 0,
+            }
+
         # 4. If APP_GPS already matched this boarding scan, reader takes priority!
         # Clear matched_on_id on prior APP_GPS exit (append-only safe: only matched_on_id is updatable).
         self.db.execute(
@@ -394,9 +504,66 @@ class ExitReaderService:
             "refund_amount": refund_delta,
         }
 
-    # ---------- Batch offline sync ----------
+    # ---------- Batch offline sync (A3: kiểm device_seq & chuỗi băm khi thiết bị có hmac_key_enc) ----------
     def sync(self, scope: ExitReaderScope, body: ExitReaderSyncRequest) -> dict[str, Any]:
-        results = [self.tap(scope, ev) for ev in body.events]
+        import hashlib
+        import hmac
+
+        from app.core.crypto import decrypt_secret_key
+
+        dev = (
+            self.db.execute(
+                text("SELECT id, hmac_key_enc, last_seq, last_hmac FROM devices WHERE id = :id FOR UPDATE"),
+                {"id": scope.device_id},
+            )
+            .mappings()
+            .first()
+        )
+        hmac_key = base64.b64decode(decrypt_secret_key(bytes(dev["hmac_key_enc"]))) if dev and dev["hmac_key_enc"] else None
+        last_seq = int(dev["last_seq"]) if dev and dev["last_seq"] is not None else 0
+        last_hmac_hex = bytes(dev["last_hmac"]).hex() if dev and dev["last_hmac"] else None
+
+        results: list[dict[str, Any]] = []
+        for ev in body.events:
+            if hmac_key is not None:
+                if ev.device_seq is None or not ev.hmac_hex:
+                    raise ProblemException(
+                        status=422,
+                        code="MISSING_HMAC_CHAIN",
+                        title="Thiếu chuỗi băm thiết bị",
+                        detail="Sự kiện offline bắt buộc có device_seq và hmac_hex.",
+                    )
+                if ev.device_seq <= last_seq:
+                    # Event cũ đã xử lý -> idempotency qua tap()
+                    results.append(self.tap(scope, ev))
+                    continue
+                if ev.device_seq != last_seq + 1 or (last_hmac_hex and (ev.prev_hmac_hex or "").lower() != last_hmac_hex):
+                    raise ProblemException(
+                        status=409,
+                        code="HMAC_CHAIN_BROKEN",
+                        title="Chuỗi băm không hợp lệ",
+                        detail=f"Kỳ vọng device_seq={last_seq + 1}, nhận được {ev.device_seq}.",
+                    )
+                payload = f"{ev.event_id}|{ev.device_seq}|{ev.method}|{ev.card_uid or ''}|{ev.qr_token or ''}|{ev.stop_seq}"
+                msg = ((ev.prev_hmac_hex or "") + payload).encode("utf-8")
+                expected_hex = hmac.new(hmac_key, msg, hashlib.sha256).hexdigest()
+                if not hmac.compare_digest(expected_hex, ev.hmac_hex.strip().lower()):
+                    raise ProblemException(
+                        status=409,
+                        code="HMAC_INVALID",
+                        title="Chữ ký HMAC không khớp",
+                        detail=f"Sự kiện {ev.event_id} có hmac_hex không hợp lệ.",
+                    )
+                res = self.tap(scope, ev)
+                last_seq = ev.device_seq
+                last_hmac_hex = expected_hex
+                self.db.execute(
+                    text("UPDATE devices SET last_seq = :seq, last_hmac = :lh WHERE id = :id"),
+                    {"id": scope.device_id, "seq": last_seq, "lh": bytes.fromhex(last_hmac_hex)},
+                )
+                results.append(res)
+            else:
+                results.append(self.tap(scope, ev))
         return {"processed": len(results), "results": results}
 
     # ---------- Reconcile exit taps that arrived BEFORE boarding scans ----------
