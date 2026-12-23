@@ -75,3 +75,7 @@ Còn thiếu:
 - Đầu đọc chưa có bước "sau 24 giờ vẫn thiếu số thứ tự thì đứt chuỗi" (`offline-sync.md`); sự kiện bị từ chối ở `/sync` không lưu lại (gửi lại thì tính lại).
 - Chưa có ca kiểm chạy song song giữa `tap` và lượt lên POS (dựa vào khóa ví ở cả hai phía).
 - Phần 2 (giao diện) phải ký theo công thức ở `types/dot9.ts`, lưu `hmac_key` + `event_chain` từ `/exit-reader/auth`.
+
+### Kiểm lại vòng 2
+- `test_review_part2_race.py`: lượt xuống ở đầu đọc và lượt lên POS qua API thật, ngược thứ tự và cùng lúc, đều hoàn đúng một lần.
+- `test_be04_fixes.py::next_shift` đỏ khi chạy sau 23 giờ vì ca kế tiếp rơi sang ngày mai; nay lấy ca trước đó khi gần nửa đêm.

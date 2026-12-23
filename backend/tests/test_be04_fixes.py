@@ -233,9 +233,15 @@ def chain_flags(p) -> int:
     )[0]
 
 
+VN = timezone(timedelta(hours=7))
+
+
 def next_shift(p):
     n = datetime.now(timezone.utc)
-    r = p.assign(start_at=(n + timedelta(hours=1, minutes=1)).isoformat(), end_at=(n + timedelta(hours=2)).isoformat())
+    start, end = n + timedelta(hours=1, minutes=1), n + timedelta(hours=2)
+    if start.astimezone(VN).date() != n.astimezone(VN).date():  # gần nửa đêm: lấy ca trước đó để vẫn là ca hôm nay
+        start, end = n - timedelta(hours=2), n - timedelta(minutes=6)
+    r = p.assign(start_at=start.isoformat(), end_at=end.isoformat())
     assert r.status_code < 300, r.text
     p.asg = r.json()["id"]
     r = p.open(); assert r.status_code == 200, r.text
