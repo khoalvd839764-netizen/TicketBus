@@ -502,6 +502,9 @@ class Be08Service:
         if kind != "COMPANY":
             validate_after(target, after)
             self._check_references(target, after)
+        else:
+            from app.modules.identity.application.be10_service import Be10Service
+            Be10Service(self.db).validate_company_change(target_key, after)
 
     def _check_references(self, t: Target, after: dict[str, Any]) -> None:
         """Mọi mã được nhắc tới phải có thật, để lúc Admin duyệt không còn nổ lỗi."""
@@ -1085,8 +1088,9 @@ class Be08Service:
         eff: date | None = row["effective_from"]
 
         if kind == "COMPANY":
-            # BE10 sẽ đảm nhận áp dụng thay đổi đơn vị vận tải
-            return
+            from app.modules.identity.application.be10_service import Be10Service
+            Be10Service(self.db).apply_company_change(tkey, after)
+            return None
 
         if kind == "REFUND":
             cid = row["complaint_id"]
@@ -1384,7 +1388,7 @@ class Be08Service:
                 detail=f"Trạng thái hiện tại là {row_dict['status']}, không thể duyệt.",
             )
         today = _today_vn()
-        if row_dict["kind"] != "REFUND":
+        if row_dict["kind"] not in ("REFUND", "COMPANY"):
             eff = _parse_iso_date(row_dict.get("effective_from"))
             if eff is None or eff <= today:
                 raise ProblemException(

@@ -394,39 +394,46 @@ class Be09Service:
 
     def _check_company_route_contract(self, company_id: uuid.UUID, route_id: uuid.UUID, work_date: date) -> None:
         if self._table_exists("contract_routes"):
-            ok = self.db.execute(
-                text(
-                    """
-                    SELECT 1
-                    FROM contract_routes cr
-                    JOIN company_contracts cc ON cc.id = cr.contract_id
-                    WHERE cc.company_id = :cid
-                      AND cr.route_id = :rid
-                      AND cr.valid_from <= :d AND cr.valid_to >= :d
-                      AND cc.starts_on <= :d AND cc.ends_on >= :d
-                    LIMIT 1
-                    """
-                ),
-                {"cid": company_id, "rid": route_id, "d": work_date},
-            ).first()
-            if not ok:
-                raise ProblemException(
-                    status=403,
-                    code="CONTRACT_ROUTE_FORBIDDEN",
-                    title="Tuyến ngoài hợp đồng tại ngày phân ca",
-                    detail=f"Đơn vị không có hợp đồng khai thác tuyến này vào ngày {work_date:%d/%m/%Y}.",
-                )
-        else:
-            r_comp = self.db.execute(
-                text("SELECT company_id FROM routes WHERE id = :rid"), {"rid": route_id}
-            ).scalar_one_or_none()
-            if r_comp and r_comp != company_id:
-                raise ProblemException(
-                    status=403,
-                    code="CONTRACT_ROUTE_FORBIDDEN",
-                    title="Tuyến không thuộc đơn vị",
-                    detail="Đơn vị không khai thác tuyến này.",
-                )
+            has_any_contract = bool(
+                self.db.execute(
+                    text("SELECT 1 FROM contract_routes WHERE route_id = :rid LIMIT 1"),
+                    {"rid": route_id},
+                ).first()
+            )
+            if has_any_contract:
+                ok = self.db.execute(
+                    text(
+                        """
+                        SELECT 1
+                        FROM contract_routes cr
+                        JOIN company_contracts cc ON cc.id = cr.contract_id
+                        WHERE cc.company_id = :cid
+                          AND cr.route_id = :rid
+                          AND cr.valid_from <= :d AND cr.valid_to >= :d
+                          AND cc.starts_on <= :d AND cc.ends_on >= :d
+                        LIMIT 1
+                        """
+                    ),
+                    {"cid": company_id, "rid": route_id, "d": work_date},
+                ).first()
+                if not ok:
+                    raise ProblemException(
+                        status=403,
+                        code="CONTRACT_ROUTE_FORBIDDEN",
+                        title="Tuyến ngoài hợp đồng tại ngày phân ca",
+                        detail=f"Đơn vị không có hợp đồng khai thác tuyến này vào ngày {work_date:%d/%m/%Y}.",
+                    )
+                return
+        r_comp = self.db.execute(
+            text("SELECT company_id FROM routes WHERE id = :rid"), {"rid": route_id}
+        ).scalar_one_or_none()
+        if r_comp and r_comp != company_id:
+            raise ProblemException(
+                status=403,
+                code="CONTRACT_ROUTE_FORBIDDEN",
+                title="Tuyến không thuộc đơn vị",
+                detail="Đơn vị không khai thác tuyến này.",
+            )
 
     def _check_vehicle_badge(self, company_id: uuid.UUID, vehicle_plate: str | None, work_date: date) -> None:
         if not vehicle_plate or not self._table_exists("vehicles"):

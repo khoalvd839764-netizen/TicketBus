@@ -349,7 +349,8 @@ def list_companies(
     scope: DataScope = Depends(require_roles("ADMIN", "MANAGER:CENTER", "MANAGER:COMPANY", "IT")),
     db: Session = Depends(get_db),
 ):
-    return AdminExtraService(db).list_companies(scope)
+    from app.modules.identity.application.be10_service import Be10Service
+    return Be10Service(db).list_companies(scope)
 
 
 @router.post("/admin/auth/report-wrong-company")

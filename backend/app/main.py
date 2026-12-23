@@ -13,8 +13,10 @@ from app.core.errors import register_exception_handlers
 from app.core.scheduler import AdvisoryLockScheduler
 from app.core.security import public_endpoint, verify_default_deny_routes
 from app.modules.fare_wallet.api.router import router as fare_wallet_router
+from app.modules.identity.api.be10_router import router as be10_router
 from app.modules.identity.api.router import router as identity_router
 from app.modules.identity.api.support_router import router as support_router
+from app.modules.identity.application.be10_service import run_company_jobs
 from app.modules.pos_ops.api.router import router as pos_ops_router
 from app.modules.reporting.api.router import router as reporting_router
 from app.modules.reporting.application.change_notice import run_change_jobs
@@ -29,6 +31,7 @@ def create_app() -> FastAPI:
     scheduler = AdvisoryLockScheduler()
     # Đổi tên tuyến tới ngày hiệu lực và nhắc thay đổi tuyến, giá
     scheduler.register("change_jobs", 300, run_change_jobs)
+    scheduler.register("company_jobs", 300, run_company_jobs)
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
@@ -68,6 +71,7 @@ def create_app() -> FastAPI:
         }
 
     app.include_router(identity_router)
+    app.include_router(be10_router)
     app.include_router(support_router)
     app.include_router(route_router)
     app.include_router(fare_wallet_router)
