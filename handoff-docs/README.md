@@ -49,7 +49,7 @@ Backend và frontend cùng theo hợp đồng API ở `FE01` (mốc 1) và `FE08
 | [FE08](frontend/FE08-api-moc-2-app-hanh-khach-mo-rong.md) | Hợp đồng API Mốc 2–3 và App Hành khách mở rộng | 2 | P01, P07, P08 | FE02, FE04 | chờ kiểm máy thật | Đợt 6: đủ luồng; còn so Figma bằng ảnh chụp, bản đồ M1/M4, N2, N3 |
 | [FE09](frontend/FE09-web-admin-gia-tuyen-duyet-khieu-nai.md) | Web Admin: giá, tuyến, duyệt và khiếu nại | 2 | P10 | FE07, FE08 | chờ review | Đã đóng nợ: chụp 1440×900 so Figma, chạy gateway E2E |
 | [FE10](frontend/FE10-web-admin-dieu-do-don-vi-van-tai.md) | Web Admin: điều độ, nghỉ, lương, hỗ trợ, đơn vị vận tải và xe | 2 | P10 | FE07, FE09 | chờ review | Đợt 8: đủ trang điều độ, đơn nghỉ, lương, xe, hỗ trợ, đơn vị, báo cáo |
-| [FE11](frontend/FE11-app-quay-dau-doc.md) | App Quầy và Đầu đọc cửa ra | 3 | P08, P09 | FE05, FE08 | chưa làm | |
+| [FE11](frontend/FE11-app-quay-dau-doc.md) | App Quầy và Đầu đọc cửa ra | 3 | P08, P09 | FE05, FE08 | chờ review | Đợt 9: `mobile/counter` (tablet ngang) + chế độ đầu đọc trong `mobile/pos` |
 | [FE12](frontend/FE12-app-nhan-vien.md) | App Nhân viên | 3 | P13 | FE00, FE08 | chưa làm | |
 
 ## Backend
@@ -67,7 +67,7 @@ Backend và frontend cùng theo hợp đồng API ở `FE01` (mốc 1) và `FE08
 | [BE09](backend/BE09-lich-chay-dieu-do-ho-tro-do-dong.md) | Lịch chạy, phân ca tuần, điều độ, hỗ trợ và độ đông | 2 | P03, P06, P10 | BE03, DB02 | chờ review | Đợt 8: migration `0014`, API, test |
 | [BE10](backend/BE10-don-vi-van-tai.md) | Đơn vị vận tải, hợp đồng và xe | 2 | P03, P06, P10 | BE08, BE09 | chờ review | Đợt 8: migration `0015`, `ChangeRequests COMPANY`, exclusion constraint |
 | [BE13](backend/BE13-ekyc-uu-dai-tre-em.md) | eKYC giả lập, ưu đãi và trẻ em | 2 | P03, P04, P05 | BE07 | xong | |
-| [BE11](backend/BE11-quay-va-dau-doc-cua-ra.md) | API App Quầy và Đầu đọc cửa ra | 3 | P03, P04, P05, P09 | BE05, BE08, BE10, BE13 | chưa làm | |
+| [BE11](backend/BE11-quay-va-dau-doc-cua-ra.md) | API App Quầy và Đầu đọc cửa ra | 3 | P03, P04, P05, P09 | BE05, BE08, BE10, BE13 | chờ review | Đợt 9: migration `0016`, API quầy & đầu đọc cửa ra, 5/5 test mới pass |
 | [BE12](backend/BE12-nhan-vien.md) | API App Nhân viên | 3 | P13 | BE09 | chưa làm | |
 
 ## Database
