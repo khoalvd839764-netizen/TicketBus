@@ -143,7 +143,27 @@ def _login_admin(client: TestClient, username: str, password: str) -> dict:
 
 
 def _login_staff(client: TestClient, client_kind: str, username: str, password: str) -> dict:
-    r = client.post(f"/api/v1/{client_kind}/auth/login", json={"username": username, "password": password})
+    if client_kind == "counter":
+        from sqlalchemy import text
+        from app.core.database import get_app_engine
+        from tests.device_auth_helpers import counter_signed_login, generate_device_keypair
+
+        priv, der, pub_b64 = generate_device_keypair()
+        with get_app_engine().begin() as conn:
+            comp_id = conn.execute(
+                text("SELECT company_id FROM users WHERE username = :u OR phone = :u LIMIT 1"),
+                {"u": username},
+            ).scalar_one_or_none()
+            conn.execute(
+                text(
+                    "INSERT INTO devices (id, kind, status, company_id, name, public_key, enrolled_at) "
+                    "VALUES (gen_random_uuid(), 'COUNTER', 'ACTIVE', :cid, :n, :pk, now())"
+                ),
+                {"cid": comp_id, "n": f"QUAY-ID-{uuid.uuid4().hex[:6]}", "pk": der},
+            )
+        r = counter_signed_login(client, username, password, priv, pub_b64)
+    else:
+        r = client.post(f"/api/v1/{client_kind}/auth/login", json={"username": username, "password": password})
     assert r.status_code == 200, r.text
     return r.json()
 

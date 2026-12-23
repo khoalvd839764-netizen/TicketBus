@@ -443,7 +443,12 @@ class Be09Service:
             {"p": vehicle_plate.strip()},
         ).mappings().first()
         if not v:
-            return  # Cho phép biển số tạm nếu chưa đăng ký bảng vehicles ở các test cũ
+            raise ProblemException(
+                status=422,
+                code="VEHICLE_NOT_FOUND",
+                title="Xe không có trong danh sách",
+                detail=f"Biển số {vehicle_plate} chưa được đăng ký trong danh sách xe của đơn vị.",
+            )
         if v["company_id"] != company_id:
             raise ProblemException(
                 status=403,
@@ -676,7 +681,7 @@ class Be09Service:
                 detail=f"Tuyến chưa có lịch chạy áp dụng cho {day_type} ngày {body.work_date:%d/%m/%Y}.",
             )
 
-        # Pick plates
+        # B15: không tự sinh biển số tạm "XE-01"; thiếu xe thì báo lỗi
         plates = [p.strip() for p in (body.vehicle_plates or []) if p.strip()]
         if not plates and self._table_exists("vehicles"):
             v_rows = self.db.execute(
@@ -687,15 +692,53 @@ class Be09Service:
                 {"cid": scope.company_id, "d": body.work_date, "n": body.num_vehicles},
             ).all()
             plates = [str(r[0]) for r in v_rows]
-        while len(plates) < body.num_vehicles:
-            plates.append(f"XE-{len(plates) + 1:02d}")
-        for pl in plates[: body.num_vehicles]:
+        if not plates:
+            raise ProblemException(
+                status=422,
+                code="NO_VEHICLES_AVAILABLE",
+                title="Không có xe khả dụng",
+                detail="Đơn vị chưa có xe hoạt động và còn hạn phù hiệu để sinh ca.",
+            )
+        plates = plates[: body.num_vehicles]
+        for pl in plates:
             self._check_vehicle_badge(scope.company_id, pl, body.work_date)
 
-        # Round-robin distribute planned trips into num_vehicles shifts
-        buckets: list[list[dict[str, Any]]] = [[] for _ in range(body.num_vehicles)]
-        for idx, pt in enumerate(planned):
-            buckets[idx % body.num_vehicles].append(dict(pt))
+        # B16: xếp chuyến không chồng giờ trên cùng xe, ưu tiên xen kẽ chiều OUT/BACK
+        # Nếu không đủ xe thì báo chuyến chưa xếp được
+        vehicle_states: list[dict[str, Any]] = [
+            {"plate": pl, "free_at": None, "last_dir": None, "trips": []}
+            for pl in plates
+        ]
+        unassigned_trips: list[dict[str, Any]] = []
+        for pt_row in planned:
+            pt = dict(pt_row)
+            dep = pt["departure_time"]
+            arr = pt["arrival_time"]
+            direction = pt["direction"]
+            free_candidates = [
+                vs for vs in vehicle_states if vs["free_at"] is None or vs["free_at"] <= dep
+            ]
+            if not free_candidates:
+                unassigned_trips.append(
+                    {
+                        "planned_trip_id": str(pt["id"]),
+                        "departure_time": dep.strftime("%H:%M"),
+                        "arrival_time": arr.strftime("%H:%M"),
+                        "direction": direction,
+                    }
+                )
+                continue
+            # Ưu tiên xe có chiều gần nhất khác chiều chuyến hiện tại (xen kẽ đi/về)
+            alt_candidates = [vs for vs in free_candidates if vs["last_dir"] != direction]
+            chosen = min(
+                alt_candidates if alt_candidates else free_candidates,
+                key=lambda vs: (len(vs["trips"]), vs["free_at"] or time(0, 0)),
+            )
+            chosen["trips"].append(pt)
+            chosen["free_at"] = arr
+            chosen["last_dir"] = direction
+
+        buckets: list[list[dict[str, Any]]] = [vs["trips"] for vs in vehicle_states]
 
         # Check reader warning for STOP_COUNT routes with READER enabled
         warnings: list[str] = []
@@ -793,7 +836,9 @@ class Be09Service:
             after={"route_id": str(body.route_id), "work_date": body.work_date.isoformat(), "count": len(created_items)},
         )
         self.db.commit()
-        return {"idempotent": False, "warnings": warnings, "items": created_items}
+        if unassigned_trips:
+            warnings.append(f"Còn {len(unassigned_trips)} chuyến chưa xếp được do thiếu xe khả dụng.")
+        return {"idempotent": False, "warnings": warnings, "unassigned_trips": unassigned_trips, "items": created_items}
 
     def move_shift_trips(self, scope: DataScope, target_shift_id: uuid.UUID, body: MoveShiftTripsBody) -> dict[str, Any]:
         target = self.db.execute(
@@ -896,6 +941,22 @@ class Be09Service:
                 "s": start_at,
                 "e": end_at,
                 "ov": body.override_reason.strip() if body.override_reason else None,
+            },
+        )
+        # B14: gửi thông báo ca mới cho nhân viên được gán / thay ca
+        self.db.execute(
+            text(
+                """
+                INSERT INTO notifications (id, user_id, kind, title, body, data)
+                VALUES (:id, :u, 'SHIFT_ASSIGNED', :title, :body, CAST(:data AS jsonb))
+                """
+            ),
+            {
+                "id": uuid.uuid4(),
+                "u": body.user_id,
+                "title": "Bạn có ca làm việc mới",
+                "body": f"Ca ngày {sa['work_date']:%d/%m/%Y} (xe {plate or 'chưa gắn'}).",
+                "data": json.dumps({"assignment_id": str(assignment_id), "audience": "STAFF"}),
             },
         )
         write_audit_log(
@@ -1134,6 +1195,29 @@ class Be09Service:
             raise ProblemException(
                 status=409, code="INVALID_STATUS", title="Đơn không còn chờ duyệt", detail=f"Trạng thái hiện tại: {ab['status']}."
             )
+        # B14: đơn PENDING đã tới giờ ca đầu tiên bị ảnh hưởng → chuyển EXPIRED và chặn duyệt
+        first_start = self.db.execute(
+            text(
+                """
+                SELECT MIN(start_at) FROM shift_assignments
+                WHERE user_id = :u AND work_date BETWEEN :d1 AND :d2
+                  AND status IN ('DRAFT', 'PUBLISHED')
+                """
+            ),
+            {"u": ab["user_id"], "d1": ab["from_date"], "d2": ab["to_date"]},
+        ).scalar_one_or_none()
+        if first_start is not None and first_start <= datetime.now(timezone.utc):
+            self.db.execute(
+                text("UPDATE staff_absences SET status = 'EXPIRED' WHERE id = :id"),
+                {"id": absence_id},
+            )
+            self.db.commit()
+            raise ProblemException(
+                status=409,
+                code="ABSENCE_EXPIRED",
+                title="Đơn xin nghỉ đã hết hạn",
+                detail="Đã tới giờ bắt đầu ca mà đơn chưa được xử lý.",
+            )
         if body.decision == "REJECTED" and not (body.reject_reason and body.reject_reason.strip()):
             raise ProblemException(
                 status=422, code="VALIDATION_ERROR", title="Thiếu lý do từ chối", detail="Bắt buộc ghi lý do từ chối."
@@ -1295,21 +1379,17 @@ class Be09Service:
             clauses.append("sa.company_id = :cid")
             params["cid"] = cid
 
-        # Mỗi chuyến tính cho người có ca chứa lúc chuyến bắt đầu; bỏ người đã duyệt nghỉ ngày đó
+        # B13: dùng chung hàm count_trips_for_assignment với App Nhân viên ([start_at, end_at), tài xế không giữ POS vẫn tính)
+        from app.modules.scheduling.domain.payroll import count_trips_for_assignment
+
         rows = self.db.execute(
             text(
                 f"""
                 SELECT sa.id AS sa_id, sa.user_id, u.full_name, sa.company_id, sa.work_date,
+                       sa.role, sa.vehicle_plate, sa.start_at, sa.end_at,
                        COALESCE(sa.duty, CASE WHEN sa.role = 'CASHIER' THEN 'CASHIER' ELSE 'ATTENDANT' END) AS eff_duty,
                        EXTRACT(EPOCH FROM (sa.end_at - sa.start_at)) / 3600.0 AS shift_hours,
-                       pr.unit, COALESCE(pr.rate, 0) AS rate,
-                       (
-                           SELECT COUNT(*)
-                           FROM trips tr
-                           JOIN shifts sh ON sh.id = tr.shift_id
-                           WHERE sh.shift_assignment_id = sa.id
-                             AND tr.started_at >= sa.start_at AND tr.started_at <= sa.end_at
-                       ) AS trip_count
+                       pr.unit, COALESCE(pr.rate, 0) AS rate
                 FROM shift_assignments sa
                 JOIN users u ON u.id = sa.user_id
                 LEFT JOIN LATERAL (
@@ -1346,7 +1426,13 @@ class Be09Service:
                     "estimated_pay": 0,
                 },
             )
-            trips_c = int(r["trip_count"])
+            trips_c = count_trips_for_assignment(
+                self.db,
+                role=r["role"],
+                vehicle_plate=r["vehicle_plate"],
+                start_at=r["start_at"],
+                end_at=r["end_at"],
+            )
             hrs = float(r["shift_hours"] or 0.0)
             rate = int(r["rate"] or 0)
             unit = r["unit"] or "TRIP"
@@ -1362,3 +1448,39 @@ class Be09Service:
             "total_estimated_pay": sum(x["estimated_pay"] for x in items),
             "items": items,
         }
+
+
+def run_absence_expiry_job() -> int:
+    """Việc định kỳ: chuyển đơn xin nghỉ PENDING đã tới giờ ca sang EXPIRED."""
+    from app.core.database import get_app_engine
+
+    now_utc = datetime.now(timezone.utc)
+    expired = 0
+    with Session(get_app_engine()) as db:
+        rows = (
+            db.execute(
+                text(
+                    """
+                    SELECT a.id,
+                           (SELECT MIN(sa.start_at) FROM shift_assignments sa
+                            WHERE sa.user_id = a.user_id
+                              AND sa.work_date BETWEEN a.from_date AND a.to_date
+                              AND sa.status IN ('DRAFT', 'PUBLISHED')) AS first_start
+                    FROM staff_absences a
+                    WHERE a.status = 'PENDING'
+                    """
+                )
+            )
+            .mappings()
+            .all()
+        )
+        for r in rows:
+            if r["first_start"] is not None and r["first_start"] <= now_utc:
+                db.execute(
+                    text("UPDATE staff_absences SET status = 'EXPIRED' WHERE id = :id"),
+                    {"id": r["id"]},
+                )
+                expired += 1
+        if expired:
+            db.commit()
+    return expired

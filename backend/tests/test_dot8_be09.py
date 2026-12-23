@@ -85,12 +85,24 @@ def _scope(uid: uuid.UUID, roles: set[str], company_id: uuid.UUID | None = None,
     )
 
 
+def _mk_vehicle(conn, company_id: uuid.UUID, plate: str) -> None:
+    conn.execute(
+        text(
+            "INSERT INTO vehicles (id, company_id, plate, seats, badge_no, badge_expires_on, status) "
+            "VALUES (:id, :c, :p, 45, :bn, '2029-12-31', 'ACTIVE')"
+        ),
+        {"id": uuid.uuid4(), "c": company_id, "p": plate, "bn": f"PH-{plate}"},
+    )
+
+
 def test_timetable_generate_shifts_idempotent_and_single_shift_per_trip():
     with get_app_engine().begin() as conn:
         cid = _mk_company(conn, "B09A")
         center = _mk_user(conn, None, "MANAGER", "CENTER")
         mgr = _mk_user(conn, cid, "MANAGER", "COMPANY")
         rid = _mk_route(conn, cid)
+        _mk_vehicle(conn, cid, "51B-9001")
+        _mk_vehicle(conn, cid, "51B-9002")
         # Next Monday (WEEKDAY)
         d = date.today() + timedelta(days=(7 - date.today().weekday()) % 7 + 7)
 
@@ -145,6 +157,7 @@ def test_concurrent_shift_overlap_and_overnight_blocked_and_soft_override():
             (sa2, t_start, t_end, d, "51B-OV2"),
             (sa3, t_next_start, t_next_end, d + timedelta(days=1), "51B-OV3"),
         ]:
+            _mk_vehicle(conn, cid, pl)
             conn.execute(
                 text(
                     "INSERT INTO shift_assignments (id, user_id, route_id, company_id, vehicle_plate, work_date, role, duty, pos_holder, start_at, end_at, status) "
@@ -182,6 +195,7 @@ def test_concurrent_shift_overlap_and_overnight_blocked_and_soft_override():
     sa_long = uuid.uuid4()
     d2 = d + timedelta(days=3)
     with get_app_engine().begin() as conn:
+        _mk_vehicle(conn, cid, "51B-LONG")
         conn.execute(
             text(
                 "INSERT INTO shift_assignments (id, user_id, route_id, company_id, vehicle_plate, work_date, role, duty, pos_holder, start_at, end_at, status) "
@@ -217,6 +231,8 @@ def test_dispatch_mark_absent_replace_and_open_shift_blocked():
         rid = _mk_route(conn, cid)
         d = date.today()
         sa_pub, sa_open = uuid.uuid4(), uuid.uuid4()
+        _mk_vehicle(conn, cid, "51B-D1")
+        _mk_vehicle(conn, cid, "51B-D2")
         s0 = datetime.now(timezone.utc)
         conn.execute(
             text(

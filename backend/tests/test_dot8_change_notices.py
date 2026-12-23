@@ -368,7 +368,19 @@ def test_route_change_body_lists_real_changes_without_technical_keys():
 
 # ---------- 3. API: khách và nhân viên tách nhau ----------
 def _token(kind: str, user: dict) -> dict:
-    r = client.post(f"/api/v1/{kind}/auth/login", json={"username": user["username"], "password": PASSWORD})
+    if kind == "counter":
+        from tests.device_auth_helpers import counter_signed_login, generate_device_keypair
+
+        priv, der, pub_b64 = generate_device_keypair()
+        comp_id = _one("SELECT company_id FROM users WHERE username=:u", u=user["username"])
+        _sql(
+            "INSERT INTO devices (id, kind, status, company_id, name, public_key, enrolled_at) "
+            "VALUES (:i, 'COUNTER', 'ACTIVE', :c, :n, :pk, now())",
+            i=uuid.uuid4(), c=comp_id, n=f"QUAY-D8-{uuid.uuid4().hex[:6]}", pk=der,
+        )
+        r = counter_signed_login(client, user["username"], PASSWORD, priv, pub_b64)
+    else:
+        r = client.post(f"/api/v1/{kind}/auth/login", json={"username": user["username"], "password": PASSWORD})
     assert r.status_code == 200, r.text
     return {"Authorization": f"Bearer {r.json()['access_token']}"}
 

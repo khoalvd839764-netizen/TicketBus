@@ -574,10 +574,18 @@ class Be10Service:
                         title="Còn tuyến đang khai thác",
                         detail="Mọi tuyến phải chuyển đơn vị khác hoặc hết hạn trước khi chấm dứt.",
                     )
+                # B18: ca DISCREPANCY đã có resolved_by thì tính là đã đối soát
                 open_shifts = int(
                     self.db.execute(
                         text(
-                            "SELECT COUNT(*) FROM shifts WHERE company_id = :c AND status IN ('OPEN', 'CLOSED', 'DISCREPANCY')"
+                            """
+                            SELECT COUNT(*) FROM shifts
+                            WHERE company_id = :c
+                              AND (
+                                  status IN ('OPEN', 'CLOSED')
+                                  OR (status = 'DISCREPANCY' AND resolved_by IS NULL)
+                              )
+                            """
                         ),
                         {"c": cid},
                     ).scalar_one()
@@ -588,6 +596,26 @@ class Be10Service:
                         code="COMPANY_HAS_UNRECONCILED_SHIFTS",
                         title="Còn ca chưa đối soát",
                         detail="Mọi ca phải được đối soát xong trước khi chấm dứt.",
+                    )
+                # B18: chặn chấm dứt khi máy của đơn vị còn lượt chưa đồng bộ/ghép
+                pending_events = int(
+                    self.db.execute(
+                        text(
+                            """
+                            SELECT COUNT(*) FROM scan_logs s
+                            JOIN devices d ON d.id = s.device_id
+                            WHERE d.company_id = :c AND s.mode = 'PENDING'
+                            """
+                        ),
+                        {"c": cid},
+                    ).scalar_one()
+                )
+                if pending_events > 0:
+                    raise ProblemException(
+                        status=409,
+                        code="COMPANY_HAS_PENDING_EVENTS",
+                        title="Còn lượt chưa gửi/xử lý",
+                        detail="Các thiết bị của đơn vị vẫn còn lượt chưa đồng bộ hoặc chưa ghép xong.",
                     )
 
     def apply_company_change(self, target_key: str, after: dict[str, Any]) -> None:
@@ -740,13 +768,161 @@ class Be10Service:
 
 
 def run_company_jobs() -> None:
-    """Việc định kỳ BE10: tự kích hoạt đơn vị đủ điều kiện và nhắc hạn hợp đồng/phù hiệu."""
+    """Việc định kỳ BE10: tự kích hoạt đơn vị đủ điều kiện, chuyển tuyến theo ngày hợp đồng, và nhắc hạn 90/30 ngày."""
+    import json
+
+    today = _today_vn()
     with Session(get_app_engine()) as db:
         svc = Be10Service(db)
-        pending = db.execute(text("SELECT id FROM transport_companies WHERE status = 'PENDING'")).all()
         changed = False
+
+        # 1. Tự kích hoạt đơn vị PENDING đủ điều kiện
+        pending = db.execute(text("SELECT id FROM transport_companies WHERE status = 'PENDING'")).all()
         for (cid,) in pending:
-            if svc.try_auto_activate_company(cid):
+            if svc.try_auto_activate_company(cid, on_date=today):
                 changed = True
+
+        # 2. Chuyển đơn vị khai thác của tuyến khi hợp đồng mới tới ngày hiệu lực
+        res_switch = db.execute(
+            text(
+                """
+                UPDATE routes r
+                SET company_id = cc.company_id
+                FROM contract_routes cr
+                JOIN company_contracts cc ON cc.id = cr.contract_id
+                WHERE cr.route_id = r.id
+                  AND cr.valid_from <= :d AND cr.valid_to >= :d
+                  AND r.company_id IS DISTINCT FROM cc.company_id
+                """
+            ),
+            {"d": today},
+        )
+        if res_switch.rowcount:
+            changed = True
+
+        # Helper: gửi nhắc hạn một lần duy nhất cho từng (user, kind, target_id, milestone_days)
+        def _notify_once(user_id: uuid.UUID, kind: str, target_id: str, days: int, title: str, body: str) -> None:
+            nonlocal changed
+            exists = db.execute(
+                text(
+                    """
+                    SELECT 1 FROM notifications
+                    WHERE user_id = :u AND kind = :k
+                      AND data->>'target_id' = :tid
+                      AND COALESCE((data->>'days')::int, -1) = :days
+                    LIMIT 1
+                    """
+                ),
+                {"u": user_id, "k": kind, "tid": target_id, "days": days},
+            ).first()
+            if exists:
+                return
+            db.execute(
+                text(
+                    """
+                    INSERT INTO notifications (id, user_id, kind, title, body, data)
+                    VALUES (:id, :u, :k, :title, :body, CAST(:data AS jsonb))
+                    """
+                ),
+                {
+                    "id": uuid.uuid4(),
+                    "u": user_id,
+                    "k": kind,
+                    "title": title,
+                    "body": body,
+                    "data": json.dumps({"target_id": target_id, "days": days, "audience": "ADMIN"}),
+                },
+            )
+            changed = True
+
+        # 3. Nhắc hợp đồng còn <= 90 ngày và <= 30 ngày (mỗi mốc 1 lần)
+        contracts = db.execute(
+            text(
+                """
+                SELECT cc.id, cc.company_id, cc.contract_no, cc.ends_on, tc.name AS company_name
+                FROM company_contracts cc
+                JOIN transport_companies tc ON tc.id = cc.company_id
+                WHERE tc.status <> 'TERMINATED'
+                  AND cc.ends_on >= :d AND cc.ends_on <= :d90
+                """
+            ),
+            {"d": today, "d90": today + timedelta(days=90)},
+        ).mappings().all()
+        if contracts:
+            global_admins = [
+                r[0]
+                for r in db.execute(
+                    text(
+                        """
+                        SELECT DISTINCT u.id FROM users u
+                        JOIN user_roles ur ON ur.user_id = u.id
+                        WHERE u.status = 'ACTIVE' AND (ur.role = 'ADMIN' OR (ur.role = 'MANAGER' AND ur.scope = 'SYSTEM'))
+                        """
+                    )
+                ).all()
+            ]
+            for c in contracts:
+                days_left = (c["ends_on"] - today).days
+                milestone = 30 if days_left <= 30 else 90
+                comp_mgrs = [
+                    r[0]
+                    for r in db.execute(
+                        text(
+                            """
+                            SELECT DISTINCT u.id FROM users u
+                            JOIN user_roles ur ON ur.user_id = u.id
+                            WHERE u.company_id = :cid AND u.status = 'ACTIVE' AND ur.role = 'MANAGER'
+                            """
+                        ),
+                        {"cid": c["company_id"]},
+                    ).all()
+                ]
+                for uid in set(global_admins + comp_mgrs):
+                    _notify_once(
+                        uid,
+                        "CONTRACT_EXPIRING",
+                        str(c["id"]),
+                        milestone,
+                        f"Hợp đồng sắp hết hạn ({milestone} ngày)",
+                        f"Hợp đồng {c['contract_no']} của {c['company_name']} hết hạn ngày {c['ends_on']:%d/%m/%Y}.",
+                    )
+
+        # 4. Nhắc phù hiệu xe còn <= 30 ngày (mỗi xe 1 lần)
+        vehicles = db.execute(
+            text(
+                """
+                SELECT v.id, v.company_id, v.plate, v.badge_expires_on
+                FROM vehicles v
+                JOIN transport_companies tc ON tc.id = v.company_id
+                WHERE v.status = 'ACTIVE' AND tc.status <> 'TERMINATED'
+                  AND v.badge_expires_on >= :d AND v.badge_expires_on <= :d30
+                """
+            ),
+            {"d": today, "d30": today + timedelta(days=30)},
+        ).mappings().all()
+        for v in vehicles:
+            comp_mgrs = [
+                r[0]
+                for r in db.execute(
+                    text(
+                        """
+                        SELECT DISTINCT u.id FROM users u
+                        JOIN user_roles ur ON ur.user_id = u.id
+                        WHERE u.company_id = :cid AND u.status = 'ACTIVE' AND ur.role = 'MANAGER'
+                        """
+                    ),
+                    {"cid": v["company_id"]},
+                ).all()
+            ]
+            for uid in comp_mgrs:
+                _notify_once(
+                    uid,
+                    "VEHICLE_BADGE_EXPIRING",
+                    str(v["id"]),
+                    30,
+                    "Phù hiệu xe sắp hết hạn (30 ngày)",
+                    f"Xe {v['plate']} hết hạn phù hiệu ngày {v['badge_expires_on']:%d/%m/%Y}.",
+                )
+
         if changed:
             db.commit()

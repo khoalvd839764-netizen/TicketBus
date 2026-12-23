@@ -284,6 +284,16 @@ def test_route_transfer_contract_date_scoping_and_report_isolation_and_concurren
             {"id": uuid.uuid4(), "c": comp_a, "exp": today - timedelta(days=1)},
         )
 
+        # Seed active vehicles for A and B (B15 requires registered vehicles)
+        for v_cid, v_pl in [(comp_a, "51B-OK1"), (comp_a, "51B-OK2"), (comp_b, "51B-OK3")]:
+            conn.execute(
+                text(
+                    "INSERT INTO vehicles (id, company_id, plate, seats, badge_no, badge_expires_on, status) "
+                    "VALUES (:id, :c, :p, 45, :bn, '2029-12-31', 'ACTIVE')"
+                ),
+                {"id": uuid.uuid4(), "c": v_cid, "p": v_pl, "bn": f"PH-{v_pl}"},
+            )
+
         # Create unassigned shifts to test contract date boundaries
         sa_a_early, sa_a_ok, sa_b_late = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
         for sid, cid, wd, pl in [

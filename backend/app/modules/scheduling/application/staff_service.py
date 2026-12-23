@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import calendar
+import json
 import uuid
 from datetime import date, datetime, timedelta, timezone
 from typing import Any
@@ -13,6 +14,7 @@ from app.core.config import get_settings
 from app.core.errors import ProblemException
 from app.core.rbac import not_found
 from app.core.security import DataScope
+from app.modules.scheduling.domain.payroll import count_trips_for_assignment
 from app.modules.scheduling.domain.staff_models import (
     CreateStaffAbsenceRequest,
     CreateStaffTicketRequest,
@@ -81,23 +83,14 @@ class StaffAppService:
                 )
 
     def _count_trips_for_assignment(self, sa: dict[str, Any]) -> int:
-        """Chuyến tính cho người có khung giờ ca CHỨA trips.started_at; không tính đôi khi đổi người."""
-        if sa["role"] != "CREW" or not sa.get("vehicle_plate"):
-            return 0
-        cnt = self.db.execute(
-            text(
-                """
-                SELECT COUNT(DISTINCT t.id)
-                FROM trips t
-                JOIN shifts sh ON sh.id = t.shift_id
-                WHERE sh.vehicle_plate = :plate
-                  AND t.started_at >= :start_at
-                  AND t.started_at < :end_at
-                """
-            ),
-            {"plate": sa["vehicle_plate"], "start_at": sa["start_at"], "end_at": sa["end_at"]},
-        ).scalar_one()
-        return int(cnt)
+        """Dùng chung hàm tính chuyến với Web Admin (staff-app.md)."""
+        return count_trips_for_assignment(
+            self.db,
+            role=sa["role"],
+            vehicle_plate=sa.get("vehicle_plate"),
+            start_at=sa["start_at"],
+            end_at=sa["end_at"],
+        )
 
     def list_shifts(self, scope: DataScope, week_start: date | None) -> dict[str, Any]:
         ws = week_start or (self._today_vn() - timedelta(days=self._today_vn().weekday()))
@@ -401,6 +394,35 @@ class StaffAppService:
                 "urgent": urgent,
             },
         )
+        # B14: thông báo cho Quản lý đơn vị vận tải khi có đơn xin nghỉ mới
+        if scope.company_id:
+            mgr_rows = self.db.execute(
+                text(
+                    """
+                    SELECT DISTINCT u.id
+                    FROM users u
+                    JOIN user_roles ur ON ur.user_id = u.id
+                    WHERE u.company_id = :cid AND u.status = 'ACTIVE' AND ur.role = 'MANAGER'
+                    """
+                ),
+                {"cid": scope.company_id},
+            ).all()
+            for (mgr_id,) in mgr_rows:
+                self.db.execute(
+                    text(
+                        """
+                        INSERT INTO notifications (id, user_id, kind, title, body, data)
+                        VALUES (:id, :u, 'ABSENCE_REQUESTED', :title, :body, CAST(:data AS jsonb))
+                        """
+                    ),
+                    {
+                        "id": uuid.uuid4(),
+                        "u": mgr_id,
+                        "title": "Có đơn xin nghỉ mới" + (" (Gấp)" if urgent else ""),
+                        "body": f"Nhân viên gửi đơn nghỉ {body.kind} từ {body.from_date:%d/%m} đến {body.to_date:%d/%m}.",
+                        "data": json.dumps({"absence_id": str(aid), "urgent": urgent, "audience": "ADMIN"}),
+                    },
+                )
         return {
             "id": str(aid),
             "from_date": body.from_date.isoformat(),

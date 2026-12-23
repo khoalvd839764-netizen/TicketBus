@@ -26,6 +26,7 @@ from app.modules.route_crowding.api.router import router as route_router
 from app.modules.scheduling.api.be09_router import router as be09_router
 from app.modules.scheduling.api.router import router as scheduling_router
 from app.modules.scheduling.api.staff_router import router as staff_router
+from app.modules.scheduling.application.be09_service import run_absence_expiry_job
 
 
 def create_app() -> FastAPI:
@@ -35,6 +36,7 @@ def create_app() -> FastAPI:
     # Đổi tên tuyến tới ngày hiệu lực và nhắc thay đổi tuyến, giá
     scheduler.register("change_jobs", 300, run_change_jobs)
     scheduler.register("company_jobs", 300, run_company_jobs)
+    scheduler.register("absence_expiry_jobs", 300, run_absence_expiry_job)
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
