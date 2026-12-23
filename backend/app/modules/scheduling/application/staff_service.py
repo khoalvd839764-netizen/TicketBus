@@ -14,7 +14,7 @@ from app.core.config import get_settings
 from app.core.errors import ProblemException
 from app.core.rbac import not_found
 from app.core.security import DataScope
-from app.modules.scheduling.domain.payroll import count_trips_for_assignment
+from app.modules.scheduling.application.payroll import count_trips_for_assignment
 from app.modules.scheduling.domain.staff_models import (
     CreateStaffAbsenceRequest,
     CreateStaffTicketRequest,

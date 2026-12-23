@@ -128,6 +128,20 @@ export interface ExitReaderScheduleItem {
   reader_enabled: boolean;
 }
 
+export interface ExitReaderTapRequest {
+  event_id: string;
+  method: "QR" | "NFC";
+  card_uid?: string | null;
+  qr_token?: string | null;
+  stop_seq: number;
+  scanned_at?: string | null;
+  lat?: number | null;
+  lng?: number | null;
+  device_seq?: number | null;
+  prev_hmac_hex?: string | null;
+  hmac_hex?: string | null;
+}
+
 export interface ExitReaderTapResponse {
   event_id: string;
   result: "GREEN" | "YELLOW" | "GRAY";
@@ -137,4 +151,25 @@ export interface ExitReaderTapResponse {
   stop_seq?: number | null;
   stops_traveled?: number | null;
   refund_amount?: number;
+}
+
+export interface DeviceChallengeResponse {
+  challenge_id: string;
+  nonce: string;
+  expires_in: number;
+}
+
+export interface CounterLoginRequest {
+  username: string;
+  password: string;
+  public_key: string;
+  challenge_id: string;
+  signature: string;
+  device_name?: string;
+}
+
+export interface ExitReaderAuthRequest {
+  public_key: string;
+  challenge_id: string;
+  signature: string;
 }

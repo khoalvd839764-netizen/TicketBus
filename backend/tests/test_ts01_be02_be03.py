@@ -418,6 +418,17 @@ def test_be03_full_shift_scan_and_force_close():
     hdr_mgr_a = {"Authorization": f"Bearer {tok_mgr_a}"}
     hdr_mgr_b = {"Authorization": f"Bearer {tok_mgr_b}"}
 
+    # Đảm bảo xe đã đăng ký trong bảng vehicles (B15)
+    with get_app_engine().begin() as conn:
+        for _pl in ("51B-999.01", "51B-999.02"):
+            conn.execute(
+                text(
+                    "INSERT INTO vehicles (id, company_id, plate, seats, badge_no, badge_expires_on, status) "
+                    "VALUES (:id, :c, :p, 45, :bn, '2029-12-31', 'ACTIVE') ON CONFLICT (plate) DO NOTHING"
+                ),
+                {"id": uuid.uuid4(), "c": comp_a, "p": _pl, "bn": f"PH-{_pl}"},
+            )
+
     # Schedule assignment via AD2 API
     now = datetime.now(timezone.utc)
     start_at = (now - timedelta(minutes=30)).isoformat()

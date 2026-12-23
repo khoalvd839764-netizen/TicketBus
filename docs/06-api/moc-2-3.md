@@ -227,25 +227,26 @@ Mọi endpoint nghiệp vụ quầy (trừ `auth/login`, `shifts/open`, `reports
 
 | Phương thức | Đường dẫn | Vai trò | Màn dùng | Mã lỗi |
 | --- | --- | --- | --- | --- |
-| POST | `/api/v1/counter/auth/login` | `CASHIER` (máy `COUNTER` `ACTIVE`) | U1, U2, U7, U8 | `INVALID_CREDENTIALS`, `DEVICE_NOT_ACTIVE`, `CLIENT_ROLE_MISMATCH`, `COMPANY_NOT_ACTIVE` |
+| POST | `/api/v1/counter/devices/challenge` | Công khai (khóa công khai máy `COUNTER`) | U1 | `VALIDATION_ERROR` |
+| POST | `/api/v1/counter/auth/login` | `CASHIER` (chữ ký ECDSA trên nonce từ `/counter/devices/challenge`; máy mới tạo `PENDING` kèm mã ghép, không trả token) | U1, U2, U7, U8 | `INVALID_CREDENTIALS`, `DEVICE_PROOF_INVALID`, `DEVICE_NOT_ACTIVE`, `CLIENT_ROLE_MISMATCH`, `COMPANY_NOT_ACTIVE` |
 | GET | `/api/v1/counter/shifts/current` | `CASHIER` | U3, U4, W1 | — |
-| POST | `/api/v1/counter/shifts/open` | `CASHIER` | U3 | `SHIFT_ALREADY_OPEN`, `DEVICE_NOT_ACTIVE`, `COMPANY_NOT_ACTIVE`, `VALIDATION_ERROR` |
+| POST | `/api/v1/counter/shifts/open` | `CASHIER` (phải có phân ca hôm nay `PUBLISHED`/`DRAFT`) | U3 | `NO_ASSIGNMENT_TODAY`, `SHIFT_ALREADY_OPEN`, `DEVICE_NOT_ACTIVE`, `COMPANY_NOT_ACTIVE`, `VALIDATION_ERROR` |
 | POST | `/api/v1/counter/shifts/{id}/close` | `CASHIER` | U5, U6 | `NOT_FOUND`, `SHIFT_NOT_OPEN`, `FORBIDDEN` |
 | GET | `/api/v1/counter/shifts/pending-handover` | `CASHIER` | X1 | — |
 | POST | `/api/v1/counter/shifts/{id}/receive-cash` | `CASHIER` | X2, X3 | `NOT_FOUND`, `SHIFT_NOT_CLOSED`, `SELF_RECEIVE_FORBIDDEN`, `SHIFT_NOT_OPEN` |
-| POST | `/api/v1/counter/customers/otp/request` | `CASHIER` | V1, W2, W3 | `SELF_ACTION_FORBIDDEN`, `VALIDATION_ERROR` |
-| POST | `/api/v1/counter/customers/otp/verify` | `CASHIER` | V1, W2, W3 | `INVALID_OTP`, `OTP_EXPIRED` |
+| POST | `/api/v1/counter/customers/otp/request` | `CASHIER` | V1, W2, W3 | `SELF_ACTION_FORBIDDEN`, `OTP_RATE_LIMITED`, `VALIDATION_ERROR` |
+| POST | `/api/v1/counter/customers/otp/verify` | `CASHIER` | V1, W2, W3 | `INVALID_OTP`, `OTP_EXPIRED`, `OTP_MAX_ATTEMPTS` |
 | POST | `/api/v1/counter/customers/lookup` | `CASHIER` | V4, V5, V6, V7 | `REASON_REQUIRED`, `SELF_ACTION_FORBIDDEN`, `OTP_REQUIRED`, `NOT_FOUND` |
 | POST | `/api/v1/counter/wallet/topup-suggestions` | `CASHIER` | V2 | `NOT_FOUND`, `SELF_ACTION_FORBIDDEN` |
 | POST | `/api/v1/counter/wallet/cash-topup` | `CASHIER` | V2, V3 | `IDEMPOTENCY_KEY_REQUIRED`, `MINIMUM_AMOUNT`, `SELF_ACTION_FORBIDDEN`, `NOT_FOUND` |
-| POST | `/api/v1/counter/cards/issue` | `CASHIER` | W1, W2 | `IDEMPOTENCY_KEY_REQUIRED`, `CARD_UID_EXISTS`, `SELF_ACTION_FORBIDDEN`, `OTP_REQUIRED` |
+| POST | `/api/v1/counter/cards/issue` | `CASHIER` (tiền cọc lấy từ `fare_policies.CARD_DEPOSIT`; nạp kèm dùng chung `cash-topup`, `MIN_TOPUP`, trừ nợ trước) | W1, W2 | `IDEMPOTENCY_KEY_REQUIRED`, `CARD_UID_EXISTS`, `MINIMUM_AMOUNT`, `SELF_ACTION_FORBIDDEN`, `OTP_REQUIRED` |
 | POST | `/api/v1/counter/cards/{id}/report-lost` | `CASHIER` | W3 | `NOT_FOUND`, `OTP_REQUIRED`, `CARD_NOT_ACTIVE`, `SELF_ACTION_FORBIDDEN` |
-| POST | `/api/v1/counter/cards/{id}/reissue` | `CASHIER` | W3 | `IDEMPOTENCY_KEY_REQUIRED`, `CARD_UID_EXISTS`, `NOT_FOUND`, `SELF_ACTION_FORBIDDEN` |
+| POST | `/api/v1/counter/cards/{id}/reissue` | `CASHIER` (bắt buộc OTP `REPORT_LOST`, thẻ cũ `LOCKED`, mỗi thẻ mất làm lại 1 lần) | W3 | `IDEMPOTENCY_KEY_REQUIRED`, `OTP_REQUIRED`, `CARD_NOT_LOCKED`, `CARD_ALREADY_REISSUED`, `CARD_UID_EXISTS`, `NOT_FOUND`, `SELF_ACTION_FORBIDDEN` |
 | POST | `/api/v1/counter/cards/{id}/replace` | `CASHIER` | W4 | `IDEMPOTENCY_KEY_REQUIRED`, `CARD_UID_EXISTS`, `OTP_REQUIRED`, `REASON_REQUIRED`, `SELF_ACTION_FORBIDDEN` |
 | POST | `/api/v1/counter/cards/{id}/return` | `CASHIER` | W5 | `IDEMPOTENCY_KEY_REQUIRED`, `CONSENT_REQUIRED`, `MANAGED_CARD_RETURN_FORBIDDEN`, `INSUFFICIENT_SHIFT_CASH`, `CARD_NOT_ACTIVE`, `SELF_ACTION_FORBIDDEN` |
-| POST | `/api/v1/counter/concession-applications` | `CASHIER` | V6 | `SELF_ACTION_FORBIDDEN`, `NOT_FOUND`, `VALIDATION_ERROR` |
-| POST | `/api/v1/counter/elderly/verify-cccd` | `CASHIER` | W1, V6 | `SELF_ACTION_FORBIDDEN`, `NOT_FOUND`, `AGE_NOT_ELIGIBLE` |
-| POST | `/api/v1/counter/complaints` | `CASHIER` | V7 | `SELF_ACTION_FORBIDDEN`, `NOT_FOUND`, `VALIDATION_ERROR` |
+| POST | `/api/v1/counter/concession-applications` | `CASHIER` (gọi lại BE13 `submit_application`) | V6 | `SELF_ACTION_FORBIDDEN`, `NOT_FOUND`, `APPLICATION_PENDING`, `VALIDATION_ERROR` |
+| POST | `/api/v1/counter/elderly/verify-cccd` | `CASHIER` (băm HMAC `cccd_hash_key`, kiểm `ELDERLY_MIN_AGE`, chặn trùng CCCD) | W1, V6 | `SELF_ACTION_FORBIDDEN`, `NOT_FOUND`, `CCCD_ALREADY_USED`, `AGE_NOT_ELIGIBLE` |
+| POST | `/api/v1/counter/complaints` | `CASHIER` (kiểm lượt thuộc khách, 30 ngày, không trùng khiếu nại đang mở) | V7 | `SELF_ACTION_FORBIDDEN`, `NOT_FOUND`, `VALIDATION_ERROR` |
 | GET | `/api/v1/admin/reports/counter-collections` | `ADMIN`, `MANAGER:CENTER`, `MANAGER:COMPANY` | AA11, AC11, AE10 | — |
 
 Quy tắc App Quầy:
@@ -261,18 +262,19 @@ Token đầu đọc có `client = exit_reader` (chỉ gắn với máy, không c
 
 | Phương thức | Đường dẫn | Vai trò | Màn dùng | Mã lỗi |
 | --- | --- | --- | --- | --- |
-| PUT | `/api/v1/admin/devices/{device_id}/assign-vehicle` | `IT` (cùng đơn vị) | AF5 | `NOT_FOUND`, `VEHICLE_HAS_EXIT_READER`, `INVALID_DEVICE_KIND` |
-| POST | `/api/v1/pos/exit-reader/auth` | Máy `EXIT_READER` `ACTIVE` (chữ ký ECDSA) | P1 | `DEVICE_PROOF_INVALID`, `DEVICE_NOT_ACTIVE` |
+| PUT | `/api/v1/admin/devices/{device_id}/assign-vehicle` | `IT` (cùng đơn vị; xe phải tồn tại và `ACTIVE`) | AF5 | `NOT_FOUND`, `VEHICLE_NOT_FOUND`, `VEHICLE_INACTIVE`, `VEHICLE_HAS_EXIT_READER`, `INVALID_DEVICE_KIND` |
+| POST | `/api/v1/pos/exit-reader/challenge` | Công khai (khóa công khai máy `EXIT_READER`) | P1 | `VALIDATION_ERROR` |
+| POST | `/api/v1/pos/exit-reader/auth` | Máy `EXIT_READER` `ACTIVE` (chữ ký ECDSA trên nonce từ `/exit-reader/challenge`) | P1 | `DEVICE_PROOF_INVALID`, `DEVICE_NOT_ACTIVE` |
 | GET | `/api/v1/pos/exit-reader/schedule` | Token `exit_reader` | P1, P2, P6 | `FORBIDDEN` |
-| POST | `/api/v1/pos/exit-reader/tap` | Token `exit_reader` | P2–P5, Q1–Q4 | `FORBIDDEN` |
-| POST | `/api/v1/pos/exit-reader/sync` | Token `exit_reader` | Q5 | `FORBIDDEN` |
+| POST | `/api/v1/pos/exit-reader/tap` | Token `exit_reader` (không nhận `user_id` từ client; kiểm chữ ký QR hoặc tra `card_uid`) | P2–P5, Q1–Q4 | `FORBIDDEN` |
+| POST | `/api/v1/pos/exit-reader/sync` | Token `exit_reader` (kiểm `device_seq` và chuỗi `prev_hmac_hex`/`hmac_hex` khi máy có `hmac_key_enc`) | Q5 | `FORBIDDEN`, `MISSING_HMAC_CHAIN`, `HMAC_CHAIN_BROKEN`, `HMAC_INVALID` |
 | POST | `/api/v1/pos/exit-reader/positions` | Token `exit_reader` | P2 | `FORBIDDEN` |
 
 Quy tắc đầu đọc:
-- `tap` và `sync` **không bao giờ trả Đỏ** (`GREEN` hoặc `YELLOW` hoặc `GRAY`/không tìm thấy lượt lên).
+- `tap` và `sync` **không bao giờ trả Đỏ** (`GREEN` hoặc `YELLOW` hoặc `GRAY`/không tìm thấy lượt lên hoặc tuyến không bật `READER` / đồng giá).
 - Ghép lượt lên cùng `vehicle_plate` (bỏ điều kiện biển số nếu chuyến đó `incident = true`).
 - Tính lại tiền hoàn dùng lại `FareWalletService.recalculate_week_scans_in_tx` và view `v_ride_fares`, không viết đường tính tiền thứ hai.
-- Lượt xuống về trước lượt lên: lưu `scan_logs` `tap = OFF`, `matched_on_id = NULL`, `mode = PENDING`; khi lượt lên đồng bộ về sẽ tự ghép và hoàn chênh đúng một lần.
+- Lượt xuống về trước lượt lên: lưu `scan_logs` `tap = OFF`, `matched_on_id = NULL`, `mode = PENDING`; khi lượt lên đồng bộ về (online hoặc offline POS) sẽ tự ghép trong cùng giao dịch và hoàn chênh đúng một lần. Quẹt lại cho cùng lượt lên (kể cả sau 10 phút) trả `YELLOW`, không hoàn thêm.
 - Đã hoàn qua `APP_GPS` rồi đầu đọc cùng xe ghi nhận xuống ở trạm xa hơn: `matched_on_id` chuyển sang lượt đầu đọc (ưu tiên hơn app), tính lại qua `recalculate_week_scans_in_tx` và thu lại phần chênh thừa (`FARE_ADJUST_CHARGE`).
 
 ### App Nhân viên (`mobile/staff`, `BE12`, `FE12`)

@@ -23,6 +23,17 @@ def _open_crew_pos_shift(client: TestClient, *, company_id: uuid.UUID, route_id:
     it_headers = {"Authorization": f"Bearer {H._login_admin(client, it_user)}"}
     mgr_headers = {"Authorization": f"Bearer {H._login_admin(client, mgr_user)}"}
 
+    # Đảm bảo xe đã đăng ký trong bảng vehicles (B15)
+    with get_app_engine().begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO vehicles (id, company_id, plate, seats, badge_no, badge_expires_on, status) "
+                "VALUES (:id, :c, :p, 45, :bn, '2029-12-31', 'ACTIVE') "
+                "ON CONFLICT (plate) DO UPDATE SET company_id = EXCLUDED.company_id, status = 'ACTIVE', badge_expires_on = '2029-12-31'"
+            ),
+            {"id": uuid.uuid4(), "c": company_id, "p": plate, "bn": f"PH-{plate}"},
+        )
+
     # Tạo phân ca hôm nay
     now = datetime.now(timezone.utc)
     r_asg = client.post(

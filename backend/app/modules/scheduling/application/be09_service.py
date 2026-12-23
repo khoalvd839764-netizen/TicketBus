@@ -1380,7 +1380,7 @@ class Be09Service:
             params["cid"] = cid
 
         # B13: dùng chung hàm count_trips_for_assignment với App Nhân viên ([start_at, end_at), tài xế không giữ POS vẫn tính)
-        from app.modules.scheduling.domain.payroll import count_trips_for_assignment
+        from app.modules.scheduling.application.payroll import count_trips_for_assignment
 
         rows = self.db.execute(
             text(

@@ -43,6 +43,12 @@ class Pos:
         s.crew_id,s.crew,_=H._create_user(role="CREW",company_id=s.comp)
         s.hm={"Authorization":"Bearer "+H._login_admin(client,s.mgr)}
         s.plate=plate or "51B-"+uuid.uuid4().hex[:6]
+        q(
+            "INSERT INTO vehicles (id, company_id, plate, seats, badge_no, badge_expires_on, status) "
+            "VALUES (:id, :c, :p, 45, :bn, '2029-12-31', 'ACTIVE') "
+            "ON CONFLICT (plate) DO UPDATE SET company_id = EXCLUDED.company_id, status = 'ACTIVE', badge_expires_on = '2029-12-31'",
+            id=uuid.uuid4(), c=s.comp, p=s.plate, bn=f"PH-{s.plate}",
+        )
         s.asg=s.assign().json()["id"]
         s.login()
         s.seq=0; s.prev=None; s.trip=str(uuid.uuid4())
