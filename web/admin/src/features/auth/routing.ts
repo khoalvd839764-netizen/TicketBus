@@ -18,6 +18,8 @@ export function canAccessPath(role: PrimaryRole, pathname: string): boolean {
 }
 
 export type PageName =
+  | "admin-dashboard"
+  | "admin-reports"
   | "admin-users"
   | "admin-user-form"
   | "admin-sessions"
@@ -29,6 +31,7 @@ export type PageName =
   | "it-device-approve"
   | "it-device-revoke"
   | "it-sessions"
+  | "company-dashboard"
   | "company-schedule"
   | "company-staff"
   | "company-staff-detail"
@@ -36,6 +39,16 @@ export type PageName =
   | "company-devices"
   | "company-device-approve"
   | "company-device-revoke"
+  | "company-shifts"
+  | "company-shift-receive"
+  | "company-shift-force-close"
+  | "company-reports"
+  | "center-dashboard"
+  | "center-blocked"
+  | "center-card-detail"
+  | "center-review-flags"
+  | "center-review-flag-detail"
+  | "center-reports"
   | "center-staff"
   | "center-devices";
 
@@ -48,6 +61,8 @@ export type Route =
 /** `:id` là một đoạn bất kỳ; dòng đứng trước được thử trước. */
 const PAGES: Record<PrimaryRole, Array<[string, PageName]>> = {
   ADMIN: [
+    ["/admin/dashboard", "admin-dashboard"],
+    ["/admin/reports", "admin-reports"],
     ["/admin/users", "admin-users"],
     ["/admin/users/new", "admin-user-form"],
     ["/admin/users/:id", "admin-user-form"],
@@ -65,6 +80,7 @@ const PAGES: Record<PrimaryRole, Array<[string, PageName]>> = {
     ["/it/sessions", "it-sessions"],
   ],
   MANAGER_COMPANY: [
+    ["/company/dashboard", "company-dashboard"],
     ["/company/schedule", "company-schedule"],
     ["/company/staff", "company-staff"],
     ["/company/staff/:id/lock", "company-staff-lock"],
@@ -72,8 +88,18 @@ const PAGES: Record<PrimaryRole, Array<[string, PageName]>> = {
     ["/company/devices", "company-devices"],
     ["/company/devices/:id/approve", "company-device-approve"],
     ["/company/devices/:id/revoke", "company-device-revoke"],
+    ["/company/shifts", "company-shifts"],
+    ["/company/shifts/force-close", "company-shift-force-close"],
+    ["/company/shifts/:id/receive-cash", "company-shift-receive"],
+    ["/company/reports", "company-reports"],
   ],
   MANAGER_CENTER: [
+    ["/center/dashboard", "center-dashboard"],
+    ["/center/blocked", "center-blocked"],
+    ["/center/cards/:id", "center-card-detail"],
+    ["/center/review-flags", "center-review-flags"],
+    ["/center/review-flags/:id", "center-review-flag-detail"],
+    ["/center/reports", "center-reports"],
     ["/center/staff", "center-staff"],
     ["/center/devices", "center-devices"],
   ],

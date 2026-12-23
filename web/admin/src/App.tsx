@@ -6,17 +6,26 @@ import { resolveRoute, type PageName } from "./features/auth/routing";
 import { AdminSessionsPage } from "./pages/AdminSessionsPage";
 import { AdminUserFormPage } from "./pages/AdminUserFormPage";
 import { AdminUsersPage } from "./pages/AdminUsersPage";
+import { BlockedItemsPage } from "./pages/BlockedItemsPage";
+import { CardDetailPage } from "./pages/CardDetailPage";
 import { CompanyStaffDetailPage } from "./pages/CompanyStaffDetailPage";
+import { DashboardPage } from "./pages/DashboardPage";
 import { DeviceApprovePage } from "./pages/DeviceApprovePage";
 import { DeviceBatchApprovePage } from "./pages/DeviceBatchApprovePage";
 import { DeviceRevokePage } from "./pages/DeviceRevokePage";
 import { DevicesPage } from "./pages/DevicesPage";
 import { EmergencyLockUserPage } from "./pages/EmergencyLockUserPage";
+import { ForceCloseShiftPage } from "./pages/ForceCloseShiftPage";
 import { ForgotPasswordPage } from "./pages/ForgotPasswordPage";
 import { ItSessionsPage } from "./pages/ItSessionsPage";
 import { LoginPage } from "./pages/LoginPage";
 import { ForbiddenPage, NotFoundPage } from "./pages/MissingPages";
+import { ReceiveCashPage } from "./pages/ReceiveCashPage";
+import { ReportsPage } from "./pages/ReportsPage";
+import { ReviewFlagDetailPage } from "./pages/ReviewFlagDetailPage";
+import { ReviewFlagsPage } from "./pages/ReviewFlagsPage";
 import { SessionConfirmPage } from "./pages/SessionConfirmPage";
+import { ShiftReconciliationPage } from "./pages/ShiftReconciliationPage";
 import { StaffFormPage } from "./pages/StaffFormPage";
 import { StaffListPage } from "./pages/StaffListPage";
 import { StaffOffboardPage } from "./pages/StaffOffboardPage";
@@ -26,6 +35,8 @@ import { WrongCompanyPage } from "./pages/WrongCompanyPage";
 type Navigate = (path: string) => void;
 
 const PAGES: Record<PageName, (id: string, go: Navigate) => React.ReactElement> = {
+  "admin-dashboard": () => <DashboardPage mode="admin" />,
+  "admin-reports": () => <ReportsPage mode="admin" />,
   "admin-users": (_, go) => <AdminUsersPage onNavigate={go} />,
   "admin-user-form": (id, go) => <AdminUserFormPage userId={id || null} onNavigate={go} />,
   "admin-sessions": (_, go) => <AdminSessionsPage onNavigate={go} />,
@@ -37,6 +48,7 @@ const PAGES: Record<PageName, (id: string, go: Navigate) => React.ReactElement> 
   "it-device-approve": (id, go) => <DeviceApprovePage deviceId={id} mode="it" onNavigate={go} />,
   "it-device-revoke": (id, go) => <DeviceRevokePage deviceId={id} mode="it" onNavigate={go} />,
   "it-sessions": (_, go) => <ItSessionsPage onNavigate={go} />,
+  "company-dashboard": () => <DashboardPage mode="company" />,
   "company-schedule": () => <WeeklySchedulePage />,
   "company-staff": (_, go) => <StaffListPage mode="company" onNavigate={go} />,
   "company-staff-detail": (id, go) => <CompanyStaffDetailPage userId={id} onNavigate={go} />,
@@ -48,6 +60,16 @@ const PAGES: Record<PageName, (id: string, go: Navigate) => React.ReactElement> 
   "company-device-revoke": (id, go) => (
     <DeviceRevokePage deviceId={id} mode="company" onNavigate={go} />
   ),
+  "company-shifts": (_, go) => <ShiftReconciliationPage onNavigate={go} />,
+  "company-shift-receive": (id, go) => <ReceiveCashPage shiftId={id} onNavigate={go} />,
+  "company-shift-force-close": (_, go) => <ForceCloseShiftPage onNavigate={go} />,
+  "company-reports": () => <ReportsPage mode="company" />,
+  "center-dashboard": () => <DashboardPage mode="center" />,
+  "center-blocked": (_, go) => <BlockedItemsPage onNavigate={go} />,
+  "center-card-detail": (id) => <CardDetailPage cardId={id} />,
+  "center-review-flags": (_, go) => <ReviewFlagsPage onNavigate={go} />,
+  "center-review-flag-detail": (id, go) => <ReviewFlagDetailPage flagId={id} onNavigate={go} />,
+  "center-reports": () => <ReportsPage mode="center" />,
   "center-staff": (_, go) => <StaffListPage mode="center" onNavigate={go} />,
   "center-devices": (_, go) => <DevicesPage mode="center" onNavigate={go} />,
 };

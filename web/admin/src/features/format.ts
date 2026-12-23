@@ -72,3 +72,101 @@ export function formatShortDate(dateStr: string): string {
   const [, m, d] = dateStr.split("-");
   return `${d}/${m}`;
 }
+
+export function formatMoney(amount: number | null | undefined): string {
+  if (amount == null || Number.isNaN(amount)) return "—";
+  return `${Math.round(amount).toLocaleString("vi-VN")}đ`;
+}
+
+export function formatSignedMoney(amount: number | null | undefined): string {
+  if (amount == null || Number.isNaN(amount)) return "—";
+  const rounded = Math.round(amount);
+  const sign = rounded > 0 ? "+" : "";
+  return `${sign}${rounded.toLocaleString("vi-VN")}đ`;
+}
+
+export function formatNumber(value: number | null | undefined): string {
+  if (value == null || Number.isNaN(value)) return "—";
+  return Math.round(value).toLocaleString("vi-VN");
+}
+
+export function formatPercent(ratio: number | null | undefined): string {
+  if (ratio == null || Number.isNaN(ratio)) return "—";
+  return `${(ratio * 100).toLocaleString("vi-VN", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%`;
+}
+
+export function formatVnDate(dateStr: string | null | undefined): string {
+  if (!dateStr) return "—";
+  const [y, m, d] = dateStr.slice(0, 10).split("-");
+  return d && m && y ? `${d}/${m}/${y}` : dateStr;
+}
+
+export function todayIsoLocal(): string {
+  return isoDay(new Date());
+}
+
+export const MAX_CASH = 1_000_000_000;
+
+/** Chỉ nhận chữ số, hoặc nhóm đúng nghìn bằng cùng một dấu chấm/khoảng trắng, có thể kèm "đ". */
+export function parseMoneyInput(text: string): number | null {
+  const raw = text
+    .replace(/\u00a0/g, " ")
+    .trim()
+    .replace(/\s*đ$/, "");
+  if (!/^(\d+|[1-9]\d{0,2}([. ])\d{3}(\2\d{3})*)$/.test(raw)) return null;
+  const value = Number(raw.replace(/[. ]/g, ""));
+  return value <= MAX_CASH ? value : null;
+}
+
+/** Từ một tỷ trở lên ghi gọn "7,94 tỷ đồng". */
+export function formatBigMoney(amount: number): string {
+  if (Math.abs(amount) < 1_000_000_000) return formatMoney(amount);
+  return `${(amount / 1_000_000_000).toLocaleString("vi-VN", { maximumFractionDigits: 2 })} tỷ đồng`;
+}
+
+const WEEKDAYS = ["Chủ Nhật", "thứ Hai", "thứ Ba", "thứ Tư", "thứ Năm", "thứ Sáu", "thứ Bảy"];
+
+/** Tên thứ của ngày YYYY-MM-DD, viết thường để ghép giữa câu. */
+export function weekdayName(dateStr: string): string {
+  const [y, m, d] = dateStr.slice(0, 10).split("-").map(Number);
+  return WEEKDAYS[new Date(y, m - 1, d).getDay()];
+}
+
+/** "Thứ Tư, 23/12/2026" */
+export function formatWeekdayDate(dateStr: string): string {
+  const day = weekdayName(dateStr);
+  return `${day.charAt(0).toLocaleUpperCase("vi")}${day.slice(1)}, ${formatVnDate(dateStr)}`;
+}
+
+function dayMonth(d: Date): string {
+  return `${two(d.getDate())}/${two(d.getMonth() + 1)}`;
+}
+
+/** "20/12, 18:10" */
+export function formatDayTime(iso: string | null | undefined): string {
+  const d = parse(iso);
+  return d ? `${dayMonth(d)}, ${formatTime(iso)}` : "—";
+}
+
+/** "21/12 lúc 21:10" */
+export function formatDayAt(iso: string | null | undefined): string {
+  const d = parse(iso);
+  return d ? `${dayMonth(d)} lúc ${formatTime(iso)}` : "—";
+}
+
+/** Trong ngày chỉ ghi giờ, khác ngày ghi thêm ngày. */
+export function formatClock(iso: string | null | undefined, now = new Date()): string {
+  const d = parse(iso);
+  if (!d) return "—";
+  return isoDay(d) === isoDay(now) ? formatTime(iso) : formatDayTime(iso);
+}
+
+/** Đã chờ bao lâu kể từ `iso`: phút, giờ, quá hai ngày thì tính ngày. */
+export function formatWaited(iso: string | null | undefined, now = new Date()): string {
+  const d = parse(iso);
+  if (!d) return "—";
+  const minutes = Math.max(0, Math.floor((now.getTime() - d.getTime()) / 60000));
+  if (minutes < 60) return `${minutes} phút`;
+  const hours = Math.floor(minutes / 60);
+  return hours < 48 ? `${hours} giờ` : `${Math.floor(hours / 24)} ngày`;
+}

@@ -14,21 +14,29 @@ export function DataTable<T extends { id: string }>({
   rows,
   rowClassName,
   caption,
+  onRowClick,
+  className = "",
+  base = 1120,
 }: {
   columns: Column<T>[];
   rows: T[];
   rowClassName?: (row: T) => string;
   caption: string;
+  /** Bấm cả hàng; bàn phím dùng nút đặt trong hàng. */
+  onRowClick?: (row: T) => void;
+  className?: string;
+  /** Tổng bề rộng mà `width` của các cột quy chiếu. */
+  base?: number;
 }) {
   return (
     <div className="tb-table-wrap">
-      <table className="tb-table">
+      <table className={`tb-table ${className}`}>
         <caption className="tb-sr-only">{caption}</caption>
         <colgroup>
           {columns.map((col) => (
             <col
               key={col.key}
-              style={col.width ? { width: `${(col.width / 1120) * 100}%` } : undefined}
+              style={col.width ? { width: `${(col.width / base) * 100}%` } : undefined}
             />
           ))}
         </colgroup>
@@ -47,7 +55,11 @@ export function DataTable<T extends { id: string }>({
         </thead>
         <tbody>
           {rows.map((row) => (
-            <tr key={row.id} className={rowClassName?.(row)}>
+            <tr
+              key={row.id}
+              className={rowClassName?.(row)}
+              onClick={onRowClick ? () => onRowClick(row) : undefined}
+            >
               {columns.map((col) => (
                 <td key={col.key} className={col.align === "right" ? "tb-right" : undefined}>
                   {col.render(row)}

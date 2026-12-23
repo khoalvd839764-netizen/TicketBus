@@ -30,9 +30,11 @@ export function getRoleMeta(role: PrimaryRole, companyName: string | null): Role
         theme: "admin",
         roleTitle: "Admin",
         scopeLabel: "Toàn hệ thống",
-        defaultPath: "/admin/users",
+        defaultPath: "/admin/dashboard",
         sessionGroupLabel: "Tài khoản cấp quản lý",
         navItems: [
+          { path: "/admin/dashboard", label: "Tổng quan", icon: "chart" },
+          { path: "/admin/reports", label: "Báo cáo", icon: "doc" },
           {
             path: "/admin/users",
             label: "Tài khoản quản lý",
@@ -46,9 +48,13 @@ export function getRoleMeta(role: PrimaryRole, companyName: string | null): Role
         theme: "center",
         roleTitle: "Quản lý Trung tâm",
         scopeLabel: "Toàn hệ thống",
-        defaultPath: "/center/staff",
+        defaultPath: "/center/dashboard",
         sessionGroupLabel: "Mọi đơn vị, chỉ xem",
         navItems: [
+          { path: "/center/dashboard", label: "Tổng quan", icon: "chart" },
+          { path: "/center/blocked", label: "Thẻ, chặn, nợ", icon: "nfc", also: ["/center/cards"] },
+          { path: "/center/review-flags", label: "Lượt nghi vấn", icon: "shield" },
+          { path: "/center/reports", label: "Báo cáo", icon: "doc" },
           { path: "/center/staff", label: "Nhân viên", icon: "users", group: "readonly" },
           { path: "/center/devices", label: "Thiết bị", icon: "phone", group: "readonly" },
         ],
@@ -58,12 +64,15 @@ export function getRoleMeta(role: PrimaryRole, companyName: string | null): Role
         theme: "light",
         roleTitle: "Quản lý đơn vị",
         scopeLabel: company,
-        defaultPath: "/company/staff",
+        defaultPath: "/company/dashboard",
         sessionGroupLabel: "Nhân viên trong đơn vị",
         navItems: [
+          { path: "/company/dashboard", label: "Tổng quan", icon: "chart" },
           { path: "/company/schedule", label: "Phân ca tuần", icon: "cal" },
           { path: "/company/staff", label: "Nhân viên", icon: "users" },
           { path: "/company/devices", label: "Thiết bị", icon: "phone" },
+          { path: "/company/shifts", label: "Đối soát ca", icon: "money" },
+          { path: "/company/reports", label: "Báo cáo", icon: "chart" },
         ],
       };
     case "IT":

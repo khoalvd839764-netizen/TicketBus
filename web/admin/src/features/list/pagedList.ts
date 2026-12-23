@@ -11,6 +11,8 @@ export interface ListState<T, R extends PageResult<T> = PageResult<T>> {
   loading: boolean;
   loadingMore: boolean;
   error: unknown;
+  /** Hàm tải đã sinh ra danh sách này. */
+  source?: unknown;
 }
 
 export const emptyList = <T, R extends PageResult<T>>(): ListState<T, R> => ({
@@ -41,7 +43,9 @@ export function createPagedList<T, R extends PageResult<T>>(
     if (next) fetchPage = next;
     if (!fetchPage) return;
     const mine = ++turn;
-    set({ loading: true, loadingMore: false, error: null });
+    // Bộ lọc mới: bỏ dòng cũ ngay để không vẽ dữ liệu cũ bằng cột mới.
+    const fresh = state.source !== fetchPage ? { items: [] as T[], nextCursor: null } : {};
+    set({ ...fresh, source: fetchPage, loading: true, loadingMore: false, error: null });
     try {
       const res = await fetchPage(undefined);
       if (mine === turn)
@@ -78,4 +82,32 @@ export function createPagedList<T, R extends PageResult<T>>(
 export function debounce(fn: () => void, ms: number): () => void {
   const timer = setTimeout(fn, ms);
   return () => clearTimeout(timer);
+}
+
+/** Lật trang đến khi thấy dòng khớp hoặc hết danh sách. */
+export async function findInPages<T>(
+  fetchPage: (cursor: string | undefined) => Promise<PageResult<T>>,
+  match: (item: T) => boolean,
+): Promise<T | null> {
+  let cursor: string | undefined;
+  do {
+    const page = await fetchPage(cursor);
+    const found = page.items.find(match);
+    if (found !== undefined) return found;
+    cursor = page.next_cursor ?? undefined;
+  } while (cursor);
+  return null;
+}
+
+export async function fetchAllPages<T>(
+  fetchPage: (cursor: string | undefined) => Promise<PageResult<T>>,
+): Promise<T[]> {
+  const all: T[] = [];
+  let cursor: string | undefined;
+  do {
+    const page = await fetchPage(cursor);
+    all.push(...page.items);
+    cursor = page.next_cursor ?? undefined;
+  } while (cursor);
+  return all;
 }

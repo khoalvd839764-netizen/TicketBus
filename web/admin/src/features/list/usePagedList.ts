@@ -16,7 +16,12 @@ export function usePagedList<T, R extends PageResult<T> = PageResult<T>>(
   }, [list, fetchPage]);
 
   const reload = useCallback(() => list.reload(), [list]);
-  return { ...state, reload, loadMore: list.loadMore };
+  // Ngay ở lần vẽ đổi bộ lọc (trước effect) cũng không trả dòng của bộ lọc trước.
+  const view =
+    state.source === fetchPage
+      ? state
+      : { ...state, items: [] as T[], nextCursor: null, error: null, loading: true };
+  return { ...view, reload, loadMore: list.loadMore };
 }
 
 export function useDebounced<T>(value: T, ms = SEARCH_DELAY_MS): T {

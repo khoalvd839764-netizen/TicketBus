@@ -1,22 +1,20 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { loadingResource, viewResource, type ResourceState } from "./resourceState";
 
 /** Tải một bản ghi; tải lại sau thao tác thì giữ nguyên màn, kết quả cũ về muộn bị bỏ. */
 export function useResource<T>(fetcher: () => Promise<T>) {
-  const [data, setData] = useState<T | null>(null);
-  const [error, setError] = useState<unknown>(null);
-  const [loading, setLoading] = useState(true);
+  const [state, setState] = useState<ResourceState<T>>(() => loadingResource<T>(fetcher));
   const turn = useRef(0);
 
   const reload = useCallback(async () => {
     const mine = ++turn.current;
-    setError(null);
+    setState((s) => ({ ...viewResource(s, fetcher), error: null }));
     try {
-      const res = await fetcher();
-      if (mine === turn.current) setData(res);
-    } catch (err) {
-      if (mine === turn.current) setError(err);
-    } finally {
-      if (mine === turn.current) setLoading(false);
+      const data = await fetcher();
+      if (mine === turn.current) setState({ source: fetcher, data, error: null, loading: false });
+    } catch (error) {
+      if (mine === turn.current)
+        setState((s) => ({ ...viewResource(s, fetcher), error, loading: false }));
     }
   }, [fetcher]);
 
@@ -24,5 +22,6 @@ export function useResource<T>(fetcher: () => Promise<T>) {
     void reload();
   }, [reload]);
 
+  const { data, error, loading } = viewResource(state, fetcher);
   return { data, error, loading, reload };
 }

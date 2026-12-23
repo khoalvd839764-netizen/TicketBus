@@ -14,8 +14,26 @@ import {
   formatPairing,
   formatRecent,
   getMondayOfWeek,
+  formatBigMoney,
+  formatWaited,
+  formatWeekdayDate,
+  parseMoneyInput,
 } from "../src/features/format";
-import { createPagedList, debounce, type ListState } from "../src/features/list/pagedList";
+import {
+  createPagedList,
+  debounce,
+  fetchAllPages,
+  findInPages,
+  type ListState,
+} from "../src/features/list/pagedList";
+import { viewResource } from "../src/features/list/resourceState";
+import {
+  diffHeadline,
+  fillHours,
+  mergeMissing,
+  reportHeading,
+  unresolvedFirst,
+} from "../src/features/views";
 import { assignmentsOn, buildAssignment, cellText } from "../src/features/schedule/week";
 import {
   buildCreateRequest,
@@ -338,4 +356,104 @@ test("hết phiên gọi callback mới nhất qua ref, nhiều lời gọi ch�
   await Promise.allSettled([api.getAdminMe(), api.listAdminUsers()]);
   assert.equal(called, 1);
   assert.equal(tokens.current, null);
+});
+
+test("ô tiền: chỉ nhận chữ số hoặc nhóm đúng nghìn, tối đa một tỷ", () => {
+  for (const [text, value] of [
+    ["100000", 100000],
+    ["100.000", 100000],
+    ["100 000", 100000],
+    ["100.000đ", 100000],
+    [" 1.000.000.000 đ", 1_000_000_000],
+    ["0", 0],
+  ] as const)
+    assert.equal(parseMoneyInput(text), value, text);
+  for (const bad of ["", "100.5", "-100", "+5", "1.00.000", "100.000 000", "1,000", "0.100", "12a", "1000.000", "1000000001"])
+    assert.equal(parseMoneyInput(bad), null, bad);
+});
+
+test("đổi hàm tải thì không trả dữ liệu, lỗi của bộ lọc trước", () => {
+  const a = () => null;
+  const b = () => null;
+  const state = { source: a, data: 1, error: new Error("cũ"), loading: false };
+  assert.equal(viewResource(state, a), state);
+  assert.deepEqual(viewResource(state, b), { source: b, data: null, error: null, loading: true });
+});
+
+test("danh sách: bộ lọc mới bỏ dòng cũ, tải lại cùng bộ lọc thì giữ", async () => {
+  let state!: ListState<number>;
+  const list = createPagedList<number, { items: number[]; next_cursor: null }>((s) => (state = s));
+  const first = async () => ({ items: [1], next_cursor: null });
+  await list.reload(first);
+  const same = list.reload();
+  assert.deepEqual(state.items, [1]);
+  await same;
+  const next = list.reload(async () => ({ items: [2], next_cursor: null }));
+  assert.deepEqual(state.items, []);
+  await next;
+  assert.deepEqual(state.items, [2]);
+});
+
+test("lật trang đến khi thấy hoặc hết danh sách", async () => {
+  const seen: Array<string | undefined> = [];
+  const page = async (cursor: string | undefined) => {
+    seen.push(cursor);
+    return cursor ? { items: [3, 4], next_cursor: null } : { items: [1, 2], next_cursor: "p2" };
+  };
+  assert.equal(await findInPages(page, (n) => n === 3), 3);
+  assert.equal(await findInPages(page, (n) => n === 9), null);
+  assert.deepEqual(await fetchAllPages(page), [1, 2, 3, 4]);
+  assert.deepEqual(seen.slice(0, 2), [undefined, "p2"]);
+});
+
+test("biểu đồ đủ giờ liền nhau, gộp dải số thiếu, ca chưa xử lý lên trước", () => {
+  assert.deepEqual(fillHours([{ hour: 7, rides: 2 }, { hour: 5, rides: 1 }]), [
+    { hour: 5, rides: 1 },
+    { hour: 6, rides: 0 },
+    { hour: 7, rides: 2 },
+  ]);
+  const scan = (device_seq: number, missing: boolean) => ({
+    scan_id: missing ? null : `s${device_seq}`,
+    device_seq,
+    scanned_at: null,
+    method: null,
+    route: null,
+    vehicle_plate: null,
+    direction: null,
+    stop_name: null,
+    note: null,
+    missing,
+  });
+  assert.deepEqual(
+    mergeMissing([scan(21, false), scan(22, true), scan(23, true), scan(24, true), scan(25, false), scan(27, true)]).map(
+      (s) => s.seqLabel,
+    ),
+    ["21", "22 - 24", "25", "27"],
+  );
+  assert.deepEqual(
+    unresolvedFirst([{ id: 1, resolution: "X" }, { id: 2, resolution: null }]).map((r) => r.id),
+    [2, 1],
+  );
+});
+
+test("câu lệch tiền, tiêu đề báo cáo, ngày và thời gian chờ", () => {
+  const base = { difference: 0, force_closed: false, status: "DISCREPANCY" as const };
+  assert.equal(diffHeadline(base), "Khớp tiền, máy đang bị nghi vấn");
+  assert.equal(diffHeadline({ ...base, force_closed: true }), "Khớp (đóng cưỡng bức)");
+  assert.equal(diffHeadline({ ...base, status: "RECONCILED" }), "Khớp đủ tiền");
+  assert.equal(diffHeadline({ ...base, difference: -5000 }), "Thiếu 5.000đ");
+  assert.deepEqual(reportHeading("2026-12-01", "2026-12-23", "2026-12-23", "Toàn hệ thống"), {
+    title: "Báo cáo tháng 12/2026",
+    subtitle: "Toàn hệ thống, đến 23/12",
+  });
+  assert.equal(
+    reportHeading("2026-12-05", "2026-12-23", "2026-12-23", "A").title,
+    "Báo cáo 05/12/2026 - 23/12/2026",
+  );
+  assert.equal(formatWeekdayDate("2026-12-23"), "Thứ Tư, 23/12/2026");
+  assert.equal(formatBigMoney(7_942_000_000), "7,94 tỷ đồng");
+  const now = new Date(2026, 11, 22, 10, 30);
+  assert.equal(formatWaited(new Date(2026, 11, 21, 21, 10).toISOString(), now), "13 giờ");
+  assert.equal(formatWaited(new Date(2026, 11, 22, 10, 0).toISOString(), now), "30 phút");
+  assert.equal(formatWaited(new Date(2026, 11, 19, 10, 0).toISOString(), now), "3 ngày");
 });
