@@ -55,7 +55,7 @@ Backend và frontend cùng theo hợp đồng API ở `FE01` (mốc 1), `FE08` (
 | [FE11](frontend/FE11-app-quay-dau-doc.md) | App Quầy và Đầu đọc cửa ra | 3 | P08, P09 | FE05, FE08 | chờ kiểm máy thật | Đã chạy trên máy ảo với server thật; còn NFC, quét QR thật, in phiếu, so đủ khung Figma |
 | [FE12](frontend/FE12-app-nhan-vien.md) | App Nhân viên | 3 | P13 | FE00, FE08 | chờ review | Đã chạy trên máy ảo với server thật; còn so đủ khung Figma, TA4/TA8 lệch docs |
 | [FE13](frontend/FE13-bao-xuong-xe.md) | Bấm xuống từ trên xe và POS kêu báo | 4 | P07, P08 | FE08, BE14 | chờ review | |
-| [FE14](frontend/FE14-tim-duong.md) | Màn tìm địa điểm và gợi ý tuyến | 4 | P07 | BE15 | chưa làm | |
+| [FE14](frontend/FE14-tim-duong.md) | Màn tìm địa điểm và gợi ý tuyến | 4 | P07 | BE15 | chờ review | |
 
 ## Backend
 | Gói | Việc | Mốc | Thuộc | Cần trước | Trạng thái | Đang giữ |

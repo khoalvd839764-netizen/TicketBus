@@ -8,20 +8,12 @@ import { colors } from "@ticketbus/tokens";
 import { BOTTOM_BAR_HEIGHT, BOTTOM_BAR_OVERHANG, BottomBar, Button, RouteBadge, StatusBadge, TextInput, Txt } from "@ticketbus/ui-mobile";
 import { TabBar } from "../../features/common/ui";
 import { formatMoney } from "../../features/home/money";
-import { RoutesMap, type MapMarker } from "../../features/routes/RoutesMap";
+import { RoutesMap, type MapMarker, type MapPolyline } from "../../features/routes/RoutesMap";
 import { formatApiError, usePassengerApi } from "../../lib/api";
 import { withCache } from "../../lib/fileStore";
 import { dayTimeLabel } from "../../logic/time";
 
 const CROWD_TONE = { LOW: "tot", MEDIUM: "cho", HIGH: "xau", UNKNOWN: "trungTinh" } as const;
-
-const DEFAULT_ROUTE_COORDS: Record<string, { lat: number; lng: number }> = {
-  "01": { lat: 10.7725, lng: 106.698 },
-  "19": { lat: 10.7798, lng: 106.7052 },
-  "33": { lat: 10.8012, lng: 106.7145 },
-  "53": { lat: 10.7865, lng: 106.6884 },
-  "150": { lat: 10.7544, lng: 106.6632 },
-};
 
 /** M1, M4 · Bản đồ và tìm tuyến (chạy được cả khi chưa đăng nhập). */
 export default function RoutesListRoute() {
@@ -30,6 +22,8 @@ export default function RoutesListRoute() {
   const { api, session } = usePassengerApi();
   const [routes, setRoutes] = useState<RouteSummary[]>([]);
   const [crowdingMap, setCrowdingMap] = useState<Record<string, RouteCrowding>>({});
+  const [routeCenters, setRouteCenters] = useState<Record<string, { lat: number; lng: number }>>({});
+  const [routeShapes, setRouteShapes] = useState<Record<string, Array<[number, number]>>>({});
   const [userLoc, setUserLoc] = useState<{ lat: number; lng: number } | null>(null);
   const [query, setQuery] = useState("");
   const [updatedAt, setUpdatedAt] = useState<string | null>(null);
@@ -46,6 +40,24 @@ export default function RoutesListRoute() {
         res.data.items.slice(0, 6).forEach((r) => {
           api.getRouteCrowding(r.id).then(
             (c) => setCrowdingMap((prev) => ({ ...prev, [r.id]: c })),
+            () => {},
+          );
+          withCache(`route_${r.id}`, () => api.getPublicRoute(r.id)).then(
+            (detail) => {
+              const stops = detail.data.directions[0]?.stops ?? [];
+              if (stops.length > 0) {
+                const mid = stops[Math.floor(stops.length / 2)];
+                setRouteCenters((prev) => ({ ...prev, [r.id]: { lat: mid.lat, lng: mid.lng } }));
+              }
+            },
+            () => {},
+          );
+          withCache(`route_shape_${r.id}_OUT`, () => api.getRouteShape(r.id, "OUT")).then(
+            (sh) => {
+              if (sh.data.path.length >= 2) {
+                setRouteShapes((prev) => ({ ...prev, [r.id]: sh.data.path }));
+              }
+            },
             () => {},
           );
         });
@@ -74,14 +86,20 @@ export default function RoutesListRoute() {
 
   const markers: MapMarker[] = useMemo(
     () =>
-      filtered.map((r, idx) => {
-        const pt = DEFAULT_ROUTE_COORDS[r.ref] ?? {
-          lat: 10.7725 + (idx % 4) * 0.006,
-          lng: 106.685 + (idx % 3) * 0.008,
-        };
-        return { id: r.id, ref: r.ref, name: r.name, lat: pt.lat, lng: pt.lng };
+      filtered.flatMap((r) => {
+        const pt = routeCenters[r.id];
+        return pt ? [{ id: r.id, ref: r.ref, name: r.name, lat: pt.lat, lng: pt.lng }] : [];
       }),
-    [filtered],
+    [filtered, routeCenters],
+  );
+
+  const polylines: MapPolyline[] = useMemo(
+    () =>
+      filtered.flatMap((r) => {
+        const path = routeShapes[r.id];
+        return path && path.length >= 2 ? [{ id: r.id, color: colors.xanhXeBuyt, points: path }] : [];
+      }),
+    [filtered, routeShapes],
   );
 
   return (
@@ -89,11 +107,13 @@ export default function RoutesListRoute() {
       <View style={styles.mapBox}>
         <RoutesMap
           markers={markers}
+          polylines={polylines}
           userLocation={userLoc}
           onSelectRoute={(routeId) => router.push(`/routes/${routeId}`)}
         />
         <View style={[styles.searchFloat, { top: Math.max(insets.top + 8, 18) }]}>
           <TextInput value={query} onChangeText={setQuery} placeholder="Tìm số tuyến hoặc tên trạm" />
+          <Button label="Tìm đường đi" compact onPress={() => router.push("/routes/journey")} />
         </View>
       </View>
 

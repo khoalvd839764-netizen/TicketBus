@@ -66,6 +66,11 @@ import type {
   ExitSignalRequest,
   ExitSignalResponse,
   PosExitSignalsResponse,
+  PlaceSearchRequest,
+  PlaceSearchResponse,
+  JourneySearchRequest,
+  JourneySearchResponse,
+  RouteShapeResponse,
   AdminAssignment,
   AdminCard,
   AdminCompany,
@@ -1485,6 +1490,21 @@ export function createApiClient(config: ApiClientConfig) {
 
     listPosExitSignals(tripId: string): Promise<PosExitSignalsResponse> {
       return request<PosExitSignalsResponse>(`/api/v1/pos/exit-signals${buildQuery({ trip_id: tripId })}`);
+    },
+
+    // --- Mốc 4: Tìm địa điểm, gợi ý tuyến, đường tuyến ---
+    searchPlaces(body: PlaceSearchRequest): Promise<PlaceSearchResponse> {
+      return post<PlaceSearchResponse>("/api/v1/passenger/public/places/search", body);
+    },
+
+    searchJourneys(body: JourneySearchRequest): Promise<JourneySearchResponse> {
+      return post<JourneySearchResponse>("/api/v1/passenger/public/journeys/search", body);
+    },
+
+    getRouteShape(routeId: string, direction: "OUT" | "BACK" = "OUT"): Promise<RouteShapeResponse> {
+      return request<RouteShapeResponse>(
+        `/api/v1/passenger/public/routes/${encodeURIComponent(routeId)}/shape${buildQuery({ direction })}`,
+      );
     },
   };
 }
