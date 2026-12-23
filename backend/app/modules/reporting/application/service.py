@@ -115,6 +115,7 @@ class ReportingService:
                 title="Khoảng ngày không hợp lệ",
                 detail="Ngày bắt đầu phải nhỏ hơn hoặc bằng ngày kết thúc.",
             )
+        date_from, date_to = d_from.isoformat(), d_to.isoformat()
         norm_group = "route" if group_by == "route" else "company"
         repo = self._repo(scope)
         units = repo.list_units(norm_group)
@@ -180,15 +181,16 @@ class ReportingService:
             }
         elif kind == "debt":
             data = {str(r["key"]): r for r in repo.query_debt_rows(date_from=date_from, date_to=date_to, group_by=norm_group)}
-            total_inc = total_col = total_acc = 0
+            total_inc = total_col = 0
+            owing: set[Any] = set()
             for u in units:
                 d = data.get(u["key"])
                 inc = int(d["incurred"]) if d else 0
                 col = int(d["collected"]) if d else 0
-                acc = int(d["accounts"]) if d else 0
+                wallets = set(d["owing_wallets"]) if d else set()
                 total_inc += inc
                 total_col += col
-                total_acc += acc
+                owing |= wallets
                 rows.append(
                     {
                         "key": u["key"],
@@ -196,14 +198,14 @@ class ReportingService:
                         "incurred": inc,
                         "collected": col,
                         "outstanding": max(0, inc - col),
-                        "accounts": acc,
+                        "accounts": len(wallets),
                     }
                 )
             totals = {
                 "incurred": total_inc,
                 "collected": total_col,
                 "outstanding": max(0, total_inc - total_col),
-                "accounts": total_acc,
+                "accounts": len(owing),
             }
         else:  # reconciliation
             data = {str(r["key"]): r for r in repo.query_reconciliation_rows(date_from=date_from, date_to=date_to, group_by=norm_group)}

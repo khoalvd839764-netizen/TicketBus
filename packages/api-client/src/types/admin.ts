@@ -272,7 +272,8 @@ export interface AdminCard {
   card_type: "STANDARD" | "CONCESSION";
   status: "ACTIVE" | "LOCKED" | "RETURNED";
   under_review: boolean;
-  issued_at: string;
+  /** null: thẻ cũ không rõ ngày phát. */
+  issued_at: string | null;
 }
 
 export interface ScanEvidence {

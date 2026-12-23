@@ -266,8 +266,8 @@ class FareWalletService:
         order = self.repo.get_order_by_id_for_user(order_id, scope.user_id)
         if not order:
             raise not_found("Lệnh nạp tiền")
-        # Ở môi trường dev, cổng giả lập tự chuyển PENDING -> SUCCEEDED sau mock_gateway_settle_seconds
-        if self.settings.app_env.strip().lower() == "dev" and order["status"] == "PENDING":
+        # Ở bản dev và demo, cổng giả lập tự chuyển PENDING -> SUCCEEDED sau mock_gateway_settle_seconds
+        if self.settings.mock_services and order["status"] == "PENDING":
             age = (datetime.now(timezone.utc) - order["created_at"]).total_seconds()
             if age >= self.settings.mock_gateway_settle_seconds:
                 return self.settle_topup_order(
@@ -278,8 +278,8 @@ class FareWalletService:
         return _serialize_order(order)
 
     def settle_due_orders(self, user_id: uuid.UUID) -> None:
-        """Chỉ ở dev: cổng giả lập chốt các lệnh PENDING quá hạn, kể cả khi khách đã thoát màn chờ."""
-        if self.settings.app_env.strip().lower() != "dev":
+        """Chỉ ở dev và demo: cổng giả lập chốt các lệnh PENDING quá hạn, kể cả khi khách đã thoát màn chờ."""
+        if not self.settings.mock_services:
             return
         wallet = self.repo.ensure_wallet(user_id)
         before = datetime.now(timezone.utc) - timedelta(seconds=self.settings.mock_gateway_settle_seconds)

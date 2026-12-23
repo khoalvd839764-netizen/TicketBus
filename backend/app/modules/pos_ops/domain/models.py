@@ -6,6 +6,17 @@ from typing import Annotated, Literal, Union
 from pydantic import AfterValidator, BaseModel, Field, TypeAdapter
 
 
+def _storable(value: str) -> str:
+    """Chặn ký tự PostgreSQL không lưu được."""
+    if "\x00" in value or any("\ud800" <= c <= "\udfff" for c in value):
+        raise ValueError("chuỗi chứa ký tự không hợp lệ")
+    return value
+
+
+def _text(max_length: int, min_length: int = 1) -> type[str]:
+    return Annotated[str, Field(min_length=min_length, max_length=max_length), AfterValidator(_storable)]  # type: ignore[return-value]
+
+
 class OpenShiftRequest(BaseModel):
     assignment_id: uuid.UUID
     device_time: int
@@ -34,40 +45,33 @@ class CloseShiftRequest(BaseModel):
 
 class ForceCloseShiftRequest(BaseModel):
     reason_code: Literal["DEVICE_BROKEN", "DEVICE_LOST", "OTHER"]
-    note: str = Field(max_length=500)  # rỗng -> 400 REASON_REQUIRED ở service
+    note: _text(500, 0)  # rỗng -> 400 REASON_REQUIRED ở service
     confirm_recent_contact: bool = False
 
 
 class ReceiveCashRequest(BaseModel):
-    received_cash: int = Field(ge=0)
-    note: str | None = Field(default=None, max_length=500)
+    received_cash: int = Field(ge=0, le=1_000_000_000, strict=True)
+    note: _text(500, 0) | None = None
 
 
 class ResolveShiftRequest(BaseModel):
     resolution: Literal["PAID_BACK", "MISCOUNT", "COMPANY_BEARS"]
-    reason: str = Field(max_length=500)
+    reason: _text(500, 0)
 
 
 class ResolveReviewFlagRequest(BaseModel):
     status: Literal["DISMISSED", "CONFIRMED"]
-    conclusion: str = Field(max_length=500)
+    conclusion: _text(500, 0)
+
+
+class CardStatusRequest(BaseModel):
+    reason: _text(500, 0)  # rỗng -> 400 REASON_REQUIRED ở service
 
 
 # ---------- Nội dung sự kiện POS (khớp packages/api-client/src/types/pos.ts) ----------
 # Khoảng occurred_at chấp nhận: 2020-01-01 .. 2100-01-01 (mili giây UTC)
 MIN_EVENT_MS = 1_577_836_800_000
 MAX_EVENT_MS = 4_102_444_800_000
-
-
-def _storable(value: str) -> str:
-    """Chặn ký tự PostgreSQL không lưu được."""
-    if "\x00" in value or any("\ud800" <= c <= "\udfff" for c in value):
-        raise ValueError("chuỗi chứa ký tự không hợp lệ")
-    return value
-
-
-def _text(max_length: int, min_length: int = 1) -> type[str]:
-    return Annotated[str, Field(min_length=min_length, max_length=max_length), AfterValidator(_storable)]  # type: ignore[return-value]
 
 
 Seq = Annotated[int, Field(ge=0, le=2**53)]

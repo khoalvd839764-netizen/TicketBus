@@ -22,7 +22,7 @@ Quy tắc ca (một vai trò, một tuyến, một xe; nộp tiền cho Thu ngâ
 3. Hệ thống ghi `cash_received`, `received_by`, `received_in_shift_id` rồi so với `cash_collected`:
    - Khớp → `RECONCILED`.
    - Lệch → `DISCREPANCY`; Quản lý đơn vị ghi lý do, cách xử lý (`resolved_by`), khác người đã nhận tiền.
-   - Máy POS bị đánh dấu nghi vấn (chuỗi băm đứt) → không tự đối soát, Quản lý Trung tâm xem từng lượt.
+   - Máy POS bị đánh dấu nghi vấn (chuỗi băm đứt) và Quản lý Trung tâm chưa kết luận → nhập tiền xong ca luôn sang `DISCREPANCY`, kể cả khi khớp; Quản lý Trung tâm xem từng lượt.
 4. Tiền thực nhận (`cash_received`) cộng vào `cash_collected` của ca quầy, nên thiếu ở khâu sau thì thuộc người nhận.
 
 **Dự phòng (không có quầy đang mở):** Quản lý đơn vị nhập tiền thực nhận trên Web Admin, cũng nhập trước khi thấy số phải nộp. Lệch thì Quản lý đơn vị khác xử lý ([03-rbac](../03-rbac/README.md)).

@@ -26,6 +26,9 @@ class ScopedReportRepository:
         params: dict[str, object] = {}
         if group_by == "route":
             cond = self._company_clause("r", params)
+            if not self.scope.global_access and self.scope.company_id is not None:
+                # Tuyến đã đổi đơn vị: số liệu cũ vẫn thuộc đơn vị cũ
+                cond = f"({cond} OR EXISTS (SELECT 1 FROM shifts s WHERE s.route_id = r.id AND s.company_id = :scope_company_id))"
             rows = (
                 self.db.execute(
                     text(
@@ -132,6 +135,7 @@ class ScopedReportRepository:
         return [dict(r) for r in rows]
 
     def query_offline_rows(self, *, date_from: str, date_to: str, group_by: str) -> list[dict[str, object]]:
+        """Bỏ vé lẻ của ca chưa nhận tiền, nếu không thì suy ngược ra số phải nộp."""
         params: dict[str, object] = {"d_from": date_from, "d_to": date_to, "tz": self.tz}
         cond = self._company_clause("s", params)
         key_expr = "s.route_id::text" if group_by == "route" else "s.company_id::text"
@@ -154,6 +158,7 @@ class ScopedReportRepository:
                       AND sl.tap = 'ON'
                       AND sl.pos_result = 'GREEN'
                       AND COALESCE(sl.manual_reason, '') <> 'VEHICLE_TRANSFER'
+                      AND (sl.method <> 'CASH' OR s.status IN ('RECONCILED', 'DISCREPANCY'))
                       AND (sl.scanned_at AT TIME ZONE :tz)::date BETWEEN CAST(:d_from AS date) AND CAST(:d_to AS date)
                     GROUP BY {key_expr}, {label_expr}
                     ORDER BY label ASC
@@ -167,6 +172,7 @@ class ScopedReportRepository:
         return [dict(r) for r in rows]
 
     def query_debt_rows(self, *, date_from: str, date_to: str, group_by: str) -> list[dict[str, object]]:
+        """Nợ phát sinh trong kỳ và phần đã trả của chính các khoản đó (trả khoản cũ trước)."""
         params: dict[str, object] = {"d_from": date_from, "d_to": date_to, "tz": self.tz}
         cond = self._company_clause("s", params)
         key_expr = "s.route_id::text" if group_by == "route" else "s.company_id::text"
@@ -175,19 +181,40 @@ class ScopedReportRepository:
             self.db.execute(
                 text(
                     f"""
+                    WITH debts AS (
+                        SELECT wt.wallet_id, wt.shift_id, wt.created_at, -wt.amount AS debt,
+                               SUM(-wt.amount) OVER (
+                                   PARTITION BY wt.wallet_id ORDER BY wt.created_at, wt.id
+                               ) AS cum
+                        FROM wallet_transactions wt
+                        WHERE wt.type = 'DEBT'
+                    ),
+                    repaid AS (
+                        SELECT wallet_id, SUM(-amount) AS paid
+                        FROM wallet_transactions
+                        WHERE type = 'DEBT_REPAY'
+                        GROUP BY wallet_id
+                    ),
+                    alloc AS (
+                        SELECT d.*, LEAST(d.debt, GREATEST(0, COALESCE(p.paid, 0) - (d.cum - d.debt))) AS collected
+                        FROM debts d
+                        LEFT JOIN repaid p ON p.wallet_id = d.wallet_id
+                    )
                     SELECT
                         {key_expr} AS key,
                         {label_expr} AS label,
-                        COALESCE(SUM(CASE WHEN wt.type = 'DEBT' THEN -wt.amount ELSE 0 END), 0) AS incurred,
-                        COALESCE(SUM(CASE WHEN wt.type = 'DEBT_REPAY' THEN -wt.amount ELSE 0 END), 0) AS collected,
-                        COUNT(DISTINCT CASE WHEN wt.type = 'DEBT' THEN wt.wallet_id END) AS accounts
-                    FROM wallet_transactions wt
-                    LEFT JOIN shifts s ON s.id = wt.shift_id
+                        COALESCE(SUM(a.debt), 0) AS incurred,
+                        COALESCE(SUM(a.collected), 0) AS collected,
+                        COALESCE(
+                            array_agg(DISTINCT a.wallet_id) FILTER (WHERE a.collected < a.debt),
+                            ARRAY[]::uuid[]
+                        ) AS owing_wallets
+                    FROM alloc a
+                    JOIN shifts s ON s.id = a.shift_id
                     LEFT JOIN routes r ON r.id = s.route_id
                     LEFT JOIN transport_companies tc ON tc.id = s.company_id
                     WHERE {cond}
-                      AND wt.type IN ('DEBT', 'DEBT_REPAY')
-                      AND (wt.created_at AT TIME ZONE :tz)::date BETWEEN CAST(:d_from AS date) AND CAST(:d_to AS date)
+                      AND (a.created_at AT TIME ZONE :tz)::date BETWEEN CAST(:d_from AS date) AND CAST(:d_to AS date)
                     GROUP BY {key_expr}, {label_expr}
                     ORDER BY label ASC
                     """
@@ -276,6 +303,7 @@ class ScopedReportRepository:
                       AND sl.tap = 'ON'
                       AND sl.pos_result = 'GREEN'
                       AND COALESCE(sl.manual_reason, '') <> 'VEHICLE_TRANSFER'
+                      AND (sl.method <> 'CASH' OR s.status IN ('RECONCILED', 'DISCREPANCY'))
                       AND (sl.scanned_at AT TIME ZONE :tz)::date = CAST(:today AS date)
                     GROUP BY 1
                     ORDER BY 1 ASC

@@ -2,7 +2,7 @@
 
 Sinh từ [ERD](../diagrams/erd/erd.md) bằng `python3 docs/src/build_tu_dien.py`; không sửa tay. Sai kiểu, khóa, ghi chú thì sửa ERD; sai ý nghĩa thì sửa trong script.
 
-50 bảng, 459 cột. PK: khóa chính (nhiều cột PK là khóa ghép). FK: khóa ngoại. UK: không trùng. Cột "Trống": có được để trống không.
+50 bảng, 460 cột. PK: khóa chính (nhiều cột PK là khóa ghép). FK: khóa ngoại. UK: không trùng. Cột "Trống": có được để trống không.
 
 ## Đơn vị, người, thiết bị (`identity`)
 
@@ -321,6 +321,7 @@ Thẻ NFC, chỉ là mã định danh.
 | `deposit_amount` | integer |  | không | Tiền cọc đã thu, đồng |
 | `status` | text |  | không | Trạng thái. ACTIVE, LOCKED, RETURNED |
 | `locked_at` | timestamptz |  | có | Lúc khóa; lượt sau lúc này không tính cho khách |
+| `issued_at` | timestamptz |  | không | ngày phát, trống nếu không rõ |
 
 ### `Passes`
 Vé ngày, tuần, tháng.

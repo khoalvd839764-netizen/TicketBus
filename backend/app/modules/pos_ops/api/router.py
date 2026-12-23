@@ -10,6 +10,7 @@ from app.core.database import get_db
 from app.core.security import DataScope, public_endpoint, require_pos_sync_scope, require_roles
 from app.modules.pos_ops.application.service import PosOpsService
 from app.modules.pos_ops.domain.models import (
+    CardStatusRequest,
     CloseShiftRequest,
     ForceCloseShiftRequest,
     OpenShiftRequest,
@@ -195,21 +196,21 @@ def get_admin_card_detail(
 @router.post("/api/v1/admin/cards/{card_id}/lock")
 def lock_admin_card(
     card_id: uuid.UUID,
-    body: dict[str, Any],
+    body: CardStatusRequest,
     scope: DataScope = Depends(require_roles("MANAGER:CENTER")),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
-    return PosOpsService(db).set_admin_card_status(scope, card_id, status="LOCKED", reason=str(body.get("reason", "")))
+    return PosOpsService(db).set_admin_card_status(scope, card_id, status="LOCKED", reason=body.reason)
 
 
 @router.post("/api/v1/admin/cards/{card_id}/unlock")
 def unlock_admin_card(
     card_id: uuid.UUID,
-    body: dict[str, Any],
+    body: CardStatusRequest,
     scope: DataScope = Depends(require_roles("MANAGER:CENTER")),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
-    return PosOpsService(db).set_admin_card_status(scope, card_id, status="ACTIVE", reason=str(body.get("reason", "")))
+    return PosOpsService(db).set_admin_card_status(scope, card_id, status="ACTIVE", reason=body.reason)
 
 
 @router.get("/api/v1/admin/review-flags")

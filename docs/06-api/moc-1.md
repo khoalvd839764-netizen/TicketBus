@@ -6,7 +6,8 @@ Quy ước chung: [README.md](README.md). Trường request, response: kiểu Ty
 
 ## Bắt buộc đúng
 - **Ca chưa nhập tiền (`OPEN`, `CLOSED`):** không API Web Admin nào trả số phải nộp (`expected_cash`, `cash_collected`, `cash_to_hand_in`) hay số vé lẻ (`ticket_count`, `counts`), kể cả `shifts/counts`, `dashboard`, `force-close`. Số này chỉ có sau `receive-cash`.
-- **Báo cáo đối soát** chỉ cộng ca đã nhập tiền. Doanh thu ở `dashboard`, `reports` chưa gồm tiền mặt của ca đang chờ nộp, để không suy ngược ra số phải nộp.
+- **Báo cáo đối soát** chỉ cộng ca đã nhập tiền. Doanh thu và **mọi số lượt** ở `dashboard`, `reports` (kể cả lượt theo giờ, lượt mất mạng) chưa gồm vé lẻ của ca chưa nhận tiền, để không suy ngược ra số phải nộp.
+- **Báo cáo nợ:** `collected` là phần đã trả của chính các khoản nợ phát sinh trong kỳ (trả khoản cũ trước); `accounts` là số tài khoản còn nợ.
 - **Kết quả quét Đỏ, Vàng** là kết quả nghiệp vụ, trả HTTP 200.
 - **Idempotency:** gửi lại cùng `event_id` trả kết quả cũ (`DUPLICATE`). Tạo lệnh nạp bắt buộc header `Idempotency-Key`; gửi lại cùng mã trả lệnh cũ (200, lần đầu 201).
 - **Máy chưa duyệt** không nhận `access_token`, `refresh_token`, `certificate`, `hmac_key`, `cccd_hash_key`.
@@ -30,7 +31,7 @@ Quy ước chung: [README.md](README.md). Trường request, response: kiểu Ty
 - **Đổi điện thoại:** `change-otp` (`purpose = CHANGE_DEVICE`), rồi gửi `change` kèm `POST /passenger/devices`.
 - **Danh sách:** `q` của `blocked-items`, `cards`, `debt-accounts` tìm theo số thẻ hoặc số điện thoại. `assignments?week_start=YYYY-MM-DD`, `review-flags?status=`, `cards?status=`, `users?q=&status=`, `devices?status=&kind=`, `shifts?status=&date=&resolved=`, `shifts/counts?date=`.
 - **Duyệt máy khẩn cấp:** Quản lý đơn vị gọi `approve` phải có `emergency_reason`.
-- **Nạp tiền:** tối đa `topup_max_amount` (cấu hình, mặc định 10.000.000đ) mỗi lệnh, quá thì `INVALID_AMOUNT`. Ở dev, `home`, `wallet/transactions` và hỏi lệnh đều chốt các lệnh `PENDING` quá hạn của ví.
+- **Nạp tiền:** tối đa `topup_max_amount` (cấu hình, mặc định 10.000.000đ) mỗi lệnh, quá thì `INVALID_AMOUNT`. Ở dev và demo, `home`, `wallet/transactions` và hỏi lệnh đều chốt các lệnh `PENDING` quá hạn của ví.
 - **Mở, kết ca:** chỉ mở phân ca `PUBLISHED` của hôm nay (giờ Việt Nam). Kết ca phải từ máy đang giữ ca (máy khác: `NOT_FOUND`, `current` trả `shift: null`); `last_seq` lớn hơn server đã nhận thì `SHIFT_EVENTS_PENDING`. Đóng cưỡng bức đưa phân ca về `PUBLISHED`.
 - **Phân ca:** `CREW` bắt buộc `route_id`, `vehicle_plate`, `CASHIER` bắt buộc `counter_location`, nhân viên phải có đúng vai trò; sai thì `VALIDATION_ERROR`.
 - **Excel:** `reports/{kind}/export` nhận cùng tham số với báo cáo, trả `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`.
@@ -145,8 +146,8 @@ Mỗi sự kiện là một giao dịch: lỗi giữa lô (vd 422) thì các s�
 | GET | `/api/v1/admin/debt-accounts` | `MANAGER:CENTER` | AC6 | BE05 | — | Đã có |
 | GET | `/api/v1/admin/cards` | `MANAGER:CENTER` | AC7 | BE05 | — | Đã có |
 | GET | `/api/v1/admin/cards/{card_id}` | `MANAGER:CENTER` | AC8 | BE05 | `NOT_FOUND` | Đã có |
-| POST | `/api/v1/admin/cards/{card_id}/lock` | `MANAGER:CENTER` | AC8 | BE05 | `REASON_REQUIRED`, `NOT_FOUND` | Đã có |
-| POST | `/api/v1/admin/cards/{card_id}/unlock` | `MANAGER:CENTER` | AC8 | BE05 | `REASON_REQUIRED`, `NOT_FOUND` | Đã có |
+| POST | `/api/v1/admin/cards/{card_id}/lock` | `MANAGER:CENTER` | AC8 | BE05 | `REASON_REQUIRED`, `SELF_ACTION_FORBIDDEN`, `CARD_RETIRED`, `NOT_FOUND` | Đã có |
+| POST | `/api/v1/admin/cards/{card_id}/unlock` | `MANAGER:CENTER` | AC8 | BE05 | `REASON_REQUIRED`, `SELF_ACTION_FORBIDDEN`, `CARD_RETIRED`, `NOT_FOUND` | Đã có |
 | GET | `/api/v1/admin/review-flags` | `MANAGER:CENTER` | AC4 | BE05 | — | Đã có |
 | GET | `/api/v1/admin/review-flags/{flag_id}` | `MANAGER:CENTER` | AC10 | BE05 | `NOT_FOUND` | Đã có |
 | POST | `/api/v1/admin/review-flags/{flag_id}/resolve` | `MANAGER:CENTER` | AC4, AC10 | BE05 | `NOT_FOUND`, `ALREADY_RESOLVED`, `REASON_REQUIRED` | Đã có |
@@ -185,6 +186,7 @@ Mỗi sự kiện là một giao dịch: lỗi giữa lô (vd 422) thì các s�
 | `IDEMPOTENCY_KEY_REUSED` | 409 | Mã đã dùng cho lệnh khác |
 | `SHIFT_EVENTS_PENDING` | 409 | Còn sự kiện chưa gửi |
 | `DEVICE_RECENTLY_SEEN` | 409 | Máy vừa liên lạc, gửi lại kèm `confirm_recent_contact: true` |
+| `CARD_RETIRED` | 409 | Thẻ đã trả hoặc đã đổi thẻ mới, không khóa hay mở khóa được |
 | `SELF_RECEIVE_FORBIDDEN`, `SELF_RESOLVE_FORBIDDEN` | 403 | Tự nhận tiền hoặc tự xử lý lệch |
 | `OFFBOARD_BLOCKED` | 409 | Còn ca hoặc phiên chưa xong |
 | `NETWORK_ERROR` | 0 (client) | Mất mạng |

@@ -1,12 +1,16 @@
 """Tạo file .xlsx hợp lệ chỉ bằng thư viện chuẩn (không cần cài thêm package, chạy được offline)."""
 from __future__ import annotations
 
+import re
 import zipfile
 from io import BytesIO
 from typing import Any
 from xml.sax.saxutils import escape
 
 XLSX_MEDIA_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+
+# Ký tự XML 1.0 không cho phép; để lại thì Excel báo file hỏng
+_XML_INVALID = re.compile("[^\t\n\r\x20-\ud7ff\ue000-\ufffd\U00010000-\U0010ffff]")
 
 
 def _col_letter(idx: int) -> str:
@@ -26,7 +30,7 @@ def _cell_xml(col: int, row: int, value: Any) -> str:
         return f'<c r="{ref}" t="b"><v>{1 if value else 0}</v></c>'
     if isinstance(value, (int, float)):
         return f'<c r="{ref}"><v>{value}</v></c>'
-    text = escape(str(value))
+    text = escape(_XML_INVALID.sub("", str(value)))
     return f'<c r="{ref}" t="inlineStr"><is><t>{text}</t></is></c>'
 
 

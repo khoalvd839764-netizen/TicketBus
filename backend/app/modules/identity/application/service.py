@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Any
@@ -37,6 +38,8 @@ from app.modules.identity.domain.models import (
     refresh_ttl_for_client,
 )
 from app.modules.identity.infrastructure.repository import IdentityRepository
+
+logger = logging.getLogger("uvicorn.error")  # logger mức INFO sẵn có của uvicorn
 
 
 def assert_unit_staff(scope: DataScope, user: UserEntity) -> None:
@@ -151,8 +154,11 @@ class IdentityService:
             "challenge_id": str(challenge_id),
             "expires_in": self.settings.otp_ttl_seconds,
         }
-        if self.settings.app_env.lower() == "dev":
+        if self.settings.is_dev:
             resp["dev_otp"] = code
+        elif self.settings.mock_services:
+            # Bản demo không gửi SMS: chỉ người ngồi ở máy chủ xem được mã, bằng `tb.sh otp`
+            logger.info("OTP demo %s %s: %s", mask_phone(phone), purpose, code)
         return resp
 
     def _verify_otp(self, *, challenge_id: uuid.UUID, phone: str, purpose: str, code: str) -> dict[str, Any]:

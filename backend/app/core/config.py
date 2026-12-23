@@ -75,9 +75,18 @@ class Settings(BaseSettings):
     # CORS cho Vite dev server
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
 
+    @property
+    def is_dev(self) -> bool:
+        return self.app_env.strip().lower() == "dev"
+
+    @property
+    def mock_services(self) -> bool:
+        """Bản dev và demo: không có SMS, cổng thanh toán thật."""
+        return self.app_env.strip().lower() in ("dev", "demo")
+
     def check_secrets(self) -> None:
         """Ngoài dev thì bắt buộc đặt đủ khóa; chỉ nêu tên biến, không in giá trị."""
-        if self.app_env.strip().lower() == "dev":
+        if self.is_dev:
             return
         missing = [
             name.upper()

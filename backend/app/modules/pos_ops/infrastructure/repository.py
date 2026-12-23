@@ -699,6 +699,7 @@ class PosOpsRepository:
                     SET cash_collected = :cash,
                         status = 'DISCREPANCY',
                         resolved_by = NULL,
+                        resolved_at = NULL,
                         resolution = NULL,
                         discrepancy_reason = NULL
                     WHERE id = :sid
@@ -712,7 +713,7 @@ class PosOpsRepository:
                 {"sid": shift_id, "cash": int(new_cash_collected)},
             )
 
-    def find_recent_card_scan_other_bus(
+    def find_card_scans_other_bus(
         self,
         *,
         card_id: uuid.UUID,
@@ -720,8 +721,8 @@ class PosOpsRepository:
         occurred_at: datetime,
         window: timedelta,
         exclude_scan_id: uuid.UUID,
-    ) -> dict[str, Any] | None:
-        row = (
+    ) -> list[dict[str, Any]]:
+        rows = (
             self.db.execute(
                 text(
                     """
@@ -733,8 +734,8 @@ class PosOpsRepository:
                       AND vehicle_plate IS NOT NULL
                       AND vehicle_plate <> COALESCE(:plate, '')
                       AND scanned_at BETWEEN :since AND :until
-                    ORDER BY scanned_at DESC
-                    LIMIT 1
+                    ORDER BY abs(extract(epoch FROM scanned_at - CAST(:at AS timestamptz))), id
+                    LIMIT 50
                     """
                 ),
                 {
@@ -743,12 +744,13 @@ class PosOpsRepository:
                     "plate": vehicle_plate,
                     "since": occurred_at - window,
                     "until": occurred_at + window,
+                    "at": occurred_at,
                 },
             )
             .mappings()
-            .first()
+            .all()
         )
-        return dict(row) if row else None
+        return [dict(r) for r in rows]
 
     def find_recent_qr_scan_other_bus(
         self,
@@ -1486,17 +1488,33 @@ class PosOpsRepository:
                 text(
                     f"""
                     SELECT w.user_id, u.phone, w.debt_balance AS debt,
-                           COALESCE((
-                               SELECT COUNT(*) FROM wallet_transactions wt
-                               WHERE wt.wallet_id = w.id AND wt.type = 'DEBT'
-                           ), 0) AS scan_count,
-                           COALESCE((
-                               SELECT MIN(wt.created_at) FROM wallet_transactions wt
-                               WHERE wt.wallet_id = w.id AND wt.type = 'DEBT'
-                           ), now()) AS since
+                           COUNT(o.id) AS scan_count,
+                           COALESCE(MIN(o.created_at), now()) AS since,
+                           COALESCE(
+                               jsonb_agg(DISTINCT jsonb_build_object('id', r.id, 'ref', r.ref, 'name', r.name))
+                                   FILTER (WHERE r.id IS NOT NULL),
+                               '[]'::jsonb
+                           ) AS routes
                     FROM wallets w
                     JOIN users u ON u.id = w.user_id
+                    LEFT JOIN LATERAL (
+                        -- Trả nợ theo thứ tự cũ trước: chỉ giữ các lượt chưa trả xong
+                        SELECT d.id, d.created_at, d.shift_id
+                        FROM (
+                            SELECT wt.id, wt.created_at, wt.shift_id,
+                                   SUM(-wt.amount) OVER (ORDER BY wt.created_at, wt.id) AS cum
+                            FROM wallet_transactions wt
+                            WHERE wt.wallet_id = w.id AND wt.type = 'DEBT'
+                        ) d
+                        WHERE d.cum > (
+                            SELECT COALESCE(SUM(-p.amount), 0) FROM wallet_transactions p
+                            WHERE p.wallet_id = w.id AND p.type = 'DEBT_REPAY'
+                        )
+                    ) o ON TRUE
+                    LEFT JOIN shifts s ON s.id = o.shift_id
+                    LEFT JOIN routes r ON r.id = s.route_id
                     WHERE {cond}
+                    GROUP BY w.id, w.user_id, u.phone, w.debt_balance
                     ORDER BY w.debt_balance DESC, w.user_id ASC
                     LIMIT :limit OFFSET :offset
                     """
@@ -1506,30 +1524,7 @@ class PosOpsRepository:
             .mappings()
             .all()
         )
-        items = []
-        for r in rows:
-            routes = (
-                self.db.execute(
-                    text(
-                        """
-                        SELECT DISTINCT r.id::text AS id, r.ref, r.name
-                        FROM wallet_transactions wt
-                        JOIN wallets w ON w.id = wt.wallet_id
-                        JOIN scan_logs sl ON sl.id = wt.scan_log_id
-                        JOIN trips t ON t.id = sl.trip_id
-                        JOIN shifts s ON s.id = t.shift_id
-                        JOIN routes r ON r.id = s.route_id
-                        WHERE w.user_id = :uid AND wt.type = 'DEBT'
-                        LIMIT 5
-                        """
-                    ),
-                    {"uid": r["user_id"]},
-                )
-                .mappings()
-                .all()
-            )
-            items.append({**dict(r), "routes": [dict(rt) for rt in routes]})
-        return items, total_accounts, total_debt
+        return [dict(r) for r in rows], total_accounts, total_debt
 
     def list_admin_cards(
         self, *, q: str | None, status: str | None, limit: int, offset: int
@@ -1553,7 +1548,7 @@ class PosOpsRepository:
                                SELECT 1 FROM review_flags rf
                                WHERE rf.status = 'OPEN' AND rf.target_type = 'CARD' AND rf.target_id = pc.id
                            ) AS under_review,
-                           COALESCE(pc.locked_at, now()) AS issued_at
+                           pc.issued_at
                     FROM physical_cards pc
                     JOIN users o ON o.id = pc.owner_user_id
                     LEFT JOIN users m ON m.id = pc.managed_by_user_id
@@ -1590,7 +1585,7 @@ class PosOpsRepository:
                                JOIN wallets w ON w.id = wt.wallet_id
                                WHERE w.user_id = pc.owner_user_id
                            ), 0) AS balance,
-                           COALESCE(pc.locked_at, now()) AS issued_at
+                           pc.issued_at
                     FROM physical_cards pc
                     JOIN users o ON o.id = pc.owner_user_id
                     LEFT JOIN users m ON m.id = pc.managed_by_user_id
@@ -1604,14 +1599,43 @@ class PosOpsRepository:
         )
         if not row:
             return None
-        scans = (
+        ids = self.db.execute(
+            text(
+                """
+                SELECT scan_log_id FROM review_flags
+                WHERE target_type = 'CARD' AND target_id = :cid AND scan_log_id IS NOT NULL
+                UNION
+                SELECT CAST(evidence->>'other_scan_id' AS uuid) FROM review_flags
+                WHERE target_type = 'CARD' AND target_id = :cid AND evidence->>'other_scan_id' IS NOT NULL
+                """
+            ),
+            {"cid": card_id},
+        ).scalars()
+        return {**dict(row), "suspicious_scans": self.list_scan_evidence(scan_ids=list(ids))}
+
+    def list_scan_evidence(
+        self,
+        *,
+        scan_ids: list[uuid.UUID] | None = None,
+        device_id: uuid.UUID | None = None,
+        around: tuple[int, int] | None = None,
+    ) -> list[dict[str, Any]]:
+        """Các lượt theo mã, hoặc hai lượt sát trước và sau khoảng `seq` bị thiếu của một máy."""
+        if around is not None:
+            cond = """sl.device_id = :did AND sl.device_seq IN (
+                (SELECT MAX(device_seq) FROM scan_logs WHERE device_id = :did AND device_seq < :lo),
+                (SELECT MIN(device_seq) FROM scan_logs WHERE device_id = :did AND device_seq > :hi)
+            )"""
+            params: dict[str, Any] = {"did": device_id, "lo": around[0], "hi": around[1]}
+        else:
+            cond, params = "sl.id = ANY(:ids)", {"ids": scan_ids or []}
+        rows = (
             self.db.execute(
                 text(
-                    """
+                    f"""
                     SELECT sl.id AS scan_id, sl.device_seq, sl.scanned_at, sl.method,
                            r.id AS route_id, r.ref AS route_ref, r.name AS route_name,
-                           sl.vehicle_plate, t.direction,
-                           rs_stop.name AS stop_name
+                           sl.vehicle_plate, t.direction, rs_stop.name AS stop_name
                     FROM scan_logs sl
                     LEFT JOIN trips t ON t.id = sl.trip_id
                     LEFT JOIN shifts s ON s.id = t.shift_id
@@ -1624,17 +1648,41 @@ class PosOpsRepository:
                           AND rs.seq = sl.stop_seq
                         LIMIT 1
                     ) rs_stop ON TRUE
-                    WHERE sl.card_id = :cid
-                    ORDER BY sl.scanned_at DESC
-                    LIMIT 20
+                    WHERE {cond}
+                    ORDER BY sl.scanned_at ASC, sl.id ASC
+                    """
+                ),
+                params,
+            )
+            .mappings()
+            .all()
+        )
+        return [dict(r) for r in rows]
+
+    def lock_card_row(self, card_id: uuid.UUID) -> dict[str, Any] | None:
+        # Lấy khóa cấp số trước dòng thẻ, cùng thứ tự với lock_card_suspected_clone
+        next_blacklist_version(self.db)
+        row = (
+            self.db.execute(
+                text(
+                    """
+                    SELECT pc.owner_user_id, pc.managed_by_user_id, pc.status,
+                           EXISTS (
+                               SELECT 1 FROM blacklist b
+                               WHERE b.target_type = 'CARD' AND b.target_id = pc.id
+                                 AND b.removed_at IS NULL AND b.reason IN ('RETURNED', 'REPLACED')
+                           ) AS retired
+                    FROM physical_cards pc
+                    WHERE pc.id = :cid
+                    FOR UPDATE OF pc
                     """
                 ),
                 {"cid": card_id},
             )
             .mappings()
-            .all()
+            .first()
         )
-        return {**dict(row), "suspicious_scans": [dict(s) for s in scans]}
+        return dict(row) if row else None
 
     def admin_lock_card(self, card_id: uuid.UUID, *, reason: str = "SUSPECTED_CLONE") -> bool:
         next_ver = next_blacklist_version(self.db)
@@ -1655,7 +1703,8 @@ class PosOpsRepository:
             text(
                 """
                 SELECT id FROM blacklist
-                WHERE target_type = 'CARD' AND target_id = :cid AND removed_at IS NULL
+                WHERE target_type = 'CARD' AND target_id = :cid
+                  AND removed_at IS NULL AND reason <> 'DEBT'
                 LIMIT 1
                 """
             ),
@@ -1707,6 +1756,43 @@ class PosOpsRepository:
         return True
 
     # ---------- BE05: Review Flags ----------
+    def has_open_chain_flag(self, device_id: uuid.UUID) -> bool:
+        return bool(
+            self.db.execute(
+                text(
+                    """
+                    SELECT EXISTS (
+                        SELECT 1 FROM review_flags
+                        WHERE kind = 'CHAIN_GAP' AND target_type = 'DEVICE'
+                          AND target_id = :did AND status = 'OPEN'
+                    )
+                    """
+                ),
+                {"did": device_id},
+            ).scalar_one()
+        )
+
+    def get_flag_shift(self, shift_id: uuid.UUID) -> dict[str, Any] | None:
+        row = (
+            self.db.execute(
+                text(
+                    """
+                    SELECT s.status, COALESCE(u.full_name, u.username, '') AS user_name,
+                           (
+                               SELECT COUNT(*) FROM scan_logs sl JOIN trips t ON t.id = sl.trip_id
+                               WHERE t.shift_id = s.id AND sl.pos_result = 'GREEN'
+                           ) AS scan_count
+                    FROM shifts s JOIN users u ON u.id = s.user_id
+                    WHERE s.id = :sid
+                    """
+                ),
+                {"sid": shift_id},
+            )
+            .mappings()
+            .first()
+        )
+        return dict(row) if row else None
+
     def list_review_flags(
         self, *, status: str | None, limit: int, offset: int
     ) -> list[dict[str, Any]]:

@@ -6,7 +6,7 @@ import json
 import math
 import secrets
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
 from pydantic import ValidationError
@@ -70,15 +70,36 @@ def _decode_cursor(cursor: str | None) -> int:
     if not cursor:
         return 0
     try:
-        return max(0, int(base64.urlsafe_b64decode(cursor.encode("ascii")).decode("ascii")))
+        return min(max(0, int(base64.urlsafe_b64decode(cursor.encode("ascii")).decode("ascii"))), 2**31)
     except Exception:
         return 0
+
+
+def _parse_work_date(value: str | None) -> str | None:
+    if not value:
+        return None
+    try:
+        return date.fromisoformat(value).isoformat()
+    except ValueError as exc:
+        raise ProblemException(
+            status=422,
+            code="VALIDATION_ERROR",
+            title="Ngày không hợp lệ",
+            detail="Tham số date phải có định dạng YYYY-MM-DD.",
+        ) from exc
 
 
 def _content_version(data: Any) -> int:
     """Phiên bản theo nội dung: 48 bit đầu SHA-256 của JSON chuẩn hóa (số nguyên an toàn của JavaScript)."""
     raw = json.dumps(data, sort_keys=True, separators=(",", ":"), ensure_ascii=False, default=str)
     return int.from_bytes(hashlib.sha256(raw.encode("utf-8")).digest()[:6], "big") or 1
+
+
+def _gap_note(prev: dict[str, Any] | None, cur: dict[str, Any]) -> str | None:
+    if not prev or prev.get("vehicle_plate") == cur.get("vehicle_plate"):
+        return None
+    minutes = round(abs((cur["scanned_at"] - prev["scanned_at"]).total_seconds()) / 60)
+    return f"Cách lượt trước {minutes} phút, khác xe" if minutes else "Cách lượt trước dưới 1 phút, khác xe"
 
 
 def _route_ref(row: dict[str, Any]) -> dict[str, str]:
@@ -296,14 +317,6 @@ class PosOpsService:
                 {"shift_id": str(shift_id), "missing_seqs": gaps, "reason": "SEQ_GAP_AT_CLOSE"},
             )
         closed_at = datetime.now(timezone.utc)
-        device = self.repo.get_device_for_sync(shift["device_id"])
-        if device is not None:
-            gaps = self.repo.has_seq_gap(device["id"], shift_id, int(device["last_seq"] or 0))
-            if gaps:
-                self._flag_chain(
-                    device,
-                    {"shift_id": str(shift_id), "missing_seqs": gaps, "reason": "SEQ_GAP_AT_FORCE_CLOSE"},
-                )
         self.repo.close_open_trips_in_shift(shift_id, closed_at)
         cash_collected, counts = self.repo.get_shift_scan_summary(shift_id)
         trip_count = self.repo.count_shift_trips(shift_id)
@@ -1202,28 +1215,19 @@ class PosOpsService:
 
         # Phát hiện gian lận: cùng thẻ NFC trên 2 xe quá gần nhau (nghi sao chép)
         if method == "NFC" and card_id is not None:
-            other_card = self.repo.find_recent_card_scan_other_bus(
+            others = self.repo.find_card_scans_other_bus(
                 card_id=card_id,
                 vehicle_plate=shift.get("vehicle_plate"),
                 occurred_at=occurred_at,
                 window=timedelta(minutes=self.settings.card_clone_window_minutes),
                 exclude_scan_id=event_id,
             )
-            if other_card:
-                dt_sec = abs((occurred_at - other_card["scanned_at"]).total_seconds())
-                dist_m: float | None = None
-                speed_kmh: float | None = None
-                impossible_travel = False
-                if (
-                    lat is not None
-                    and lng is not None
-                    and other_card.get("lat") is not None
-                    and other_card.get("lng") is not None
-                ):
-                    dist_m = _haversine_meters(float(lat), float(lng), float(other_card["lat"]), float(other_card["lng"]))
-                    if dist_m >= self.settings.card_clone_min_distance_m:
-                        speed_kmh = (dist_m / 1000.0) / max(dt_sec / 3600.0, 1e-6)
-                        impossible_travel = speed_kmh > self.settings.card_clone_max_speed_kmh
+            if others:
+                # Lượt gần nhất về thời gian; có lượt nào không thể đi kịp thì lấy lượt đó
+                checked = [(o, *self._travel_check(lat, lng, occurred_at, o)) for o in others]
+                other_card, dt_sec, dist_m, speed_kmh, impossible_travel = next(
+                    (c for c in checked if c[4]), checked[0]
+                )
                 if impossible_travel:
                     self.repo.lock_card_suspected_clone(card_id)
                 self.repo.insert_review_flag(
@@ -1284,6 +1288,19 @@ class PosOpsService:
             is_max_fare=fare_result.is_max_fare,
             exit_methods=exit_methods,
         )
+
+    def _travel_check(
+        self, lat: float | None, lng: float | None, at: datetime, other: dict[str, Any]
+    ) -> tuple[float, float | None, float | None, bool]:
+        """(giây, mét, km/h, không thể đi kịp); thiếu GPS ở một lượt thì không kết luận."""
+        dt_sec = abs((at - other["scanned_at"]).total_seconds())
+        if lat is None or lng is None or other.get("lat") is None or other.get("lng") is None:
+            return dt_sec, None, None, False
+        dist_m = _haversine_meters(float(lat), float(lng), float(other["lat"]), float(other["lng"]))
+        if dist_m < self.settings.card_clone_min_distance_m:
+            return dt_sec, dist_m, None, False
+        speed_kmh = (dist_m / 1000.0) / max(dt_sec / 3600.0, 1e-6)
+        return dt_sec, dist_m, speed_kmh, speed_kmh > self.settings.card_clone_max_speed_kmh
 
     # ---------- Passenger Home, Wallet Ledger & Trip History ----------
     def get_passenger_home(self, scope: DataScope) -> dict[str, Any]:
@@ -1474,6 +1491,7 @@ class PosOpsService:
         }
 
     def get_admin_shift_counts(self, scope: DataScope, *, work_date: str | None) -> dict[str, int]:
+        work_date = _parse_work_date(work_date)
         return self.repo.count_admin_shifts(
             company_id=scope.company_id,
             global_access=scope.global_access,
@@ -1498,6 +1516,7 @@ class PosOpsService:
                 title="Trạng thái ca không hợp lệ",
                 detail="Trạng thái ca phải là OPEN, CLOSED, RECONCILED hoặc DISCREPANCY.",
             )
+        work_date = _parse_work_date(work_date)
         offset = _decode_cursor(cursor)
         safe_limit = min(max(1, limit), 100)
         rows = self.repo.list_admin_shifts(
@@ -1540,7 +1559,10 @@ class PosOpsService:
         expected = int(shift.get("cash_collected") or 0)
         received = int(body.received_cash)
         force_closed = shift.get("force_closed_by") is not None
-        new_status = "RECONCILED" if received == expected and not force_closed else "DISCREPANCY"
+        # Máy còn đứt chuỗi chưa xem xét thì số phải nộp chưa chắc đủ: không tự đối soát
+        chain_open = self.repo.has_open_chain_flag(shift["device_id"])
+        matched = received == expected and not force_closed and not chain_open
+        new_status = "RECONCILED" if matched else "DISCREPANCY"
         now_utc = datetime.now(timezone.utc)
         ok = self.repo.receive_shift_cash(
             shift_id,
@@ -1563,7 +1585,7 @@ class PosOpsService:
             action="SHIFT_RECEIVE_CASH",
             entity="shifts",
             entity_id=shift_id,
-            after={"status": new_status, "received_cash": received, "expected_cash": expected, "difference": received - expected},
+            after={"status": new_status, "received_cash": received, "expected_cash": expected, "difference": received - expected, "chain_flag_open": chain_open},
             reason=(body.note or "").strip() or None,
         )
         updated = self.repo.get_shift_by_id(shift_id)
@@ -1708,7 +1730,7 @@ class PosOpsService:
                 "card_type": r["card_type"],
                 "status": r["status"],
                 "under_review": bool(r.get("under_review")),
-                "issued_at": r["issued_at"].isoformat(),
+                "issued_at": r["issued_at"].isoformat() if r.get("issued_at") else None,
             }
             for r in rows[:safe_limit]
         ]
@@ -1721,6 +1743,7 @@ class PosOpsService:
         r = self.repo.get_admin_card_detail(card_id)
         if not r:
             raise not_found("Thẻ")
+        scans: list[dict[str, Any]] = r.get("suspicious_scans") or []
         return {
             "id": str(r["id"]),
             "uid_suffix": str(r["uid"])[-4:],
@@ -1729,24 +1752,13 @@ class PosOpsService:
             "card_type": r["card_type"],
             "status": r["status"],
             "under_review": bool(r.get("under_review")),
-            "issued_at": r["issued_at"].isoformat(),
+            "issued_at": r["issued_at"].isoformat() if r.get("issued_at") else None,
             "locked_at": r["locked_at"].isoformat() if r.get("locked_at") else None,
             "lock_reason": r.get("lock_reason"),
             "balance": int(r.get("balance") or 0),
             "suspicious_scans": [
-                {
-                    "scan_id": str(s["scan_id"]) if s.get("scan_id") else None,
-                    "device_seq": int(s["device_seq"]) if s.get("device_seq") is not None else None,
-                    "scanned_at": s["scanned_at"].isoformat() if s.get("scanned_at") else None,
-                    "method": s.get("method"),
-                    "route": _route_ref(s) if s.get("route_id") else None,
-                    "vehicle_plate": s.get("vehicle_plate"),
-                    "direction": s.get("direction"),
-                    "stop_name": s.get("stop_name"),
-                    "note": None,
-                    "missing": False,
-                }
-                for s in (r.get("suspicious_scans") or [])
+                self._scan_evidence(s, _gap_note(prev, s))
+                for prev, s in zip([None, *scans[:-1]], scans)
             ],
         }
 
@@ -1761,14 +1773,29 @@ class PosOpsService:
                 title="Thiếu lý do",
                 detail="Bắt buộc ghi lý do khi khóa hoặc mở khóa thẻ.",
             )
+        card = self.repo.lock_card_row(card_id)
+        if not card:
+            raise not_found("Thẻ")
+        if scope.user_id in (card["owner_user_id"], card["managed_by_user_id"]):
+            raise ProblemException(
+                status=403,
+                code="SELF_ACTION_FORBIDDEN",
+                title="Không thao tác trên thẻ của mình",
+                detail="Bạn là chủ hoặc người quản lý hộ thẻ này nên không được khóa, mở khóa.",
+            )
+        if card["status"] == "RETURNED" or card["retired"]:
+            raise ProblemException(
+                status=409,
+                code="CARD_RETIRED",
+                title="Thẻ không còn dùng",
+                detail="Thẻ đã trả hoặc đã đổi sang thẻ khác nên không khóa, mở khóa được.",
+            )
         if status == "LOCKED":
-            ok = self.repo.admin_lock_card(card_id, reason="SUSPECTED_CLONE")
+            self.repo.admin_lock_card(card_id, reason="SUSPECTED_CLONE")
             action = "CARD_LOCK"
         else:
-            ok = self.repo.admin_unlock_card(card_id)
+            self.repo.admin_unlock_card(card_id)
             action = "CARD_UNLOCK"
-        if not ok:
-            raise not_found("Thẻ")
         write_audit_log(
             self.db,
             actor_id=scope.user_id,
@@ -1793,7 +1820,9 @@ class PosOpsService:
         else:
             target_label = r.get("shift_slip") or "Ca làm việc"
         missing = ev.get("missing_seqs") if isinstance(ev, dict) else None
-        scan_count = len(missing) if isinstance(missing, list) else (1 if r.get("scan_log_id") else 0)
+        scan_count = len(missing) if isinstance(missing, list) else (
+            (2 if isinstance(ev, dict) and ev.get("other_scan_id") else 1) if r.get("scan_log_id") else 0
+        )
         return {
             "id": str(r["id"]),
             "kind": r["kind"],
@@ -1819,49 +1848,58 @@ class PosOpsService:
         r = self.repo.get_review_flag_by_id(flag_id)
         if not r:
             raise not_found("Lượt nghi vấn")
-        ev = r.get("evidence") or {}
-        missing = ev.get("missing_seqs") if isinstance(ev, dict) else None
+        ev = r["evidence"] if isinstance(r.get("evidence"), dict) else {}
+        missing = ev.get("missing_seqs")
+        shift = self.repo.get_flag_shift(uuid.UUID(ev["shift_id"])) if ev.get("shift_id") else None
         scans: list[dict[str, Any]] = []
         if isinstance(missing, list):
-            for seq in missing:
-                scans.append(
-                    {
-                        "scan_id": None,
-                        "device_seq": int(seq),
-                        "scanned_at": None,
-                        "method": None,
-                        "route": None,
-                        "vehicle_plate": None,
-                        "direction": None,
-                        "stop_name": None,
-                        "note": "Thiếu sự kiện ở số thứ tự này",
-                        "missing": True,
-                    }
-                )
+            seqs = sorted(int(x) for x in missing)
+            rows = self.repo.list_scan_evidence(device_id=r["target_id"], around=(seqs[0], seqs[-1])) if seqs else []
+            scans = [self._scan_evidence(s) for s in rows] + [
+                {
+                    "scan_id": None,
+                    "device_seq": seq,
+                    "scanned_at": None,
+                    "method": None,
+                    "route": None,
+                    "vehicle_plate": None,
+                    "direction": None,
+                    "stop_name": None,
+                    "note": "Máy chủ chưa nhận được",
+                    "missing": True,
+                }
+                for seq in seqs
+            ]
+            scans.sort(key=lambda s: s["device_seq"] or 0)
         elif r.get("scan_log_id"):
-            brief = self.repo.get_scan_brief(r["scan_log_id"])
-            if brief:
-                scans.append(
-                    {
-                        "scan_id": str(brief["id"]),
-                        "device_seq": None,
-                        "scanned_at": brief["scanned_at"].isoformat(),
-                        "method": None,
-                        "route": _route_ref(brief) if brief.get("route_id") else None,
-                        "vehicle_plate": ev.get("vehicle_plate") if isinstance(ev, dict) else None,
-                        "direction": None,
-                        "stop_name": None,
-                        "note": None,
-                        "missing": False,
-                    }
-                )
+            ids = [r["scan_log_id"], *([uuid.UUID(ev["other_scan_id"])] if ev.get("other_scan_id") else [])]
+            rows = self.repo.list_scan_evidence(scan_ids=ids)
+            scans = [self._scan_evidence(s, _gap_note(prev, s)) for prev, s in zip([None, *rows[:-1]], rows)]
         return {
             **self._format_flag_summary(r),
             "company": {"id": str(r["company_id"]), "name": r["company_name"]} if r.get("company_id") else None,
-            "user_name": r.get("user_name"),
+            "user_name": shift["user_name"] if shift else r.get("user_name"),
             "missing_count": len(missing) if isinstance(missing, list) else None,
-            "shift_scan_count": None,
+            # Tổng lượt gồm cả vé lẻ: chỉ hiện sau khi đã nhận tiền ca
+            "shift_scan_count": (
+                int(shift["scan_count"]) if shift and shift["status"] in ("RECONCILED", "DISCREPANCY") else None
+            ),
             "scans": scans,
+        }
+
+    @staticmethod
+    def _scan_evidence(s: dict[str, Any], note: str | None = None) -> dict[str, Any]:
+        return {
+            "scan_id": str(s["scan_id"]),
+            "device_seq": int(s["device_seq"]) if s.get("device_seq") is not None else None,
+            "scanned_at": s["scanned_at"].isoformat(),
+            "method": s["method"],
+            "route": _route_ref(s) if s.get("route_id") else None,
+            "vehicle_plate": s.get("vehicle_plate"),
+            "direction": s.get("direction"),
+            "stop_name": s.get("stop_name"),
+            "note": note,
+            "missing": False,
         }
 
     def resolve_review_flag(

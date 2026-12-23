@@ -337,6 +337,7 @@ erDiagram
         int deposit_amount
         string status "ACTIVE | LOCKED | RETURNED"
         timestamptz locked_at
+        timestamptz issued_at "ngày phát, trống nếu không rõ"
     }
     Passes {
         uuid id PK
