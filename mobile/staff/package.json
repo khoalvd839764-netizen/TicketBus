@@ -16,6 +16,7 @@
     "@ticketbus/ui-mobile": "*",
     "expo": "~52.0.25",
     "expo-constants": "~17.0.3",
+    "expo-file-system": "~18.0.12",
     "expo-font": "~13.0.4",
     "expo-linking": "~7.0.4",
     "expo-router": "~4.0.15",

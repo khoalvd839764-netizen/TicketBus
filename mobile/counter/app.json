@@ -24,6 +24,13 @@
             "enforceNavigationBarContrast": false
           }
         }
+      ],
+      [
+        "react-native-vision-camera",
+        {
+          "cameraPermissionText": "Dùng camera để chụp giấy tờ và quét mã QR trên CCCD của khách.",
+          "enableCodeScanner": true
+        }
       ]
     ]
   }
