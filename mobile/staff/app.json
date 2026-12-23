@@ -15,7 +15,16 @@
     "plugins": [
       "../plugins/with-lan-http.js",
       "expo-router",
-      "expo-font"
+      "expo-font",
+      [
+        "react-native-edge-to-edge",
+        {
+          "android": {
+            "parentTheme": "Light",
+            "enforceNavigationBarContrast": false
+          }
+        }
+      ]
     ]
   }
 }
