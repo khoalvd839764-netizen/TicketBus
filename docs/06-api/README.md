@@ -22,3 +22,4 @@ Nguồn chuẩn kiến trúc: [../00-dac-ta-tong-quan.md – mục 6](../00-dac-
 ## File con
 
 - [moc-1.md](moc-1.md) — Hợp đồng API mốc 1 (`FE02`, `FE03`, `FE04`, `FE06`, `FE07`) và đối chiếu phần BE00 đã có / cần bổ sung.
+- [moc-2-3.md](moc-2-3.md) — Hợp đồng API mốc 2–3 (`FE08–FE12`, `BE07–BE13`) và các API bổ sung của mốc 1 (`N2`, xem SĐT có nhật ký, giữ khóa báo khách, báo Quản lý khác khi ca lệch).

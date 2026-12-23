@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from typing import Any, Literal
 
 from fastapi import APIRouter, Cookie, Depends, Query, Response
@@ -108,6 +108,29 @@ class CreateUserBody(BaseModel):
 class UpdateUserBody(BaseModel):
     full_name: str | None = Field(default=None, min_length=1, max_length=200)
     roles: list[RoleInput] | None = None
+
+
+class EkycVerifyBody(BaseModel):
+    cccd_number: str = Field(pattern=r"^[0-9]{12}$")
+    birth_year: int
+    full_name: str | None = Field(default=None, max_length=200)
+
+
+class ConcessionApplicationBody(BaseModel):
+    school: str = Field(min_length=1, max_length=200)
+    school_year: str = Field(min_length=1, max_length=20)
+    # Chặn sớm chuỗi quá lớn; dung lượng ảnh thật kiểm sau khi giải mã
+    document_base64: str = Field(min_length=1, max_length=8_000_000)
+
+
+class ConcessionReviewBody(BaseModel):
+    decision: str
+    reject_reason: str | None = Field(default=None, max_length=1000)
+
+
+class ChildPassBody(BaseModel):
+    display_name: str = Field(min_length=1, max_length=100)
+    birth_date: date
 
 
 class ReasonBody(BaseModel):
@@ -546,3 +569,167 @@ def revoke_admin_device(
     db: Session = Depends(get_db),
 ):
     return DeviceService(db).revoke_device(scope, device_id=device_id, reason=body.reason)
+
+
+# ---------- BE05 bổ sung: xem đủ SĐT có nhật ký ----------
+@router.post("/admin/users/{user_id}/reveal-phone")
+def reveal_admin_user_phone(
+    user_id: uuid.UUID,
+    body: ReasonBody,
+    scope: DataScope = Depends(require_roles("MANAGER:CENTER")),
+    db: Session = Depends(get_db),
+):
+    return IdentityService(db).reveal_user_phone(scope, user_id, body.reason)
+
+
+# ---------- BE13: eKYC giả lập, hồ sơ HSSV, mã QR trẻ em, thông báo ----------
+@router.post("/passenger/ekyc/verify")
+def verify_passenger_ekyc(
+    body: EkycVerifyBody,
+    scope: DataScope = Depends(require_roles("PASSENGER")),
+    db: Session = Depends(get_db),
+):
+    from app.modules.identity.application.be13_service import Be13Service
+    return Be13Service(db).verify_ekyc(
+        scope,
+        cccd_number=body.cccd_number,
+        birth_year=body.birth_year,
+        full_name=body.full_name,
+    )
+
+
+@router.get("/passenger/concession-applications")
+def list_passenger_concession_applications(
+    scope: DataScope = Depends(require_roles("PASSENGER")),
+    db: Session = Depends(get_db),
+):
+    from app.modules.identity.application.be13_service import Be13Service
+    return Be13Service(db).list_passenger_applications(scope)
+
+
+@router.post("/passenger/concession-applications", status_code=201)
+def submit_passenger_concession_application(
+    body: ConcessionApplicationBody,
+    scope: DataScope = Depends(require_roles("PASSENGER")),
+    db: Session = Depends(get_db),
+):
+    from app.modules.identity.application.be13_service import Be13Service
+    return Be13Service(db).submit_application(
+        scope,
+        school=body.school,
+        school_year=body.school_year,
+        document_base64=body.document_base64,
+    )
+
+
+@router.get("/passenger/concession-applications/{app_id}/document")
+def download_passenger_application_document(
+    app_id: uuid.UUID,
+    scope: DataScope = Depends(require_roles("PASSENGER")),
+    db: Session = Depends(get_db),
+):
+    from fastapi.responses import Response
+    from app.modules.identity.application.be13_service import Be13Service
+    data, media = Be13Service(db).get_application_document(scope, app_id, is_admin=False)
+    return Response(content=data, media_type=media)
+
+
+@router.get("/admin/concession-applications")
+def list_admin_concession_applications(
+    status: str | None = Query(default=None),
+    limit: int = Query(default=20, ge=1, le=100),
+    _scope: DataScope = Depends(require_roles("MANAGER:CENTER", "ADMIN")),
+    db: Session = Depends(get_db),
+):
+    from app.modules.identity.application.be13_service import Be13Service
+    return Be13Service(db).list_admin_applications(status=status, limit=limit)
+
+
+@router.get("/admin/concession-applications/{app_id}/document")
+def download_admin_application_document(
+    app_id: uuid.UUID,
+    scope: DataScope = Depends(require_roles("MANAGER:CENTER", "ADMIN")),
+    db: Session = Depends(get_db),
+):
+    from fastapi.responses import Response
+    from app.modules.identity.application.be13_service import Be13Service
+    data, media = Be13Service(db).get_application_document(scope, app_id, is_admin=True)
+    return Response(content=data, media_type=media)
+
+
+@router.post("/admin/concession-applications/{app_id}/review")
+def review_admin_concession_application(
+    app_id: uuid.UUID,
+    body: ConcessionReviewBody,
+    scope: DataScope = Depends(require_roles("MANAGER:CENTER")),
+    db: Session = Depends(get_db),
+):
+    from app.modules.identity.application.be13_service import Be13Service
+    return Be13Service(db).review_application(
+        scope,
+        app_id,
+        decision=body.decision,
+        reject_reason=body.reject_reason,
+    )
+
+
+@router.get("/passenger/child-passes")
+def list_passenger_child_passes(
+    scope: DataScope = Depends(require_roles("PASSENGER")),
+    db: Session = Depends(get_db),
+):
+    from app.modules.identity.application.be13_service import Be13Service
+    return Be13Service(db).list_child_passes(scope)
+
+
+@router.post("/passenger/child-passes", status_code=201)
+def create_passenger_child_pass(
+    body: ChildPassBody,
+    scope: DataScope = Depends(require_roles("PASSENGER")),
+    db: Session = Depends(get_db),
+):
+    from app.modules.identity.application.be13_service import Be13Service
+    return Be13Service(db).create_child_pass(
+        scope,
+        display_name=body.display_name,
+        birth_date=body.birth_date,
+    )
+
+
+@router.post("/passenger/child-passes/{child_pass_id}/lock")
+def lock_passenger_child_pass(
+    child_pass_id: uuid.UUID,
+    scope: DataScope = Depends(require_roles("PASSENGER")),
+    db: Session = Depends(get_db),
+):
+    from app.modules.identity.application.be13_service import Be13Service
+    return Be13Service(db).lock_child_pass(scope, child_pass_id)
+
+
+@router.post("/passenger/child-passes/{child_pass_id}/rotate")
+def rotate_passenger_child_pass(
+    child_pass_id: uuid.UUID,
+    scope: DataScope = Depends(require_roles("PASSENGER")),
+    db: Session = Depends(get_db),
+):
+    from app.modules.identity.application.be13_service import Be13Service
+    return Be13Service(db).rotate_child_pass(scope, child_pass_id)
+
+
+@router.get("/passenger/notifications")
+def list_passenger_notifications(
+    scope: DataScope = Depends(require_roles("PASSENGER")),
+    db: Session = Depends(get_db),
+):
+    from app.modules.identity.application.be13_service import Be13Service
+    return Be13Service(db).list_notifications(scope)
+
+
+@router.post("/passenger/notifications/{notification_id}/read")
+def mark_passenger_notification_read(
+    notification_id: uuid.UUID,
+    scope: DataScope = Depends(require_roles("PASSENGER")),
+    db: Session = Depends(get_db),
+):
+    from app.modules.identity.application.be13_service import Be13Service
+    return Be13Service(db).mark_notification_read(scope, notification_id)

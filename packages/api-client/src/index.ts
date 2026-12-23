@@ -37,3 +37,5 @@ export {
   type DecodedCert,
   type DecodedDynamicQr,
 } from "./qr";
+export { sha256, sha256Hex, utf8Bytes } from "./sha256";
+export { createRandom, uuid7, type RandomBytes } from "./uuid7";

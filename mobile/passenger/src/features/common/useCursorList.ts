@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { Page, PageQuery } from "@ticketbus/api-client";
 import { mergePage } from "../../logic/paging";
 import { formatApiError } from "../../lib/api";
+import { readFile, writeFile } from "../../lib/fileStore";
 
 const PAGE_SIZE = 20;
 
@@ -11,13 +12,20 @@ export interface CursorList<T> {
   loading: boolean;
   refreshing: boolean;
   loadingMore: boolean;
+  /** Đang hiện bản đã lưu (mất mạng): lúc tải bản đó. */
+  savedAt: number | null;
   refresh: () => void;
   retry: () => void;
   loadMore: () => void;
 }
 
 /** Danh sách phân trang bằng next_cursor. */
-export function useCursorList<T extends { id: string }>(fetchPage: (query: PageQuery) => Promise<Page<T>>): CursorList<T> {
+export function useCursorList<T extends { id: string }>(
+  fetchPage: (query: PageQuery) => Promise<Page<T>>,
+  /** Tên bản lưu trang đầu để xem khi mất mạng. */
+  cacheName?: string,
+): CursorList<T> {
+  const [savedAt, setSavedAt] = useState<number | null>(null);
   const [items, setItems] = useState<T[]>([]);
   const [error, setError] = useState<CursorList<T>["error"]>(null);
   const [state, setState] = useState<"loading" | "refreshing" | "more" | "idle">("loading");
@@ -34,14 +42,24 @@ export function useCursorList<T extends { id: string }>(fetchPage: (query: PageQ
     try {
       const res = await fetcher.current({ limit: PAGE_SIZE, ...(mode === "more" && cursor.current ? { cursor: cursor.current } : {}) });
       cursor.current = res.next_cursor;
+      if (mode !== "more") {
+        setSavedAt(null);
+        if (cacheName) void writeFile(cacheName, res.items);
+      }
       setItems((prev) => (mode === "more" ? mergePage(prev, res.items) : res.items));
     } catch (err) {
-      setError(formatApiError(err));
+      const info = formatApiError(err);
+      setError(info);
+      const saved = info.isOffline && mode === "loading" && cacheName ? await readFile<T[]>(cacheName) : null;
+      if (saved) {
+        setItems(saved.data);
+        setSavedAt(saved.at);
+      }
     } finally {
       busy.current = false;
       setState("idle");
     }
-  }, []);
+  }, [cacheName]);
 
   useEffect(() => {
     void load("loading");
@@ -53,6 +71,7 @@ export function useCursorList<T extends { id: string }>(fetchPage: (query: PageQ
     loading: state === "loading",
     refreshing: state === "refreshing",
     loadingMore: state === "more",
+    savedAt,
     refresh: useCallback(() => void load("refreshing"), [load]),
     retry: useCallback(() => void load(cursor.current ? "more" : "loading"), [load]),
     // Lỗi rồi thì chờ người dùng bấm thử lại, không tự gọi dồn khi cuộn

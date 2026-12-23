@@ -53,6 +53,9 @@ EXPECTED_TABLES = {
 
 def test_exact_26_tables_and_deferred_columns_absent(env_urls):
     migrate_url, _, _ = env_urls
+    env = {**os.environ, "DB_MIGRATE_URL": migrate_url}
+    # Danh sách bảng này là của mốc 1: kiểm ở revision 0007, xong trả lại head
+    subprocess.run(["alembic", "downgrade", "0007_card_issued_at"], cwd=DB_DIR, env=env, check=True)
     engine = create_engine(migrate_url)
     with engine.connect() as conn:
         tables = {
@@ -74,6 +77,8 @@ def test_exact_26_tables_and_deferred_columns_absent(env_urls):
         assert "pass_id" not in cols("wallet_transactions")
         assert "planned_trip_id" not in cols("trips")
         assert "child_pass_id" not in cols("scan_logs")
+    engine.dispose()
+    subprocess.run(["alembic", "upgrade", "head"], cwd=DB_DIR, env=env, check=True)
 
 
 def test_seed_counts_and_idempotency(env_urls):

@@ -45,7 +45,9 @@ CREATE TABLE routes (                -- POS: tuyến của ca; đầu đọc: c�
   name         TEXT NOT NULL,
   fare_mode    TEXT NOT NULL CHECK (fare_mode IN ('FLAT','STOP_COUNT')),
   exit_methods TEXT NOT NULL,        -- cách xuống đang bật, đã áp mặc định
-  ticket_price INTEGER               -- giá vé lẻ niêm yết; đầu đọc để trống
+  ticket_price INTEGER,              -- giá vé lẻ niêm yết (chiều cao hơn); đầu đọc để trống
+  ticket_price_out INTEGER,          -- giá vé lẻ theo chiều; NULL thì dùng ticket_price
+  ticket_price_back INTEGER
 );
 CREATE TABLE route_stops (
   route_id  TEXT NOT NULL REFERENCES routes(id) ON DELETE CASCADE,

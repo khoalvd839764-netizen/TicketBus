@@ -4,7 +4,7 @@ import { PhoneScreen } from "../features/auth/PhoneScreen";
 import { isValidPhone, normalizePhone } from "../features/auth/phone";
 import { formatApiError, pendingOtpFrom, usePassengerApi, useSingleAction } from "../lib/api";
 
-/** G1 · Nhập số điện thoại. Ẩn nút "Xem tuyến và giá" tới khi có M4 ở FE08. */
+/** G1 · Nhập số điện thoại. */
 export default function PhoneRoute() {
   const router = useRouter();
   const { api, hydrated, session, setPendingOtp } = usePassengerApi();
@@ -41,6 +41,7 @@ export default function PhoneRoute() {
       error={error}
       sending={busy}
       onSubmit={() => void submit()}
+      onBrowseRoutes={() => router.push("/routes")}
     />
   );
 }

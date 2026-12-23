@@ -1,5 +1,6 @@
 import * as SecureStore from "expo-secure-store";
 import type { AuthTokens, SessionInfo } from "@ticketbus/api-client";
+import { deleteFile } from "./fileStore";
 
 const KEY_TOKENS = "tb_pax_tokens";
 const KEY_SESSION = "tb_pax_session";
@@ -47,6 +48,7 @@ export async function clearAll(userId: string | undefined): Promise<void> {
   const keys = [KEY_TOKENS, KEY_SESSION, KEY_OLD_HOME_CACHE];
   if (userId) keys.push(scoped("home", userId), scoped("device", userId));
   await Promise.all(keys.map((k) => SecureStore.deleteItemAsync(k).catch(() => undefined)));
+  if (userId) await Promise.all(["active_trip", "exit_params", "trips", "wallet"].map((n) => deleteFile(`${n}_${userId}`)));
 }
 
 export const saveHomeCache = (userId: string, home: unknown) => writeCache(scoped("home", userId), home);
@@ -56,6 +58,8 @@ export const loadHomeCache = <T>(userId: string) => readJson<T>(scoped("home", u
 export interface DeviceRegistration {
   refreshSeconds: number;
   certificate?: string;
+  /** Giờ server trừ giờ máy lúc đăng ký, để chỉnh giờ đo khi xuống xe. */
+  clockOffsetMs?: number;
 }
 
 export const saveRegistration = (userId: string, reg: DeviceRegistration) => writeCache(scoped("device", userId), reg);

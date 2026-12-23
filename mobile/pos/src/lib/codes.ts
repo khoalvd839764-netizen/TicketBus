@@ -1,3 +1,5 @@
+import { CHILD_QR_PREFIX } from "./childQr";
+
 export type ScannedCode =
   | { type: "CCCD"; number: string; birthYear: number }
   | { type: "CHILD"; qr: string }
@@ -15,8 +17,8 @@ export function classifyCode(raw: string): ScannedCode {
       return { type: "CCCD", number: f[0], birthYear: year };
     }
   }
-  // Mã trẻ em chưa có định dạng chuẩn (BE13); tiền tố này chỉ dùng cho bản giả lập.
-  if (text.startsWith("TBCHILD:")) return { type: "CHILD", qr: text };
+  // Mã QR in của trẻ em (moc-2-3.md); giữ nguyên chuỗi vì Base45 có dấu cách.
+  if (raw.startsWith(CHILD_QR_PREFIX)) return { type: "CHILD", qr: raw };
   // Giữ nguyên chuỗi: Base45 có dấu cách, cắt đuôi là hỏng mã thật.
   return { type: "TICKET", qr: raw };
 }

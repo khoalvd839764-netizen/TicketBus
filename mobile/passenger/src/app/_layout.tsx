@@ -6,6 +6,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { colors } from "@ticketbus/tokens";
 import { useTicketBusFonts } from "@ticketbus/ui-mobile";
 import { PassengerApiProvider, usePassengerApi } from "../lib/api";
+import { ExitSync } from "../lib/ExitSync";
 
 SplashScreen.preventAutoHideAsync();
 
@@ -16,7 +17,7 @@ function SessionGuard() {
   const router = useRouter();
   const pathname = usePathname();
   const { hydrated, session } = usePassengerApi();
-  const locked = hydrated && !session && !PUBLIC_PATHS.includes(pathname) && !pathname.startsWith("/dev");
+  const locked = hydrated && !session && !PUBLIC_PATHS.includes(pathname) && !pathname.startsWith("/dev") && !pathname.startsWith("/routes");
 
   useEffect(() => {
     if (!locked) return;
@@ -42,6 +43,7 @@ export default function RootLayout() {
         <SystemBars style="light" />
         <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.xanhDongCo } }} />
         <SessionGuard />
+        <ExitSync />
       </PassengerApiProvider>
     </SafeAreaProvider>
   );

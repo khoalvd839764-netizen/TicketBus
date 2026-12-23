@@ -46,6 +46,13 @@ const REASONS: Record<Outcome["code"], [string, string]> = {
   QR_EXPIRED: ["Mã QR hết hạn", "Nhờ khách mở lại mã QR trên app rồi quét lại"],
   DEVICE_CERT_REVOKED: ["Điện thoại đã bị hủy đăng ký", "Khách đăng nhập lại app trên máy đang dùng"],
   AGE_NOT_ELIGIBLE: ["Chưa đủ tuổi miễn vé", "Dùng thẻ, QR hoặc mua vé lẻ"],
+  CHILD_QR_INVALID: ["Mã trẻ em không hợp lệ", "Nhờ phụ huynh mở mã mới trên app TicketBus"],
+  CHILD_QR_EXPIRED: ["Mã trẻ em hết hạn", "Trẻ đủ tuổi cần tài khoản riêng, hoặc mua vé lẻ"],
+  CHILD_QR_LOCKED: ["Mã trẻ em đã bị khóa", "Phụ huynh đã khóa hoặc đổi mã; mua vé lẻ bằng tiền mặt"],
+  CHILD_QR_DISABLED: ["Mã trẻ em đang tắt", "Mua vé lẻ, hoặc thêm trẻ vào lượt của phụ huynh đi cùng"],
+  CHILD_DAILY_LIMIT: ["Hết lượt hôm nay", "Mã đã dùng hết số lượt trong ngày, mua vé lẻ"],
+  COMPANION_LIMIT_EXCEEDED: ["Quá số trẻ đi cùng", "Trẻ còn lại mua vé lẻ bằng tiền mặt"],
+  PARENT_SCAN_NOT_FOUND: ["Không thấy lượt của phụ huynh", "Quét lại mã hoặc thẻ của phụ huynh rồi thêm trẻ"],
   REJECTED: ["Máy chủ không nhận lượt này", "Thử lại, hoặc bán vé lẻ"],
 };
 

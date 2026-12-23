@@ -41,22 +41,21 @@ function makeScanEvent(eventId: string, overrides: Partial<Extract<PosEvent, { k
   } as PosEvent;
 }
 
-test("Docs docs/06-api/moc-1.md khop 1:1 voi MOCK_ROUTES", () => {
+test("Docs: moc-1.md du trong MOCK_ROUTES, moi route gia lap co trong moc-1.md hoac moc-2-3.md", () => {
   const repoRoot = path.resolve(__dirname, "../../../../../..");
-  const docPath = path.join(repoRoot, "docs/06-api/moc-1.md");
-  const content = fs.readFileSync(docPath, "utf8");
-
-  const docEndpoints = new Set<string>();
-  const rowRegex = /^\|\s*(GET|POST|PUT|PATCH|DELETE)\s*\|\s*`([^`]+)`\s*\|/gm;
-  let m: RegExpExecArray | null;
-  while ((m = rowRegex.exec(content)) !== null) {
-    docEndpoints.add(`${m[1]} ${m[2]}`);
-  }
+  const rows = (name: string) => {
+    const content = fs.readFileSync(path.join(repoRoot, "docs/06-api", name), "utf8");
+    const rowRegex = /^\|\s*(GET|POST|PUT|PATCH|DELETE)\s*\|\s*`([^`]+)`\s*\|/gm;
+    return new Set(Array.from(content.matchAll(rowRegex), (m) => `${m[1]} ${m[2]}`));
+  };
+  const docEndpoints = rows("moc-1.md");
+  // Mốc 2–3 chỉ giả lập phần app đã làm, nên không đòi đủ
+  const later = rows("moc-2-3.md");
 
   const mockEndpoints = new Set(MOCK_ROUTES.map((r) => `${r.method} ${r.pattern}`));
 
   const missingInMock = Array.from(docEndpoints).filter((e) => !mockEndpoints.has(e)).sort();
-  const extraInMock = Array.from(mockEndpoints).filter((e) => !docEndpoints.has(e)).sort();
+  const extraInMock = Array.from(mockEndpoints).filter((e) => !docEndpoints.has(e) && !later.has(e)).sort();
 
   assert.deepEqual(missingInMock, [], `Thieu trong MOCK_ROUTES: ${missingInMock.join(", ")}`);
   assert.deepEqual(extraInMock, [], `Du trong MOCK_ROUTES (khong co trong docs): ${extraInMock.join(", ")}`);

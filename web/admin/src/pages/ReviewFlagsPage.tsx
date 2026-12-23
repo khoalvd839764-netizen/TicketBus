@@ -25,8 +25,12 @@ const FLAG_KIND: Record<ReviewFlag["kind"], string> = {
   CARD_TWO_BUSES: "Một thẻ trên hai xe cùng lúc",
   QR_TWO_BUSES: "Một mã QR trên hai xe cùng lúc",
   CCCD_TWO_BUSES: "Một CCCD trên hai xe cùng lúc",
+  CHILD_TWO_BUSES: "Một mã trẻ em trên hai xe cùng lúc",
+  CHILD_OVER_LIMIT: "Lượt trẻ em vượt giới hạn",
   MANUAL_HIGH: "Lượt thủ công cao bất thường",
   CHAIN_GAP: "Thiếu lượt trong chuỗi ghi",
+  EXIT_NOT_ON_ROUTE: "Xác nhận xuống ở trạm xe chưa ghé",
+  MOCK_LOCATION: "Vị trí giả lập khi xuống xe",
 };
 
 const TABS: Array<{ value: ReviewFlag["status"]; label: string }> = [

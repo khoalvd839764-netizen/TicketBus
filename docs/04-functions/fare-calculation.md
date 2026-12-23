@@ -36,7 +36,7 @@ Thứ tự 7 bước, giá trị mặc định, nơi tính (online / offline): [
 | Tài khoản đang nợ được hoàn chênh | Tiền hoàn trừ vào nợ trước |
 | Tuyến theo số trạm, online, số dư < giá bậc cao nhất sau ưu đãi | Từ chối (bước 7), kể cả khi khách định đi ngắn; App Hành khách cảnh báo trước ([đặc tả mục 4](../00-dac-ta-tong-quan.md)) |
 | Bảng giá đổi trong ngày | Mỗi lượt dùng bảng giá có hiệu lực tại thời điểm lượt đó |
-| Lượt offline về muộn làm đổi thứ tự lịch sử | Server tính lại các lượt sau nó trong cùng ngày/tuần (chuyển tuyến, trần), ghi bút toán chênh lệch |
+| Lượt offline về muộn làm đổi thứ tự lịch sử | Server tính lại các lượt sau nó (chuyển tuyến, trần, kích hoạt vé kỳ), ghi bút toán chênh lệch; kết quả không phụ thuộc thứ tự đồng bộ, trừ lượt đã được 0đ nhờ vé kỳ thì giữ 0đ ([pass-purchase](pass-purchase.md)). Xác nhận xuống cũng tính lại các lượt sau theo cách này |
 | Ưu đãi HSSV hết hạn 30/9 | Từ 1/10 tính giá thường |
 | Giá sau giảm % ra số lẻ | Làm tròn xuống đến 1.000đ (vd 5.600đ → 5.000đ) |
 | Kỳ tính trần | Trần ngày: 0h–24h; trần tuần: thứ Hai – Chủ nhật. Đi nhiều nhóm giá: mục "Trần giá" |

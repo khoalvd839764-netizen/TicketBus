@@ -1,19 +1,20 @@
 import React, { useEffect, useState } from "react";
 import { Alert, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { SystemBars } from "react-native-edge-to-edge";
+import { useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { PassengerProfile } from "@ticketbus/api-client";
 import { colors, radii } from "@ticketbus/tokens";
 import { BOTTOM_BAR_HEIGHT, BOTTOM_BAR_OVERHANG, Icon, Txt, type IconName } from "@ticketbus/ui-mobile";
-import { Backdrop, comingSoon, Header, IconBox, TabBar } from "../features/common/ui";
+import { Backdrop, Header, IconBox, TabBar } from "../features/common/ui";
 import { usePassengerApi, useSingleAction } from "../lib/api";
 
-const ITEMS: Array<{ label: string; icon: IconName }> = [
-  { label: "Thẻ NFC", icon: "nfc" },
-  { label: "Vé cho con", icon: "kid" },
-  { label: "Ưu đãi HSSV", icon: "ticket" },
-  { label: "Thông báo", icon: "bell" },
-  { label: "Trợ giúp", icon: "ques" },
+const ITEMS: Array<{ label: string; icon: IconName; path: "/cards" | "/children" | "/concession" | "/notifications" | "/help" }> = [
+  { label: "Thẻ NFC", icon: "nfc", path: "/cards" },
+  { label: "Vé cho con", icon: "kid", path: "/children" },
+  { label: "Ưu đãi HSSV", icon: "ticket", path: "/concession" },
+  { label: "Thông báo", icon: "bell", path: "/notifications" },
+  { label: "Trợ giúp", icon: "ques", path: "/help" },
 ];
 
 function Row({ label, icon, onPress }: { label: string; icon: IconName; onPress: () => void }) {
@@ -30,6 +31,7 @@ function Row({ label, icon, onPress }: { label: string; icon: IconName; onPress:
 
 /** N1 · Tài khoản và đăng xuất. */
 export default function AccountRoute() {
+  const router = useRouter();
   const insets = useSafeAreaInsets();
   const { api, session, signOut } = usePassengerApi();
   const [profile, setProfile] = useState<PassengerProfile | null>(null);
@@ -76,7 +78,7 @@ export default function AccountRoute() {
         </View>
         <View style={[styles.sheet, { paddingBottom: BOTTOM_BAR_HEIGHT + BOTTOM_BAR_OVERHANG + insets.bottom + 12 }]}>
           {ITEMS.map((item) => (
-            <Row key={item.label} {...item} onPress={comingSoon} />
+            <Row key={item.label} label={item.label} icon={item.icon} onPress={() => router.push(item.path)} />
           ))}
           <Row label={busy ? "Đang đăng xuất…" : "Đăng xuất"} icon="out" onPress={askLogout} />
         </View>

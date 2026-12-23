@@ -28,8 +28,12 @@ const FLAG_TITLE: Record<ReviewFlag["kind"], string> = {
   CARD_TWO_BUSES: "Một thẻ trên hai xe cùng lúc",
   QR_TWO_BUSES: "Một mã QR trên hai xe cùng lúc",
   CCCD_TWO_BUSES: "Một CCCD trên hai xe cùng lúc",
+  CHILD_TWO_BUSES: "Một mã trẻ em trên hai xe cùng lúc",
+  CHILD_OVER_LIMIT: "Lượt trẻ em vượt giới hạn",
   MANUAL_HIGH: "Lượt thủ công cao bất thường",
   CHAIN_GAP: "Thiếu lượt trong chuỗi ghi",
+  EXIT_NOT_ON_ROUTE: "Xác nhận xuống ở trạm xe chưa ghé",
+  MOCK_LOCATION: "Vị trí giả lập khi xuống xe",
 };
 
 export function ReviewFlagDetailPage({ flagId, onNavigate }: ReviewFlagDetailPageProps) {
@@ -63,6 +67,9 @@ export function ReviewFlagDetailPage({ flagId, onNavigate }: ReviewFlagDetailPag
   };
 
   const scanRows = mergeMissing(flag.scans);
+  const ratio = flag.evidence ?? null;
+  // Ca chưa nhận tiền thì server giấu số lượt
+  const count = (n: number | null) => (n === null ? "Hiện sau khi nhận tiền ca" : formatNumber(n));
   const sameDay = (iso: string | null) =>
     !!iso && new Date(iso).toDateString() === new Date(flag.occurred_at).toDateString();
   const chain = flag.kind === "CHAIN_GAP";
@@ -133,8 +140,20 @@ export function ReviewFlagDetailPage({ flagId, onNavigate }: ReviewFlagDetailPag
         ]}
       />
 
+      {ratio ? (
+        <StatPanel
+          stats={[
+            { label: "Thủ công và CCCD", value: `${formatNumber(ratio.percent)}%`, accent: true },
+            { label: "Ngưỡng", value: `${formatNumber(ratio.max_percent)}%, ca từ ${formatNumber(ratio.min_scans)} lượt` },
+            { label: "Thủ công", value: count(ratio.manual_scans) },
+            { label: "CCCD", value: count(ratio.cccd_scans) },
+            { label: "Tổng lượt tính", value: count(ratio.total_scans) },
+          ]}
+        />
+      ) : null}
+
       {scanRows.length === 0 ? (
-        <StateView kind="empty" title="Chưa có dữ liệu đối chiếu." />
+        ratio ? null : <StateView kind="empty" title="Chưa có dữ liệu đối chiếu." />
       ) : (
         <DataTable
           className="tb-table--r58"

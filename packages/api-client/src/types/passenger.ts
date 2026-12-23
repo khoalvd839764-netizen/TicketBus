@@ -3,6 +3,7 @@ import type { DeviceProof, Direction, ExitMethod, FareMode, OtpProof, RouteRef, 
 export interface RouteSummary extends RouteRef {
   company_name: string | null;
   fare_mode: FareMode;
+  fare_group_id?: string | null;
   /** Giá niêm yết hôm nay; tuyến theo số trạm là bậc cao nhất, cũng là mức tối thiểu khi lên. */
   listed_fare: number;
 }
@@ -17,7 +18,7 @@ export interface Stop {
 
 export interface RouteDetail extends RouteSummary {
   exit_methods: ExitMethod[];
-  directions: Array<{ direction: Direction; from: string; to: string; stops: Stop[] }>;
+  directions: Array<{ direction: Direction; from: string; to: string; stops: Stop[]; listed_fare?: number }>;
 }
 
 export interface PassengerProfile {
@@ -93,7 +94,10 @@ export type WalletTransactionType =
   | "FARE_ADJUST_REFUND"
   | "FARE_ADJUST_CHARGE"
   | "DEBT"
-  | "DEBT_REPAY";
+  | "DEBT_REPAY"
+  | "PASS_PURCHASE"
+  | "PASS_REFUND"
+  | "COMPLAINT_REFUND";
 
 export interface WalletTransaction {
   id: string;

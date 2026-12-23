@@ -3,6 +3,8 @@
  * Chuẩn nhị phân khớp byte-for-byte với backend/app/core/crypto.py (cbor2).
  */
 
+import { utf8Bytes } from "./sha256";
+
 const B45 = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ $%*+-./:";
 const B45_MAP = new Map<string, number>();
 for (let i = 0; i < B45.length; i += 1) B45_MAP.set(B45[i], i);
@@ -10,7 +12,7 @@ for (let i = 0; i < B45.length; i += 1) B45_MAP.set(B45[i], i);
 export const QR_PREFIX = "TB1:";
 export const CERT_VERSION = 1;
 
-export type CborValue = number | Uint8Array | CborValue[];
+export type CborValue = number | string | Uint8Array | CborValue[];
 
 export function base45Encode(bytes: Uint8Array): string {
   let out = "";
@@ -96,6 +98,10 @@ export function cborEncode(val: CborValue): Uint8Array {
     if (typeof v === "number") {
       if (!Number.isInteger(v) || v < 0) throw new Error("CBOR chỉ hỗ trợ số nguyên không âm.");
       encodeHead(0, v, out);
+    } else if (typeof v === "string") {
+      const text = utf8Bytes(v);
+      encodeHead(3, text.length, out);
+      for (let i = 0; i < text.length; i += 1) out.push(text[i]);
     } else if (v instanceof Uint8Array) {
       encodeHead(2, v.length, out);
       for (let i = 0; i < v.length; i += 1) out.push(v[i]);
@@ -151,6 +157,14 @@ export function cborDecode(bytes: Uint8Array): CborValue {
       const slice = bytes.slice(pos, pos + len);
       pos += len;
       return slice;
+    }
+    if (major === 3) {
+      const len = readLen(addl);
+      if (pos + len > bytes.length) throw new Error("CBOR text bị cắt.");
+      // Không dùng TextDecoder: Hermes trên máy Android không có
+      const hex = Array.from(bytes.slice(pos, pos + len), (x) => `%${x.toString(16).padStart(2, "0")}`).join("");
+      pos += len;
+      return decodeURIComponent(hex);
     }
     if (major === 4) {
       const len = readLen(addl);

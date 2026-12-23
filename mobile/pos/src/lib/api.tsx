@@ -51,6 +51,7 @@ import {
 } from "./storage";
 import { moveStop } from "./stops";
 import { createRandom, uuid7, type RandomBytes } from "./uuid7";
+import { createDevSimulatedBusPosition, freshPosition, startVehicleGpsSender, wantsVehiclePosition, type GpsFix } from "./vehicleGps";
 
 const POS_KEY_ALIAS = "ticketbus_pos_device_key";
 const HEALTH_EVERY_MS = CIRCUIT_DEFAULTS.healthIntervalMs;
@@ -90,6 +91,8 @@ export interface DevFlags {
   holdResult: boolean;
   paperOut: boolean;
   codeHint: boolean;
+  /** Gửi vị trí xe giả theo trạm thay cho GPS. */
+  fakeBus: boolean;
 }
 
 export interface QueueState {
@@ -132,7 +135,7 @@ function usePosState() {
   const [lastCard, setLastCard] = useState<LastCard | null>(null);
   /** Đang hỏi kết thúc chuyến trên màn quét; "close" = xong thì sang kết ca. */
   const [endAsk, setEndAsk] = useState<null | "trip" | "close">(null);
-  const [devFlags, setDevFlags] = useState<DevFlags>({ holdResult: false, paperOut: false, codeHint: false });
+  const [devFlags, setDevFlags] = useState<DevFlags>({ holdResult: false, paperOut: false, codeHint: false, fakeBus: false });
   /** Xe đã rời trạm cuối chạy ngược chiều mà chưa kết thúc chuyến (B8). */
   const [reverseWarn, setReverseWarn] = useState(false);
   const [bootError, setBootError] = useState<string | null>(null);
@@ -150,6 +153,8 @@ function usePosState() {
   const breakerRef = useRef(new CircuitBreaker(CIRCUIT_DEFAULTS));
   const storeRef = useRef<PosSqliteStore | null>(null);
   const gpsRef = useRef<GeoPoint | null>(null);
+  /** Lần đo GPS gần nhất, để gửi vị trí xe. */
+  const fixRef = useRef<GpsFix | null>(null);
   const chainRef = useRef<EventChain | null>(null);
   const randomRef = useRef<RandomBytes>(createRandom(`${Date.now()}|${Math.random()}|${Math.random()}`));
   const lastSentRef = useRef<number | null>(null);
@@ -476,10 +481,11 @@ function usePosState() {
         const { status } = await Location.requestForegroundPermissionsAsync();
         if (cancelled || status !== "granted") return;
         const watching = await Location.watchPositionAsync(
-          { accuracy: Location.Accuracy.Balanced, timeInterval: 5000, distanceInterval: 15, mayShowUserSettingsDialog: false },
+          { accuracy: Location.Accuracy.Balanced, timeInterval: 5000, distanceInterval: 0, mayShowUserSettingsDialog: false },
           (loc) => {
             const { latitude: lat, longitude: lng } = loc.coords;
             gpsRef.current = { lat, lng };
+            fixRef.current = { lat, lng, accuracy_m: loc.coords.accuracy ?? null, at: loc.timestamp };
             const trip = logRef.current?.trip;
             const rawStops = trip ? refRef.current?.stops[trip.direction] : undefined;
             if (!trip || !rawStops?.length) return;
@@ -510,6 +516,40 @@ function usePosState() {
     const t = setInterval(() => playResult("YELLOW"), REVERSE_REMIND_MS);
     return () => clearInterval(t);
   }, [reverseWarn]);
+
+  // Gửi vị trí xe khi có mạng và đang trong chuyến (FE08); tách khỏi hàng đợi lượt quét
+  const fakeBus = __DEV__ && devFlags.fakeBus;
+  useEffect(() => {
+    if (!session || !activeTripId) return;
+    let simulated: ReturnType<typeof createDevSimulatedBusPosition> | null = null;
+    const stop = startVehicleGpsSender({
+      isOnline: () => !offlineRef.current,
+      getTripContext: () => {
+        const assignment = shiftRef.current?.assignment;
+        const trip = logRef.current?.trip;
+        if (!assignment || !trip || !wantsVehiclePosition(assignment.fare_mode, refRef.current?.exitMethods)) return null;
+        return { trip_id: trip.id, vehicle_plate: assignment.vehicle_plate };
+      },
+      getPosition: async () => {
+        const offsetMs = shiftRef.current?.clock_offset_ms ?? 0;
+        if (__DEV__ && fakeBus) {
+          const trip = logRef.current?.trip;
+          const stops = trip ? (refRef.current?.stops[trip.direction] ?? []) : [];
+          simulated ??= createDevSimulatedBusPosition(
+            stops.slice(trip?.stopIndex ?? 0).filter((s): s is GeoStop => typeof s.lat === "number" && typeof s.lng === "number"),
+          );
+          const p = simulated();
+          return p ? { ...p, recorded_at: new Date(Date.now() + offsetMs).toISOString() } : null;
+        }
+        return freshPosition(fixRef.current, Date.now(), offsetMs);
+      },
+      send: (payload) => api.sendVehiclePosition(payload),
+    });
+    return () => {
+      stop();
+      fixRef.current = null;
+    };
+  }, [session, activeTripId, api, fakeBus]);
 
   const newId = useCallback(() => uuid7(randomRef.current), []);
 
@@ -696,6 +736,7 @@ function usePosState() {
           trip,
           ref: refRef.current,
           offline: offlineRef.current,
+          skipChildCheck: mode === "mock",
           gps: gpsRef.current,
           newId,
           flush,
@@ -709,7 +750,7 @@ function usePosState() {
       await refreshLog();
       return outcome;
     },
-    [chain, db, flush, newId, recordNetFailure, refreshLog],
+    [chain, db, flush, mode, newId, recordNetFailure, refreshLog],
   );
 
   const show = useCallback((f: Flash, card = true) => {

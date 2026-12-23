@@ -1,6 +1,6 @@
 # ERD (server, PostgreSQL)
 
-Trạng thái: bản đầu đủ cột (2026-12-20); đổi `FareZones` sang `FareStopBands`, thêm đầu đọc cửa ra và cột quẹt xuống (2026-12-21); đơn vị vận tải, vai trò mới, duyệt thay đổi, đơn giá lương (2026-12-22); phiên, OTP, thông báo, lệnh nạp, nghi vấn, độ đông theo giao diện (2026-12-22). rà lại khóa chính, quan hệ và cột còn thiếu (2026-12-22); thêm `PosEvents` và cột chống gửi trùng, phiếu kết ca (2026-12-23). Từng cột nghĩa là gì: [từ điển dữ liệu](../../05-database/tu-dien-du-lieu.md). Danh sách bảng và quyết định: [đặc tả mục 7](../../00-dac-ta-tong-quan.md); ghi chú thiết kế: [05-database](../../05-database/README.md).
+Trạng thái: bản đầu đủ cột (2026-12-20); đổi `FareZones` sang `FareStopBands`, thêm đầu đọc cửa ra và cột quẹt xuống (2026-12-21); đơn vị vận tải, vai trò mới, duyệt thay đổi, đơn giá lương (2026-12-22); phiên, OTP, thông báo, lệnh nạp, nghi vấn, độ đông theo giao diện (2026-12-22). rà lại khóa chính, quan hệ và cột còn thiếu (2026-12-22); thêm `PosEvents` và cột chống gửi trùng, phiếu kết ca (2026-12-23); triển khai DB02 cho BE07 & BE13 qua migration `0008`–`0009` (2026-12-23). Từng cột nghĩa là gì: [từ điển dữ liệu](../../05-database/tu-dien-du-lieu.md). Danh sách bảng và quyết định: [đặc tả mục 7](../../00-dac-ta-tong-quan.md); ghi chú thiết kế: [05-database](../../05-database/README.md).
 
 Quy ước: khóa chính `id` (UUID; `ScanLogs.id` là UUIDv7 do POS sinh); tiền là số nguyên (đồng); thời gian `timestamptz`.
 
@@ -82,6 +82,11 @@ erDiagram
     Users ||--o{ ChildPasses : "phụ huynh tạo"
     ChildPasses |o--o{ ScanLogs : "lượt của trẻ"
     ScanLogs |o--o{ ScanLogs : "trẻ đi kèm"
+    Users ||--o{ PendingExitRequests : "xuống chờ ghép"
+    Devices ||--o{ PendingExitRequests : "ký yêu cầu"
+    ScanLogs |o--o{ PendingExitRequests : "ghép lượt lên"
+    Users ||--o{ ExpiryReminders : "nhắc hết hạn"
+    ScanLogs ||--o| ScanFareStates : "cách tính hiện hành"
 
     Sessions {
         uuid id PK "mã phiên trong JWT"
@@ -141,7 +146,7 @@ erDiagram
     }
     ReviewFlags {
         uuid id PK
-        string kind "CARD_TWO_BUSES | QR_TWO_BUSES | CCCD_TWO_BUSES | CHILD_TWO_BUSES | MANUAL_HIGH | CHAIN_GAP | APP_REFUND_HIGH | STOP_MISMATCH | EXIT_NOT_ON_ROUTE"
+        string kind "CARD_TWO_BUSES | QR_TWO_BUSES | CCCD_TWO_BUSES | CHILD_TWO_BUSES | MANUAL_HIGH | CHAIN_GAP | APP_REFUND_HIGH | STOP_MISMATCH | EXIT_NOT_ON_ROUTE | MOCK_LOCATION | CHILD_OVER_LIMIT"
         string target_type "CARD | USER | DEVICE | SHIFT | CHILD_PASS"
         uuid target_id
         uuid scan_log_id FK "có thể rỗng"
@@ -425,7 +430,7 @@ erDiagram
     }
     FarePolicies {
         uuid id PK
-        string key "TRANSFER_MINUTES | CAP_DAY_ENABLED | CAP_WEEK_ENABLED | CAP_DAY_RIDES | CAP_WEEK_RIDES | PASS_ACTIVATE_DAYS | STUDENT_PERCENT | CARD_DEPOSIT | CARD_CASH_REFUND_LIMIT | MIN_TOPUP | REFUND_APPROVAL_LIMIT | CHILD_FARE | ELDERLY_FARE | INFANT_MAX_AGE | CHILD_MAX_AGE | ELDERLY_MIN_AGE | CHILD_QR_ENABLED | CHILD_DAILY_LIMIT | CHILD_NO_BALANCE_ACTION | EXIT_METHODS | EXIT_WAIT_SECONDS | EXIT_RADIUS_M | EXIT_MAX_ACCURACY_M | ..."
+        string key "TRANSFER_MINUTES | CAP_DAY_ENABLED | CAP_WEEK_ENABLED | CAP_DAY_RIDES | CAP_WEEK_RIDES | PASS_ACTIVATE_DAYS | STUDENT_PERCENT | CARD_DEPOSIT | CARD_CASH_REFUND_LIMIT | MIN_TOPUP | REFUND_APPROVAL_LIMIT | CHILD_FARE | ELDERLY_FARE | INFANT_MAX_AGE | CHILD_MAX_AGE | ELDERLY_MIN_AGE | CHILD_QR_ENABLED | CHILD_DAILY_LIMIT | CHILD_NO_BALANCE_ACTION | EXIT_METHODS | EXIT_WAIT_SECONDS | EXIT_RADIUS_M | EXIT_MAX_ACCURACY_M | EXIT_SECOND_MEASURE_S | EXIT_COUNTDOWN_S | EXIT_LEAVE_DISTANCE_M | EXIT_POLL_INTERVAL_S | EXIT_BUS_VISIT_WINDOW_MIN | EXIT_BUS_STALE_SECONDS | VEHICLE_POS_RETENTION_DAYS | POS_GPS_INTERVAL_S | EXIT_MATCH_HOURS | STOP_MISMATCH_THRESHOLD | OFFLINE_EXIT_MAX_HOURS | STUDENT_EXPIRE_REMIND_DAYS | CHILD_EXPIRE_REMIND_DAYS | COMPANION_MAX_CHILDREN | MANUAL_HIGH_MIN_SCANS | MANUAL_HIGH_PERCENT"
         string value
         date valid_from
         date valid_to
@@ -574,7 +579,9 @@ erDiagram
         string pos_result "GREEN | RED | YELLOW"
         int fare_charged "server, đủ 6 bước"
         string fare_rule_applied
-        string loss_reason "UNKNOWN_CARD | DELETED_ACCOUNT | CARD_LOCKED | CHILD_OVER_LIMIT | DEVICE_REVOKED; rỗng = không thất thu"
+        string concession "ON: ưu đãi đã áp lúc lên, NONE | ELDERLY | STUDENT; rỗng = dòng cũ, coi là NONE"
+        int cap_fare "giá xét trần: bước 1 sau ưu đãi đối tượng; rỗng = không tính trần hoặc dòng cũ (dùng fare_charged)"
+        string loss_reason "UNKNOWN_CARD | DELETED_ACCOUNT | CARD_LOCKED | CHILD_OVER_LIMIT | DEVICE_REVOKED | CHILD_CODE_INVALID | CHILD_CODE_EXPIRED | COMPANION_OVER_LIMIT | PARENT_SCAN_NOT_FOUND; rỗng = không thất thu"
         timestamptz synced_at
     }
     PosEvents {
@@ -644,6 +651,42 @@ erDiagram
         string reference "mã khiếu nại, yêu cầu hỗ trợ..."
         timestamptz at
     }
+    PendingExitRequests {
+        uuid exit_id PK "UUIDv7 từ app hành khách"
+        uuid user_id FK
+        uuid device_id FK
+        uuid scan_on_id "lượt lên chưa đồng bộ, có thể rỗng"
+        float lat1
+        float lng1
+        float accuracy1_m
+        timestamptz measured_at1
+        float lat2
+        float lng2
+        float accuracy2_m
+        timestamptz measured_at2
+        bool is_mocked
+        json offline_samples
+        string signature "chữ ký ECDSA P-256 của thiết bị khách"
+        string status "PENDING | MATCHED | REJECTED | EXPIRED"
+        json result_json
+        uuid matched_scan_on_id FK
+        timestamptz expires_at
+        timestamptz created_at
+        timestamptz processed_at
+    }
+    ScanFareStates {
+        uuid scan_log_id PK, FK "lượt lên"
+        string fare_rule "bước quyết định giá sau khi tính lại"
+        int cap_fare "giá xét trần sau khi tính lại; rỗng = không tính trần"
+        timestamptz updated_at
+    }
+    ExpiryReminders {
+        uuid user_id PK, FK
+        string kind PK "STUDENT_EXPIRE | CHILD_EXPIRE"
+        uuid target_id PK
+        date expiry_date PK
+        timestamptz sent_at
+    }
 ```
 
 ## Khác với danh sách bảng ở đặc tả
@@ -651,3 +694,5 @@ erDiagram
 - Khóa chính ghép (nhiều cột ghi `PK` trong một bảng) dùng cho bảng nối; `OpsSettings` lấy `key` làm khóa.
 - Không có `Tickets`: [mo-hinh-cot-loi](../../05-database/mo-hinh-cot-loi.md).
 - `ScanLogs` không có khóa ngoại tới `Shifts` trực tiếp, đi qua `Trips`.
+- Số đã thu của một lượt lấy từ `WalletTransactions`, không từ `ScanLogs.fare_charged` (giá lúc ghi). View `v_ride_fares` ghép sổ cái với `ScanFareStates` (không có dòng thì dùng `ScanLogs`); trần, chuyển tuyến, xuống xe, lịch sử khách và báo cáo đọc qua view này.
+- Hàm `tb_reachable_fare(nhóm giá, tuyến, chiều, ngày)`: bậc cao nhất đi được theo số trạm của chiều, dùng cho giá niêm yết, vé lẻ và giá thu khi lên.

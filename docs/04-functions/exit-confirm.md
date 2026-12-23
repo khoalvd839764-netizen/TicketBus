@@ -25,6 +25,8 @@ Tham số (chỉnh được, cùng luồng duyệt): đếm ngược 35 giây, l
 4. Server kiểm: tài khoản có lượt lên chưa ghép, cách `APP` được bật lúc lên, cả hai lần đo trong bán kính của **cùng một trạm**, không phải vị trí giả lập; rồi so với vị trí xe (mục dưới).
 5. Đạt → ghi `ScanLogs` `tap = OFF`, `method = APP_GPS`, ghép lượt lên, hoàn chênh ngay; app hiện trạm, số trạm đã đi, tiền hoàn. Không đạt → báo lý do, khách thử lại được.
 
+- App không biết lượt nào (màn QR): ghép lượt lên gần nhất trước lần đo 1; nếu lượt đó không xuống qua app được thì coi là lượt đang đi chưa đồng bộ và chờ ghép. App chỉ rõ lượt mà lượt đó có trên server nhưng không hợp lệ (của người khác, quá hạn ghép) thì từ chối ngay.
+- Yêu cầu chờ được ghép khi lượt lên về, khi khách mở Trang chủ hoặc chuyến đang đi; hết hạn hoặc không đạt thì báo khách. Ghép muộn mà điện thoại còn gần xe thì không hoàn.
 - Áp cho lượt của chính tài khoản, lên bằng QR hay thẻ NFC liên kết đều được; không áp cho thẻ quản lý hộ.
 - **Lên xe lúc POS offline** (app chưa có thẻ "Chuyến đang đi"): màn QR có nút "Xuống xe"; app gửi hai lần đo, server ghép khi lượt lên đồng bộ về.
 - **Điện thoại mất mạng khi xuống:** vẫn đo và ký tại chỗ, đo tiếp mỗi 15 giây đủ 3 phút vì chưa biết vị trí xe, gửi sau trong 24 giờ.

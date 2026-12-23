@@ -9,6 +9,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.core.versioning import next_blacklist_version, next_revoke_version
+from app.modules.identity.application.be13_service import Be13Service
 
 
 # Trả nợ theo thứ tự cũ trước: nợ cộng dồn tới lượt này không vượt tổng đã trả thì lượt đã trả xong
@@ -496,14 +497,19 @@ class PosOpsRepository:
         self,
         *,
         trip_id: uuid.UUID,
+        child_pass_id: uuid.UUID | None = None,
         user_id: uuid.UUID | None = None,
         card_id: uuid.UUID | None = None,
         cccd_hash: str | None = None,
     ) -> dict[str, Any] | None:
         clauses = ["trip_id = :tid", "tap = 'ON'", "pos_result = 'GREEN'"]
         params: dict[str, Any] = {"tid": trip_id}
-        if user_id is not None:
-            clauses.append("user_id = :uid")
+        if child_pass_id is not None:
+            clauses.append("child_pass_id = :child")
+            params["child"] = child_pass_id
+        elif user_id is not None:
+            # Lượt trẻ đi cùng mã cũng mang user_id phụ huynh nhưng không phải lượt của chính họ
+            clauses.append("user_id = :uid AND method IN ('QR', 'NFC')")
             params["uid"] = user_id
         elif card_id is not None:
             clauses.append("card_id = :cid")
@@ -547,6 +553,7 @@ class PosOpsRepository:
         user_id: uuid.UUID | None = None,
         card_id: uuid.UUID | None = None,
         raw_card_uid: str | None = None,
+        child_pass_id: uuid.UUID | None = None,
         companion_of_id: uuid.UUID | None = None,
         cccd_hash: str | None = None,
         manual_reason: str | None = None,
@@ -562,6 +569,8 @@ class PosOpsRepository:
         fare_charged: int | None = None,
         fare_rule_applied: str | None = None,
         loss_reason: str | None = None,
+        cap_fare: int | None = None,
+        concession: str | None = None,
     ) -> None:
         self.db.execute(
             text(
@@ -569,16 +578,16 @@ class PosOpsRepository:
                 INSERT INTO scan_logs (
                     id, device_id, device_seq, prev_hmac, event_hmac, trip_id, tap,
                     vehicle_plate, stop_seq, stop_source, method, user_id, card_id,
-                    raw_card_uid, companion_of_id, cccd_hash, manual_reason, receipt_no,
+                    raw_card_uid, child_pass_id, companion_of_id, cccd_hash, manual_reason, receipt_no,
                     qr_nonce, qr_issued_at, scanned_at, lat, lng, exit_methods,
-                    mode, pos_result, fare_charged, fare_rule_applied, loss_reason
+                    mode, pos_result, fare_charged, fare_rule_applied, loss_reason, cap_fare, concession
                 )
                 VALUES (
                     :id, :did, :seq, :prev_hmac, :event_hmac, :tid, 'ON',
                     :plate, :stop_seq, :stop_source, :method, :uid, :cid,
-                    :raw_uid, :comp_id, :cccd_hash, :manual_reason, :receipt_no,
+                    :raw_uid, :child_pass_id, :comp_id, :cccd_hash, :manual_reason, :receipt_no,
                     :qr_nonce, :qr_issued_at, :scanned_at, :lat, :lng, :exit_methods,
-                    :mode, :pos_result, :fare_charged, :fare_rule, :loss_reason
+                    :mode, :pos_result, :fare_charged, :fare_rule, :loss_reason, :cap_fare, :concession
                 )
                 ON CONFLICT (id) DO NOTHING
                 """
@@ -597,6 +606,7 @@ class PosOpsRepository:
                 "uid": user_id,
                 "cid": card_id,
                 "raw_uid": raw_card_uid,
+                "child_pass_id": child_pass_id,
                 "comp_id": companion_of_id,
                 "cccd_hash": cccd_hash,
                 "manual_reason": manual_reason,
@@ -612,6 +622,38 @@ class PosOpsRepository:
                 "fare_charged": fare_charged,
                 "fare_rule": fare_rule_applied,
                 "loss_reason": loss_reason,
+                "cap_fare": cap_fare,
+                "concession": concession,
+            },
+        )
+
+    def insert_vehicle_position(
+        self,
+        *,
+        trip_id: uuid.UUID | None,
+        device_id: uuid.UUID,
+        vehicle_plate: str | None,
+        lat: float,
+        lng: float,
+        accuracy_m: float | None,
+        recorded_at: datetime,
+    ) -> None:
+        self.db.execute(
+            text(
+                """
+                INSERT INTO vehicle_positions (id, trip_id, device_id, vehicle_plate, lat, lng, accuracy_m, recorded_at)
+                VALUES (:id, :trip_id, :device_id, :plate, :lat, :lng, :acc, :ts)
+                """
+            ),
+            {
+                "id": uuid.uuid4(),
+                "trip_id": trip_id,
+                "device_id": device_id,
+                "plate": vehicle_plate,
+                "lat": lat,
+                "lng": lng,
+                "acc": accuracy_m,
+                "ts": recorded_at,
             },
         )
 
@@ -962,7 +1004,20 @@ class PosOpsRepository:
                            COALESCE(rv.fare_mode, 'FLAT') AS fare_mode,
                            COALESCE(rv.exit_methods, '') AS exit_methods,
                            COALESCE(r.exit_methods_suspended, '') AS exit_methods_suspended,
-                           COALESCE(fgp.base_fare, 0) AS ticket_price
+                           CASE
+                               WHEN COALESCE(rv.fare_mode, 'FLAT') = 'STOP_COUNT' THEN COALESCE(
+                                   (
+                                       SELECT MAX(fsb.fare)
+                                       FROM fare_stop_bands fsb
+                                       WHERE fsb.fare_group_id = rv.fare_group_id
+                                         AND fsb.valid_from <= :d
+                                         AND (fsb.valid_to IS NULL OR fsb.valid_to >= :d)
+                                   ),
+                                   fgp.base_fare,
+                                   0
+                               )
+                               ELSE COALESCE(fgp.base_fare, 0)
+                           END AS ticket_price
                     FROM routes r
                     LEFT JOIN LATERAL (
                         SELECT rv2.*
@@ -1171,7 +1226,7 @@ class PosOpsRepository:
                 text(
                     f"""
                     SELECT sl.id, sl.method, sl.scanned_at, sl.stop_seq,
-                           sl.mode, sl.pos_result, sl.fare_charged, sl.fare_rule_applied,
+                           sl.mode, sl.pos_result, v.fare AS fare_charged, v.fare_rule AS fare_rule_applied,
                            sl.vehicle_plate,
                            t.direction,
                            r.id AS route_id, r.ref AS route_ref, r.name AS route_name,
@@ -1182,6 +1237,7 @@ class PosOpsRepository:
                            ) AS has_debt,
                            {_DEBT_PAID_SQL} AS debt_paid
                     FROM scan_logs sl
+                    JOIN v_ride_fares v ON v.scan_log_id = sl.id
                     LEFT JOIN trips t ON t.id = sl.trip_id
                     LEFT JOIN shifts s ON s.id = t.shift_id
                     LEFT JOIN routes r ON r.id = s.route_id
@@ -1214,7 +1270,7 @@ class PosOpsRepository:
                 text(
                     f"""
                     SELECT sl.id, sl.method, sl.scanned_at, sl.stop_seq,
-                           sl.mode, sl.pos_result, sl.fare_charged, sl.fare_rule_applied,
+                           sl.mode, sl.pos_result, v.fare AS fare_charged, v.fare_rule AS fare_rule_applied,
                            sl.vehicle_plate,
                            t.direction,
                            r.id AS route_id, r.ref AS route_ref, r.name AS route_name,
@@ -1225,6 +1281,7 @@ class PosOpsRepository:
                            ) AS has_debt,
                            {_DEBT_PAID_SQL} AS debt_paid
                     FROM scan_logs sl
+                    JOIN v_ride_fares v ON v.scan_log_id = sl.id
                     LEFT JOIN trips t ON t.id = sl.trip_id
                     LEFT JOIN shifts s ON s.id = t.shift_id
                     LEFT JOIN routes r ON r.id = s.route_id
@@ -1876,3 +1933,230 @@ class PosOpsRepository:
             {"fid": flag_id, "status": status, "conclusion": conclusion, "by": reviewed_by},
         ).scalar_one_or_none()
         return updated is not None
+
+    # ---------- BE13: COMPANION, CHILD_QR, chống khai khống, nhắc hết hạn ----------
+    def get_parent_scan_in_trip(self, parent_scan_id: uuid.UUID, trip_id: uuid.UUID) -> dict[str, Any] | None:
+        row = (
+            self.db.execute(
+                text(
+                    """
+                    SELECT id, user_id, trip_id, pos_result, method
+                    FROM scan_logs
+                    WHERE id = :sid AND trip_id = :tid AND tap = 'ON'
+                      AND pos_result = 'GREEN' AND method IN ('QR', 'NFC')
+                    """
+                ),
+                {"sid": parent_scan_id, "tid": trip_id},
+            )
+            .mappings()
+            .first()
+        )
+        return dict(row) if row else None
+
+    def count_companions_for_scan(self, parent_scan_id: uuid.UUID) -> int:
+        val = self.db.execute(
+            text(
+                """
+                SELECT COUNT(*) FROM scan_logs
+                WHERE companion_of_id = :sid AND method = 'COMPANION' AND pos_result = 'GREEN'
+                """
+            ),
+            {"sid": parent_scan_id},
+        ).scalar()
+        return int(val or 0)
+
+    def get_child_pass(self, child_pass_id: uuid.UUID) -> dict[str, Any] | None:
+        row = (
+            self.db.execute(
+                text(
+                    """
+                    SELECT id, guardian_user_id, display_name, birth_date, qr_version, status, valid_until
+                    FROM child_passes
+                    WHERE id = :cid
+                    """
+                ),
+                {"cid": child_pass_id},
+            )
+            .mappings()
+            .first()
+        )
+        return dict(row) if row else None
+
+    def is_child_pass_blacklisted(self, child_pass_id: uuid.UUID, qr_version: int) -> str | None:
+        row = self.db.execute(
+            text(
+                """
+                SELECT reason FROM blacklist
+                WHERE target_type = 'CHILD_PASS'
+                  AND target_id = :tid
+                  AND removed_at IS NULL
+                  AND (child_qr_version IS NULL OR child_qr_version >= :ver)
+                ORDER BY created_at DESC
+                LIMIT 1
+                """
+            ),
+            {"tid": child_pass_id, "ver": qr_version},
+        ).scalar_one_or_none()
+        return str(row) if row else None
+
+    def get_child_code_blocked_at(self, child_pass_id: uuid.UUID, qr_version: int) -> datetime | None:
+        """Lúc mã phiên bản này bắt đầu bị khóa hoặc đổi; None = không rõ."""
+        return self.db.execute(
+            text(
+                """
+                SELECT MIN(created_at) FROM blacklist
+                WHERE target_type = 'CHILD_PASS' AND target_id = :tid AND removed_at IS NULL
+                  AND (child_qr_version IS NULL OR child_qr_version >= :ver)
+                """
+            ),
+            {"tid": child_pass_id, "ver": qr_version},
+        ).scalar_one_or_none()
+
+    def count_child_scans_on_date(self, child_pass_id: uuid.UUID, business_date: date, tz: str) -> int:
+        val = self.db.execute(
+            text(
+                """
+                SELECT COUNT(*) FROM scan_logs
+                WHERE child_pass_id = :cid
+                  AND method = 'CHILD_QR'
+                  AND pos_result = 'GREEN'
+                  AND (scanned_at AT TIME ZONE :tz)::date = :d
+                """
+            ),
+            {"cid": child_pass_id, "d": business_date, "tz": tz},
+        ).scalar()
+        return int(val or 0)
+
+    def find_cccd_scans_other_bus(
+        self,
+        *,
+        cccd_hash: str,
+        vehicle_plate: str | None,
+        occurred_at: datetime,
+        window: timedelta,
+        exclude_scan_id: uuid.UUID,
+    ) -> dict[str, Any] | None:
+        row = (
+            self.db.execute(
+                text(
+                    """
+                    SELECT id, vehicle_plate, scanned_at
+                    FROM scan_logs
+                    WHERE method = 'CCCD'
+                      AND cccd_hash = :h
+                      AND pos_result = 'GREEN'
+                      AND id <> :excl
+                      AND vehicle_plate IS DISTINCT FROM :plate
+                      AND scanned_at BETWEEN :lo AND :hi
+                    ORDER BY scanned_at DESC
+                    LIMIT 1
+                    """
+                ),
+                {
+                    "h": cccd_hash,
+                    "plate": vehicle_plate,
+                    "excl": exclude_scan_id,
+                    "lo": occurred_at - window,
+                    "hi": occurred_at + window,
+                },
+            )
+            .mappings()
+            .first()
+        )
+        return dict(row) if row else None
+
+    def find_child_scans_other_bus(
+        self,
+        *,
+        child_pass_id: uuid.UUID,
+        vehicle_plate: str | None,
+        occurred_at: datetime,
+        window: timedelta,
+        exclude_scan_id: uuid.UUID,
+    ) -> dict[str, Any] | None:
+        row = (
+            self.db.execute(
+                text(
+                    """
+                    SELECT id, vehicle_plate, scanned_at
+                    FROM scan_logs
+                    WHERE method = 'CHILD_QR'
+                      AND child_pass_id = :cid
+                      AND pos_result = 'GREEN'
+                      AND id <> :excl
+                      AND vehicle_plate IS DISTINCT FROM :plate
+                      AND scanned_at BETWEEN :lo AND :hi
+                    ORDER BY scanned_at DESC
+                    LIMIT 1
+                    """
+                ),
+                {
+                    "cid": child_pass_id,
+                    "plate": vehicle_plate,
+                    "excl": exclude_scan_id,
+                    "lo": occurred_at - window,
+                    "hi": occurred_at + window,
+                },
+            )
+            .mappings()
+            .first()
+        )
+        return dict(row) if row else None
+
+    def has_later_boarding_scan(self, user_id: uuid.UUID, occurred_at: datetime, *, exclude: uuid.UUID) -> bool:
+        val = self.db.execute(
+            text(
+                """
+                SELECT 1 FROM scan_logs
+                WHERE user_id = :uid
+                  AND tap = 'ON'
+                  AND pos_result = 'GREEN'
+                  AND method IN ('QR', 'NFC')
+                  AND scanned_at >= :ts
+                  AND id <> :excl
+                LIMIT 1
+                """
+            ),
+            {"uid": user_id, "ts": occurred_at, "excl": exclude},
+        ).scalar()
+        return bool(val)
+
+    def send_expiry_reminder_once(
+        self, *, user_id: uuid.UUID, kind: str, target_id: uuid.UUID, expiry_date: date, title: str, body: str
+    ) -> bool:
+        return Be13Service(self.db).remind_once(user_id, kind, target_id, expiry_date, title, body)
+
+    # ---------- MANUAL_HIGH theo tỷ lệ ----------
+    def list_shift_boarding_scans(self, shift_id: uuid.UUID) -> list[dict[str, Any]]:
+        rows = (
+            self.db.execute(
+                text(
+                    """
+                    SELECT sl.method, sl.manual_reason, sl.trip_id, sl.scanned_at
+                    FROM scan_logs sl
+                    JOIN trips t ON t.id = sl.trip_id
+                    WHERE t.shift_id = :sid AND sl.tap = 'ON' AND sl.pos_result = 'GREEN'
+                    """
+                ),
+                {"sid": shift_id},
+            )
+            .mappings()
+            .all()
+        )
+        return [dict(r) for r in rows]
+
+    def has_open_manual_ratio_flag(self, shift_id: uuid.UUID) -> bool:
+        return (
+            self.db.execute(
+                text(
+                    """
+                    SELECT 1 FROM review_flags
+                    WHERE kind = 'MANUAL_HIGH' AND target_type = 'SHIFT' AND target_id = :sid
+                      AND status = 'OPEN' AND evidence->>'reason' = 'HIGH_RATIO'
+                    LIMIT 1
+                    """
+                ),
+                {"sid": shift_id},
+            ).scalar()
+            is not None
+        )

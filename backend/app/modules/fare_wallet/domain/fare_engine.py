@@ -63,6 +63,14 @@ class FareResult:
     rule_applied: str
     is_max_fare: bool
     lines: tuple[tuple[str, int], ...]
+    # Giá xét trần: bước 1 sau ưu đãi đối tượng; None = lượt không tính vào trần
+    cap_fare: int | None = None
+    # Ưu đãi tài khoản đã dùng để tính; lưu ở lượt lên để tính lại khi xuống
+    concession: str = "NONE"
+
+
+# Nhóm đồng giá, miễn phí, vé lẻ: không chuyển tuyến, không trần, không xác nhận xuống
+FLAT_GROUP_RULES = ("AGE_FREE", "ELDERLY_FLAT", "CHILD_FLAT", "CASH", "MANUAL_FREE", "VEHICLE_TRANSFER")
 
 
 def step_1_base_fare(ctx: FareContext, state: FareStepState) -> None:
@@ -110,7 +118,7 @@ def step_3_off_peak(ctx: FareContext, state: FareStepState) -> None:
 
 
 def step_4_concession(ctx: FareContext, state: FareStepState) -> None:
-    """Bước 4: ưu đãi đối tượng. Mốc 1: miễn phí theo tuổi khi quét CCCD."""
+    """Bước 4: ưu đãi đối tượng (CCCD cao tuổi, CHILD_QR, tài khoản ELDERLY/STUDENT)."""
     if state.stopped:
         return
     if ctx.method == "CCCD":
@@ -121,14 +129,28 @@ def step_4_concession(ctx: FareContext, state: FareStepState) -> None:
                 state.current_fare = max(0, int(ctx.policy.elderly_fare))
                 state.rule_applied = "AGE_FREE"
                 state.lines.append((f"Người cao tuổi ({age} tuổi)", state.current_fare - old))
-                if state.current_fare == 0:
-                    state.stopped = True
+                state.stopped = True
                 return
     if ctx.method == "CHILD_QR":
         state.current_fare = max(0, int(ctx.policy.child_fare))
         state.rule_applied = "CHILD_FLAT"
         state.lines.append(("Đồng giá trẻ em", state.current_fare))
         state.stopped = True
+        return
+    if ctx.concession == "ELDERLY":
+        old = state.current_fare
+        state.current_fare = max(0, int(ctx.policy.elderly_fare))
+        state.rule_applied = "AGE_FREE" if state.current_fare == 0 else "ELDERLY_FLAT"
+        state.lines.append(("Ưu đãi người cao tuổi", state.current_fare - old))
+        state.stopped = True
+        return
+    if ctx.concession == "STUDENT" and ctx.policy.student_percent > 0:
+        discounted = round_down_1000(state.current_fare * (100 - ctx.policy.student_percent) // 100)
+        diff = state.current_fare - discounted
+        if diff > 0:
+            state.current_fare = discounted
+            state.rule_applied = "STUDENT"
+            state.lines.append((f"Ưu đãi HSSV (-{ctx.policy.student_percent}%)", -diff))
 
 
 def step_5_transfer(ctx: FareContext, state: FareStepState) -> None:
@@ -188,7 +210,7 @@ def calculate_fare(ctx: FareContext, pipeline=DEFAULT_FARE_PIPELINE) -> FareResu
     is_max_fare = (
         ctx.fare_mode == "STOP_COUNT"
         and state.current_fare > 0
-        and ctx.method not in ("CASH", "MANUAL_FREE", "CHILD_QR")
+        and state.rule_applied not in FLAT_GROUP_RULES
     )
     return FareResult(
         fare_charged=max(0, int(state.current_fare)),

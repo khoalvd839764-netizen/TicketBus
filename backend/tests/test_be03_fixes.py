@@ -77,7 +77,7 @@ def test_concurrent_same_event():
     assert sorted(ack(r)["status"] for r in rs)==["ACCEPTED"]+["DUPLICATE"]*7
     assert bal(u)["balance"]==43000
 def test_two_buses_same_wallet():
-    a,b=Pos(),Pos(); u,_=pax(10000)
+    a=Pos(); b=Pos(rid=a.rid); u,_=pax(10000)
     sa=a.make(method="QR",qr=make_real_qr(u))[1]; sb=b.make(method="QR",qr=make_real_qr(u))[1]
     with ThreadPoolExecutor(2) as ex: r=list(ex.map(lambda f:f(),[lambda:a.send(sa),lambda:b.send(sb)]))
     assert sorted(ack(x)["scan"]["result"] for x in r)==["GREEN","RED"]; assert bal(u)["balance"]==3000
@@ -221,7 +221,7 @@ def test_topup_and_scan_concurrent():
     with ThreadPoolExecutor(9) as ex: rs=list(ex.map(lambda f:f(),fs))
     assert all(r.status_code==200 for r in rs),[r.text for r in rs]; assert bal(u)["balance"]==40000
 def test_same_card_debt_race():
-    a,b=Pos(),Pos(); u,_=pax(0); sa=a.make(method="QR",qr=make_real_qr(u),mode="PENDING")[1]; sb=b.make(method="QR",qr=make_real_qr(u),mode="PENDING")[1]
+    a=Pos(); b=Pos(rid=a.rid); u,_=pax(0); sa=a.make(method="QR",qr=make_real_qr(u),mode="PENDING")[1]; sb=b.make(method="QR",qr=make_real_qr(u),mode="PENDING")[1]
     with ThreadPoolExecutor(2) as ex: r=list(ex.map(lambda f:f(),[lambda:a.send(sa),lambda:b.send(sb)]))
     assert bal(u)["debt_balance"]==14000; assert q("select count(*) from blacklist where target_id=:u and removed_at is null",u=u)[0][0]==1
 def test_pos_no_leak():
@@ -243,10 +243,10 @@ def _pax_headers(phone):
 
 def test_rejected_event_advances_chain_and_replays_code():
     p = Pos()
-    x = ack(p.ev(method="CHILD_QR", qr="x"))
-    assert (x["status"], x["reject_code"]) == ("REJECTED", "METHOD_NOT_SUPPORTED")
+    x = ack(p.ev(kind="TRIP_END", trip_id=str(uuid.uuid4())))
+    assert (x["status"], x["reject_code"]) == ("REJECTED", "TRIP_NOT_FOUND")
     again = ack(p.send(p.last[1]))
-    assert (again["status"], again["reject_code"], again["scan"]) == ("DUPLICATE", "METHOD_NOT_SUPPORTED", None)
+    assert (again["status"], again["reject_code"], again["scan"]) == ("DUPLICATE", "TRIP_NOT_FOUND", None)
     assert ack(p.ev(method="CASH", receipt_no="1"))["status"] == "ACCEPTED"
     assert q("select suspicious from devices where id=(select device_id from shifts where id=:s)", s=p.shift)[0][0] is False
 

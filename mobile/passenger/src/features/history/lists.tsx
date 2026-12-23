@@ -52,6 +52,11 @@ function PagedList<T extends { id: string }>({
       stickySectionHeadersEnabled={false}
       contentContainerStyle={[styles.content, { paddingBottom: bottomSpace + insets.bottom + 16 }]}
       ListEmptyComponent={empty}
+      ListHeaderComponent={
+        list.savedAt ? (
+          <Txt size={13} color={colors.chuPhu}>Đang mất mạng · cập nhật lúc {dayTimeLabel(new Date(list.savedAt).toISOString())}</Txt>
+        ) : null
+      }
       onEndReached={list.loadMore}
       onEndReachedThreshold={0.4}
       refreshControl={<RefreshControl refreshing={list.refreshing} onRefresh={list.refresh} colors={[colors.xanhXeBuyt]} />}
@@ -74,8 +79,8 @@ function PagedList<T extends { id: string }>({
 /** K4 · Lịch sử ví. */
 export function WalletList({ bottomSpace = 0 }: { bottomSpace?: number }) {
   const router = useRouter();
-  const { api } = usePassengerApi();
-  const list = useCursorList<WalletTransaction>((q) => api.listWalletTransactions(q));
+  const { api, session } = usePassengerApi();
+  const list = useCursorList<WalletTransaction>((q) => api.listWalletTransactions(q), session ? `wallet_${session.user_id}` : undefined);
   const sections = useMemo(() => groupByDay(list.items, (t) => t.created_at), [list.items]);
   return (
     <PagedList
@@ -114,8 +119,8 @@ export function WalletList({ bottomSpace = 0 }: { bottomSpace?: number }) {
 /** L1 · Lịch sử chuyến. */
 export function TripList({ bottomSpace = 0 }: { bottomSpace?: number }) {
   const router = useRouter();
-  const { api } = usePassengerApi();
-  const list = useCursorList<PassengerTrip>((q) => api.listPassengerTrips(q));
+  const { api, session } = usePassengerApi();
+  const list = useCursorList<PassengerTrip>((q) => api.listPassengerTrips(q), session ? `trips_${session.user_id}` : undefined);
   return (
     <PagedList
       list={list}

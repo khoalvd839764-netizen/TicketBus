@@ -13,13 +13,15 @@ export interface HomeData {
   dayCap?: { spent: number; limit: number };
   pass?: { routeRef: string; title: string; note: string };
   frequentRoutes: string[];
+  /** H3: đang trên xe, còn chờ xác nhận xuống. */
+  activeTrip?: { routeRef: string; boarded: string; paid: string; app: boolean; reader: boolean };
   /** J1: chưa đủ tiền lên xe. J2: đang nợ. */
   alert?: "low" | "debt";
   /** Ghi chú trong mặt kính (J2). */
   note?: string;
 }
 
-export type HomeAction = "topUp" | "wallet" | "debtTrip" | "pass" | "buyPass" | "previewFare" | "cards" | "children" | `route:${string}`;
+export type HomeAction = "topUp" | "wallet" | "debtTrip" | "pass" | "exit" | "qr" | "buyPass" | "previewFare" | "cards" | "children" | `route:${string}`;
 
 // Chiều cao phần còn lại của màn khi không tính mặt kính, đo trên màn 360×800
 const CONTENT_WITHOUT_GLASS = 322;
@@ -50,7 +52,7 @@ export function HomeScreen({
 }) {
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
-  const { dayCap, pass, alert } = data;
+  const { dayCap, pass, alert, activeTrip } = data;
   const barSpace = BOTTOM_BAR_HEIGHT + BOTTOM_BAR_OVERHANG + insets.bottom + 10;
   // Máy thấp thì thu mặt kính lại, để dòng cuối không bị nút Mã QR che
   const fit = height - insets.top - 12 - CONTENT_WITHOUT_GLASS - barSpace - (banner ? BANNER_SPACE : 0);
@@ -72,6 +74,26 @@ export function HomeScreen({
 
         {banner}
 
+        {activeTrip ? (
+          <>
+            <GlassPanel radius={52} style={styles.trip}>
+              <Txt size={14} color={colors.trangNga}>Chuyến đang đi</Txt>
+              <Txt weight="number" size={42} color={colors.vangDong}>Tuyến {activeTrip.routeRef}</Txt>
+              <Txt weight="bold" size={17} color={colors.trangNga}>{activeTrip.boarded}</Txt>
+              <Txt size={14} color={colors.trangNga}>{activeTrip.paid}</Txt>
+              {activeTrip.app ? <Button label="Tôi đã xuống xe" variant="accent" onPress={() => onAction("exit")} /> : null}
+              {activeTrip.reader ? <Button label="Quẹt ở cửa sau bằng QR" variant="onDark" onPress={() => onAction("qr")} /> : null}
+            </GlassPanel>
+            <Pressable style={styles.pass} onPress={() => onAction("wallet")} accessibilityRole="button">
+              <View style={styles.passText}>
+                <Txt size={14} color={colors.trangNga}>Số dư</Txt>
+                <Txt weight="number" size={34} color={colors.trangNga}>{formatMoney(data.balance)}</Txt>
+              </View>
+              <Button compact label={alert === "debt" ? "Trả nợ" : "Nạp tiền"} variant="accent" onPress={() => onAction("topUp")} />
+            </Pressable>
+          </>
+        ) : (
+          <>
         <Pressable onPress={() => onAction("wallet")} accessibilityRole="button" accessibilityHint="Mở lịch sử ví">
           <GlassPanel drum radius={60} style={[styles.glass, { minHeight: glassHeight }]}>
             <Txt weight="medium" size={15} color={colors.trangNga}>
@@ -116,6 +138,9 @@ export function HomeScreen({
           </>
         ) : (
           <Button label="Nạp tiền" variant="accent" onPress={() => onAction("topUp")} />
+        )}
+
+          </>
         )}
 
         {alert ? null : (
@@ -190,6 +215,7 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(6,40,28,0.6)",
   },
   passText: { flex: 1 },
+  trip: { gap: 10, padding: 22 },
   shortcuts: { flexDirection: "row", gap: 6, marginTop: 2 },
   shortcut: { flex: 1, alignItems: "center", gap: 6 },
   shortcutIcon: {

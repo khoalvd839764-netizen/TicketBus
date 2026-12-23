@@ -83,10 +83,11 @@ class ScopedReportRepository:
                             sl.trip_id,
                             sl.method,
                             sl.mode,
-                            sl.fare_charged,
+                            COALESCE(v.fare, sl.fare_charged) AS fare_charged,
                             sl.manual_reason,
                             s.status AS shift_status
                         FROM scan_logs sl
+                        LEFT JOIN v_ride_fares v ON v.scan_log_id = sl.id
                         JOIN trips t ON t.id = sl.trip_id
                         JOIN shifts s ON s.id = t.shift_id
                         LEFT JOIN routes r ON r.id = s.route_id
@@ -103,11 +104,13 @@ class ScopedReportRepository:
                             {key_expr} AS key,
                             COALESCE(SUM(-wt.amount), 0) AS ledger_amount
                         FROM wallet_transactions wt
-                        JOIN scan_logs sl ON sl.id = wt.scan_log_id
+                        JOIN scan_logs w_sl ON w_sl.id = wt.scan_log_id
+                        -- Bút toán hoàn lúc xuống xe gắn vào lượt xuống: quy về lượt lên
+                        JOIN scan_logs sl ON sl.id = COALESCE(w_sl.matched_on_id, w_sl.id)
                         JOIN trips t ON t.id = sl.trip_id
                         JOIN shifts s ON s.id = t.shift_id
                         WHERE {cond}
-                          AND wt.type IN ('FARE', 'DEBT')
+                          AND wt.type IN ('FARE', 'DEBT', 'FARE_ADJUST_REFUND', 'FARE_ADJUST_CHARGE')
                           AND (sl.scanned_at AT TIME ZONE :tz)::date BETWEEN CAST(:d_from AS date) AND CAST(:d_to AS date)
                         GROUP BY {key_expr}
                     )

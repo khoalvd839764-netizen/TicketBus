@@ -71,6 +71,7 @@ class Settings(BaseSettings):
 
     # Lưu tệp ảnh (volume Docker)
     uploads_dir: str = "/app/uploads"
+    concession_document_max_bytes: int = 5 * 1024 * 1024
 
     # CORS cho Vite dev server
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"

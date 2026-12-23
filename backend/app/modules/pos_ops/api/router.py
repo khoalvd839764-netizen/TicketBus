@@ -13,12 +13,15 @@ from app.modules.pos_ops.domain.models import (
     CardStatusRequest,
     CloseShiftRequest,
     ForceCloseShiftRequest,
+    HoldAndNotifyRequest,
+    NotifyDiscrepancyRequest,
     OpenShiftRequest,
     ReceiveCashRequest,
     ResolveReviewFlagRequest,
     ResolveShiftRequest,
     RevokedSyncTokenRequest,
     SyncEventsRequest,
+    VehiclePositionRequest,
 )
 
 
@@ -92,6 +95,135 @@ def close_pos_shift(
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     return PosOpsService(db).close_pos_shift(scope, shift_id, body)
+
+
+@router.post("/api/v1/pos/vehicle-positions")
+def record_vehicle_position(
+    body: VehiclePositionRequest,
+    scope: DataScope = Depends(require_roles("CREW")),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    """BE07: nhận vị trí xe định kỳ (tách khỏi hàng đợi HMAC của lượt quét)."""
+    return PosOpsService(db).record_vehicle_position(scope, body)
+
+
+@router.post("/api/v1/admin/review-flags/{flag_id}/hold-and-notify")
+def hold_and_notify_review_flag(
+    flag_id: uuid.UUID,
+    body: HoldAndNotifyRequest,
+    scope: DataScope = Depends(require_roles("MANAGER:CENTER")),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    """AC8: Giữ khóa thẻ nghi vấn và gửi thông báo cho khách."""
+    import json as _json
+    from sqlalchemy import text as sql_text
+    from app.core.errors import ProblemException
+    from app.core.rbac import not_found
+    note = body.note.strip()
+    if not note:
+        raise ProblemException(status=422, code="VALIDATION_ERROR", title="Thiếu nội dung", detail="Cần nhập ghi chú gửi khách.")
+    flag = db.execute(
+        sql_text("SELECT id, target_type, target_id, status FROM review_flags WHERE id = :id FOR UPDATE"),
+        {"id": flag_id},
+    ).mappings().first()
+    if not flag:
+        raise not_found("Lượt nghi vấn")
+    if flag["status"] != "OPEN":
+        raise ProblemException(status=400, code="ALREADY_RESOLVED", title="Đã xử lý", detail="Lượt nghi vấn này đã được kết luận.")
+    db.execute(
+        sql_text(
+            """
+            UPDATE review_flags
+            SET status = 'CONFIRMED', conclusion = :note, reviewed_by = :by, reviewed_at = now()
+            WHERE id = :id
+            """
+        ),
+        {"id": flag_id, "note": note, "by": scope.user_id},
+    )
+    owner_id = None
+    if flag["target_type"] == "CARD":
+        owner_id = db.execute(
+            sql_text("SELECT owner_user_id FROM physical_cards WHERE id = :cid"),
+            {"cid": flag["target_id"]},
+        ).scalar_one_or_none()
+    elif flag["target_type"] == "USER":
+        owner_id = flag["target_id"]
+    if owner_id:
+        db.execute(
+            sql_text(
+                """
+                INSERT INTO notifications (id, user_id, kind, title, body, data)
+                VALUES (:id, :uid, 'CARD_HOLD', 'Thẻ đang được tạm khóa để kiểm tra', :body, CAST(:data AS jsonb))
+                """
+            ),
+            {
+                "id": uuid.uuid4(),
+                "uid": owner_id,
+                "body": note,
+                "data": _json.dumps({"flag_id": str(flag_id)}, ensure_ascii=False),
+            },
+        )
+    return {"ok": True, "status": "CONFIRMED"}
+
+
+@router.post("/api/v1/admin/shifts/{shift_id}/notify-discrepancy")
+def notify_shift_discrepancy(
+    shift_id: uuid.UUID,
+    body: NotifyDiscrepancyRequest,
+    scope: DataScope = Depends(require_roles("MANAGER:COMPANY", "MANAGER:CENTER")),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    """Báo Quản lý khác khi có ca lệch tiền."""
+    import json as _json
+    from sqlalchemy import text as sql_text
+    from app.core.errors import ProblemException
+    from app.core.rbac import not_found
+    note = body.note.strip()
+    if not note:
+        raise ProblemException(status=422, code="VALIDATION_ERROR", title="Thiếu nội dung", detail="Cần nhập nội dung thông báo.")
+    shift = db.execute(
+        sql_text("SELECT id, company_id, status FROM shifts WHERE id = :id"),
+        {"id": shift_id},
+    ).mappings().first()
+    if not shift:
+        raise not_found("Ca làm việc")
+    if scope.company_id is not None and shift["company_id"] != scope.company_id:
+        raise not_found("Ca làm việc")
+    if shift["status"] != "DISCREPANCY":
+        raise ProblemException(status=400, code="SHIFT_NOT_DISCREPANCY", title="Ca không lệch", detail="Chỉ gửi thông báo cho ca đang ở trạng thái DISCREPANCY.")
+    # Người nhận chỉ là Quản lý đang hoạt động của cùng đơn vị hoặc của Trung tâm, không phải chính mình
+    rows = db.execute(
+        sql_text(
+            """
+            SELECT DISTINCT u.id FROM users u
+            JOIN user_roles ur ON ur.user_id = u.id
+            WHERE ur.role = 'MANAGER' AND u.status = 'ACTIVE' AND u.id <> :me
+              AND (ur.scope = 'CENTER' OR (ur.scope = 'COMPANY' AND u.company_id = :cid))
+            """
+        ),
+        {"me": scope.user_id, "cid": shift["company_id"]},
+    ).all()
+    recipients = [r[0] for r in rows]
+    if body.recipient_user_id is not None:
+        if body.recipient_user_id not in recipients:
+            raise not_found("Người nhận")
+        recipients = [body.recipient_user_id]
+    for rid in recipients:
+        db.execute(
+            sql_text(
+                """
+                INSERT INTO notifications (id, user_id, kind, title, body, data)
+                VALUES (:id, :uid, 'SHIFT_DISCREPANCY', 'Thông báo ca làm việc lệch tiền', :body, CAST(:data AS jsonb))
+                """
+            ),
+            {
+                "id": uuid.uuid4(),
+                "uid": rid,
+                "body": note,
+                "data": _json.dumps({"shift_id": str(shift_id)}, ensure_ascii=False),
+            },
+        )
+    return {"ok": True, "notified_count": len(recipients)}
 
 
 # ---------- Admin force-close & reconciliation (BE05) ----------

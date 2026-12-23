@@ -8,6 +8,10 @@ import { CircuitBreaker, CIRCUIT_DEFAULTS } from "./circuitBreaker";
 import { detectReverseDirection, findNearestStop, haversineMeters } from "./gps";
 import { hmacSha256Base64 } from "./hmac";
 import type { KV } from "./kv";
+import type { ShiftAssignment } from "@ticketbus/api-client";
+import { cashPrice } from "./reference";
+import { changeFor, sellRemaining, type SalePlan } from "./sale";
+import { testDb } from "./testDb";
 
 function makeNodeDb(): SqliteDb & { raw: DatabaseSync } {
   const raw = new DatabaseSync(":memory:");
@@ -69,7 +73,7 @@ test("SQLite schema và PRAGMA user_version khởi tạo đúng sqlite-pos.md", 
   const db = makeNodeDb();
   await migrateDb(db);
   const ver = await openSchemaVersion(db);
-  assert.equal(ver, 1);
+  assert.equal(ver, 2);
 
   const tables = await db.all<{ name: string }>(
     "SELECT name FROM sqlite_master WHERE type='table' ORDER BY name",
@@ -97,7 +101,7 @@ test("SQLite schema và PRAGMA user_version khởi tạo đúng sqlite-pos.md", 
 
   // Chạy migrate lại lần 2 idempotent
   await migrateDb(db);
-  assert.equal(await openSchemaVersion(db), 1);
+  assert.equal(await openSchemaVersion(db), 2);
 });
 
 test("Ghi sự kiện và trạng thái chuỗi trong một giao dịch; lỗi giữa chừng rollback sạch", async () => {
@@ -326,4 +330,43 @@ test("GPS ở quá xa tuyến thì giữ nguyên trạm, không báo ngược ch
   ];
   assert.equal(findNearestStop(stops, 37.42, -122.08, 0), 0);
   assert.equal(detectReverseDirection(stops, 9.5, 106.69, 2), false);
+});
+
+test("giá vé lẻ theo chiều: tuyến hai chiều khác giá, thiếu trường thì dùng ticket_price", async () => {
+  const store = new PosSqliteStore(await testDb());
+  const route = {
+    id: "r2d",
+    ref: "150",
+    name: "Hai chiều khác giá",
+    fare_mode: "STOP_COUNT" as const,
+    exit_methods: ["APP" as const],
+    ticket_price: 15000,
+    ticket_price_by_direction: { OUT: 15000, BACK: 10000 },
+    stops: [],
+  };
+  const assignment = { id: "a1", route: { id: "r2d", ref: "150", name: route.name } } as ShiftAssignment;
+  await store.applyReferenceItem({ kind: "ROUTE", version: 1, data: route });
+  const both = (await store.loadRefBundle(assignment))!;
+  assert.deepEqual([cashPrice(both, "OUT"), cashPrice(both, "BACK")], [15000, 10000]);
+
+  // Đợt bán theo chiều về: thu, thối và tiền mỗi vé theo giá chiều về
+  const price = cashPrice(both, "BACK");
+  assert.deepEqual(changeFor(2 * price, 50000), { ok: true, change: 30000, missing: 0 });
+  const amounts: number[] = [];
+  let n = 0;
+  const plan: SalePlan = { tripId: "t", qty: 2, price, given: 50000, items: [] };
+  await sellRemaining(plan, {
+    newItem: async () => ({ eventId: `e${(n += 1)}`, receipt: `150-${n}` }),
+    record: async () => {
+      amounts.push(plan.price);
+      return "recorded";
+    },
+    save: async () => {},
+  });
+  assert.deepEqual(amounts, [10000, 10000]);
+
+  const old = { ...route, ticket_price_by_direction: undefined };
+  await store.applyReferenceItem({ kind: "ROUTE", version: 2, data: old });
+  const single = (await store.loadRefBundle(assignment))!;
+  assert.deepEqual([cashPrice(single, "OUT"), cashPrice(single, "BACK")], [15000, 15000]);
 });

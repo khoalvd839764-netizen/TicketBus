@@ -31,6 +31,14 @@ function lookOf({ outcome: o, age, children }: Flash, policy: Record<string, str
     const min = policy?.ELDERLY_MIN_AGE;
     return { ...green, title: "CAO TUỔI", line: age ? `${age} tuổi, ${fare}` : fare, note: min ? `Miễn vé từ ${min} tuổi` : "" };
   }
+  // Xét trước `pending`: mất mạng vẫn phải hiện to "TRẺ EM" để nhân viên nhìn đúng người
+  if (o.method === "CHILD_QR" || o.method === "COMPANION") {
+    const kid = { ...green, icon: "kid" as const, title: "TRẺ EM" };
+    const total = o.fare === null ? null : o.fare * (children ?? 1);
+    const amount = total === null ? "Tính sau" : total === 0 ? "Miễn vé" : children ? `${children} trẻ, ${formatVnd(total)}` : `Đồng giá ${formatVnd(total)}`;
+    const line = o.pending ? (o.pending === "offline" ? "Đang mất mạng" : "Đang chờ máy chủ") : amount;
+    return { ...kid, line, note: "Trừ ví phụ huynh\nNhìn khách có đúng là trẻ em" };
+  }
   if (o.pending) {
     const offline = o.pending === "offline";
     return {
@@ -39,11 +47,6 @@ function lookOf({ outcome: o, age, children }: Flash, policy: Record<string, str
       line: offline ? "Đang mất mạng" : "Đang chờ máy chủ",
       note: o.method === "MANUAL_FREE" ? "Lượt miễn vé" : offline ? "Tiền được tính khi có mạng lại" : "Tiền được tính khi máy chủ trả lời",
     };
-  }
-  if (o.method === "CHILD_QR" || o.method === "COMPANION") {
-    const total = o.fare === null ? null : o.fare * (children ?? 1);
-    const line = total === null ? "Tính sau" : total === 0 ? "Miễn vé" : children ? `${children} trẻ, ${formatVnd(total)}` : `Đồng giá ${formatVnd(total)}`;
-    return { ...green, icon: "kid", title: "TRẺ EM", line, note: "Trừ ví phụ huynh\nNhìn khách có đúng là trẻ em" };
   }
   if (o.method === "MANUAL_FREE") return { ...green, title: "HỢP LỆ", line: "Lượt thủ công, 0đ", note: "" };
   const fare = o.fare === null ? "" : o.fare === 0 ? "Miễn vé" : o.isMaxFare ? `Thu tối đa ${formatVnd(o.fare)}` : formatVnd(o.fare);

@@ -27,6 +27,7 @@ class RouteService:
                 "company_name": r["company_name"],
                 "fare_mode": r["fare_mode"],
                 "listed_fare": int(r["listed_fare"]),
+                "fare_group_id": str(r["fare_group_id"]) if r.get("fare_group_id") else None,
             }
             for r in rows
         ]
@@ -62,6 +63,12 @@ class RouteService:
                     "lng": float(s["lng"]),
                 }
             )
+        def listed(direction: str) -> int:
+            if row["fare_mode"] != "STOP_COUNT":
+                return int(row["base_fare"])
+            fare = self.repo.get_reachable_fare(row["fare_group_id"], route_id, direction)
+            return int(row["base_fare"] if fare is None else fare)
+
         directions = []
         for direction in ("OUT", "BACK"):
             st = by_dir.get(direction, [])
@@ -72,6 +79,7 @@ class RouteService:
                         "from": st[0]["name"],
                         "to": st[-1]["name"],
                         "stops": st,
+                        "listed_fare": listed(direction),
                     }
                 )
         exit_methods = self._exit_methods(row)
@@ -81,7 +89,7 @@ class RouteService:
             "name": row["name"],
             "company_name": row["company_name"],
             "fare_mode": row["fare_mode"],
-            "listed_fare": int(row["listed_fare"]),
+            "listed_fare": max((d["listed_fare"] for d in directions), default=listed("OUT")),
             "exit_methods": exit_methods,
             "directions": directions,
         }

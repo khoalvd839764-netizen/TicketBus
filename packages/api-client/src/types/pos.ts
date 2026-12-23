@@ -102,6 +102,8 @@ export interface ReferenceRoute {
   fare_mode: FareMode;
   exit_methods: ExitMethod[];
   ticket_price: number;
+  /** Giá vé lẻ theo chiều chạy; server cũ không gửi thì dùng `ticket_price`. */
+  ticket_price_by_direction?: Record<Direction, number>;
   stops: Array<{ direction: Direction; seq: number; stop_id: string; name: string; lat: number; lng: number }>;
 }
 
@@ -196,7 +198,14 @@ export type ScanCode =
   | "QR_INVALID"
   | "QR_EXPIRED"
   | "DEVICE_CERT_REVOKED"
-  | "AGE_NOT_ELIGIBLE";
+  | "AGE_NOT_ELIGIBLE"
+  | "CHILD_QR_INVALID"
+  | "CHILD_QR_EXPIRED"
+  | "CHILD_QR_LOCKED"
+  | "CHILD_QR_DISABLED"
+  | "CHILD_DAILY_LIMIT"
+  | "COMPANION_LIMIT_EXCEEDED"
+  | "PARENT_SCAN_NOT_FOUND";
 
 /** Đỏ là kết quả nghiệp vụ nên vẫn là HTTP 200, không tính là lỗi của cầu dao. */
 export interface ScanResult {

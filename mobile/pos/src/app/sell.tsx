@@ -9,6 +9,7 @@ import { Background, Header, Sheet, Shell, TextLink, useBack, useLock } from "..
 import { Receipt } from "../features/sell/Receipt";
 import { formatPosError, usePosApi } from "../lib/api";
 import { formatTime, formatVnd } from "../lib/format";
+import { cashPrice } from "../lib/reference";
 import { cashSuggestions, changeFor, sellRemaining, soldCount, type SalePlan } from "../lib/sale";
 import { directionName } from "../lib/stops";
 
@@ -62,7 +63,7 @@ export default function SellRoute() {
   if (!session) return null;
   if (!shift || !trip) return <Redirect href="/" />;
   const route = shift.assignment.route.ref;
-  const price = plan?.price ?? ref.data?.ticketPrice;
+  const price = plan?.price ?? (ref.data && trip ? cashPrice(ref.data, trip.direction) : undefined);
 
   if (price === undefined) {
     return (

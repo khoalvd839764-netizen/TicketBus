@@ -3,14 +3,14 @@ import { StyleSheet, View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import type { PassengerTripDetail } from "@ticketbus/api-client";
 import { colors } from "@ticketbus/tokens";
-import { GlassPanel, Txt } from "@ticketbus/ui-mobile";
+import { Button, GlassPanel, Txt } from "@ticketbus/ui-mobile";
 import { ErrorView, Header, InfoRow, LoadingView, SheetScreen } from "../../features/common/ui";
 import { formatMoney } from "../../features/home/money";
 import { methodLabel } from "../../logic/history";
 import { dayTimeLabel } from "../../logic/time";
 import { formatApiError, usePassengerApi } from "../../lib/api";
 
-/** L2 · Chi tiết một chuyến. Phần xuống xe và báo trừ sai làm ở bản sau. */
+/** L2 · Chi tiết một chuyến. */
 export default function TripDetailRoute() {
   const { scanId } = useLocalSearchParams<{ scanId: string }>();
   const router = useRouter();
@@ -50,6 +50,13 @@ export default function TripDetailRoute() {
   return (
     <SheetScreen
       header={header}
+      footer={
+        <Button
+          variant="outline"
+          label="Báo trừ tiền sai"
+          onPress={() => router.push({ pathname: "/complaints", params: { scanId: detail.id } })}
+        />
+      }
       top={
         <View style={styles.top}>
           <GlassPanel radius={48} style={styles.glass}>

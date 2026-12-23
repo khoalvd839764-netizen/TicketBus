@@ -211,7 +211,7 @@ def test_loss_rows_hidden_from_passenger_history():
 
 
 def test_clone_lock_sets_locked_at_and_older_rides_still_charged():
-    a, b, c = Pos(), Pos(), Pos(); u, _ = pax(50000); cid, x = card(u)
+    a = Pos(); b, c = Pos(rid=a.rid), Pos(rid=a.rid); u, _ = pax(50000); cid, x = card(u)
     ack(a.send(nfc_scan(a, x, 300, lat=10.7720, lng=106.6980)[1]))
     ack(b.send(nfc_scan(b, x, 200, lat=10.8500, lng=106.8000)[1]))
     row = one("select status, locked_at from physical_cards where id=:c", c=cid)

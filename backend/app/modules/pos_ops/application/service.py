@@ -21,6 +21,7 @@ from app.core.crypto import (
     get_cert_public_key_b64,
     hash_public_key,
     parse_public_key_bytes,
+    verify_child_qr,
     verify_dynamic_qr,
     verify_ecdsa_p256_signature,
 )
@@ -28,6 +29,7 @@ from app.core.errors import ProblemException
 from app.core.rbac import assert_company_access, not_found
 from app.core.security import DataScope, create_revoked_sync_token, mask_phone
 from app.modules.fare_wallet.application.service import FareWalletService
+from app.modules.identity.application.be13_service import Be13Service
 from app.modules.identity.infrastructure.device_repository import DeviceRepository
 from app.modules.pos_ops.domain.hmac_chain import verify_event_hmac
 from app.modules.pos_ops.domain.models import (
@@ -40,9 +42,19 @@ from app.modules.pos_ops.domain.models import (
     ResolveReviewFlagRequest,
     ResolveShiftRequest,
     SignedEventInput,
+    VehiclePositionRequest,
 )
 from app.modules.pos_ops.infrastructure.repository import PosOpsRepository
 from app.modules.scheduling.application.service import SchedulingService, serialize_pos_assignment
+
+
+def not_found_trip() -> ProblemException:
+    return ProblemException(
+        status=404,
+        code="TRIP_NOT_FOUND",
+        title="Không tìm thấy chuyến",
+        detail="Chuyến không thuộc ca đang mở của máy này.",
+    )
 
 
 class _Reject(Exception):
@@ -321,6 +333,7 @@ class PosOpsService:
         cash_collected, counts = self.repo.get_shift_scan_summary(shift_id)
         trip_count = self.repo.count_shift_trips(shift_id)
         self.repo.close_shift(shift_id, closed_at=closed_at, cash_collected=cash_collected)
+        self._check_manual_ratio(shift)
         self.sched_svc.mark_assignment_done(shift["shift_assignment_id"])
         write_audit_log(
             self.db,
@@ -402,6 +415,7 @@ class PosOpsService:
             force_close_reason=clean_note,
             force_close_reason_code=body.reason_code,
         )
+        self._check_manual_ratio(shift)
         self.repo.revoke_device(shift["device_id"], reason=f"Đóng ca cưỡng bức: {clean_note}")
         # Phân ca về lại PUBLISHED để mở ca mới trên máy khác ngay
         self.sched_svc.reopen_assignment(shift["shift_assignment_id"])
@@ -524,6 +538,11 @@ class PosOpsService:
         # ROUTE
         if route_id is not None:
             route_data = self.repo.get_reference_route(route_id, today)
+            fares = self.fare_svc.listed_fares_today(route_id) if route_data else None
+            if fares:
+                # ticket_price giữ giá cao hơn; POS thu theo chiều chuyến đang chạy
+                route_data["ticket_price"] = fares["max"]
+                route_data["ticket_price_by_direction"] = {"OUT": fares["OUT"], "BACK": fares["BACK"]}
             if route_data:
                 route_ver = _content_version(route_data)
                 if known_map.get("ROUTE") != route_ver:
@@ -585,6 +604,38 @@ class PosOpsService:
         }
 
     # ---------- POS Events Sync & Online Scan ----------
+    def record_vehicle_position(self, scope: DataScope, body: VehiclePositionRequest) -> dict[str, Any]:
+        """Chỉ nhận từ máy của phiên đang giữ ca mở; biển số lấy từ ca."""
+        shift = self.repo.get_open_shift_for_user(scope.user_id)
+        if scope.device_id is None or not shift or shift["device_id"] != scope.device_id:
+            raise not_found_trip()
+        if body.trip_id is not None:
+            trip = self.repo.get_trip(body.trip_id)
+            if not trip or trip["shift_id"] != shift["id"]:
+                raise not_found_trip()
+        recorded_at = body.recorded_at
+        if recorded_at.tzinfo is None:
+            recorded_at = recorded_at.replace(tzinfo=timezone.utc)
+        # Giờ máy POS chỉnh theo độ lệch của ca, giống sự kiện quét
+        recorded_at += timedelta(milliseconds=int(shift["clock_offset_ms"] or 0))
+        if recorded_at > datetime.now(timezone.utc) + timedelta(seconds=60):
+            raise ProblemException(
+                status=422,
+                code="VALIDATION_ERROR",
+                title="Giờ không hợp lệ",
+                detail="recorded_at không được ở tương lai.",
+            )
+        self.repo.insert_vehicle_position(
+            trip_id=body.trip_id,
+            device_id=scope.device_id,
+            vehicle_plate=shift["vehicle_plate"],
+            lat=body.lat,
+            lng=body.lng,
+            accuracy_m=body.accuracy_m,
+            recorded_at=recorded_at,
+        )
+        return {"ok": True}
+
     def sync_pos_events(self, scope: DataScope, events: list[SignedEventInput]) -> dict[str, Any]:
         if scope.device_id is None:
             raise ProblemException(
@@ -747,6 +798,9 @@ class PosOpsService:
                 if not inserted:  # máy khác vừa ghi cùng event_id
                     raise _Reject("EVENT_ID_CONFLICT")
                 savepoint.commit()
+                # Lượt của ca đã đóng về muộn làm đổi tỷ lệ
+                if ev.kind == "SCAN" and shift["status"] != "OPEN":
+                    self._check_manual_ratio(shift)
                 # Ca đóng cưỡng bức nhận thêm vé lẻ muộn -> tính lại cash_collected, mở lại DISCREPANCY nếu đã xử lý
                 if scope.sync_only and ev.kind == "SCAN" and ev.method == "CASH" and shift.get("force_closed_by") is not None:
                     old_cash = int(shift.get("cash_collected") or 0)
@@ -786,6 +840,47 @@ class PosOpsService:
                 occurred_at=occurred_at,
             )
         return self._rejected_ack(event_id, reject_code)
+
+    def _check_manual_ratio(self, shift: dict[str, Any]) -> None:
+        """Gắn cờ MANUAL_HIGH khi tỷ lệ lượt thủ công + CCCD của ca vượt ngưỡng (age-verification.md)."""
+        shift_date = self.fare_svc.business_date_of(shift["opened_at"])
+        policies = self.fare_svc.repo.get_policies_at(shift_date)
+        try:
+            min_scans = int(policies["MANUAL_HIGH_MIN_SCANS"])
+            percent = int(policies["MANUAL_HIGH_PERCENT"])
+        except (KeyError, ValueError):
+            return
+        total = manual = cccd = 0
+        for scan in self.repo.list_shift_boarding_scans(shift["id"]):
+            # Chuyển xe do sự cố có chuyến sự cố thật không phải lượt mới: bỏ khỏi cả tử và mẫu
+            if scan["manual_reason"] == "VEHICLE_TRANSFER" and self.repo.has_recent_incident_trip(
+                trip_id=scan["trip_id"],
+                route_id=shift["route_id"],
+                occurred_at=scan["scanned_at"],
+                window=timedelta(hours=self.settings.vehicle_transfer_window_hours),
+            ):
+                continue
+            total += 1
+            manual += scan["method"] == "MANUAL_FREE"
+            cccd += scan["method"] == "CCCD"
+        if total < min_scans or (manual + cccd) * 100 <= percent * total:
+            return
+        if self.repo.has_open_manual_ratio_flag(shift["id"]):
+            return
+        self.repo.insert_review_flag(
+            kind="MANUAL_HIGH",
+            target_type="SHIFT",
+            target_id=shift["id"],
+            evidence={
+                "reason": "HIGH_RATIO",
+                "total_scans": total,
+                "manual_scans": manual,
+                "cccd_scans": cccd,
+                "percent": round((manual + cccd) * 100 / total, 1),
+                "min_scans": min_scans,
+                "max_percent": percent,
+            },
+        )
 
     def _apply_late_cash(self, shift: dict[str, Any], *, old_cash: int, new_cash: int) -> None:
         reopen = shift["status"] == "RECONCILED" or shift.get("resolved_by") is not None
@@ -860,9 +955,6 @@ class PosOpsService:
         prev_hmac_bytes: bytes | None,
         hmac_bytes: bytes,
     ) -> dict[str, Any] | None:
-        if ev.kind == "SCAN" and ev.method in ("COMPANION", "CHILD_QR"):
-            raise _Reject("METHOD_NOT_SUPPORTED")  # làm ở BE13
-
         trip = self.repo.get_trip(ev.trip_id)
         if (trip and trip["shift_id"] != shift["id"]) or (not trip and ev.kind == "TRIP_END"):
             raise _Reject("TRIP_NOT_FOUND")
@@ -919,6 +1011,202 @@ class PosOpsService:
             "previous_scanned_at": previous_scanned_at.isoformat() if previous_scanned_at else None,
         }
 
+    def _child_reply(
+        self, scan: dict[str, Any], result: str, code: str, fare: int | None = None
+    ) -> dict[str, Any]:
+        return self._scan_response(
+            event_id=scan["scan_id"],
+            result=result,
+            code=code,
+            method=scan["method"],
+            fare_charged=fare,
+            fare_rule_applied="CHILD_FLAT" if result == "GREEN" else None,
+        )
+
+    def _child_refused(
+        self, scan: dict[str, Any], code: str, *, boarded: bool, loss_reason: str, **ids: Any
+    ) -> dict[str, Any]:
+        """Online: Đỏ. POS đã cho lên trước khi server xét: ghi thất thu, không trừ ai."""
+        if boarded:
+            self.repo.insert_scan_log(
+                **scan, **ids, pos_result="GREEN", fare_charged=0, fare_rule_applied="CHILD_FLAT",
+                loss_reason=loss_reason,
+            )
+        return self._child_reply(scan, "RED", code)
+
+    def _charge_child(
+        self, scan: dict[str, Any], *, user_id: uuid.UUID, shift: dict[str, Any], fare: int, allow_debt: bool, **ids: Any
+    ) -> None:
+        self.repo.insert_scan_log(
+            **scan, **ids, user_id=user_id, pos_result="GREEN", fare_charged=fare, fare_rule_applied="CHILD_FLAT"
+        )
+        if fare > 0:
+            self.fare_svc.debit_for_scan_in_tx(
+                user_id=user_id,
+                amount=fare,
+                scan_log_id=scan["scan_id"],
+                shift_id=shift["id"],
+                allow_debt=allow_debt,
+                idempotency_key=f"scan:{scan['scan_id']}",
+            )
+
+    def _handle_companion(
+        self, *, ev: Any, shift: dict[str, Any], occurred_at: datetime, allow_debt: bool, scan: dict[str, Any]
+    ) -> dict[str, Any]:
+        try:
+            parent_id = uuid.UUID(str(ev.companion_of_id))
+        except ValueError:
+            parent_id = None
+        parent = self.repo.get_parent_scan_in_trip(parent_id, scan["trip_id"]) if parent_id else None
+        if not parent or parent.get("user_id") is None:
+            return self._child_refused(
+                scan, "PARENT_SCAN_NOT_FOUND", boarded=allow_debt, loss_reason="PARENT_SCAN_NOT_FOUND"
+            )
+        user_id = parent["user_id"]
+        policies = self.fare_svc.repo.get_policies_at(self.fare_svc.business_date_of(occurred_at))
+        max_children = int(policies.get("COMPANION_MAX_CHILDREN", "4"))
+        child_fare = int(policies.get("CHILD_FARE", "3000"))
+        # Khóa ví trước khi đếm: hai yêu cầu đồng thời không cùng vượt giới hạn
+        self.fare_svc.lock_wallet_for_fare(user_id)
+        count = self.repo.count_companions_for_scan(parent_id)
+        if count >= max_children:
+            reply = self._child_refused(
+                scan, "COMPANION_LIMIT_EXCEEDED", boarded=allow_debt, loss_reason="COMPANION_OVER_LIMIT",
+                companion_of_id=parent_id,
+            )
+            if allow_debt:
+                self.repo.insert_review_flag(
+                    kind="CHILD_OVER_LIMIT",
+                    target_type="USER",
+                    target_id=user_id,
+                    scan_log_id=scan["scan_id"],
+                    evidence={"reason": "COMPANION_OVER_LIMIT", "count": count + 1, "limit": max_children},
+                )
+            return reply
+        if not allow_debt:
+            _, avail = self.fare_svc.check_debit_availability_in_tx(user_id=user_id, amount=child_fare)
+            if avail in ("IN_DEBT", "INSUFFICIENT_BALANCE"):
+                return self._child_reply(scan, "RED", avail)
+        self._charge_child(
+            scan, user_id=user_id, shift=shift, fare=child_fare, allow_debt=allow_debt, companion_of_id=parent_id
+        )
+        self.repo.create_notification(
+            user_id=user_id,
+            kind="CHILD_BOARDED",
+            title="Trẻ đi kèm đã lên xe",
+            body=f"Ghi nhận 1 trẻ đi kèm ({child_fare:,}đ).",
+            data={"scan_log_id": str(scan["scan_id"]), "companion_of_id": str(parent_id)},
+        )
+        return self._child_reply(scan, "GREEN", "OK", child_fare)
+
+    def _handle_child_qr(
+        self, *, ev: Any, shift: dict[str, Any], occurred_at: datetime, allow_debt: bool, scan: dict[str, Any]
+    ) -> dict[str, Any]:
+        # allow_debt ở đây đồng nghĩa POS đã cho lên (Đỏ, Vàng offline đã trả về sớm)
+        event_id: uuid.UUID = scan["scan_id"]
+        try:
+            cp = verify_child_qr(ev.qr, base64.b64decode(get_cert_public_key_b64()))
+        except ValueError:
+            cp = None
+        child = self.repo.get_child_pass(cp.child_pass_id) if cp else None
+        if cp is None or child is None:
+            return self._child_refused(scan, "CHILD_QR_INVALID", boarded=allow_debt, loss_reason="CHILD_CODE_INVALID")
+        child_pass_id = cp.child_pass_id
+        business_date = self.fare_svc.business_date_of(occurred_at)
+        if cp.valid_until <= business_date.isoformat() or child["valid_until"] <= business_date:
+            return self._child_refused(
+                scan, "CHILD_QR_EXPIRED", boarded=allow_debt, loss_reason="CHILD_CODE_EXPIRED",
+                child_pass_id=child_pass_id,
+            )
+        blocked = (
+            child["status"] != "ACTIVE"
+            or cp.qr_version != int(child["qr_version"])
+            or self.repo.is_child_pass_blacklisted(child_pass_id, cp.qr_version) is not None
+        )
+        if blocked:
+            blocked_at = self.repo.get_child_code_blocked_at(child_pass_id, cp.qr_version)
+            # Khóa hoặc đổi mã SAU giờ đi thì lượt đã đi vẫn tính tiền
+            if not allow_debt or blocked_at is None or blocked_at <= occurred_at:
+                return self._child_refused(
+                    scan, "CHILD_QR_LOCKED", boarded=allow_debt, loss_reason="CARD_LOCKED",
+                    child_pass_id=child_pass_id,
+                )
+        policies = self.fare_svc.repo.get_policies_at(business_date)
+        # Đã tắt mã in: online từ chối; lượt đã cho lên offline vẫn tính tiền
+        if str(policies.get("CHILD_QR_ENABLED", "true")).strip().lower() not in ("true", "1", "yes") and not allow_debt:
+            return self._child_reply(scan, "RED", "CHILD_QR_DISABLED")
+        user_id = child["guardian_user_id"]
+        daily_limit = int(policies.get("CHILD_DAILY_LIMIT", "4"))
+        child_fare = int(policies.get("CHILD_FARE", "3000"))
+        debt_ok = allow_debt or str(policies.get("CHILD_NO_BALANCE_ACTION", "ALLOW_DEBT")).upper() == "ALLOW_DEBT"
+        # Khóa ví trước khi chống quét lặp và đếm lượt trong ngày
+        self.fare_svc.lock_wallet_for_fare(user_id)
+        previous = self.repo.find_previous_green_scan_in_trip(trip_id=scan["trip_id"], child_pass_id=child_pass_id)
+        if previous:
+            return self._scan_response(
+                event_id=event_id,
+                result="YELLOW",
+                code="ALREADY_SCANNED",
+                method="CHILD_QR",
+                previous_scanned_at=previous["scanned_at"],
+            )
+        today_count = self.repo.count_child_scans_on_date(
+            child_pass_id, business_date, self.settings.business_timezone
+        )
+        over_limit = today_count >= daily_limit
+        if over_limit:
+            if not allow_debt:
+                return self._child_reply(scan, "RED", "CHILD_DAILY_LIMIT")
+            child_fare = 0
+            self.repo.insert_scan_log(
+                **scan, user_id=user_id, child_pass_id=child_pass_id, pos_result="GREEN", fare_charged=0,
+                fare_rule_applied="CHILD_FLAT", loss_reason="CHILD_OVER_LIMIT",
+            )
+            self.repo.insert_review_flag(
+                kind="CHILD_OVER_LIMIT",
+                target_type="CHILD_PASS",
+                target_id=child_pass_id,
+                scan_log_id=event_id,
+                evidence={"reason": "CHILD_DAILY_LIMIT", "daily_count": today_count + 1, "daily_limit": daily_limit},
+            )
+        else:
+            if not debt_ok:
+                _, avail = self.fare_svc.check_debit_availability_in_tx(user_id=user_id, amount=child_fare)
+                if avail == "INSUFFICIENT_BALANCE":
+                    return self._child_reply(scan, "RED", avail)
+            # Mã trẻ em không bị chặn vì phụ huynh nợ
+            self._charge_child(
+                scan, user_id=user_id, shift=shift, fare=child_fare, allow_debt=True, child_pass_id=child_pass_id
+            )
+        other = self.repo.find_child_scans_other_bus(
+            child_pass_id=child_pass_id,
+            vehicle_plate=shift.get("vehicle_plate"),
+            occurred_at=occurred_at,
+            window=timedelta(minutes=self.settings.card_clone_window_minutes),
+            exclude_scan_id=event_id,
+        )
+        if other:
+            self.repo.insert_review_flag(
+                kind="CHILD_TWO_BUSES",
+                target_type="CHILD_PASS",
+                target_id=child_pass_id,
+                scan_log_id=event_id,
+                evidence={
+                    "vehicle_plate": shift.get("vehicle_plate"),
+                    "other_vehicle_plate": other["vehicle_plate"],
+                    "other_scan_id": str(other["id"]),
+                },
+            )
+        self.repo.create_notification(
+            user_id=user_id,
+            kind="CHILD_BOARDED",
+            title=f"Bé {child['display_name']} đã lên xe",
+            body="Lượt vượt giới hạn trong ngày, đã ghi nhận kiểm tra." if over_limit
+            else f"Lượt đi bằng mã QR trẻ em ({child_fare:,}đ).",
+            data={"scan_log_id": str(event_id), "child_pass_id": str(child_pass_id)},
+        )
+        return self._child_reply(scan, "GREEN", "OK", child_fare)
+
     def _handle_scan_event(
         self,
         *,
@@ -961,6 +1249,31 @@ class PosOpsService:
         receipt_no: str | None = None
         qr_nonce: str | None = None
         qr_issued_at: datetime | None = None
+
+        if method in ("COMPANION", "CHILD_QR"):
+            handler = self._handle_companion if method == "COMPANION" else self._handle_child_qr
+            return handler(
+                ev=ev,
+                shift=shift,
+                occurred_at=occurred_at,
+                allow_debt=allow_debt,
+                scan={
+                    "scan_id": event_id,
+                    "device_id": device["id"],
+                    "device_seq": seq,
+                    "prev_hmac": prev_hmac_bytes,
+                    "event_hmac": hmac_bytes,
+                    "trip_id": trip_id,
+                    "vehicle_plate": shift.get("vehicle_plate"),
+                    "stop_seq": stop_seq,
+                    "stop_source": stop_source,
+                    "method": method,
+                    "scanned_at": occurred_at,
+                    "lat": lat,
+                    "lng": lng,
+                    "mode": mode,
+                },
+            )
 
         if method == "QR":
             # Lượt được ghi nợ xét QR theo lúc đi; ONLINE đúng giờ xét theo giờ server
@@ -1107,13 +1420,19 @@ class PosOpsService:
                     previous_scanned_at=prev_scan["scanned_at"],
                 )
 
-        # Tính giá theo thời điểm lượt đi
+        # Tính giá theo thời điểm lượt đi; khóa ví trước để hai lượt đồng thời không đọc số cũ
+        if user_id is not None and method in ("QR", "NFC"):
+            self.fare_svc.lock_wallet_for_fare(user_id)
         fare_result, exit_methods = self.fare_svc.calculate_trip_fare(
             route_id=route_id,
             occurred_at=occurred_at,
             method=method,
             manual_reason=manual_reason,
             birth_year=birth_year,
+            user_id=user_id,
+            direction=self.repo.get_trip(trip_id)["direction"],  # type: ignore[index]
+            activate_pass=True,
+            use_full_rules=True,
         )
 
         # CCCD chưa đủ tuổi -> Đỏ
@@ -1181,6 +1500,8 @@ class PosOpsService:
             pos_result="GREEN",
             fare_charged=fare_result.fare_charged,
             fare_rule_applied=fare_result.rule_applied,
+            cap_fare=fare_result.cap_fare,
+            concession=fare_result.concession,
         )
         if manual_reason == "VEHICLE_TRANSFER" and not self.repo.has_recent_incident_trip(
             trip_id=trip_id,
@@ -1278,6 +1599,35 @@ class PosOpsService:
                         "qr_issued_at": qr_issued_at.isoformat(),
                     },
                 )
+
+        # BE13: Phát hiện cùng CCCD trên 2 xe khác nhau
+        if method == "CCCD" and cccd_hash:
+            other_cccd = self.repo.find_cccd_scans_other_bus(
+                cccd_hash=cccd_hash,
+                vehicle_plate=shift.get("vehicle_plate"),
+                occurred_at=occurred_at,
+                window=timedelta(minutes=self.settings.card_clone_window_minutes),
+                exclude_scan_id=event_id,
+            )
+            if other_cccd:
+                self.repo.insert_review_flag(
+                    kind="CCCD_TWO_BUSES",
+                    target_type="USER",
+                    target_id=shift["user_id"],
+                    scan_log_id=event_id,
+                    evidence={
+                        "vehicle_plate": shift.get("vehicle_plate"),
+                        "other_vehicle_plate": other_cccd["vehicle_plate"],
+                        "other_scan_id": str(other_cccd["id"]),
+                    },
+                )
+
+        # BE07: lượt offline về muộn -> tính lại các lượt sau trong tuần & xử lý yêu cầu xuống xe chờ ghép
+        if method in ("QR", "NFC") and user_id is not None:
+            if self.repo.has_later_boarding_scan(user_id, occurred_at, exclude=event_id):
+                self.fare_svc.recalculate_week_scans_in_tx(user_id, occurred_at)
+            self.fare_svc.process_pending_exits_for_user(user_id)
+
         return self._scan_response(
             event_id=event_id,
             result="GREEN",
@@ -1304,6 +1654,8 @@ class PosOpsService:
 
     # ---------- Passenger Home, Wallet Ledger & Trip History ----------
     def get_passenger_home(self, scope: DataScope) -> dict[str, Any]:
+        self.fare_svc.process_pending_exits_for_user(scope.user_id)
+        Be13Service(self.db).send_expiry_reminders(scope.user_id)
         profile = self.repo.get_user_profile_for_home(scope.user_id)
         self.fare_svc.settle_due_orders(scope.user_id)
         snap = self.fare_svc.get_wallet_snapshot(scope.user_id)
@@ -1815,6 +2167,8 @@ class PosOpsService:
             target_label = f"Thẻ {uid[-4:]}" if uid else "Thẻ"
         elif r["target_type"] == "USER":
             target_label = mask_phone(r.get("user_phone")) or "Khách"
+        elif r["target_type"] == "CHILD_PASS":
+            target_label = "Mã trẻ em"
         elif r["target_type"] == "DEVICE":
             target_label = r.get("device_name") or "Thiết bị POS"
         else:
@@ -1885,7 +2239,16 @@ class PosOpsService:
                 int(shift["scan_count"]) if shift and shift["status"] in ("RECONCILED", "DISCREPANCY") else None
             ),
             "scans": scans,
+            "evidence": self._ratio_evidence(r["target_id"], ev) if ev.get("reason") == "HIGH_RATIO" else None,
         }
+
+    def _ratio_evidence(self, shift_id: uuid.UUID, ev: dict[str, Any]) -> dict[str, Any]:
+        """Số lượt của ca lộ số vé lẻ, nên chỉ trả sau khi đã nhận tiền ca; trước đó chỉ có tỷ lệ."""
+        shift = self.repo.get_flag_shift(shift_id)
+        settled = shift is not None and shift["status"] in ("RECONCILED", "DISCREPANCY")
+        counts = {k: ev.get(k) if settled else None for k in ("total_scans", "manual_scans", "cccd_scans")}
+        return {"reason": "HIGH_RATIO", "percent": ev.get("percent"), "min_scans": ev.get("min_scans"),
+                "max_percent": ev.get("max_percent"), **counts}
 
     @staticmethod
     def _scan_evidence(s: dict[str, Any], note: str | None = None) -> dict[str, Any]:

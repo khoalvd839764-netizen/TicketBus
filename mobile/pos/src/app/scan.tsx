@@ -137,7 +137,7 @@ export default function ScanRoute() {
 
   const card = lastCard?.outcome;
   const canAddChildren =
-    mode === "mock" && card?.color === "GREEN" && !!card.eventId && (card.method === "QR" || card.method === "NFC");
+    card?.color === "GREEN" && !!card.eventId && (card.method === "QR" || card.method === "NFC");
   const addChildren = () => {
     setFlash(null);
     router.push({ pathname: "/child", params: { parent: card!.eventId! } });

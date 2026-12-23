@@ -1,6 +1,7 @@
 /** Một lượt quét trên POS (scan-ticket, "Luồng chính"), không dính React để test được. */
 import type { PosShift, ScanSubject } from "@ticketbus/api-client";
 import type { EventChain, FlushResult } from "./chain";
+import { verifyChildQrAtPos } from "./childQr";
 import { ageFromBirthYear } from "./format";
 import type { GeoPoint } from "./gps";
 import { sha256Hex } from "./hmac";
@@ -21,6 +22,8 @@ export interface ScanDeps {
   newId: () => string;
   flush: () => Promise<FlushResult>;
   onNetFailure: () => void;
+  /** Bản giả lập không có khóa thật nên không kiểm được chữ ký mã trẻ em. */
+  skipChildCheck?: boolean;
   /** Quá mốc này thì hiện kết quả của máy, yêu cầu vẫn chạy ngầm. */
   showAfterMs: number;
   bgTimeoutMs: number;
@@ -29,10 +32,11 @@ export interface ScanDeps {
 const sleep = (ms: number) => new Promise<null>((r) => setTimeout(() => r(null), ms));
 
 /** Chủ thể của lượt, để nhận ra quẹt lại khi mất mạng (hỗ trợ cả QR đã xác thực). */
-function subjectKey(s: ScanSubject, qrUserId?: string): string | null {
+function subjectKey(s: ScanSubject, qrUserId?: string, childPassId?: string): string | null {
   if (s.method === "NFC") return sha256Hex(`nfc:${s.card_uid}`).slice(0, 16);
   if (s.method === "CCCD") return s.cccd_hash.slice(0, 16);
   if (s.method === "QR") return sha256Hex(`qr:${qrUserId ?? s.qr}`).slice(0, 16);
+  if (s.method === "CHILD_QR") return sha256Hex(`child:${childPassId ?? s.qr}`).slice(0, 16);
   return null;
 }
 
@@ -55,7 +59,19 @@ export async function submitScan(deps: ScanDeps, subject: ScanSubject, opts: { e
     verifiedQrUserId = check.userId;
   }
 
-  const key = subjectKey(subject, verifiedQrUserId);
+  // Mã trẻ em: chữ ký, hạn và danh sách chặn kiểm tại máy, cả khi có mạng
+  let childPassId: string | undefined;
+  if (subject.method === "CHILD_QR" && !deps.skipChildCheck) {
+    const check = await verifyChildQrAtPos(subject.qr, {
+      serverKeys: await store.getServerKeys(),
+      blockedVersion: async (id) => (await store.getBlacklistEntry("CHILD_PASS", id))?.child_qr_version,
+      nowMs: Date.now() + deps.shift.clock_offset_ms,
+    });
+    if (!check.ok) return localOutcome({ method, color: "RED", code: check.code });
+    childPassId = check.childPassId;
+  }
+
+  const key = subjectKey(subject, verifiedQrUserId, childPassId);
 
   // Danh sách chặn chỉ đọc từ SQLite, để gỡ chặn là hết chặn ngay.
   const [blType, blKey] =

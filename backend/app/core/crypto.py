@@ -7,6 +7,7 @@ import secrets
 import time
 import uuid
 from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
 
 import cbor2
 from cryptography.exceptions import InvalidSignature
@@ -196,6 +197,83 @@ def verify_device_certificate(
 
 def get_cert_public_key_b64() -> str:
     return base64.b64encode(_spki_der(_load_cert_signing_key().public_key())).decode("ascii")
+
+
+# ---------- Mã QR in cho trẻ em (docs/04-functions/age-verification.md) ----------
+# "TBC1:" + Base45(CBOR [phiên bản, child_pass_id, qr_version, "YYYY-MM-DD", key_id, chữ ký r||s])
+CHILD_QR_PREFIX = "TBC1:"
+
+
+@dataclass(frozen=True)
+class ChildQrPayload:
+    child_pass_id: uuid.UUID
+    qr_version: int
+    valid_until: str
+
+
+def sign_child_qr(child_pass_id: uuid.UUID, qr_version: int, valid_until: str) -> str:
+    """Ký bằng khóa ký chứng chỉ của server để POS kiểm được khi offline."""
+    key = _load_cert_signing_key()
+    body = [1, child_pass_id.bytes, qr_version, valid_until, cert_key_id(_spki_der(key.public_key()))]
+    r, s = decode_dss_signature(key.sign(cbor2.dumps(body), ec.ECDSA(hashes.SHA256())))
+    return CHILD_QR_PREFIX + base45_encode(cbor2.dumps([*body, r.to_bytes(32, "big") + s.to_bytes(32, "big")]))
+
+
+def verify_child_qr(qr_str: str, server_public_key_der: bytes) -> ChildQrPayload:
+    """Chỉ kiểm chữ ký và định dạng; hạn, phiên bản, blacklist do nơi gọi kiểm."""
+    if not qr_str or not qr_str.startswith(CHILD_QR_PREFIX):
+        raise ValueError("QR_INVALID")
+    try:
+        items = cbor2.loads(base45_decode(qr_str[len(CHILD_QR_PREFIX) :]))
+        version, child_id, qr_version, valid_until, key_id, signature = items
+        if version != 1 or key_id != cert_key_id(server_public_key_der) or len(signature) != 64:
+            raise ValueError("QR_INVALID")
+        der = encode_dss_signature(int.from_bytes(signature[:32], "big"), int.from_bytes(signature[32:], "big"))
+        server_key = serialization.load_der_public_key(server_public_key_der)
+        server_key.verify(der, cbor2.dumps(items[:5]), ec.ECDSA(hashes.SHA256()))
+        return ChildQrPayload(uuid.UUID(bytes=child_id), int(qr_version), str(valid_until))
+    except (InvalidSignature, cbor2.CBORError, TypeError, ValueError) as exc:
+        raise ValueError("QR_INVALID") from exc
+
+
+def _exit_sample_text(lat: float, lng: float, accuracy_m: float, measured_at: datetime | str) -> str:
+    """lat,lng (6 số lẻ), sai số (1 số lẻ), giờ đo là epoch mili giây: khớp từng byte với app."""
+    if isinstance(measured_at, str):
+        measured_at = datetime.fromisoformat(measured_at.replace("Z", "+00:00"))
+    at = measured_at if measured_at.tzinfo else measured_at.replace(tzinfo=timezone.utc)
+    millis = (at - datetime(1970, 1, 1, tzinfo=timezone.utc)) // timedelta(milliseconds=1)
+    return f"{float(lat):.6f},{float(lng):.6f},{float(accuracy_m):.1f},{millis}"
+
+
+def canonical_exit_confirm_bytes(
+    *,
+    exit_id: uuid.UUID | str,
+    scan_on_id: uuid.UUID | str | None,
+    lat1: float,
+    lng1: float,
+    accuracy1_m: float,
+    measured_at1: datetime | str,
+    lat2: float,
+    lng2: float,
+    accuracy2_m: float,
+    measured_at2: datetime | str,
+    is_mocked: bool,
+    offline_samples: list[dict] | None = None,
+) -> bytes:
+    """Chuỗi TBEXIT1 để khách ký xác nhận xuống xe bằng khóa thiết bị (moc-2-3.md)."""
+    samples = ";".join(
+        _exit_sample_text(s["lat"], s["lng"], s["accuracy_m"], s["measured_at"]) for s in offline_samples or []
+    )
+    return "|".join(
+        [
+            f"TBEXIT1:{str(exit_id).lower()}",
+            str(scan_on_id).lower() if scan_on_id else "",
+            _exit_sample_text(lat1, lng1, accuracy1_m, measured_at1),
+            _exit_sample_text(lat2, lng2, accuracy2_m, measured_at2),
+            "1" if is_mocked else "0",
+            hashlib.sha256(samples.encode("utf-8")).hexdigest(),
+        ]
+    ).encode("utf-8")
 
 
 # ---------- Base45 & QR động ký trên thiết bị (docs/04-functions/dynamic-qr.md) ----------

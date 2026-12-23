@@ -220,7 +220,11 @@ export default function QrRoute() {
               <View style={styles.footer}>
                 <Button label="Nạp để trả nợ" variant="accent" onPress={() => router.push("/topup")} />
               </View>
-            ) : null}
+            ) : (
+              <View style={styles.footer}>
+                <Button label="Xuống xe" variant="onDark" onPress={() => router.push("/exit-confirm")} />
+              </View>
+            )}
           </>
         )}
       </ScrollView>

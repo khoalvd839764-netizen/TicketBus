@@ -9,14 +9,16 @@ import { formatVnd } from "../lib/format";
 import { localOutcome, type Outcome } from "../lib/outcome";
 import { sellRemaining, soldCount, type SalePlan } from "../lib/sale";
 
-/** docs/04-functions/age-verification: tối đa 4 trẻ một lượt phụ huynh. */
-const MAX_CHILDREN = 4;
+/** docs/04-functions/age-verification: mặc định tối đa 4 trẻ một lượt phụ huynh. */
+const DEFAULT_MAX_CHILDREN = 4;
+/** Số trẻ đã thêm theo lượt phụ huynh, để lần thêm sau không vượt giới hạn. Server vẫn là bên chốt. */
+const added = new Map<string, number>();
 
-/** E2: thêm trẻ em đi cùng khách vừa quét. Server thật chưa hỗ trợ (BE13) nên chỉ có ở bản giả lập. */
+/** E2: thêm trẻ em đi cùng khách vừa quét; mất mạng thì vào hàng đợi HMAC như lượt khác. */
 export default function ChildRoute() {
   const router = useRouter();
   const { parent } = useLocalSearchParams<{ parent: string }>();
-  const { mode, session, log, ref, submit, show, newReceipt } = usePosApi();
+  const { session, log, ref, submit, show, newReceipt } = usePosApi();
   const [qty, setQty] = useState(1);
   const plan = useRef<SalePlan | null>(null);
   const [busy, run] = useLock();
@@ -26,22 +28,26 @@ export default function ChildRoute() {
   });
 
   if (!session) return null;
-  if (!parent || !log?.trip || mode !== "mock") return <Redirect href="/" />;
+  if (!parent || !log?.trip) return <Redirect href="/" />;
   const policy = ref.data?.policy;
+  const limit = Number(policy?.COMPANION_MAX_CHILDREN) || DEFAULT_MAX_CHILDREN;
+  const room = Math.max(0, limit - (added.get(parent) ?? 0));
   const fare = policy?.CHILD_FARE === undefined ? null : Number(policy.CHILD_FARE);
   const started = plan.current ? soldCount(plan.current) : 0;
-  const count = plan.current?.qty ?? qty;
+  const count = plan.current?.qty ?? Math.min(qty, room);
 
   const add = () =>
     run(async () => {
-      plan.current ??= { tripId: log.trip!.id, qty, price: fare ?? 0, given: null, items: [] };
+      plan.current ??= { tripId: log.trip!.id, qty: count, price: fare ?? 0, given: null, items: [] };
       let last: Outcome | null = null;
       try {
         const res = await sellRemaining(plan.current, {
           newItem: newReceipt,
           record: async (item) => {
             last = await submit({ method: "COMPANION", companion_of_id: parent }, { eventId: item.eventId });
-            return last.color === "GREEN" ? "recorded" : "rejected";
+            if (last.color !== "GREEN") return "rejected";
+            added.set(parent, (added.get(parent) ?? 0) + 1);
+            return "recorded";
           },
           save: async () => {},
         });
@@ -60,7 +66,7 @@ export default function ChildRoute() {
       footer={
         <View style={styles.actions}>
           <Button variant="outline" label="Hủy" onPress={() => router.back()} style={styles.cancel} />
-          <Button label={`Thêm ${count - started} trẻ`} loading={busy} onPress={() => void add()} style={styles.add} />
+          <Button label={room || plan.current ? `Thêm ${count - started} trẻ` : "Đã đủ số trẻ"} disabled={!room && !plan.current} loading={busy} onPress={() => void add()} style={styles.add} />
         </View>
       }
     >
@@ -69,7 +75,7 @@ export default function ChildRoute() {
         đi cùng khách vừa quét
       </Txt>
       <View style={styles.grid}>
-        {Array.from({ length: MAX_CHILDREN }, (_, i) => i + 1).map((n) => (
+        {Array.from({ length: Math.max(room, plan.current?.qty ?? 0) }, (_, i) => i + 1).map((n) => (
           <Pressable
             key={n}
             style={[styles.number, count === n && styles.numberOn]}

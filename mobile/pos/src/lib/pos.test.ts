@@ -46,7 +46,8 @@ test("phân loại mã CCCD và vé", () => {
   assert.equal(classifyCode("07905900012|x|y|05021959").type, "TICKET");
   assert.equal(classifyCode("079059000123|x|y|99991959").type, "TICKET");
   assert.equal(classifyCode("DEVQR:abc:123").type, "TICKET");
-  assert.equal(classifyCode("TBCHILD:1").type, "CHILD");
+  assert.equal(classifyCode("TBC1:6BF A").type, "CHILD");
+  assert.equal(classifyCode("TBCHILD:1").type, "TICKET");
 });
 
 test("một mã trước camera chỉ nhận một lần", () => {

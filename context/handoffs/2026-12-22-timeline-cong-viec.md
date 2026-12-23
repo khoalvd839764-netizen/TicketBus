@@ -77,6 +77,13 @@ Chỉ đợt A được chạy cùng lúc với đợt khác. Hai AI cùng sửa
 - Xong thì demo được: Soạn giá mới, Admin duyệt, tới ngày hiệu lực thì áp; khiếu nại được hoàn tiền.
 - DB03 đo với 1 triệu lượt: đo trước, thêm chỉ mục sau.
 
+**Làm bù ngay sau đợt 7, trước khi sang đợt 8** (người dùng chốt 2026-12-23)
+- Đóng FE08. Chi tiết: [handoff đợt 6](2026-12-23-dot-6.md) mục "Nghiệm thu đợt 6, lần 2".
+  - [ ] Màn còn thiếu: bản đồ và tuyến gần bạn (M1, M4); tên, số dư thẻ quản lý hộ (N2); số lượt hôm nay và "Lưu ảnh để in" (N3).
+  - [ ] Chụp màn thật 360×800, so từng khung nhóm FE08 với Figma.
+  - [ ] POS mất mạng báo Đỏ khi mã in của trẻ đã tắt (`CHILD_QR_ENABLED`).
+- [ ] Kiểm trên hai điện thoại thật, gộp một lần cho FE05, TS03 và FE08.
+
 **Đợt 8. Điều độ, đơn vị vận tải, nghiệm thu mốc 2**
 - Xong thì demo được: Chia ca từ lịch chạy, báo vắng, xếp người thay; thêm đơn vị vận tải và xe.
 - Không để lộ dữ liệu giữa hai đơn vị khi tuyến đổi chủ.

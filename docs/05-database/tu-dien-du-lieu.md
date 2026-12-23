@@ -2,7 +2,7 @@
 
 Sinh từ [ERD](../diagrams/erd/erd.md) bằng `python3 docs/src/build_tu_dien.py`; không sửa tay. Sai kiểu, khóa, ghi chú thì sửa ERD; sai ý nghĩa thì sửa trong script.
 
-50 bảng, 460 cột. PK: khóa chính (nhiều cột PK là khóa ghép). FK: khóa ngoại. UK: không trùng. Cột "Trống": có được để trống không.
+53 bảng, 492 cột. PK: khóa chính (nhiều cột PK là khóa ghép). FK: khóa ngoại. UK: không trùng. Cột "Trống": có được để trống không.
 
 ## Đơn vị, người, thiết bị (`identity`)
 
@@ -440,7 +440,7 @@ Tham số chính sách giá.
 | Cột | Kiểu | Khóa | Trống | Ý nghĩa, giá trị |
 |---|---|---|---|---|
 | `id` | uuid | PK | không | Khóa chính |
-| `key` | text |  | không | TRANSFER_MINUTES, CAP_DAY_ENABLED, CAP_WEEK_ENABLED, CAP_DAY_RIDES, CAP_WEEK_RIDES, PASS_ACTIVATE_DAYS, STUDENT_PERCENT, CARD_DEPOSIT, CARD_CASH_REFUND_LIMIT, MIN_TOPUP, REFUND_APPROVAL_LIMIT, CHILD_FARE, ELDERLY_FARE, INFANT_MAX_AGE, CHILD_MAX_AGE, ELDERLY_MIN_AGE, CHILD_QR_ENABLED, CHILD_DAILY_LIMIT, CHILD_NO_BALANCE_ACTION, EXIT_METHODS, EXIT_WAIT_SECONDS, EXIT_RADIUS_M, EXIT_MAX_ACCURACY_M, ... |
+| `key` | text |  | không | TRANSFER_MINUTES, CAP_DAY_ENABLED, CAP_WEEK_ENABLED, CAP_DAY_RIDES, CAP_WEEK_RIDES, PASS_ACTIVATE_DAYS, STUDENT_PERCENT, CARD_DEPOSIT, CARD_CASH_REFUND_LIMIT, MIN_TOPUP, REFUND_APPROVAL_LIMIT, CHILD_FARE, ELDERLY_FARE, INFANT_MAX_AGE, CHILD_MAX_AGE, ELDERLY_MIN_AGE, CHILD_QR_ENABLED, CHILD_DAILY_LIMIT, CHILD_NO_BALANCE_ACTION, EXIT_METHODS, EXIT_WAIT_SECONDS, EXIT_RADIUS_M, EXIT_MAX_ACCURACY_M, EXIT_SECOND_MEASURE_S, EXIT_COUNTDOWN_S, EXIT_LEAVE_DISTANCE_M, EXIT_POLL_INTERVAL_S, EXIT_BUS_VISIT_WINDOW_MIN, EXIT_BUS_STALE_SECONDS, VEHICLE_POS_RETENTION_DAYS, POS_GPS_INTERVAL_S, EXIT_MATCH_HOURS, STOP_MISMATCH_THRESHOLD, OFFLINE_EXIT_MAX_HOURS, STUDENT_EXPIRE_REMIND_DAYS, CHILD_EXPIRE_REMIND_DAYS, COMPANION_MAX_CHILDREN, MANUAL_HIGH_MIN_SCANS, MANUAL_HIGH_PERCENT |
 | `value` | text |  | không | Giá trị, đọc theo `key` |
 | `valid_from` | date |  | không | Ngày bắt đầu hiệu lực |
 | `valid_to` | date |  | có | Ngày hết hiệu lực; rỗng = chưa có hạn |
@@ -669,7 +669,9 @@ Từng lượt lên, xuống xe; chỉ thêm.
 | `pos_result` | text |  | có | GREEN, RED, YELLOW |
 | `fare_charged` | integer |  | có | server, đủ 6 bước |
 | `fare_rule_applied` | text |  | có | Bước quyết định giá, vd `PASS`, `TRANSFER` |
-| `loss_reason` | text |  | có | UNKNOWN_CARD, DELETED_ACCOUNT, CARD_LOCKED, CHILD_OVER_LIMIT, DEVICE_REVOKED; rỗng = không thất thu |
+| `concession` | text |  | có | ON: ưu đãi đã áp lúc lên, NONE, ELDERLY, STUDENT; rỗng = dòng cũ, coi là NONE |
+| `cap_fare` | integer |  | có | giá xét trần: bước 1 sau ưu đãi đối tượng; rỗng = không tính trần hoặc dòng cũ (dùng fare_charged) |
+| `loss_reason` | text |  | có | UNKNOWN_CARD, DELETED_ACCOUNT, CARD_LOCKED, CHILD_OVER_LIMIT, DEVICE_REVOKED, CHILD_CODE_INVALID, CHILD_CODE_EXPIRED, COMPANION_OVER_LIMIT, PARENT_SCAN_NOT_FOUND; rỗng = không thất thu |
 | `synced_at` | timestamptz |  | không | Lúc server nhận |
 
 ### `PosEvents`
@@ -692,13 +694,50 @@ Sự kiện POS gửi lên, kể cả bị từ chối; chỉ thêm.
 | `occurred_at` | timestamptz |  | không | Giờ xảy ra. đã chỉnh lệch giờ |
 | `received_at` | timestamptz |  | không | Lúc server nhận |
 
+### `PendingExitRequests`
+Yêu cầu xuống xe chờ lượt lên đồng bộ.
+
+| Cột | Kiểu | Khóa | Trống | Ý nghĩa, giá trị |
+|---|---|---|---|---|
+| `exit_id` | uuid | PK | không | UUIDv7 từ app hành khách |
+| `user_id` | uuid | FK → `Users` | không | Người dùng |
+| `device_id` | uuid | FK → `Devices` | không | Máy |
+| `scan_on_id` | uuid |  | có | lượt lên chưa đồng bộ, có thể rỗng |
+| `lat1` | double precision |  | không | Vĩ độ lần đo 1 |
+| `lng1` | double precision |  | không | Kinh độ lần đo 1 |
+| `accuracy1_m` | double precision |  | không | Sai số GPS lần đo 1, mét |
+| `measured_at1` | timestamptz |  | không | Giờ đo lần 1 |
+| `lat2` | double precision |  | không | Vĩ độ lần đo 2 |
+| `lng2` | double precision |  | không | Kinh độ lần đo 2 |
+| `accuracy2_m` | double precision |  | không | Sai số GPS lần đo 2, mét |
+| `measured_at2` | timestamptz |  | không | Giờ đo lần 2 |
+| `is_mocked` | boolean |  | không | Cờ vị trí giả lập từ thiết bị |
+| `offline_samples` | jsonb |  | không | Các lần đo bổ sung khi chờ xe rời trạm |
+| `signature` | text |  | có | chữ ký ECDSA P-256 của thiết bị khách |
+| `status` | text |  | không | Trạng thái. PENDING, MATCHED, REJECTED, EXPIRED |
+| `result_json` | jsonb |  | có | Kết quả xử lý cuối cùng |
+| `matched_scan_on_id` | uuid | FK → `ScanLogs` | có | Lượt lên đã ghép |
+| `expires_at` | timestamptz |  | không | Lúc hết hạn |
+| `created_at` | timestamptz |  | không | Lúc tạo |
+| `processed_at` | timestamptz |  | có | Lúc xử lý xong |
+
+### `ScanFareStates`
+Cách tính hiện hành của lượt sau khi tính lại.
+
+| Cột | Kiểu | Khóa | Trống | Ý nghĩa, giá trị |
+|---|---|---|---|---|
+| `scan_log_id` | uuid | PK, FK → `ScanLogs` | không | Lượt đi. lượt lên |
+| `fare_rule` | text |  | không | bước quyết định giá sau khi tính lại |
+| `cap_fare` | integer |  | không | giá xét trần sau khi tính lại; rỗng = không tính trần |
+| `updated_at` | timestamptz |  | không | Lúc tính lại gần nhất |
+
 ### `ReviewFlags`
 Dấu hiệu nghi vấn cần xem.
 
 | Cột | Kiểu | Khóa | Trống | Ý nghĩa, giá trị |
 |---|---|---|---|---|
 | `id` | uuid | PK | không | Khóa chính |
-| `kind` | text |  | không | Loại. CARD_TWO_BUSES, QR_TWO_BUSES, CCCD_TWO_BUSES, CHILD_TWO_BUSES, MANUAL_HIGH, CHAIN_GAP, APP_REFUND_HIGH, STOP_MISMATCH, EXIT_NOT_ON_ROUTE |
+| `kind` | text |  | không | Loại. CARD_TWO_BUSES, QR_TWO_BUSES, CCCD_TWO_BUSES, CHILD_TWO_BUSES, MANUAL_HIGH, CHAIN_GAP, APP_REFUND_HIGH, STOP_MISMATCH, EXIT_NOT_ON_ROUTE, MOCK_LOCATION, CHILD_OVER_LIMIT |
 | `target_type` | text |  | không | CARD, USER, DEVICE, SHIFT, CHILD_PASS |
 | `target_id` | uuid |  | không | Mã đối tượng, theo `target_type`; không có khóa ngoại |
 | `scan_log_id` | uuid | FK → `ScanLogs` | có | Lượt đi. có thể rỗng |
@@ -775,6 +814,17 @@ Nhật ký thao tác, chỉ thêm.
 | `reason` | text |  | có | Lý do. bắt buộc với tra cứu khách, khóa, điều chỉnh |
 | `reference` | text |  | có | mã khiếu nại, yêu cầu hỗ trợ... |
 | `at` | timestamptz |  | không | Lúc thao tác |
+
+### `ExpiryReminders`
+Chống gửi trùng nhắc hết hạn.
+
+| Cột | Kiểu | Khóa | Trống | Ý nghĩa, giá trị |
+|---|---|---|---|---|
+| `user_id` | uuid | PK, FK → `Users` | không | Người dùng |
+| `kind` | text | PK | không | Loại. STUDENT_EXPIRE, CHILD_EXPIRE |
+| `target_id` | uuid | PK | không | Mã đối tượng nhắc hết hạn |
+| `expiry_date` | date | PK | không | Ngày hết hạn tương ứng |
+| `sent_at` | timestamptz |  | không | Lúc đã gửi nhắc |
 
 ## Ràng buộc nhiều cột
 Đặt ở database, không chỉ ở code. Quy tắc gốc nằm ở docs được dẫn; ở đây chỉ nói ràng buộc đặt vào bảng nào.

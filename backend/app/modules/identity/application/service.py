@@ -209,6 +209,50 @@ class IdentityService:
         user = self.repo.get_user_by_phone(phone)
         return self._create_otp(phone=phone, purpose="LOGIN", user_id=user.id if user else None)
 
+    def request_user_otp(self, user_id: uuid.UUID, *, purpose: str) -> dict[str, Any]:
+        user = self.repo.get_user_by_id_raw(user_id)
+        if not user:
+            raise not_found("Tài khoản")
+        resp = self._create_otp(phone=user.phone, purpose=purpose, user_id=user.id)
+        resp["otp_challenge_id"] = resp["challenge_id"]
+        resp.setdefault("resend_after", 60)
+        return resp
+
+    def verify_user_otp(
+        self,
+        user_id: uuid.UUID,
+        *,
+        purpose: str,
+        otp_challenge_id: uuid.UUID,
+        code: str,
+    ) -> dict[str, Any]:
+        user = self.repo.get_user_by_id_raw(user_id)
+        if not user:
+            raise not_found("Tài khoản")
+        return self._verify_otp(challenge_id=otp_challenge_id, phone=user.phone, purpose=purpose, code=code)
+
+    def reveal_user_phone(self, scope: DataScope, user_id: uuid.UUID, reason: str) -> dict[str, Any]:
+        clean_reason = reason.strip()
+        if not clean_reason:
+            raise ProblemException(
+                status=422,
+                code="VALIDATION_ERROR",
+                title="Thiếu lý do",
+                detail="Cần nhập lý do khi xem đủ số điện thoại khách hàng.",
+            )
+        user = self.repo.get_user_by_id_raw(user_id)
+        if not user:
+            raise not_found("Tài khoản")
+        write_audit_log(
+            self.db,
+            actor_id=scope.user_id,
+            action="REVEAL_PHONE",
+            entity="users",
+            entity_id=user.id,
+            reason=clean_reason,
+        )
+        return {"phone": user.phone}
+
     def verify_passenger_otp(
         self,
         *,

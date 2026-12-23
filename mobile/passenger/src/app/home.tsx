@@ -2,13 +2,16 @@ import React, { useCallback, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import type { PassengerHome } from "@ticketbus/api-client";
+import type { ActiveTrip, PassengerHome } from "@ticketbus/api-client";
 import { colors } from "@ticketbus/tokens";
 import { Banner, comingSoon, ErrorView, LoadingView, TabBar } from "../features/common/ui";
 import { HomeScreen, type HomeAction, type HomeData } from "../features/home/HomeScreen";
 import { formatMoney } from "../features/home/money";
-import { dayTimeLabel } from "../logic/time";
+import { pickParams } from "../logic/exit";
+import { dayTimeLabel, timeOf } from "../logic/time";
 import { formatApiError, usePassengerApi } from "../lib/api";
+import { saveParams } from "../lib/exitStore";
+import { withCache } from "../lib/fileStore";
 import { loadHomeCache, saveHomeCache } from "../lib/storage";
 
 /** Phần cần gọi thêm cho cảnh báo J1, J2; thiếu thì bỏ câu đó, không đoán. */
@@ -25,11 +28,20 @@ export default function HomeRoute() {
   const userId = session?.user_id;
   const [home, setHome] = useState<PassengerHome | null>(null);
   const [extra, setExtra] = useState<Extra>({});
+  const [activeTrip, setActiveTrip] = useState<ActiveTrip | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<{ message: string; isOffline: boolean } | null>(null);
 
   const load = useCallback(async () => {
     if (!userId) return;
+    // Lưu lại để lúc xuống xe mất mạng vẫn mở được màn xác nhận
+    withCache(`active_trip_${userId}`, () => api.getActiveTrip()).then(
+      (r) => {
+        setActiveTrip(r.data.active_trip);
+        if (r.data.active_trip) void saveParams(userId, pickParams(r.data.active_trip));
+      },
+      () => setActiveTrip(null),
+    );
     try {
       const res = await api.getPassengerHome();
       setHome(res);
@@ -84,6 +96,17 @@ export default function HomeRoute() {
     dayCap: home.daily_cap ? { spent: home.today_spent, limit: home.daily_cap } : undefined,
     frequentRoutes: home.frequent_routes.map((r) => r.ref),
     alert: debt ? "debt" : low ? "low" : undefined,
+    activeTrip: activeTrip?.exit_methods.length
+      ? {
+          routeRef: activeTrip.route.ref,
+          boarded: activeTrip.board_stop
+            ? `Lên tại ${activeTrip.board_stop.name} lúc ${timeOf(activeTrip.boarded_at)}`
+            : `Lên xe lúc ${timeOf(activeTrip.boarded_at)}`,
+          paid: `Đã thu ${formatMoney(activeTrip.fare_charged)}`,
+          app: activeTrip.exit_methods.includes("APP"),
+          reader: activeTrip.exit_methods.includes("READER"),
+        }
+      : undefined,
     note: debt && extra.minTopup ? `Nạp ít nhất ${formatMoney(extra.minTopup)} một lần` : undefined,
   };
 
@@ -128,9 +151,18 @@ export default function HomeRoute() {
   const onAction = (action: HomeAction) => {
     if (action === "topUp") router.push("/topup");
     else if (action === "wallet") router.push("/wallet");
+    else if (action === "exit") router.push("/exit-confirm");
+    else if (action === "qr") router.push("/qr");
+    else if (action === "buyPass") router.push("/passes");
+    else if (action === "pass") router.push("/passes?view=mine");
+    else if (action === "previewFare") router.push("/routes/fare-preview");
+    else if (action === "cards") router.push("/cards");
+    else if (action === "children") router.push("/children");
     else if (action === "debtTrip") {
       // Không có lượt gây nợ thì mở lịch sử chuyến
       router.push(debt?.latest ? `/trips/${debt.latest.scan_id}` : "/trips");
+    } else if (action.startsWith("route:")) {
+      router.push("/routes");
     } else comingSoon();
   };
 

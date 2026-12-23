@@ -63,6 +63,7 @@ function Panel({ scope, close }: { scope: DevScope; close: () => void }) {
       {error ? <Txt color={colors.tuChoi}>{error}</Txt> : null}
       <View style={styles.row}>
         {flag("holdResult", "Giữ màn kết quả")}
+        {flag("fakeBus", "Gửi vị trí xe giả")}
         {scope === "sell" ? flag("paperOut", "Máy in hết giấy") : null}
         {scope === "scan" ? (
           <Chip
@@ -95,7 +96,7 @@ function Panel({ scope, close }: { scope: DevScope; close: () => void }) {
               <Chip label="QR đang nợ" onPress={() => run(() => scanText(mockQr("user-pax-debt")))} />
               <Chip label="QR hết hạn" onPress={() => run(() => scanText(mockQr("user-pax-ok", Date.now() - 600_000)))} />
               <Chip label="QR sai" onPress={() => run(() => scanText("invalid-qr"))} />
-              <Chip label="QR in trẻ em" onPress={() => run(() => scanText("TBCHILD:demo"))} />
+              <Chip label="QR in trẻ em" onPress={() => run(() => scanText("TBC1:demo"))} />
               <Chip label="Thẻ tốt" onPress={() => run(() => tapCard("NFC-SEED-OK-5102"))} />
               <Chip label="Thẻ bị khóa" onPress={() => run(() => tapCard("NFC-SEED-LOCKED-001"))} />
               <Chip label="CCCD cao tuổi" onPress={() => run(() => scanText("079059000123||Khach Thu|05021959|Nam|HCM|01012022"))} />

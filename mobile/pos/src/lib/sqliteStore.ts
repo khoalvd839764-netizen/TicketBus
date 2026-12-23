@@ -317,10 +317,19 @@ export class PosSqliteStore {
         case "ROUTE": {
           const r = item.data;
           await tx.run(
-            `INSERT INTO routes (id, ref, name, fare_mode, exit_methods, ticket_price)
-             VALUES (?, ?, ?, ?, ?, ?)
-             ON CONFLICT(id) DO UPDATE SET ref=excluded.ref, name=excluded.name, fare_mode=excluded.fare_mode, exit_methods=excluded.exit_methods, ticket_price=excluded.ticket_price`,
-            [r.id, r.ref, r.name, r.fare_mode, JSON.stringify(r.exit_methods), r.ticket_price],
+            `INSERT INTO routes (id, ref, name, fare_mode, exit_methods, ticket_price, ticket_price_out, ticket_price_back)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+             ON CONFLICT(id) DO UPDATE SET ref=excluded.ref, name=excluded.name, fare_mode=excluded.fare_mode, exit_methods=excluded.exit_methods, ticket_price=excluded.ticket_price, ticket_price_out=excluded.ticket_price_out, ticket_price_back=excluded.ticket_price_back`,
+            [
+              r.id,
+              r.ref,
+              r.name,
+              r.fare_mode,
+              JSON.stringify(r.exit_methods),
+              r.ticket_price,
+              r.ticket_price_by_direction?.OUT ?? null,
+              r.ticket_price_by_direction?.BACK ?? null,
+            ],
           );
           await tx.run("DELETE FROM route_stops WHERE route_id = ?", [r.id]);
           for (const s of r.stops) {
@@ -401,6 +410,7 @@ export class PosSqliteStore {
     fare_mode: FareMode;
     exit_methods: ExitMethod[];
     ticket_price: number;
+    ticket_price_by_direction?: Record<Direction, number>;
     stops: Array<{ direction: Direction; seq: number; stop_id: string; name: string; lat: number; lng: number }>;
   } | null> {
     const r = await this.db.get<Record<string, unknown>>("SELECT * FROM routes WHERE id = ?", [routeId]);
@@ -416,6 +426,9 @@ export class PosSqliteStore {
       fare_mode: r.fare_mode as FareMode,
       exit_methods: JSON.parse(String(r.exit_methods || "[]")) as ExitMethod[],
       ticket_price: Number(r.ticket_price ?? 0),
+      ...(r.ticket_price_out != null && r.ticket_price_back != null
+        ? { ticket_price_by_direction: { OUT: Number(r.ticket_price_out), BACK: Number(r.ticket_price_back) } }
+        : {}),
       stops: stops.map((s) => ({
         direction: s.direction as Direction,
         seq: Number(s.seq),
@@ -562,9 +575,20 @@ export class PosSqliteStore {
     await this.db.transaction(async (tx) => {
       const { id, ref, name } = assignment.route;
       await tx.run(
-        `INSERT INTO routes (id, ref, name, fare_mode, exit_methods, ticket_price) VALUES (?, ?, ?, ?, ?, ?)
-         ON CONFLICT(id) DO UPDATE SET exit_methods = excluded.exit_methods, ticket_price = excluded.ticket_price`,
-        [id, ref, name, assignment.fare_mode, JSON.stringify(data.exitMethods), data.ticketPrice],
+        `INSERT INTO routes (id, ref, name, fare_mode, exit_methods, ticket_price, ticket_price_out, ticket_price_back)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET exit_methods = excluded.exit_methods, ticket_price = excluded.ticket_price,
+           ticket_price_out = excluded.ticket_price_out, ticket_price_back = excluded.ticket_price_back`,
+        [
+          id,
+          ref,
+          name,
+          assignment.fare_mode,
+          JSON.stringify(data.exitMethods),
+          data.ticketPrice,
+          data.ticketPriceByDirection?.OUT ?? null,
+          data.ticketPriceByDirection?.BACK ?? null,
+        ],
       );
       await tx.run("DELETE FROM route_stops WHERE route_id = ?", [id]);
       for (const direction of ["OUT", "BACK"] as const) {
@@ -599,6 +623,7 @@ export class PosSqliteStore {
     return {
       assignmentId: assignment.id,
       ticketPrice: route.ticket_price,
+      ticketPriceByDirection: route.ticket_price_by_direction,
       exitMethods: route.exit_methods,
       stops: { OUT: stops("OUT"), BACK: stops("BACK") },
       policy: Object.keys(policy).length ? policy : null,

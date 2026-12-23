@@ -301,8 +301,17 @@ export interface AdminCardDetail extends AdminCard {
 // ---------- Nghi vấn ----------
 export interface ReviewFlag {
   id: string;
-  kind: "CARD_TWO_BUSES" | "QR_TWO_BUSES" | "CCCD_TWO_BUSES" | "MANUAL_HIGH" | "CHAIN_GAP";
-  target_type: "CARD" | "USER" | "DEVICE" | "SHIFT";
+  kind:
+    | "CARD_TWO_BUSES"
+    | "QR_TWO_BUSES"
+    | "CCCD_TWO_BUSES"
+    | "CHILD_TWO_BUSES"
+    | "CHILD_OVER_LIMIT"
+    | "MANUAL_HIGH"
+    | "CHAIN_GAP"
+    | "EXIT_NOT_ON_ROUTE"
+    | "MOCK_LOCATION";
+  target_type: "CARD" | "USER" | "DEVICE" | "SHIFT" | "CHILD_PASS";
   target_label: string;
   scan_count: number;
   occurred_at: string;
@@ -310,7 +319,22 @@ export interface ReviewFlag {
   conclusion: string | null;
 }
 
+/**
+ * `evidence` của cờ MANUAL_HIGH khi tỷ lệ lượt thủ công và CCCD của ca vượt ngưỡng.
+ * Số lượt là null khi ca chưa nhận tiền, vì suy ra được số vé lẻ.
+ */
+export interface ManualHighRatioEvidence {
+  reason: "HIGH_RATIO";
+  total_scans: number | null;
+  manual_scans: number | null;
+  cccd_scans: number | null;
+  percent: number;
+  min_scans: number;
+  max_percent: number;
+}
+
 export interface ReviewFlagDetail extends ReviewFlag {
+  evidence?: ManualHighRatioEvidence | null;
   company: CompanyRef | null;
   user_name: string | null;
   /** Số lượt thiếu và tổng lượt của ca (AC10); null khi không áp dụng. */

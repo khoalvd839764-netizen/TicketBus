@@ -28,7 +28,7 @@ export type QrVerifyResult =
     };
 
 /** Trích 65 byte uncompressed (hoặc 33 byte compressed) point P-256 từ SPKI DER. */
-function spkiDerToRawPoint(spki: Uint8Array): Uint8Array | null {
+export function spkiDerToRawPoint(spki: Uint8Array): Uint8Array | null {
   // SPKI DER chuẩn cho ECDSA P-256 uncompressed: 26 byte header + 65 byte (0x04 || X || Y) = 91 byte
   if (spki.length === 91 && spki[26] === 0x04) {
     return spki.slice(26);
@@ -38,6 +38,19 @@ function spkiDerToRawPoint(spki: Uint8Array): Uint8Array | null {
     return spki.slice(26);
   }
   return null;
+}
+
+/** Khóa server còn hạn khớp `key_id` ghi trong mã. */
+export function findServerKey(serverKeys: ServerKeyRef[], keyIdHex: string, nowSec: number): ServerKeyRef | undefined {
+  return serverKeys.find((k) => {
+    const keyId = bytesToHex(sha256(base64ToBytesQr(k.public_key)).slice(0, 8));
+    if (keyId !== keyIdHex && k.key_id !== keyIdHex) return false;
+    if (k.valid_to != null) {
+      const expMs = typeof k.valid_to === "number" ? k.valid_to : Date.parse(k.valid_to);
+      if (Number.isFinite(expMs) && expMs <= nowSec * 1000) return false;
+    }
+    return true;
+  });
 }
 
 /**
@@ -69,16 +82,7 @@ export function verifyDynamicQrAtPos(
   if (cert.kind !== 1) return { ok: false, code: "QR_INVALID" };
 
   // 1. Tìm khóa công khai server theo key_id
-  const matchedKey = opts.serverKeys.find((k) => {
-    const spki = base64ToBytesQr(k.public_key);
-    const keyId = bytesToHex(sha256(spki).slice(0, 8));
-    if (keyId !== cert.keyIdHex && k.key_id !== cert.keyIdHex) return false;
-    if (k.valid_to != null) {
-      const expMs = typeof k.valid_to === "number" ? k.valid_to : Date.parse(k.valid_to);
-      if (Number.isFinite(expMs) && expMs <= opts.nowSec * 1000) return false;
-    }
-    return true;
-  });
+  const matchedKey = findServerKey(opts.serverKeys, cert.keyIdHex, opts.nowSec);
   if (!matchedKey) return { ok: false, code: "QR_INVALID" };
 
   const serverSpki = base64ToBytesQr(matchedKey.public_key);

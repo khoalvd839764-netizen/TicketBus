@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import uuid
+from datetime import datetime
 from typing import Annotated, Literal, Union
 
 from pydantic import AfterValidator, BaseModel, Field, TypeAdapter
@@ -152,3 +153,21 @@ ScanEvent = Annotated[
 ]
 PosEvent = Union[TripStartEvent, TripEndEvent, ScanEvent]
 POS_EVENT_ADAPTER: TypeAdapter = TypeAdapter(PosEvent)
+
+
+class VehiclePositionRequest(BaseModel):
+    trip_id: uuid.UUID | None = None
+    vehicle_plate: str | None = None  # bỏ qua: biển số lấy từ ca
+    lat: float = Field(ge=-90, le=90)
+    lng: float = Field(ge=-180, le=180)
+    accuracy_m: float | None = Field(default=None, ge=0, allow_inf_nan=False)
+    recorded_at: datetime
+
+
+class HoldAndNotifyRequest(BaseModel):
+    note: _text(1000)
+
+
+class NotifyDiscrepancyRequest(BaseModel):
+    recipient_user_id: uuid.UUID | None = None
+    note: _text(1000)

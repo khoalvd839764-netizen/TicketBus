@@ -1,0 +1,724 @@
+"""BE13: eKYC giả lập, hồ sơ HSSV (ảnh tải qua API có kiểm quyền), mã QR trẻ em, thông báo."""
+from __future__ import annotations
+
+import base64
+import hashlib
+import hmac
+import json
+import re
+import uuid
+from datetime import date, datetime, timedelta
+from pathlib import Path
+from typing import Any
+from zoneinfo import ZoneInfo
+
+from sqlalchemy import text
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from app.core.config import get_settings
+from app.core.crypto import get_cccd_hash_key_b64, sign_child_qr
+from app.core.errors import ProblemException
+from app.core.rbac import not_found
+from app.core.security import DataScope
+from app.core.versioning import next_blacklist_version
+
+
+
+def _upload_root() -> Path:
+    return Path(get_settings().uploads_dir) / "concessions"
+
+
+def _today() -> date:
+    """Ngày theo múi giờ nghiệp vụ, không phải UTC."""
+    return datetime.now(ZoneInfo(get_settings().business_timezone)).date()
+
+
+def _invalid(title: str, detail: str) -> ProblemException:
+    return ProblemException(status=422, code="VALIDATION_ERROR", title=title, detail=detail)
+
+
+def _policy_int(db: Session, key: str, default: int) -> int:
+    val = db.execute(
+        text(
+            """
+            SELECT value FROM fare_policies
+            WHERE key = :key
+              AND valid_from <= CURRENT_DATE
+              AND (valid_to IS NULL OR valid_to >= CURRENT_DATE)
+            ORDER BY valid_from DESC
+            LIMIT 1
+            """
+        ),
+        {"key": key},
+    ).scalar()
+    try:
+        return int(val) if val is not None else default
+    except (ValueError, TypeError):
+        return default
+
+
+def _hash_cccd(cccd_number: str) -> str:
+    """Cùng cách băm với POS (mobile/pos/src/lib/hmac.ts cccdHash)."""
+    key = base64.b64decode(get_cccd_hash_key_b64())
+    return hmac.new(key, cccd_number.encode("utf-8"), hashlib.sha256).hexdigest()
+
+
+def _student_expiry_date(school_year: str) -> date:
+    """Ưu đãi HSSV có hạn tới 30/9 cuối năm học (vd 2026-2027 -> 2027-09-30)."""
+    return date(int(school_year[-4:]), 9, 30)
+
+
+def _check_school_year(school_year: str) -> None:
+    """Chỉ nhận hai năm liền nhau, là năm học hiện tại hoặc kế tiếp (năm học tính từ 1/10)."""
+    today = _today()
+    current = today.year if today.month >= 10 else today.year - 1
+    match = re.fullmatch(r"([0-9]{4})-([0-9]{4})", school_year)
+    if not match or int(match[2]) != int(match[1]) + 1 or int(match[1]) not in (current, current + 1):
+        raise _invalid(
+            "Năm học không hợp lệ",
+            f"Chỉ nhận {current}-{current + 1} hoặc {current + 1}-{current + 2}.",
+        )
+
+
+def _decode_document(document_base64: str) -> tuple[bytes, str]:
+    """Trả (nội dung ảnh, đuôi tệp) theo chữ ký file, không tin tên tệp."""
+    raw = document_base64.strip()
+    if raw.startswith("data:"):
+        raw = raw.split(",", 1)[-1]
+    try:
+        data = base64.b64decode("".join(raw.split()), validate=True)
+    except ValueError:
+        raise _invalid("Ảnh không hợp lệ", "Không đọc được dữ liệu ảnh giấy tờ.")
+    if len(data) > get_settings().concession_document_max_bytes:
+        raise _invalid("Ảnh quá lớn", "Ảnh giấy tờ vượt dung lượng cho phép.")
+    if data.startswith(b"\xff\xd8\xff"):
+        return data, ".jpg"
+    if data.startswith(b"\x89PNG\r\n\x1a\n"):
+        return data, ".png"
+    raise _invalid("Ảnh không hợp lệ", "Chỉ nhận ảnh JPEG hoặc PNG.")
+
+
+class Be13Service:
+    def __init__(self, db: Session) -> None:
+        self.db = db
+
+    # ---------- eKYC giả lập (KHÔNG lưu ảnh CCCD và khuôn mặt) ----------
+    def verify_ekyc(self, scope: DataScope, *, cccd_number: str, birth_year: int, full_name: str | None = None) -> dict[str, Any]:
+        if not re.fullmatch(r"[0-9]{12}", cccd_number):
+            raise _invalid("Số CCCD không hợp lệ", "Số CCCD phải gồm đúng 12 chữ số.")
+        current_year = _today().year
+        if birth_year < 1900 or birth_year > current_year:
+            raise ProblemException(status=422, code="VALIDATION_ERROR", title="Năm sinh không hợp lệ", detail="Năm sinh nằm ngoài khoảng cho phép.")
+
+        cccd_hash = _hash_cccd(cccd_number)
+        conflict = self.db.execute(
+            text("SELECT id FROM users WHERE cccd_hash = :h AND id <> :uid"),
+            {"h": cccd_hash, "uid": scope.user_id},
+        ).scalar_one_or_none()
+        if conflict is not None:
+            raise ProblemException(
+                status=409,
+                code="CCCD_ALREADY_BOUND",
+                title="CCCD đã gắn tài khoản khác",
+                detail="Số CCCD này đã được liên kết với một tài khoản khác. Vui lòng gửi yêu cầu tới Trung tâm.",
+            )
+
+        elderly_min = _policy_int(self.db, "ELDERLY_MIN_AGE", 60)
+        age = current_year - birth_year
+        row = self.db.execute(
+            text("SELECT concession FROM users WHERE id = :uid"),
+            {"uid": scope.user_id},
+        ).one()
+        current_concession = str(row[0] or "NONE")
+        new_concession = "ELDERLY" if age >= elderly_min else current_concession
+
+        try:
+            with self.db.begin_nested():
+                self.db.execute(
+                    text(
+                        """
+                        UPDATE users
+                        SET cccd_hash = :h,
+                            birth_year = :by,
+                            ekyc_verified = TRUE,
+                            concession = :concession,
+                            full_name = COALESCE(:fn, full_name)
+                        WHERE id = :uid
+                        """
+                    ),
+                    {
+                        "h": cccd_hash,
+                        "by": birth_year,
+                        "concession": new_concession,
+                        "fn": (full_name.strip() if full_name else None),
+                        "uid": scope.user_id,
+                    },
+                )
+        except IntegrityError as exc:
+            # Tài khoản khác vừa gắn cùng CCCD (users.cccd_hash là duy nhất)
+            raise ProblemException(
+                status=409,
+                code="CCCD_ALREADY_BOUND",
+                title="CCCD đã gắn tài khoản khác",
+                detail="Số CCCD này đã được liên kết với một tài khoản khác.",
+            ) from exc
+        label = (
+            "Người cao tuổi"
+            if new_concession == "ELDERLY"
+            else ("Học sinh, sinh viên" if new_concession == "STUDENT" else None)
+        )
+        return {
+            "ekyc_verified": True,
+            "birth_year": birth_year,
+            "concession": new_concession,
+            "concession_label": label,
+        }
+
+    # ---------- Hồ sơ HSSV ----------
+    def _serialize_app(self, r: dict[str, Any]) -> dict[str, Any]:
+        return {
+            "id": str(r["id"]),
+            "user_id": str(r["user_id"]),
+            "kind": r["kind"],
+            "school": r["school"],
+            "school_year": r["school_year"],
+            "status": r["status"],
+            "reject_reason": r.get("reject_reason"),
+            "created_at": r["created_at"].isoformat(),
+            "reviewed_at": r["reviewed_at"].isoformat() if r.get("reviewed_at") else None,
+            "has_document": bool(r.get("document_url")),
+            "received_by": str(r["received_by"]) if r.get("received_by") else None,
+            "reviewed_by": str(r["reviewed_by"]) if r.get("reviewed_by") else None,
+        }
+
+    def list_passenger_applications(self, scope: DataScope) -> dict[str, Any]:
+        rows = (
+            self.db.execute(
+                text(
+                    """
+                    SELECT id, user_id, kind, school, school_year, document_url,
+                           received_by, reviewed_by, status, reject_reason, created_at, reviewed_at
+                    FROM card_applications
+                    WHERE user_id = :uid
+                    ORDER BY created_at DESC
+                    """
+                ),
+                {"uid": scope.user_id},
+            )
+            .mappings()
+            .all()
+        )
+        return {"items": [self._serialize_app(dict(r)) for r in rows], "next_cursor": None}
+
+    def submit_application(
+        self,
+        scope: DataScope,
+        *,
+        school: str,
+        school_year: str,
+        document_base64: str,
+    ) -> dict[str, Any]:
+        clean_school = school.strip()
+        clean_year = school_year.strip()
+        if not clean_school or not clean_year or not document_base64.strip():
+            raise ProblemException(
+                status=422,
+                code="VALIDATION_ERROR",
+                title="Thiếu thông tin",
+                detail="Vui lòng nhập trường, năm học và ảnh giấy tờ.",
+            )
+        _check_school_year(clean_year)
+        pending = self.db.execute(
+            text("SELECT 1 FROM card_applications WHERE user_id = :uid AND status = 'SUBMITTED' LIMIT 1"),
+            {"uid": scope.user_id},
+        ).scalar()
+        if pending:
+            raise ProblemException(
+                status=400,
+                code="APPLICATION_PENDING",
+                title="Đang có hồ sơ chờ duyệt",
+                detail="Bạn đã có hồ sơ HSSV đang chờ duyệt.",
+            )
+
+        doc_bytes, ext = _decode_document(document_base64)
+        app_id = uuid.uuid4()
+        doc_key = f"{app_id}{ext}"
+        root = _upload_root()
+        root.mkdir(parents=True, exist_ok=True)
+        (root / doc_key).write_bytes(doc_bytes)
+
+        row = (
+            self.db.execute(
+                text(
+                    """
+                    INSERT INTO card_applications (
+                        id, user_id, kind, school, school_year, document_url, status
+                    )
+                    VALUES (:id, :uid, 'STUDENT', :school, :sy, :doc_url, 'SUBMITTED')
+                    RETURNING id, user_id, kind, school, school_year, document_url,
+                              received_by, reviewed_by, status, reject_reason, created_at, reviewed_at
+                    """
+                ),
+                {
+                    "id": app_id,
+                    "uid": scope.user_id,
+                    "school": clean_school,
+                    "sy": clean_year,
+                    "doc_url": doc_key,
+                },
+            )
+            .mappings()
+            .one()
+        )
+        return self._serialize_app(dict(row))
+
+    def get_application_document(self, scope: DataScope, app_id: uuid.UUID, *, is_admin: bool = False) -> tuple[bytes, str]:
+        row = (
+            self.db.execute(
+                text("SELECT user_id, document_url FROM card_applications WHERE id = :id"),
+                {"id": app_id},
+            )
+            .mappings()
+            .first()
+        )
+        if not row:
+            raise not_found("Hồ sơ HSSV")
+        if not is_admin and row["user_id"] != scope.user_id:
+            raise not_found("Hồ sơ HSSV")
+        doc_key = str(row["document_url"] or "")
+        # Ngăn path traversal
+        if not doc_key or "/" in doc_key or ".." in doc_key:
+            raise not_found("Ảnh giấy tờ")
+        path = _upload_root() / doc_key
+        if not path.exists():
+            raise not_found("Ảnh giấy tờ")
+        media = "image/png" if doc_key.lower().endswith(".png") else "image/jpeg"
+        return path.read_bytes(), media
+
+    def list_admin_applications(self, *, status: str | None = None, limit: int = 20) -> dict[str, Any]:
+        params: dict[str, Any] = {"lim": min(max(1, limit), 100)}
+        where = ""
+        if status:
+            where = "WHERE status = :status"
+            params["status"] = status.strip().upper()
+        rows = (
+            self.db.execute(
+                text(
+                    f"""
+                    SELECT id, user_id, kind, school, school_year, document_url,
+                           received_by, reviewed_by, status, reject_reason, created_at, reviewed_at
+                    FROM card_applications
+                    {where}
+                    ORDER BY created_at DESC
+                    LIMIT :lim
+                    """
+                ),
+                params,
+            )
+            .mappings()
+            .all()
+        )
+        return {"items": [self._serialize_app(dict(r)) for r in rows], "next_cursor": None}
+
+    def review_application(
+        self,
+        scope: DataScope,
+        app_id: uuid.UUID,
+        *,
+        decision: str,
+        reject_reason: str | None = None,
+    ) -> dict[str, Any]:
+        dec = decision.strip().upper()
+        if dec not in ("APPROVED", "REJECTED"):
+            raise ProblemException(status=422, code="VALIDATION_ERROR", title="Quyết định không hợp lệ", detail="Chỉ chấp nhận APPROVED hoặc REJECTED.")
+        clean_reason = (reject_reason or "").strip()
+        if dec == "REJECTED" and not clean_reason:
+            raise ProblemException(status=422, code="VALIDATION_ERROR", title="Thiếu lý do từ chối", detail="Bắt buộc nhập lý do khi từ chối hồ sơ HSSV.")
+
+        app_row = (
+            self.db.execute(
+                text("SELECT * FROM card_applications WHERE id = :id FOR UPDATE"),
+                {"id": app_id},
+            )
+            .mappings()
+            .first()
+        )
+        if not app_row:
+            raise not_found("Hồ sơ HSSV")
+        # Không tự duyệt: cả hồ sơ mình tiếp nhận lẫn hồ sơ của chính mình
+        if scope.user_id in (app_row["user_id"], app_row.get("received_by")):
+            raise ProblemException(
+                status=403,
+                code="SELF_REVIEW_FORBIDDEN",
+                title="Không được tự duyệt",
+                detail="Người duyệt phải khác người tiếp nhận và chủ hồ sơ.",
+            )
+        if app_row["status"] != "SUBMITTED":
+            raise ProblemException(status=400, code="ALREADY_REVIEWED", title="Đã xử lý", detail="Hồ sơ này đã được duyệt hoặc từ chối.")
+
+        updated = (
+            self.db.execute(
+                text(
+                    """
+                    UPDATE card_applications
+                    SET status = :status,
+                        reject_reason = :reason,
+                        reviewed_by = :by,
+                        reviewed_at = now()
+                    WHERE id = :id
+                    RETURNING id, user_id, kind, school, school_year, document_url,
+                              received_by, reviewed_by, status, reject_reason, created_at, reviewed_at
+                    """
+                ),
+                {
+                    "id": app_id,
+                    "status": dec,
+                    "reason": clean_reason if dec == "REJECTED" else None,
+                    "by": scope.user_id,
+                },
+            )
+            .mappings()
+            .one()
+        )
+        if dec == "APPROVED":
+            expiry = _student_expiry_date(str(app_row["school_year"]))
+            # Đang là người cao tuổi thì giữ nguyên, không hạ ưu đãi
+            self.db.execute(
+                text(
+                    """
+                    UPDATE users
+                    SET concession = 'STUDENT', concession_until = :until
+                    WHERE id = :uid AND concession IS DISTINCT FROM 'ELDERLY'
+                    """
+                ),
+                {"until": expiry, "uid": app_row["user_id"]},
+            )
+            title = "Hồ sơ HSSV đã được duyệt"
+            body = f"Ưu đãi học sinh, sinh viên có hiệu lực đến {expiry.strftime('%d/%m/%Y')}."
+        else:
+            title = "Hồ sơ HSSV bị từ chối"
+            body = f"Lý do: {clean_reason}"
+        self.db.execute(
+            text(
+                """
+                INSERT INTO notifications (id, user_id, kind, title, body, data)
+                VALUES (:id, :uid, 'CONCESSION_REVIEW', :title, :body, CAST(:data AS jsonb))
+                """
+            ),
+            {
+                "id": uuid.uuid4(),
+                "uid": app_row["user_id"],
+                "title": title,
+                "body": body,
+                "data": json.dumps({"application_id": str(app_id), "status": dec}, ensure_ascii=False),
+            },
+        )
+        return self._serialize_app(dict(updated))
+
+    # ---------- Mã QR trẻ em đi một mình ----------
+    def _serialize_child(self, r: dict[str, Any], daily_limit: int, remind_days: int) -> dict[str, Any]:
+        vu: date = r["valid_until"]
+        today = _today()
+        status = r["status"]
+        if vu <= today and status == "ACTIVE":
+            status = "EXPIRED"
+        days_left = (vu - today).days
+        return {
+            "id": str(r["id"]),
+            "display_name": r["display_name"],
+            "birth_date": r["birth_date"].isoformat(),
+            "qr_version": int(r["qr_version"]),
+            "status": status,
+            "valid_until": vu.isoformat(),
+            "qr_payload": sign_child_qr(r["id"], int(r["qr_version"]), vu.isoformat()),
+            "daily_limit": daily_limit,
+            "remind_renew": 0 <= days_left <= remind_days,
+        }
+
+    def list_child_passes(self, scope: DataScope) -> dict[str, Any]:
+        daily_limit = _policy_int(self.db, "CHILD_DAILY_LIMIT", 4)
+        remind_days = _policy_int(self.db, "CHILD_EXPIRE_REMIND_DAYS", 30)
+        rows = (
+            self.db.execute(
+                text(
+                    """
+                    SELECT id, guardian_user_id, display_name, birth_date, qr_version, status, valid_until
+                    FROM child_passes
+                    WHERE guardian_user_id = :uid
+                    ORDER BY valid_until DESC
+                    """
+                ),
+                {"uid": scope.user_id},
+            )
+            .mappings()
+            .all()
+        )
+        return {"items": [self._serialize_child(dict(r), daily_limit, remind_days) for r in rows], "next_cursor": None}
+
+    def create_child_pass(self, scope: DataScope, *, display_name: str, birth_date: date) -> dict[str, Any]:
+        clean_name = display_name.strip()
+        if not clean_name:
+            raise ProblemException(status=422, code="VALIDATION_ERROR", title="Thiếu tên gọi", detail="Vui lòng nhập tên gọi của trẻ.")
+        bd = birth_date
+
+        infant_max = _policy_int(self.db, "INFANT_MAX_AGE", 6)
+        child_max = _policy_int(self.db, "CHILD_MAX_AGE", 16)
+        today = _today()
+        age = today.year - bd.year - ((today.month, today.day) < (bd.month, bd.day))
+        if age < infant_max or age >= child_max:
+            raise ProblemException(
+                status=422,
+                code="CHILD_AGE_INVALID",
+                title="Độ tuổi không phù hợp",
+                detail=f"Mã QR trẻ em chỉ áp dụng cho trẻ từ {infant_max} đến dưới {child_max} tuổi.",
+            )
+        try:
+            valid_until = date(bd.year + child_max, bd.month, bd.day)
+        except ValueError:
+            valid_until = date(bd.year + child_max, bd.month, 28)
+
+        row = (
+            self.db.execute(
+                text(
+                    """
+                    INSERT INTO child_passes (id, guardian_user_id, display_name, birth_date, qr_version, status, valid_until)
+                    VALUES (:id, :uid, :name, :bd, 1, 'ACTIVE', :vu)
+                    RETURNING id, guardian_user_id, display_name, birth_date, qr_version, status, valid_until
+                    """
+                ),
+                {"id": uuid.uuid4(), "uid": scope.user_id, "name": clean_name, "bd": bd, "vu": valid_until},
+            )
+            .mappings()
+            .one()
+        )
+        return self._serialize_child(
+            dict(row),
+            _policy_int(self.db, "CHILD_DAILY_LIMIT", 4),
+            _policy_int(self.db, "CHILD_EXPIRE_REMIND_DAYS", 30),
+        )
+
+    def lock_child_pass(self, scope: DataScope, child_pass_id: uuid.UUID) -> dict[str, Any]:
+        row = (
+            self.db.execute(
+                text("SELECT * FROM child_passes WHERE id = :id AND guardian_user_id = :uid FOR UPDATE"),
+                {"id": child_pass_id, "uid": scope.user_id},
+            )
+            .mappings()
+            .first()
+        )
+        if not row:
+            raise not_found("Mã trẻ em")
+        updated = (
+            self.db.execute(
+                text(
+                    """
+                    UPDATE child_passes SET status = 'LOCKED' WHERE id = :id
+                    RETURNING id, guardian_user_id, display_name, birth_date, qr_version, status, valid_until
+                    """
+                ),
+                {"id": child_pass_id},
+            )
+            .mappings()
+            .one()
+        )
+        self.db.execute(
+            text(
+                """
+                INSERT INTO blacklist (id, target_type, target_id, child_qr_version, reason, version)
+                VALUES (:id, 'CHILD_PASS', :tid, :ver_qr, 'LOCKED_BY_OWNER', :ver)
+                """
+            ),
+            {
+                "id": uuid.uuid4(),
+                "tid": child_pass_id,
+                "ver_qr": int(row["qr_version"]),
+                "ver": next_blacklist_version(self.db),
+            },
+        )
+        return self._serialize_child(
+            dict(updated),
+            _policy_int(self.db, "CHILD_DAILY_LIMIT", 4),
+            _policy_int(self.db, "CHILD_EXPIRE_REMIND_DAYS", 30),
+        )
+
+    def rotate_child_pass(self, scope: DataScope, child_pass_id: uuid.UUID) -> dict[str, Any]:
+        row = (
+            self.db.execute(
+                text("SELECT * FROM child_passes WHERE id = :id AND guardian_user_id = :uid FOR UPDATE"),
+                {"id": child_pass_id, "uid": scope.user_id},
+            )
+            .mappings()
+            .first()
+        )
+        if not row:
+            raise not_found("Mã trẻ em")
+        if row["valid_until"] <= _today():
+            raise ProblemException(status=400, code="CHILD_PASS_EXPIRED", title="Mã đã hết hạn", detail="Trẻ đã đủ tuổi tạo tài khoản riêng.")
+        old_ver = int(row["qr_version"])
+        self.db.execute(
+            text(
+                """
+                INSERT INTO blacklist (id, target_type, target_id, child_qr_version, reason, version)
+                VALUES (:id, 'CHILD_PASS', :tid, :ver_qr, 'REPLACED', :ver)
+                """
+            ),
+            {
+                "id": uuid.uuid4(),
+                "tid": child_pass_id,
+                "ver_qr": old_ver,
+                "ver": next_blacklist_version(self.db),
+            },
+        )
+        updated = (
+            self.db.execute(
+                text(
+                    """
+                    UPDATE child_passes SET qr_version = qr_version + 1, status = 'ACTIVE' WHERE id = :id
+                    RETURNING id, guardian_user_id, display_name, birth_date, qr_version, status, valid_until
+                    """
+                ),
+                {"id": child_pass_id},
+            )
+            .mappings()
+            .one()
+        )
+        return self._serialize_child(
+            dict(updated),
+            _policy_int(self.db, "CHILD_DAILY_LIMIT", 4),
+            _policy_int(self.db, "CHILD_EXPIRE_REMIND_DAYS", 30),
+        )
+
+    # ---------- Nhắc hết hạn (chưa có scheduler: kiểm khi khách mở Trang chủ, thông báo) ----------
+    def send_expiry_reminders(self, user_id: uuid.UUID) -> None:
+        today = _today()
+        student_days = _policy_int(self.db, "STUDENT_EXPIRE_REMIND_DAYS", 14)
+        child_days = _policy_int(self.db, "CHILD_EXPIRE_REMIND_DAYS", 30)
+        until = self.db.execute(
+            text(
+                """
+                SELECT concession_until FROM users
+                WHERE id = :uid AND concession = 'STUDENT' AND concession_until BETWEEN :today AND :limit
+                """
+            ),
+            {"uid": user_id, "today": today, "limit": today + timedelta(days=student_days)},
+        ).scalar_one_or_none()
+        if until is not None:
+            self.remind_once(
+                user_id, "STUDENT_EXPIRE", user_id, until,
+                "Ưu đãi HSSV sắp hết hạn",
+                f"Ưu đãi hết hạn ngày {until.strftime('%d/%m/%Y')}. Nộp lại hồ sơ cho năm học mới.",
+            )
+        children = self.db.execute(
+            text(
+                """
+                SELECT id, display_name, valid_until FROM child_passes
+                WHERE guardian_user_id = :uid AND status = 'ACTIVE' AND valid_until BETWEEN :today AND :limit
+                """
+            ),
+            {"uid": user_id, "today": today, "limit": today + timedelta(days=child_days)},
+        ).all()
+        for child_id, name, valid_until in children:
+            self.remind_once(
+                user_id, "CHILD_EXPIRE", child_id, valid_until,
+                f"Mã trẻ em của {name} sắp hết hạn",
+                f"Mã hết hạn ngày {valid_until.strftime('%d/%m/%Y')}. Trẻ đủ tuổi có thể tạo tài khoản riêng.",
+            )
+
+    def remind_once(
+        self, user_id: uuid.UUID, kind: str, target_id: uuid.UUID, expiry: date, title: str, body: str
+    ) -> bool:
+        """Mỗi (khách, loại, đối tượng, ngày hết hạn) chỉ nhắc một lần."""
+        inserted = self.db.execute(
+            text(
+                """
+                INSERT INTO expiry_reminders (user_id, kind, target_id, expiry_date)
+                VALUES (:uid, :kind, :tid, :exp)
+                ON CONFLICT DO NOTHING
+                RETURNING 1
+                """
+            ),
+            {"uid": user_id, "kind": kind, "tid": target_id, "exp": expiry},
+        ).scalar()
+        if not inserted:
+            return False
+        self.db.execute(
+            text(
+                """
+                INSERT INTO notifications (id, user_id, kind, title, body, data)
+                VALUES (:id, :uid, :kind, :title, :body, CAST(:data AS jsonb))
+                """
+            ),
+            {
+                "id": uuid.uuid4(),
+                "uid": user_id,
+                "kind": kind,
+                "title": title,
+                "body": body,
+                "data": json.dumps({"target_id": str(target_id), "expiry_date": expiry.isoformat()}),
+            },
+        )
+        return True
+
+    # ---------- Thông báo khách ----------
+    def list_notifications(self, scope: DataScope) -> dict[str, Any]:
+        self.send_expiry_reminders(scope.user_id)
+        rows = (
+            self.db.execute(
+                text(
+                    """
+                    SELECT id, kind, title, body, data, created_at, read_at
+                    FROM notifications
+                    WHERE user_id = :uid
+                    ORDER BY created_at DESC
+                    LIMIT 50
+                    """
+                ),
+                {"uid": scope.user_id},
+            )
+            .mappings()
+            .all()
+        )
+        return {
+            "items": [
+                {
+                    "id": str(r["id"]),
+                    "kind": r["kind"],
+                    "title": r["title"],
+                    "body": r["body"],
+                    "data": r["data"],
+                    "created_at": r["created_at"].isoformat(),
+                    "read_at": r["read_at"].isoformat() if r.get("read_at") else None,
+                }
+                for r in rows
+            ],
+            "next_cursor": None,
+        }
+
+    def mark_notification_read(self, scope: DataScope, notification_id: uuid.UUID) -> dict[str, Any]:
+        row = (
+            self.db.execute(
+                text(
+                    """
+                    UPDATE notifications
+                    SET read_at = COALESCE(read_at, now())
+                    WHERE id = :id AND user_id = :uid
+                    RETURNING id, kind, title, body, data, created_at, read_at
+                    """
+                ),
+                {"id": notification_id, "uid": scope.user_id},
+            )
+            .mappings()
+            .first()
+        )
+        if not row:
+            raise not_found("Thông báo")
+        return {
+            "id": str(row["id"]),
+            "kind": row["kind"],
+            "title": row["title"],
+            "body": row["body"],
+            "data": row["data"],
+            "created_at": row["created_at"].isoformat(),
+            "read_at": row["read_at"].isoformat() if row.get("read_at") else None,
+        }

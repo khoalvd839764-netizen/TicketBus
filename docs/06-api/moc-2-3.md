@@ -1,0 +1,170 @@
+# Hợp đồng API Mốc 2–3
+
+Trạng thái: chuẩn cho mốc 2–3 (`FE08`). Bổ sung tiếp [moc-1.md](moc-1.md).
+
+Quy ước chung: [README.md](README.md). Trường request, response: kiểu TypeScript trong `packages/api-client/src/types/`.
+
+## Bắt buộc đúng
+- **Không lưu ảnh CCCD và khuôn mặt:** eKYC giả lập (`POST /api/v1/passenger/ekyc/verify`) chỉ nhận dữ liệu mô phỏng để trả `birth_year` và lưu `cccd_hash`; mọi ảnh CCCD/selfie không ghi xuống đĩa hay database.
+- **Ảnh giấy tờ HSSV** chỉ tải qua `GET /api/v1/admin/concession-applications/{id}/document` (hoặc `/passenger/...` của chính chủ), có kiểm quyền; không trả URL tĩnh công khai.
+- **Bổ sung phần còn thiếu của Mốc 1 (`BE05`):**
+  - Khách xem thẻ của mình / thẻ quản lý hộ và báo mất có OTP (`purpose = REPORT_LOST`).
+  - Web Admin: xem đủ số điện thoại có lý do và ghi `AuditLogs`; nút "Giữ khóa, báo khách" (`hold-and-notify`); báo Quản lý khác khi có ca lệch (`notify-discrepancy`).
+- **Hoàn chênh & vé kỳ idempotent:** gửi lại cùng `scan_id` / `Idempotency-Key` hoặc gửi đồng thời chỉ ghi một bút toán sổ cái.
+- **Báo cáo đối soát & số lượt Quản lý:** vẫn tuyệt đối bỏ vé lẻ của ca chưa nhận tiền (`OPEN`, `CLOSED`).
+- **Mọi con số tính giá** đọc từ `fare_policies`, `fare_stop_bands`, `time_bands`, `pass_prices` tại thời điểm lượt đi.
+- **Bản dev vs release:** tọa độ giả trên App Hành khách và xe giả gửi vị trí trên POS chỉ bật khi `__DEV__` (không tồn tại trong bản release).
+
+---
+
+## 1. Bổ sung phần còn thiếu của Mốc 1 (`BE05` / `N2`)
+
+| Phương thức | Đường dẫn | Vai trò | Màn dùng | Mã lỗi |
+| --- | --- | --- | --- | --- |
+| GET | `/api/v1/passenger/cards` | `PASSENGER` | N2 | — |
+| POST | `/api/v1/passenger/cards/{card_id}/report-lost/otp` | `PASSENGER` | N2 | `NOT_FOUND`, `CARD_NOT_ACTIVE`, `RATE_LIMITED` |
+| POST | `/api/v1/passenger/cards/{card_id}/report-lost` | `PASSENGER` | N2 | `NOT_FOUND`, `CARD_NOT_ACTIVE`, `OTP_INVALID`, `OTP_USED`, `OTP_EXPIRED`, `OTP_WRONG`, `OTP_MAX_ATTEMPTS` |
+| POST | `/api/v1/admin/users/{user_id}/reveal-phone` | `MANAGER:CENTER` (Thu ngân xem ở App Quầy) | AA6, AF5, AD5, AC7 | `NOT_FOUND`, `VALIDATION_ERROR` |
+| POST | `/api/v1/admin/review-flags/{flag_id}/hold-and-notify` | `MANAGER:CENTER` | AC8 | `NOT_FOUND`, `ALREADY_RESOLVED`, `VALIDATION_ERROR` |
+| POST | `/api/v1/admin/shifts/{shift_id}/notify-discrepancy` | `MANAGER:COMPANY`, `MANAGER:CENTER` | AC2, AC3 | `NOT_FOUND`, `SHIFT_NOT_DISCREPANCY`, `VALIDATION_ERROR` |
+
+- `GET /api/v1/passenger/cards`: trả `{ owned: PassengerCard[], managed: PassengerCard[] }`.
+- `POST .../report-lost`: thân `{ otp_challenge_id, code, reason? }`; khóa thẻ (`status = LOCKED`), thêm `Blacklist` (`LOST`), tăng phiên bản danh sách chặn.
+- `POST .../reveal-phone`: thân `{ reason }`; ghi `AuditLogs` action `REVEAL_PHONE`; trả `{ phone }`.
+- `POST .../hold-and-notify`: thân `{ note }`; giữ trạng thái khóa thẻ, đánh dấu kết luận `CONFIRMED`, gửi thông báo cho khách.
+- `POST .../notify-discrepancy`: thân `{ recipient_user_id?, note }`; tạo thông báo cho Quản lý khác cùng đơn vị (hoặc Trung tâm); `recipient_user_id` ngoài nhóm này trả `NOT_FOUND`.
+
+---
+
+## 2. Giá đầy đủ, vé kỳ, xác nhận xuống & vị trí xe (`BE07`, `FE08`)
+
+| Phương thức | Đường dẫn | Vai trò | Màn dùng | Mã lỗi |
+| --- | --- | --- | --- | --- |
+| GET | `/api/v1/passenger/public/fare-preview` | Công khai (tùy chọn phiên) | M3, M5 | `NOT_FOUND`, `VALIDATION_ERROR` |
+| GET | `/api/v1/passenger/public/routes/{route_id}/crowding` | Công khai | M1, M2 | `NOT_FOUND` |
+| GET | `/api/v1/passenger/passes/options` | `PASSENGER` | K3 | — |
+| GET | `/api/v1/passenger/passes` | `PASSENGER` | K5 | — |
+| POST | `/api/v1/passenger/passes` | `PASSENGER` | K3 | `INSUFFICIENT_BALANCE`, `ACCOUNT_HAS_DEBT`, `VALIDATION_ERROR`, `INVALID_PASS_KIND`, `ROUTE_REQUIRED`, `IDEMPOTENCY_KEY_REQUIRED`, `NOT_FOUND` |
+| POST | `/api/v1/passenger/passes/{pass_id}/cancel` | `PASSENGER` | K6 | `NOT_FOUND`, `PASS_ALREADY_ACTIVATED`, `PASS_ALREADY_CANCELLED`, `PASS_ACTIVATE_EXPIRED` |
+| GET | `/api/v1/passenger/active-trip` | `PASSENGER` | H1, H3, H6 | — |
+| POST | `/api/v1/passenger/exit-confirm` | `PASSENGER` | H4, H5, H6, J5–J7 | `EXIT_METHOD_DISABLED`, `NO_OPEN_BOARDING`, `GPS_ACCURACY_LOW`, `EXIT_STOP_NOT_FOUND`, `LEFT_STOP_EARLY`, `MOCK_LOCATION_DETECTED`, `VEHICLE_NEAR`, `EXIT_NOT_ON_ROUTE`, `ALREADY_EXITED`, `MEASURE_TIME_INVALID`, `MEASURE_TOO_CLOSE`, `DEVICE_REQUIRED`, `EXIT_ID_CONFLICT`, `EXIT_SIGNATURE_INVALID`, `EXIT_REQUEST_EXPIRED`, `VALIDATION_ERROR` |
+| POST | `/api/v1/passenger/trips/{scan_id}/rating` | `PASSENGER` | H5, L2 | `NOT_FOUND`, `VALIDATION_ERROR` |
+| POST | `/api/v1/pos/vehicle-positions` | `CREW` | POS (`FE08`) | `TRIP_NOT_FOUND`, `VALIDATION_ERROR` |
+| GET | `/api/v1/admin/reports/phone-only-exits` | `MANAGER:CENTER`, `ADMIN` | Báo cáo | `VALIDATION_ERROR` |
+
+Quy tắc chính:
+- `GET /api/v1/passenger/public/fare-preview?route_id=&direction=OUT&from_seq=1&to_seq=10`: trả giá gốc bậc cao nhất, giá theo số trạm, giá sau giảm thấp điểm, giá sau ưu đãi (nếu đã đăng nhập), dòng chi tiết từng bước, và `exit_methods`.
+- `POST /api/v1/passenger/exit-confirm`: thân `{ exit_id, scan_on_id?, lat1, lng1, accuracy1_m, measured_at1, lat2, lng2, accuracy2_m, measured_at2, is_mocked?, offline_samples?, signature }`:
+  - `signature` (bắt buộc): chữ ký ECDSA P-256/SHA-256, DER base64, bằng khóa thiết bị của khách (khóa QR động), trên chuỗi UTF-8:
+    `TBEXIT1:{exit_id}|{scan_on_id hoặc rỗng}|{lat1},{lng1},{acc1},{t1}|{lat2},{lng2},{acc2},{t2}|{1 nếu is_mocked, không thì 0}|{hash}`
+    - `exit_id`, `scan_on_id`: chữ thường. `lat`, `lng`: đúng 6 số thập phân; `acc`: đúng 1 số thập phân; `t`: epoch mili giây, số nguyên. App làm tròn giá trị **trước** khi gửi.
+    - `hash`: SHA-256 hex thường, đủ 64 ký tự, của các mẫu `offline_samples` dạng `lat,lng,acc,t` (cùng định dạng) nối bằng `;`; không có mẫu thì băm chuỗi rỗng.
+    - Vector chung: `exit_id` `0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b`, không `scan_on_id`, lần 1 `(10.776900,106.700900,10.0,1766450400000)`, lần 2 `(10.776912,106.700888,8.5,1766450430000)`, không giả lập, một mẫu `(10.777900,106.700900,12.0,1766450445000)` cho ra:
+      `TBEXIT1:0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b||10.776900,106.700900,10.0,1766450400000|10.776912,106.700888,8.5,1766450430000|0|e4aba5c1a1eb00e8f562e438fc1c1bce0fad50b0ae2c441f741abd37065cde9c`
+    - Server từ chối (`EXIT_SIGNATURE_INVALID`) khi thiếu chữ ký hoặc sai; tài khoản không còn điện thoại đang hoạt động thì `DEVICE_REQUIRED`.
+  - `scan_on_id`: màn QR không có chuyến đang đi thì gửi `null`.
+  - `exit_id` (UUID) là khóa chống gửi trùng: đã hoàn thì gửi lại trả kết quả cũ (`duplicate: true`).
+  - `lat1/lat2` luôn là hai lần đo đầu ở gần trạm. Khi `WAITING_BUS`, app gửi lại **cùng** `exit_id`, giữ nguyên hai lần đo đầu và thêm các lần đo sau vào `offline_samples` (`{ lat, lng, accuracy_m, measured_at }`). Mẫu sau không cần gần trạm, chỉ tính trong `EXIT_WAIT_SECONDS` sau lần đo 2.
+  - Giờ đo: sau giờ lên xe, không ở tương lai, không quá `OFFLINE_EXIT_MAX_HOURS`; lần 2 cách lần 1 ít nhất `EXIT_SECOND_MEASURE_S` (cho lệch 5 giây).
+  - Kết quả HTTP 200 gồm `status`: `REFUNDED` | `WAITING_BUS` | `PENDING_OFFLINE_ON` | `REJECTED`.
+  - Khi `REFUNDED`: trả `gps_check` (`THREE_WAY` | `PHONE_ONLY`), `bus_distance_m`, `refund_amount`, `stops_traveled`, `stop_off_name`, `final_fare`, `wallet_balance`, `debt_balance`.
+  - `PENDING_OFFLINE_ON`: chỉ khi server chưa thấy lượt lên. Gửi lại cùng `exit_id` trả trạng thái hiện có: còn chờ, `REFUNDED` (`duplicate: true`), hoặc `REJECTED` kèm lý do (`EXIT_REQUEST_EXPIRED`, `VEHICLE_NEAR`, …). `exit_id` của người khác trả `REJECTED` `EXIT_ID_CONFLICT`.
+  - Thông báo: `EXIT_REFUNDED`, `EXIT_REJECTED`, `EXIT_PENDING_EXPIRED`.
+  - Khi chưa có vị trí xe (hoặc cũ quá `EXIT_BUS_STALE_SECONDS`, hoặc chuyến `incident = true`): chỉ dùng 2 lần đo GPS điện thoại và ghi `gps_check = PHONE_ONLY`.
+- Giá vé lẻ của tuyến theo số trạm là bậc cao nhất đi được theo số trạm của **chiều đang chạy**:
+  - `GET /api/v1/pos/reference`, mục `ROUTE`: `ticket_price` (giá cao hơn của hai chiều) và `ticket_price_by_direction: { "OUT": number, "BACK": number }`. POS thu và in vé `CASH` theo chiều của chuyến; server ghi nhận đúng giá đó.
+  - `GET /api/v1/passenger/public/routes`: `listed_fare` là giá cao hơn; `GET .../routes/{route_id}` có thêm `directions[].listed_fare`.
+- Số tiền và `fare_rule_applied` ở lịch sử chuyến (`/passenger/trips`) là số sau tính lại và hoàn chênh, không phải giá lúc quét.
+- `POST /api/v1/pos/vehicle-positions`: thân `{ trip_id?, vehicle_plate?, lat, lng, accuracy_m?, recorded_at }`; tách khỏi hàng đợi HMAC của lượt quét; mất mạng thì bỏ, không xếp hàng. Chỉ nhận từ máy đang giữ ca mở; `trip_id` phải thuộc ca đó; biển số lấy từ ca (bỏ qua `vehicle_plate`); `recorded_at` theo giờ máy, server cộng độ lệch giờ của ca.
+
+---
+
+## 3. eKYC giả lập, ưu đãi HSSV, trẻ em & thông báo (`BE13`, `FE08`)
+
+| Phương thức | Đường dẫn | Vai trò | Màn dùng | Mã lỗi |
+| --- | --- | --- | --- | --- |
+| POST | `/api/v1/passenger/ekyc/verify` | `PASSENGER` | G3, G5, G6 | `CCCD_ALREADY_BOUND`, `VALIDATION_ERROR` |
+| GET | `/api/v1/passenger/concession-applications` | `PASSENGER` | N5 | — |
+| POST | `/api/v1/passenger/concession-applications` | `PASSENGER` | N5 | `VALIDATION_ERROR`, `APPLICATION_PENDING` |
+| GET | `/api/v1/passenger/concession-applications/{id}/document` | `PASSENGER` | N5 | `NOT_FOUND` |
+| GET | `/api/v1/passenger/child-passes` | `PASSENGER` | N3 | — |
+| POST | `/api/v1/passenger/child-passes` | `PASSENGER` | N4 | `CHILD_AGE_INVALID`, `VALIDATION_ERROR` |
+| POST | `/api/v1/passenger/child-passes/{id}/lock` | `PASSENGER` | N3 | `NOT_FOUND` |
+| POST | `/api/v1/passenger/child-passes/{id}/rotate` | `PASSENGER` | N3 | `NOT_FOUND`, `CHILD_PASS_EXPIRED` |
+| GET | `/api/v1/passenger/notifications` | `PASSENGER` | N6 | — |
+| POST | `/api/v1/passenger/notifications/{id}/read` | `PASSENGER` | N6 | `NOT_FOUND` |
+| GET | `/api/v1/passenger/complaints` | `PASSENGER` | L3, N7 | — |
+| POST | `/api/v1/passenger/complaints` | `PASSENGER` | L3 | `VALIDATION_ERROR`, `NOT_FOUND` |
+| GET | `/api/v1/admin/concession-applications` | `MANAGER:CENTER`, `ADMIN` | FE09 | — |
+| GET | `/api/v1/admin/concession-applications/{id}/document` | `MANAGER:CENTER`, `ADMIN` | FE09 | `NOT_FOUND` |
+| POST | `/api/v1/admin/concession-applications/{id}/review` | `MANAGER:CENTER` | FE09 | `NOT_FOUND`, `SELF_REVIEW_FORBIDDEN`, `VALIDATION_ERROR` |
+
+Quy tắc chính:
+- `POST /api/v1/passenger/ekyc/verify`: thân `{ cccd_number, birth_year, full_name? }` (giả lập sau khi app quét 2 mặt CCCD + chụp khuôn mặt; **không upload/lưu ảnh CCCD hay khuôn mặt**). `cccd_number` đúng 12 chữ số. Server băm giống POS (HMAC-SHA256 với `cccd_hash_key`), kiểm duy nhất `users.cccd_hash`, cập nhật `birth_year`, `ekyc_verified = true`, và nếu `trip_year - birth_year >= ELDERLY_MIN_AGE` thì tự động gắn `concession = ELDERLY`.
+- `POST /api/v1/passenger/concession-applications`: `multipart/form-data` hoặc JSON có `school`, `school_year`, `document_base64` / file; server lưu ngoài `static/` và chỉ trả qua endpoint `/document` có kiểm quyền. Chỉ nhận ảnh JPEG/PNG tối đa 5 MB (JSON `document_base64`); `school_year` dạng `YYYY-YYYY`, là năm học hiện tại hoặc kế tiếp (tính từ 1/10).
+- `POST /api/v1/passenger/child-passes`: kiểm tuổi `INFANT_MAX_AGE <= age < CHILD_MAX_AGE`; tạo mã QR ký ECDSA (`TBC1:...`) chỉ chứa `{ child_pass_id, qr_version, valid_until }`, không chứa tên hay ngày sinh. Định dạng: `TBC1:` + Base45 của CBOR `[1, child_pass_id (16 byte), qr_version, "YYYY-MM-DD", key_id (8 byte), chữ ký r||s (64 byte)]`, ký ECDSA P-256/SHA-256 bằng khóa ký chứng chỉ của server trên CBOR của 5 phần tử đầu.
+- `POST /api/v1/pos/events/sync`: mở rộng hỗ trợ `method = COMPANION` (`companion_of_id`) và `method = CHILD_QR` (`child_pass_id`). Chống khai khống theo `cccd_hash` / `child_pass_id` xuất hiện trên 2 xe cùng lúc và kiểm vượt `CHILD_DAILY_LIMIT`.
+  - Kết quả Đỏ mới: `PARENT_SCAN_NOT_FOUND`, `COMPANION_LIMIT_EXCEEDED`, `CHILD_QR_INVALID`, `CHILD_QR_EXPIRED`, `CHILD_QR_LOCKED`, `CHILD_QR_DISABLED`, `CHILD_DAILY_LIMIT`; quét lại cùng mã trẻ em trong chuyến trả `YELLOW` `ALREADY_SCANNED`.
+- Nhắc hết hạn HSSV và mã trẻ em (`STUDENT_EXPIRE`, `CHILD_EXPIRE`) được tạo khi khách mở Trang chủ hoặc danh sách thông báo.
+- Loại cờ nghi vấn mới: `CHILD_OVER_LIMIT` (`target_type` `CHILD_PASS` hoặc `USER`), `MANUAL_HIGH` theo tỷ lệ (`evidence.reason = "HIGH_RATIO"`, `total_scans`, `manual_scans`, `cccd_scans`, `percent`, `min_scans`, `max_percent`).
+
+---
+
+## 4. Phần còn lại của Mốc 2 (`BE08`, `BE09`, `BE10`, `FE09`, `FE10`)
+
+Hợp đồng khung để FE09, FE10, BE08–BE10 dùng chung:
+
+### Duyệt thay đổi & Khiếu nại (`BE08`)
+- `GET /api/v1/admin/change-requests?status=&kind=`
+- `POST /api/v1/admin/change-requests` (soạn thay đổi giá, chính sách, tuyến, hoàn vượt ngưỡng, đơn vị)
+- `GET /api/v1/admin/change-requests/{id}`
+- `POST /api/v1/admin/change-requests/{id}/approve` (`reviewed_by != created_by`)
+- `POST /api/v1/admin/change-requests/{id}/reject` (bắt buộc `reject_reason`)
+- `GET /api/v1/admin/audit-logs?entity=&actor_id=&cursor=&limit=`
+- `GET /api/v1/admin/complaints?status=&cursor=&limit=`
+- `POST /api/v1/admin/complaints/{id}/resolve` (`ACCEPTED` / `REJECTED`, tạo `COMPLAINT_REFUND` hoặc `ChangeRequest` nếu vượt `REFUND_APPROVAL_LIMIT`)
+- `PUT /api/v1/admin/routes/{route_id}/exit-suspend` (tắt khẩn cấp `APP` / `READER`, ghi audit log)
+
+### Lịch chạy, điều độ, hỗ trợ, độ đông (`BE09`)
+- `GET /api/v1/admin/timetables?route_id=` & `POST /api/v1/admin/timetables`
+- `POST /api/v1/admin/timetables/{id}/generate-trips`
+- `GET /api/v1/admin/absences?status=&cursor=&limit=` & `POST /api/v1/admin/absences/{id}/review`
+- `GET /api/v1/admin/pay-rates` & `POST /api/v1/admin/pay-rates`
+- `GET /api/v1/admin/payroll/preview?month=YYYY-MM`
+- `GET /api/v1/admin/support-tickets?status=&cursor=&limit=` & `POST /api/v1/admin/support-tickets/{id}/update`
+- `GET /api/v1/admin/ops-settings` & `PUT /api/v1/admin/ops-settings`
+
+### Đơn vị vận tải, hợp đồng & xe (`BE10`)
+- `GET /api/v1/admin/companies/{id}`
+- `POST /api/v1/admin/companies` (hồ sơ mới `PENDING`)
+- `POST /api/v1/admin/companies/{id}/status` (`ACTIVE` / `SUSPENDED` / `TERMINATED`)
+- `GET /api/v1/admin/companies/{id}/contracts` & `POST /api/v1/admin/companies/{id}/contracts`
+- `GET /api/v1/admin/vehicles?company_id=&status=` & `POST /api/v1/admin/vehicles` & `PATCH /api/v1/admin/vehicles/{id}`
+
+---
+
+## 5. Mốc 3 (`BE11`, `BE12`, `FE11`, `FE12`)
+
+### App Quầy (`mobile/counter`, `BE11`)
+- `POST /api/v1/counter/auth/login`
+- `POST /api/v1/counter/shifts/open` (`opening_cash`) & `POST /api/v1/counter/shifts/{id}/close`
+- `POST /api/v1/counter/customers/lookup` (bắt buộc `reason`, ghi `AuditLogs`)
+- `POST /api/v1/counter/cards/issue` (phát thẻ NFC, thu cọc `CARD_DEPOSIT`)
+- `POST /api/v1/counter/cards/{id}/replace` (đổi thẻ lỗi)
+- `POST /api/v1/counter/cards/{id}/return` (trả thẻ, hoàn cọc trong `CARD_CASH_REFUND_LIMIT`)
+- `POST /api/v1/counter/wallet/cash-topup` (nạp tiền mặt)
+- `POST /api/v1/counter/shifts/{id}/receive-cash` (nhận bàn giao tiền ca POS tại quầy)
+- `POST /api/v1/counter/concession-applications` (tiếp nhận hồ sơ HSSV hộ khách)
+- `POST /api/v1/counter/elderly/verify-cccd` (xác minh tuổi từ QR CCCD)
+
+### Đầu đọc cửa ra (`EXIT_READER`, `BE11`)
+- `POST /api/v1/pos/exit-reader/tap` (chỉ đọc QR/NFC, ghép lượt lên cùng biển số trừ chuyến sự cố, hoàn chênh ngay)
+- `POST /api/v1/pos/exit-reader/positions` (gửi vị trí xe định kỳ)
+
+### App Nhân viên (`mobile/staff`, `BE12`)
+- `POST /api/v1/staff/auth/login` (token `client = staff`, không gọi được API `/pos/*`)
+- `GET /api/v1/staff/shifts?week_start=`
+- `GET /api/v1/staff/payroll?month=YYYY-MM`
+- `GET /api/v1/staff/absences` & `POST /api/v1/staff/absences`
+- `GET /api/v1/staff/support-tickets` & `POST /api/v1/staff/support-tickets`
+- `GET /api/v1/staff/notifications`

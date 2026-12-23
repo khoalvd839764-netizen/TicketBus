@@ -18,8 +18,24 @@ class RouteRepository:
                     """
                     SELECT r.id, r.ref, r.name,
                            tc.name AS company_name,
+                           rv.fare_group_id,
                            COALESCE(rv.fare_mode, 'FLAT') AS fare_mode,
-                           COALESCE(fgp.base_fare, 0) AS listed_fare
+                           CASE
+                               WHEN COALESCE(rv.fare_mode, 'FLAT') = 'STOP_COUNT' THEN COALESCE(
+                                   (
+                                       SELECT MAX(tb_reachable_fare(rv.fare_group_id, r.id, d.direction, CURRENT_DATE))
+                                       FROM (
+                                           SELECT DISTINCT direction FROM route_stops
+                                           WHERE route_id = r.id AND valid_from <= CURRENT_DATE
+                                             AND (valid_to IS NULL OR valid_to >= CURRENT_DATE)
+                                       ) d
+                                   ),
+                                   tb_reachable_fare(rv.fare_group_id, r.id, 'OUT', CURRENT_DATE),
+                                   fgp.base_fare,
+                                   0
+                               )
+                               ELSE COALESCE(fgp.base_fare, 0)
+                           END AS listed_fare
                     FROM routes r
                     LEFT JOIN transport_companies tc ON tc.id = r.company_id
                     LEFT JOIN LATERAL (
@@ -59,7 +75,8 @@ class RouteRepository:
                            COALESCE(rv.fare_mode, 'FLAT') AS fare_mode,
                            rv.exit_methods,
                            r.exit_methods_suspended,
-                           COALESCE(fgp.base_fare, 0) AS listed_fare
+                           rv.fare_group_id,
+                           COALESCE(fgp.base_fare, 0) AS base_fare
                     FROM routes r
                     LEFT JOIN transport_companies tc ON tc.id = r.company_id
                     LEFT JOIN LATERAL (
@@ -89,6 +106,12 @@ class RouteRepository:
             .first()
         )
         return dict(row) if row else None
+
+    def get_reachable_fare(self, fare_group_id: uuid.UUID, route_id: uuid.UUID, direction: str) -> int | None:
+        return self.db.execute(
+            text("SELECT tb_reachable_fare(:g, :r, :d, CURRENT_DATE)"),
+            {"g": fare_group_id, "r": route_id, "d": direction},
+        ).scalar()
 
     def get_policy(self, key: str) -> str | None:
         return self.db.execute(

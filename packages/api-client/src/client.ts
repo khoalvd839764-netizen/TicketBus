@@ -74,6 +74,33 @@ import type {
   ReportWrongCompanyRequest,
   ReviewFlagQuery,
   SearchQuery,
+  ActiveTrip,
+  ChildPass,
+  ConcessionApplication,
+  CreateChildPassRequest,
+  CreateComplaintRequest,
+  CreateConcessionApplicationRequest,
+  EkycVerifyRequest,
+  EkycVerifyResult,
+  ExitConfirmRequest,
+  ExitConfirmResult,
+  FarePreview,
+  HoldAndNotifyRequest,
+  NotifyDiscrepancyRequest,
+  PassOption,
+  PassengerCard,
+  PassengerCardsResponse,
+  PassengerComplaint,
+  PassengerNotification,
+  PassengerPass,
+  PhoneOnlyExitReport,
+  PurchasePassRequest,
+  ReportLostCardRequest,
+  RevealPhoneResponse,
+  ReviewConcessionApplicationRequest,
+  RouteCrowding,
+  TripRatingRequest,
+  VehiclePositionPayload,
 } from "./types";
 import { createMockServer, type MockControl, type MockScenario, type MockServer } from "./mock/mockFetch";
 
@@ -727,6 +754,169 @@ export function createApiClient(config: ApiClientConfig) {
 
     getReport<K extends ReportKind>(kind: K, query: ReportQuery): Promise<Report<K>> {
       return request<Report<K>>(`/api/v1/admin/reports/${kind}${buildQuery(query)}`);
+    },
+
+    // --- N2 & BE05 bổ sung ---
+    listPassengerCards(): Promise<PassengerCardsResponse> {
+      return request<PassengerCardsResponse>("/api/v1/passenger/cards");
+    },
+
+    requestReportLostCardOtp(cardId: string): Promise<OtpChallenge> {
+      return post<OtpChallenge>(`/api/v1/passenger/cards/${cardId}/report-lost/otp`);
+    },
+
+    reportLostCard(cardId: string, body: ReportLostCardRequest): Promise<PassengerCard> {
+      return request<PassengerCard>(`/api/v1/passenger/cards/${cardId}/report-lost`, {
+        method: "POST",
+        body: JSON.stringify(body),
+      });
+    },
+
+    revealAdminUserPhone(userId: string, reason: string): Promise<RevealPhoneResponse> {
+      return request<RevealPhoneResponse>(`/api/v1/admin/users/${userId}/reveal-phone`, {
+        method: "POST",
+        body: JSON.stringify({ reason }),
+      });
+    },
+
+    holdAndNotifyReviewFlag(flagId: string, body: HoldAndNotifyRequest): Promise<{ ok: boolean; status: string }> {
+      return request(`/api/v1/admin/review-flags/${flagId}/hold-and-notify`, {
+        method: "POST",
+        body: JSON.stringify(body),
+      });
+    },
+
+    notifyAdminShiftDiscrepancy(shiftId: string, body: NotifyDiscrepancyRequest): Promise<{ ok: boolean; notified_count: number }> {
+      return request(`/api/v1/admin/shifts/${shiftId}/notify-discrepancy`, {
+        method: "POST",
+        body: JSON.stringify(body),
+      });
+    },
+
+    // --- BE07: Giá đầy đủ, vé kỳ, xác nhận xuống, vị trí xe ---
+    getFarePreview(query: { route_id: string; direction?: "OUT" | "BACK"; from_seq?: number; to_seq?: number }): Promise<FarePreview> {
+      return request<FarePreview>(`/api/v1/passenger/public/fare-preview${buildQuery(query)}`);
+    },
+
+    getRouteCrowding(routeId: string): Promise<RouteCrowding> {
+      return request<RouteCrowding>(`/api/v1/passenger/public/routes/${routeId}/crowding`);
+    },
+
+    getPassOptions(): Promise<{ items: PassOption[] }> {
+      return request<{ items: PassOption[] }>("/api/v1/passenger/passes/options");
+    },
+
+    listPassengerPasses(): Promise<Page<PassengerPass>> {
+      return request<Page<PassengerPass>>("/api/v1/passenger/passes");
+    },
+
+    purchasePass(body: PurchasePassRequest, idempotencyKey: string): Promise<PassengerPass> {
+      return request<PassengerPass>("/api/v1/passenger/passes", {
+        method: "POST",
+        headers: { "Idempotency-Key": idempotencyKey },
+        body: JSON.stringify(body),
+      });
+    },
+
+    cancelPass(passId: string): Promise<PassengerPass> {
+      return post<PassengerPass>(`/api/v1/passenger/passes/${passId}/cancel`);
+    },
+
+    getActiveTrip(): Promise<{ active_trip: ActiveTrip | null }> {
+      return request<{ active_trip: ActiveTrip | null }>("/api/v1/passenger/active-trip");
+    },
+
+    confirmExit(body: ExitConfirmRequest): Promise<ExitConfirmResult> {
+      return request<ExitConfirmResult>("/api/v1/passenger/exit-confirm", {
+        method: "POST",
+        body: JSON.stringify(body),
+      });
+    },
+
+    rateTrip(scanId: string, body: TripRatingRequest): Promise<{ ok: boolean }> {
+      return request<{ ok: boolean }>(`/api/v1/passenger/trips/${scanId}/rating`, {
+        method: "POST",
+        body: JSON.stringify(body),
+      });
+    },
+
+    sendVehiclePosition(body: VehiclePositionPayload): Promise<{ ok: boolean }> {
+      return request<{ ok: boolean }>("/api/v1/pos/vehicle-positions", {
+        method: "POST",
+        body: JSON.stringify(body),
+      });
+    },
+
+    getPhoneOnlyExitReport(query: { from_date: string; to_date: string }): Promise<PhoneOnlyExitReport> {
+      return request<PhoneOnlyExitReport>(`/api/v1/admin/reports/phone-only-exits${buildQuery(query)}`);
+    },
+
+    // --- BE13: eKYC giả lập, HSSV, trẻ em, thông báo, khiếu nại ---
+    verifyEkyc(body: EkycVerifyRequest): Promise<EkycVerifyResult> {
+      return request<EkycVerifyResult>("/api/v1/passenger/ekyc/verify", {
+        method: "POST",
+        body: JSON.stringify(body),
+      });
+    },
+
+    listConcessionApplications(): Promise<Page<ConcessionApplication>> {
+      return request<Page<ConcessionApplication>>("/api/v1/passenger/concession-applications");
+    },
+
+    submitConcessionApplication(body: CreateConcessionApplicationRequest): Promise<ConcessionApplication> {
+      return request<ConcessionApplication>("/api/v1/passenger/concession-applications", {
+        method: "POST",
+        body: JSON.stringify(body),
+      });
+    },
+
+    listAdminConcessionApplications(query?: { status?: string; cursor?: string; limit?: number }): Promise<Page<ConcessionApplication>> {
+      return request<Page<ConcessionApplication>>(`/api/v1/admin/concession-applications${buildQuery(query)}`);
+    },
+
+    reviewAdminConcessionApplication(id: string, body: ReviewConcessionApplicationRequest): Promise<ConcessionApplication> {
+      return request<ConcessionApplication>(`/api/v1/admin/concession-applications/${id}/review`, {
+        method: "POST",
+        body: JSON.stringify(body),
+      });
+    },
+
+    listChildPasses(): Promise<Page<ChildPass>> {
+      return request<Page<ChildPass>>("/api/v1/passenger/child-passes");
+    },
+
+    createChildPass(body: CreateChildPassRequest): Promise<ChildPass> {
+      return request<ChildPass>("/api/v1/passenger/child-passes", {
+        method: "POST",
+        body: JSON.stringify(body),
+      });
+    },
+
+    lockChildPass(id: string): Promise<ChildPass> {
+      return post<ChildPass>(`/api/v1/passenger/child-passes/${id}/lock`);
+    },
+
+    rotateChildPass(id: string): Promise<ChildPass> {
+      return post<ChildPass>(`/api/v1/passenger/child-passes/${id}/rotate`);
+    },
+
+    listPassengerNotifications(): Promise<Page<PassengerNotification>> {
+      return request<Page<PassengerNotification>>("/api/v1/passenger/notifications");
+    },
+
+    markNotificationRead(id: string): Promise<PassengerNotification> {
+      return post<PassengerNotification>(`/api/v1/passenger/notifications/${id}/read`);
+    },
+
+    listPassengerComplaints(): Promise<Page<PassengerComplaint>> {
+      return request<Page<PassengerComplaint>>("/api/v1/passenger/complaints");
+    },
+
+    createPassengerComplaint(body: CreateComplaintRequest): Promise<PassengerComplaint> {
+      return request<PassengerComplaint>("/api/v1/passenger/complaints", {
+        method: "POST",
+        body: JSON.stringify(body),
+      });
     },
   };
 }

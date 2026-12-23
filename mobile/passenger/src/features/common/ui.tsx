@@ -17,15 +17,14 @@ const TABS: BottomBarItem[] = [
   { key: "account", label: "Tài khoản", icon: "user" },
 ];
 
-const TAB_PATHS = { qr: "/qr", history: "/trips", account: "/account" } as const;
+const TAB_PATHS = { routes: "/routes", qr: "/qr", history: "/trips", account: "/account" } as const;
 
 /** Thanh dưới. Trang chủ luôn nằm đáy, nên nút Back từ tab nào cũng về Trang chủ. */
-export function TabBar({ active }: { active: "home" | "history" | "account" }) {
+export function TabBar({ active }: { active: "home" | "routes" | "history" | "account" }) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const select = (key: string) => {
     if (key === active) return;
-    if (key === "routes") return comingSoon();
     if (key === "home") {
       if (router.canDismiss()) router.dismissAll();
       else router.replace("/home");
@@ -275,6 +274,78 @@ const styles = StyleSheet.create({
   infoLabel: { flexShrink: 0 },
   infoValue: { flex: 1 },
   iconBox: { width: 42, height: 42, borderRadius: 14, backgroundColor: colors.khoiNen, alignItems: "center", justifyContent: "center" },
+  listRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 14,
+    paddingVertical: 13,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.duongKe,
+  },
+  segments: { flexDirection: "row", gap: 4, padding: 3, borderRadius: radii.button, backgroundColor: colors.khoiNen },
+  segment: { flex: 1, minHeight: 40, borderRadius: radii.input, alignItems: "center", justifyContent: "center" },
+  segmentOn: { backgroundColor: colors.xanhDongCo },
   center: { alignItems: "center", justifyContent: "center", paddingVertical: 40, paddingHorizontal: space.lg, gap: space.md },
   circle: { width: 60, height: 60, borderRadius: 30, backgroundColor: colors.khoiNen, alignItems: "center", justifyContent: "center" },
 });
+
+/** Dòng bấm được: biểu tượng, hai dòng chữ, phần cuối tùy chọn (N6, N7). */
+export function ListRow({
+  icon,
+  title,
+  note,
+  right,
+  onPress,
+}: {
+  icon: IconName;
+  title: string;
+  note?: string;
+  right?: React.ReactNode;
+  onPress?: () => void;
+}) {
+  return (
+    <Pressable style={styles.listRow} onPress={onPress} disabled={!onPress} accessibilityRole={onPress ? "button" : undefined}>
+      <IconBox name={icon} />
+      <View style={styles.flex}>
+        <Txt weight="semibold" size={15}>
+          {title}
+        </Txt>
+        {note ? (
+          <Txt size={13} color={colors.chuPhu}>
+            {note}
+          </Txt>
+        ) : null}
+      </View>
+      {right}
+    </Pressable>
+  );
+}
+
+/** Thanh chọn một trong vài mục (K3, M2). */
+export function Segmented<T extends string>({
+  options,
+  value,
+  onChange,
+}: {
+  options: Array<{ value: T; label: string }>;
+  value: T;
+  onChange: (value: T) => void;
+}) {
+  return (
+    <View style={styles.segments}>
+      {options.map((o) => (
+        <Pressable
+          key={o.value}
+          style={[styles.segment, o.value === value && styles.segmentOn]}
+          onPress={() => onChange(o.value)}
+          accessibilityRole="tab"
+          accessibilityState={{ selected: o.value === value }}
+        >
+          <Txt weight="semibold" size={15} color={o.value === value ? colors.vangDong : colors.chuPhu}>
+            {o.label}
+          </Txt>
+        </Pressable>
+      ))}
+    </View>
+  );
+}

@@ -5,6 +5,7 @@ import type { StopItem } from "./stops";
 export interface RefBundle {
   assignmentId: string;
   ticketPrice: number;
+  ticketPriceByDirection?: Record<Direction, number>;
   exitMethods: ExitMethod[];
   stops: Record<Direction, StopItem[]>;
   policy: Record<string, string> | null;
@@ -45,6 +46,7 @@ export async function loadReference(
       return {
         assignmentId: assignment.id,
         ticketPrice: route.ticket_price,
+        ticketPriceByDirection: route.ticket_price_by_direction,
         exitMethods: route.exit_methods,
         stops: { OUT: byDirection(route.stops, "OUT"), BACK: byDirection(route.stops, "BACK") },
         policy: find("POLICY") ?? null,
@@ -78,9 +80,11 @@ export async function loadReference(
   const stops = route.directions.flatMap((d) =>
     d.stops.map((s) => ({ direction: d.direction, seq: s.seq, name: s.name, lat: s.lat, lng: s.lng })),
   );
+  const fareOf = (d: Direction) => route.directions.find((x) => x.direction === d)?.listed_fare ?? route.listed_fare;
   return {
     assignmentId: assignment.id,
     ticketPrice: route.listed_fare,
+    ticketPriceByDirection: { OUT: fareOf("OUT"), BACK: fareOf("BACK") },
     exitMethods: route.exit_methods,
     stops: { OUT: byDirection(stops, "OUT"), BACK: byDirection(stops, "BACK") },
     policy: null,
@@ -91,3 +95,7 @@ export async function loadReference(
     loadedAt: now,
   };
 }
+
+/** Giá vé lẻ của chiều đang chạy. */
+export const cashPrice = (ref: Pick<RefBundle, "ticketPrice" | "ticketPriceByDirection">, direction: Direction) =>
+  ref.ticketPriceByDirection?.[direction] ?? ref.ticketPrice;

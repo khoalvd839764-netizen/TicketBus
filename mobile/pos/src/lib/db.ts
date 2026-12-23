@@ -178,6 +178,8 @@ CREATE INDEX IF NOT EXISTS events_duplicate ON events (trip_id, subject_key, tap
 
 const MIGRATIONS: Array<{ version: number; sql: string }> = [
   { version: 1, sql: SCHEMA_V1_SQL },
+  // Giá vé lẻ theo chiều; NULL thì dùng ticket_price
+  { version: 2, sql: "ALTER TABLE routes ADD COLUMN ticket_price_out INTEGER; ALTER TABLE routes ADD COLUMN ticket_price_back INTEGER;" },
 ];
 
 export async function openSchemaVersion(db: SqliteDb): Promise<number> {

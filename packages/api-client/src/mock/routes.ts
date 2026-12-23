@@ -72,6 +72,7 @@ function buildRoutes(): RouteDetail[] {
         direction: d.direction,
         from: d.from,
         to: d.to,
+        listed_fare: listedFareFor(ref),
         stops: d.stops.map<Stop>((s) => ({
           id: `stop-${ref}-${d.direction.toLowerCase()}-${s.seq}`,
           seq: s.seq,

@@ -57,6 +57,8 @@ interface PassengerCtxValue {
   /** Đăng ký máy này cho tài khoản; ném lỗi nếu Keystore hoặc server không làm được. */
   registerThisDevice: (userId: string, change?: OtpProof) => Promise<DeviceOutcome>;
   topupKeys: IntentKeys;
+  /** Khóa mua vé kỳ, giữ tới khi có kết quả dứt khoát. */
+  passKeys: IntentKeys;
 }
 
 const PassengerCtx = createContext<PassengerCtxValue | null>(null);
@@ -85,14 +87,20 @@ export function PassengerApiProvider({ children }: { children: React.ReactNode }
     [],
   );
 
+  const passKeys = useMemo(
+    () => createIntentKeys(() => `pass-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`),
+    [],
+  );
+
   const forget = useCallback(async () => {
     const userId = userIdRef.current;
     userIdRef.current = undefined;
     tokensRef.current = null;
     topupKeys.clear();
+    passKeys.clear();
     setSession(null);
     await clearAll(userId);
-  }, [topupKeys]);
+  }, [topupKeys, passKeys]);
 
   const baseUrl = process.env.EXPO_PUBLIC_API_BASE_URL || "http://10.0.2.2:8080";
   const mode: "mock" | "real" = process.env.EXPO_PUBLIC_API_MODE === "mock" ? "mock" : "real";
@@ -162,6 +170,7 @@ export function PassengerApiProvider({ children }: { children: React.ReactNode }
         await saveRegistration(userId, {
           refreshSeconds: device.qr_refresh_seconds,
           certificate: device.certificate,
+          clockOffsetMs: Date.parse(device.server_time) - Date.now(),
         });
         return {
           kind: "registered",
@@ -180,8 +189,8 @@ export function PassengerApiProvider({ children }: { children: React.ReactNode }
   );
 
   const value = useMemo(
-    () => ({ api, hydrated, session, pendingOtp, setPendingOtp, applyLogin, signOut, registerThisDevice, topupKeys }),
-    [api, hydrated, session, pendingOtp, applyLogin, signOut, registerThisDevice, topupKeys],
+    () => ({ api, hydrated, session, pendingOtp, setPendingOtp, applyLogin, signOut, registerThisDevice, topupKeys, passKeys }),
+    [api, hydrated, session, pendingOtp, applyLogin, signOut, registerThisDevice, topupKeys, passKeys],
   );
 
   return <PassengerCtx.Provider value={value}>{children}</PassengerCtx.Provider>;
