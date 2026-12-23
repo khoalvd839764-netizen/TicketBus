@@ -38,7 +38,7 @@ Quyết định: [đặc tả 8.26](../00-dac-ta-tong-quan.md). Quyền: [03-rba
 - Không mở được ca mới. Ca đang chạy được chạy hết, đồng bộ, nộp tiền và đối soát bình thường.
 
 ## Chấm dứt
-Chỉ chấm dứt khi: mọi tuyến đã chuyển đơn vị khác hoặc ngừng khai thác, mọi ca đã đối soát, không còn máy có lượt chưa gửi. Sau đó khóa tài khoản quản lý và IT, thu hồi máy, gỡ vai trò nhân viên. Dữ liệu cũ giữ nguyên cho báo cáo; ví cá nhân của nhân viên không bị ảnh hưởng.
+Chỉ chấm dứt khi: mọi tuyến đã chuyển đơn vị khác hoặc ngừng khai thác, mọi ca đã đối soát, không còn máy có lượt chưa gửi (phía server: lượt xuống ở đầu đọc chưa ghép và quẹt trong `OFFLINE_EXIT_MAX_HOURS` gần nhất). Sau đó khóa tài khoản quản lý và IT, thu hồi máy, gỡ vai trò nhân viên. Dữ liệu cũ giữ nguyên cho báo cáo; ví cá nhân của nhân viên không bị ảnh hưởng.
 
 ## Trường hợp lỗi
 | Tình huống | Xử lý |

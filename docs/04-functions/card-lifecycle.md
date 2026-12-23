@@ -7,6 +7,7 @@ Quy tắc thẻ (bắt buộc đăng ký, cọc, trả thẻ, báo mất): [đ�
 ## Điều kiện chung
 - Ca `CASHIER` đang mở trên máy quầy đã đăng ký; mọi thao tác dưới đây cần online.
 - Thu ngân chọn lý do phục vụ trước khi tìm khách; không thao tác trên tài khoản của chính mình ([03-rbac](../03-rbac/README.md)).
+- Một mã OTP dùng đúng một lần cho mỗi thao tác, đúng mục đích (phát thẻ, báo mất, đổi thẻ lỗi, tra cứu); thao tác hỏng thì mã còn dùng được. Báo mất rồi làm lại thẻ bằng cùng mã báo mất là hợp lệ.
 - App Quầy chỉ đọc mã thẻ; mọi thao tác gửi server kèm mã thao tác (idempotency key), gửi lại không ghi sổ hai lần.
 
 ## Phát hành thẻ

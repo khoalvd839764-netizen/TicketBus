@@ -228,7 +228,7 @@ Mọi endpoint nghiệp vụ quầy (trừ `auth/login`, `shifts/open`, `reports
 | Phương thức | Đường dẫn | Vai trò | Màn dùng | Mã lỗi |
 | --- | --- | --- | --- | --- |
 | POST | `/api/v1/counter/devices/challenge` | Công khai (khóa công khai máy `COUNTER`) | U1 | `VALIDATION_ERROR` |
-| POST | `/api/v1/counter/auth/login` | `CASHIER` (chữ ký ECDSA trên nonce từ `/counter/devices/challenge`; máy mới tạo `PENDING` kèm mã ghép, không trả token) | U1, U2, U7, U8 | `INVALID_CREDENTIALS`, `DEVICE_PROOF_INVALID`, `DEVICE_NOT_ACTIVE`, `CLIENT_ROLE_MISMATCH`, `COMPANY_NOT_ACTIVE` |
+| POST | `/api/v1/counter/auth/login` | `CASHIER` hoặc `IT` chuẩn bị máy (chữ ký ECDSA trên nonce từ `/counter/devices/challenge`; máy mới của thu ngân cần có ca hôm nay, tạo `PENDING` kèm mã ghép, không trả token; IT thì máy `ACTIVE` ngay, `status = PREPARED`, không có token) | U1, U2, U7, U8 | `INVALID_CREDENTIALS`, `DEVICE_PROOF_INVALID`, `NO_SHIFT_TODAY`, `DEVICE_REJECTED`, `DEVICE_REVOKED`, `DEVICE_KIND_MISMATCH`, `COMPANY_MISMATCH`, `CLIENT_ROLE_MISMATCH`, `COMPANY_NOT_ACTIVE` |
 | GET | `/api/v1/counter/shifts/current` | `CASHIER` | U3, U4, W1 | — |
 | POST | `/api/v1/counter/shifts/open` | `CASHIER` (phải có phân ca hôm nay `PUBLISHED`/`DRAFT`) | U3 | `NO_ASSIGNMENT_TODAY`, `SHIFT_ALREADY_OPEN`, `DEVICE_NOT_ACTIVE`, `COMPANY_NOT_ACTIVE`, `VALIDATION_ERROR` |
 | POST | `/api/v1/counter/shifts/{id}/close` | `CASHIER` | U5, U6 | `NOT_FOUND`, `SHIFT_NOT_OPEN`, `FORBIDDEN` |
@@ -251,7 +251,7 @@ Mọi endpoint nghiệp vụ quầy (trừ `auth/login`, `shifts/open`, `reports
 
 Quy tắc App Quầy:
 - `GET /api/v1/counter/shifts/pending-handover` và `POST /api/v1/counter/shifts/{id}/close`: **không** trả `cash_collected`, `expected_cash` hay `ticket_count` trước khi người nhận nhập số đếm được (`cash_received`).
-- `POST /api/v1/counter/customers/lookup`: bắt buộc `reason` (`TOPUP`, `CARD_ISSUE_REPLACE`, `REPORT_LOST`, `CARD_RETURN`, `CONCESSION`, `COMPLAINT`); luôn ghi `AuditLogs` kể cả khi không tìm thấy (`NOT_FOUND`). `recent_trips` (tối đa 20 chuyến) chỉ trả khi `reason = "COMPLAINT"`.
+- `POST /api/v1/counter/customers/lookup`: bắt buộc `reason` (`TOPUP`, `CARD_ISSUE_REPLACE`, `REPORT_LOST`, `CARD_RETURN`, `CONCESSION`, `COMPLAINT`); luôn ghi `AuditLogs` kể cả khi không tìm thấy (`NOT_FOUND`). OTP phải có mục đích `LOOKUP` hoặc đúng nghiệp vụ của lý do (`REPORT_LOST`; `CARD_ISSUE_REPLACE`: `CARD_ISSUE`, `REPLACE_CARD`, `REPORT_LOST`); mỗi mã dùng một lần cho mỗi thao tác (`OTP_USED`). `recent_trips` (tối đa 20 chuyến) chỉ trả khi `reason = "COMPLAINT"`.
 - `POST /api/v1/counter/cards/{id}/return`: `payout = min(refundable_total, CARD_CASH_REFUND_LIMIT, shift_cash)`, ưu tiên hoàn cọc trước rồi tới số dư; phần chưa chi ở nguyên trong ví. Nếu `card_damaged = false` và `shift_cash < deposit_amount` → từ chối `409 INSUFFICIENT_SHIFT_CASH` (chưa nhận thẻ).
 - `POST /api/v1/counter/cards/{id}/replace`: đổi thẻ lỗi miễn phí, không ghi bút toán tiền, chuyển `deposit_amount` sang thẻ mới, thẻ cũ sang `RETURNED` + blacklist `REPLACED`, ghi `AuditLogs`.
 - `POST /api/v1/counter/shifts/{id}/receive-cash`: dùng được cho cả bàn giao ca POS và bàn giao ca quầy trước sang ca quầy sau; người nhận khác người nộp; ca đóng cưỡng bức hoặc máy có cờ nghi vấn chưa kết luận luôn sang `DISCREPANCY`.
@@ -264,13 +264,16 @@ Token đầu đọc có `client = exit_reader` (chỉ gắn với máy, không c
 | --- | --- | --- | --- | --- |
 | PUT | `/api/v1/admin/devices/{device_id}/assign-vehicle` | `IT` (cùng đơn vị; xe phải tồn tại và `ACTIVE`) | AF5 | `NOT_FOUND`, `VEHICLE_NOT_FOUND`, `VEHICLE_INACTIVE`, `VEHICLE_HAS_EXIT_READER`, `INVALID_DEVICE_KIND` |
 | POST | `/api/v1/pos/exit-reader/challenge` | Công khai (khóa công khai máy `EXIT_READER`) | P1 | `VALIDATION_ERROR` |
-| POST | `/api/v1/pos/exit-reader/auth` | Máy `EXIT_READER` `ACTIVE` (chữ ký ECDSA trên nonce từ `/exit-reader/challenge`) | P1 | `DEVICE_PROOF_INVALID`, `DEVICE_NOT_ACTIVE` |
+| POST | `/api/v1/pos/exit-reader/auth` | Máy `EXIT_READER` `ACTIVE` (chữ ký ECDSA trên nonce từ `/exit-reader/challenge`); trả token, `device.certificate`, `hmac_key`, `event_chain` | P1 | `DEVICE_PROOF_INVALID`, `DEVICE_NOT_ACTIVE` |
 | GET | `/api/v1/pos/exit-reader/schedule` | Token `exit_reader` | P1, P2, P6 | `FORBIDDEN` |
 | POST | `/api/v1/pos/exit-reader/tap` | Token `exit_reader` (không nhận `user_id` từ client; kiểm chữ ký QR hoặc tra `card_uid`) | P2–P5, Q1–Q4 | `FORBIDDEN` |
-| POST | `/api/v1/pos/exit-reader/sync` | Token `exit_reader` (kiểm `device_seq` và chuỗi `prev_hmac_hex`/`hmac_hex` khi máy có `hmac_key_enc`) | Q5 | `FORBIDDEN`, `MISSING_HMAC_CHAIN`, `HMAC_CHAIN_BROKEN`, `HMAC_INVALID` |
+| POST | `/api/v1/pos/exit-reader/sync` | Token `exit_reader` (kiểm HMAC mọi sự kiện mới; mỗi sự kiện có `status` và `reject_code` riêng) | Q5 | `FORBIDDEN`; theo sự kiện: `HMAC_INVALID`, `MISSING_HMAC_CHAIN`, `SEQ_CONFLICT`, `EVENT_ID_CONFLICT`, `EVENT_PAYLOAD_INVALID`, `EVENT_CONFLICT`, `FARE_NOT_CONFIGURED` |
 | POST | `/api/v1/pos/exit-reader/positions` | Token `exit_reader` | P2 | `FORBIDDEN` |
 
 Quy tắc đầu đọc:
+- `POST /api/v1/pos/auth/login` thêm trường tùy chọn `device_kind` (`POS` | `EXIT_READER`) và `vehicle_plate` cho IT chuẩn bị máy ([device-enrollment](../04-functions/device-enrollment.md) cách 1); thiếu xe trả `422 VEHICLE_REQUIRED` kèm `vehicles`. Lỗi thêm: `VEHICLE_NOT_FOUND`, `VEHICLE_INACTIVE`, `VEHICLE_HAS_EXIT_READER`, `DEVICE_KIND_MISMATCH`, `IT_REQUIRED`.
+- `tap` dùng giờ server, bỏ qua `scanned_at` và `device_seq` của client; chỉ `sync` dùng giờ máy. Công thức `hmac_hex` (gồm cả `scanned_at`, `lat`, `lng`) ở `packages/api-client/src/types/dot9.ts`. Thiếu số thứ tự chưa đánh dấu; liền số mà sai `prev_hmac_hex` hoặc sự kiện bị từ chối vì HMAC thì ghi `CHAIN_GAP`.
+- Ghép lượt lên trong `EXIT_MATCH_HOURS`; lúc lên không bật cách nào (`exit_methods` rỗng) thì không hoàn. Mỗi lượt lên tối đa một lượt xuống từ đầu đọc.
 - `tap` và `sync` **không bao giờ trả Đỏ** (`GREEN` hoặc `YELLOW` hoặc `GRAY`/không tìm thấy lượt lên hoặc tuyến không bật `READER` / đồng giá).
 - Ghép lượt lên cùng `vehicle_plate` (bỏ điều kiện biển số nếu chuyến đó `incident = true`).
 - Tính lại tiền hoàn dùng lại `FareWalletService.recalculate_week_scans_in_tx` và view `v_ride_fares`, không viết đường tính tiền thứ hai.

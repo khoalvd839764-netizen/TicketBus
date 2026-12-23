@@ -59,3 +59,19 @@
 ## Việc còn lại (chờ yêu cầu làm tiếp)
 - **PHẦN 2 (giao diện)**: làm lại `mobile/counter` (23 khung), đầu đọc trong `mobile/pos` (11 khung), `mobile/staff` (42 khung) dùng API thật + `packages/ui-mobile`, và bù ảnh so sánh 37 khung FE10.
 - Ghi chú: `test_dot9_be11_exit_reader.py` đã kiểm tra A3/A4/A5 qua API; việc kiểm đồng thời trên API thật của `reconcile_pending_exit_taps` khi POS sync online/offline cùng lúc có thể bổ sung thêm trong vòng review Phần 2 nếu cần.
+
+## Vòng 2 (lỗi 1–13 của review)
+Đã sửa; ca kiểm ở `backend/tests/test_review_part2.py`; migration `0018`. Kết quả: DB 8/8, backend 372/372, test/typecheck/lint/build frontend đạt, `0018` nâng → hạ → nâng và gỡ ghép trùng đã thử.
+
+Test cũ đã sửa:
+- `test_be03_fixes.py::test_pos_no_leak`: so giá trị từng trường thay vì tìm chuỗi con (trùng micro giây của giờ).
+- `test_dot9_be11_exit_reader.py`: lượt lên dựng tay thêm `exit_methods` (rỗng nay là không bật); HMAC theo công thức mới; HMAC sai nay là `200` kèm sự kiện `REJECTED` thay vì `409` cả gói.
+
+Tự chọn, cần người dùng xác nhận:
+- Chấm dứt đơn vị: "còn trong thời hạn ghép" hiểu là quẹt trong `OFFLINE_EXIT_MAX_HOURS` (24h). Việc ghép bù vẫn chưa có hạn này.
+- Đầu đọc ghép lượt lên trong `EXIT_MATCH_HOURS` (3h, theo `fare-calculation.md`) thay cho 4h viết cứng.
+
+Còn thiếu:
+- Đầu đọc chưa có bước "sau 24 giờ vẫn thiếu số thứ tự thì đứt chuỗi" (`offline-sync.md`); sự kiện bị từ chối ở `/sync` không lưu lại (gửi lại thì tính lại).
+- Chưa có ca kiểm chạy song song giữa `tap` và lượt lên POS (dựa vào khóa ví ở cả hai phía).
+- Phần 2 (giao diện) phải ký theo công thức ở `types/dot9.ts`, lưu `hmac_key` + `event_chain` từ `/exit-reader/auth`.

@@ -2,7 +2,7 @@
 
 Sinh từ [ERD](../diagrams/erd/erd.md) bằng `python3 docs/src/build_tu_dien.py`; không sửa tay. Sai kiểu, khóa, ghi chú thì sửa ERD; sai ý nghĩa thì sửa trong script.
 
-53 bảng, 496 cột. PK: khóa chính (nhiều cột PK là khóa ghép). FK: khóa ngoại. UK: không trùng. Cột "Trống": có được để trống không.
+53 bảng, 497 cột. PK: khóa chính (nhiều cột PK là khóa ghép). FK: khóa ngoại. UK: không trùng. Cột "Trống": có được để trống không.
 
 ## Đơn vị, người, thiết bị (`identity`)
 
@@ -128,11 +128,12 @@ Mã OTP đã gửi.
 | `id` | uuid | PK | không | Khóa chính |
 | `user_id` | uuid | FK → `Users` | có | Người dùng. rỗng khi đăng ký mới |
 | `phone` | text |  | không | Số nhận mã |
-| `purpose` | text |  | không | LOGIN, RESET_PASSWORD, CHANGE_DEVICE, REPORT_LOST |
+| `purpose` | text |  | không | LOGIN, RESET_PASSWORD, CHANGE_DEVICE, REPORT_LOST, CARD_ISSUE, REPLACE_CARD, LOOKUP |
 | `code_hash` | bytea |  | không | Mã OTP dạng băm |
 | `attempts` | integer |  | không | Số lần nhập sai |
 | `expires_at` | timestamptz |  | không | Lúc hết hạn |
 | `used_at` | timestamptz |  | có | Lúc dùng; mỗi mã một lần |
+| `consumed_ops` | jsonb |  | không | thao tác quầy đã dùng mã; mỗi thao tác một lần |
 
 ### `Notifications`
 Thông báo trong app.
@@ -646,7 +647,7 @@ Từng lượt lên, xuống xe; chỉ thêm.
 | `vehicle_plate` | text |  | có | Biển số xe, chụp lại lúc ghi. OFF ở đầu đọc: biển số của đầu đọc |
 | `stop_seq` | integer |  | có | trạm POS báo |
 | `stop_source` | text |  | có | GPS, MANUAL |
-| `matched_on_id` | uuid | FK → `ScanLogs` | có | OFF: lượt lên được ghép |
+| `matched_on_id` | uuid | FK → `ScanLogs` | có | OFF: lượt lên được ghép; mỗi lượt lên tối đa một OFF đầu đọc và một OFF qua app |
 | `method` | text |  | không | QR, NFC, CCCD, CASH, MANUAL_FREE, APP_GPS, COMPANION, CHILD_QR |
 | `user_id` | uuid | FK → `Users` | có | Tài khoản bị trừ tiền; rỗng với vé lẻ, CCCD, lượt thủ công |
 | `card_id` | uuid | FK → `PhysicalCards` | có | Thẻ NFC |

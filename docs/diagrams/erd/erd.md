@@ -105,11 +105,12 @@ erDiagram
         uuid id PK
         uuid user_id FK "rỗng khi đăng ký mới"
         string phone
-        string purpose "LOGIN | RESET_PASSWORD | CHANGE_DEVICE | REPORT_LOST"
+        string purpose "LOGIN | RESET_PASSWORD | CHANGE_DEVICE | REPORT_LOST | CARD_ISSUE | REPLACE_CARD | LOOKUP"
         bytes code_hash
         int attempts
         timestamptz expires_at
         timestamptz used_at
+        json consumed_ops "thao tác quầy đã dùng mã; mỗi thao tác một lần"
     }
     Notifications {
         uuid id PK
@@ -559,7 +560,7 @@ erDiagram
         string vehicle_plate "OFF ở đầu đọc: biển số của đầu đọc"
         int stop_seq "trạm POS báo"
         string stop_source "GPS | MANUAL"
-        uuid matched_on_id FK "OFF: lượt lên được ghép"
+        uuid matched_on_id FK "OFF: lượt lên được ghép; mỗi lượt lên tối đa một OFF đầu đọc và một OFF qua app"
         string method "QR | NFC | CCCD | CASH | MANUAL_FREE | APP_GPS | COMPANION | CHILD_QR"
         uuid user_id FK
         uuid card_id FK
