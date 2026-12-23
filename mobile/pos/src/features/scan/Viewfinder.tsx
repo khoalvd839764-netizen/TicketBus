@@ -1,10 +1,10 @@
 import React, { useEffect, useRef, useState } from "react";
-import { AppState, Linking, StyleSheet, View, useWindowDimensions } from "react-native";
+import { AppState, Linking, StyleSheet, View, useWindowDimensions, type StyleProp, type ViewStyle } from "react-native";
 import Svg, { Defs, LinearGradient, Polygon, Rect, Stop } from "react-native-svg";
 import { Camera, useCameraDevice, useCameraFormat, useCameraPermission, useCodeScanner } from "react-native-vision-camera";
 import { colors } from "@ticketbus/tokens";
 import { Button, Txt } from "@ticketbus/ui-mobile";
-import { createAimer, FRAME, type Aim } from "../../lib/aim";
+import { createAimer, FRAME, type Aim, type AimCode, type Frame } from "../../lib/aim";
 import type { Size } from "../../lib/track";
 
 const RADIUS = 52;
@@ -19,7 +19,7 @@ const TRACK = "#0EA5E9";
 const WARN_MS = 1200;
 
 /** Khung bám theo mã được chọn. */
-function CodeTracker({ report, view }: { report: Report; view: Size }) {
+function CodeTracker({ report, view, mirrored }: { report: Report; view: Size; mirrored: boolean }) {
   const [seen, setSeen] = useState<Aim["corners"]>(null);
   useEffect(() => {
     report.current = (aim) => {
@@ -36,7 +36,8 @@ function CodeTracker({ report, view }: { report: Report; view: Size }) {
     return () => clearTimeout(timer);
   }, [seen]);
   if (!seen) return null;
-  const path = seen.map((p) => `${p.x},${p.y}`).join(" ");
+  // Ảnh xem trước của camera trước bị lật ngang, góc mã thì không
+  const path = seen.map((p) => `${mirrored ? view.width - p.x : p.x},${p.y}`).join(" ");
   return (
     <Svg width={view.width} height={view.height} style={StyleSheet.absoluteFill} pointerEvents="none">
       <Polygon points={path} fill="none" stroke={colors.xanhDongCo} strokeWidth={9} strokeLinejoin="round" />
@@ -45,8 +46,8 @@ function CodeTracker({ report, view }: { report: Report; view: Size }) {
   );
 }
 
-/** Dòng nhắc dưới khung ngắm. */
-function Caption({ report, hint }: { report: Report; hint: boolean }) {
+/** Dòng nhắc dưới khung ngắm; `render` thì màn tự vẽ phần nhắc. */
+function Caption({ report, hint, render }: { report: Report; hint: boolean; render?: (warn: string | null) => React.ReactNode }) {
   const [warn, setWarn] = useState<string | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>();
   useEffect(() => {
@@ -61,6 +62,7 @@ function Caption({ report, hint }: { report: Report; hint: boolean }) {
       clearTimeout(timer.current);
     };
   }, [report]);
+  if (render) return <>{render(warn)}</>;
   const big = !!warn || hint;
   return (
     <View style={styles.caption}>
@@ -77,9 +79,34 @@ function Caption({ report, hint }: { report: Report; hint: boolean }) {
 }
 
 /** Camera quét QR liên tục trong khung ngắm cố định (B1, B2, B7). */
-export function Viewfinder({ active, hint, onCode }: { active: boolean; hint: boolean; onCode: (raw: string) => void }) {
+export function Viewfinder({
+  active,
+  hint = false,
+  onCode,
+  position = "back",
+  frame,
+  overlay,
+  onFrame,
+  style,
+  fallback,
+}: {
+  active: boolean;
+  hint?: boolean;
+  onCode: (raw: string) => void;
+  /** Đầu đọc cửa ra quay màn hình về phía khách nên dùng camera trước. */
+  position?: "front" | "back";
+  /** Đặt thì không vẽ bốn góc khung ngắm của POS. */
+  frame?: Frame;
+  overlay?: (warn: string | null) => React.ReactNode;
+  onFrame?: (codes: AimCode[], image: Size, view: Size, portrait: boolean) => void;
+  style?: StyleProp<ViewStyle>;
+  /** Vẽ thay cho thông báo lỗi camera mặc định. */
+  fallback?: React.ReactNode;
+}) {
   const { hasPermission, requestPermission } = useCameraPermission();
-  const device = useCameraDevice("back");
+  const preferred = useCameraDevice(position);
+  const other = useCameraDevice(position === "back" ? "front" : "back");
+  const device = preferred ?? other;
   // Tăng độ phân giải khung hình phân tích từ 640x480 lên 1280x720 để mã QR dày (~200 byte) dễ đọc hơn
   const format = useCameraFormat(device, [{ videoResolution: { width: 1280, height: 720 } }]);
   const [failed, setFailed] = useState(false);
@@ -88,7 +115,9 @@ export function Viewfinder({ active, hint, onCode }: { active: boolean; hint: bo
   const { width, height } = useWindowDimensions();
   const trackRef = useRef<(aim: Aim) => void>(() => {});
   const captionRef = useRef<(aim: Aim) => void>(() => {});
-  const aimer = useRef(createAimer()).current;
+  const aimer = useRef(createAimer(frame)).current;
+  const frameRef = useRef(onFrame);
+  frameRef.current = onFrame;
   // Camera giữ hàm quét của lần dựng trước, nên đọc kích thước qua ref.
   const viewRef = useRef({ width: 0, height: 0, portrait: true });
   viewRef.current = { width: size.w, height: size.h, portrait: height >= width };
@@ -96,6 +125,7 @@ export function Viewfinder({ active, hint, onCode }: { active: boolean; hint: bo
     codeTypes: ["qr"],
     onCodeScanned: (codes, image) => {
       const view = viewRef.current;
+      frameRef.current?.(codes, image, view, view.portrait);
       const aim = aimer(codes, image, view, view.portrait);
       trackRef.current(aim);
       captionRef.current(aim);
@@ -111,7 +141,7 @@ export function Viewfinder({ active, hint, onCode }: { active: boolean; hint: bo
 
   const ready = hasPermission && device && !failed;
   return (
-    <View style={styles.box} onLayout={(e) => setSize({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
+    <View style={[styles.box, style]} onLayout={(e) => setSize({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
       {ready ? (
         <Camera
           style={StyleSheet.absoluteFill}
@@ -125,14 +155,18 @@ export function Viewfinder({ active, hint, onCode }: { active: boolean; hint: bo
       ) : null}
       {ready ? (
         <>
-          <CodeTracker report={trackRef} view={{ width: size.w, height: size.h }} />
-          <View style={styles.frame} pointerEvents="none">
-            {[styles.tl, styles.tr, styles.bl, styles.br].map((corner, i) => (
-              <View key={i} style={[styles.corner, corner]} />
-            ))}
-          </View>
-          <Caption report={captionRef} hint={hint} />
+          <CodeTracker report={trackRef} view={{ width: size.w, height: size.h }} mirrored={device.position === "front"} />
+          {frame ? null : (
+            <View style={styles.frame} pointerEvents="none">
+              {[styles.tl, styles.tr, styles.bl, styles.br].map((corner, i) => (
+                <View key={i} style={[styles.corner, corner]} />
+              ))}
+            </View>
+          )}
+          <Caption report={captionRef} hint={hint} render={overlay} />
         </>
+      ) : fallback ? (
+        <>{fallback}</>
       ) : (
         <View style={styles.blocked}>
           <Txt weight="bold" size={18} color={colors.trangNga} align="center">

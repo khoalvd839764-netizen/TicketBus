@@ -14,6 +14,32 @@ export interface CounterShiftInfo {
   opening_cash: number;
   cash_collected: number;
   device_id: string;
+  /** Chỉ có ở GET shifts/current (mở ca không trả). */
+  counter_location?: string | null;
+  breakdown?: CounterShiftBreakdown;
+}
+
+export interface CounterShiftBreakdown {
+  cash_topup: number;
+  card_deposit: number;
+  /** Số âm: cọc và số dư đã trả khách. */
+  refunds: number;
+  handover_received: number;
+  handover_count: number;
+}
+
+export interface CounterAssignment {
+  start_at: string;
+  end_at: string;
+  counter_location: string | null;
+}
+
+export interface CounterIssueQuoteResponse {
+  deposit_amount: number;
+  initial_topup: number;
+  total_due: number;
+  min_topup: number;
+  topup_options: number[];
 }
 
 export interface CounterLoginResponse {
@@ -70,9 +96,11 @@ export interface CounterCashTopupResponse {
   idempotent: boolean;
   transaction_id: string;
   amount: number;
+  /** Chỉ biết số điện thoại: không có số dư, nợ. */
+  limited_view?: boolean;
   debt_repaid?: number;
-  balance: number;
-  debt_balance: number;
+  balance?: number;
+  debt_balance?: number;
   shift_id: string;
   shift_cash?: number;
 }
@@ -84,6 +112,7 @@ export interface CounterIssueCardResponse {
   user_id?: string;
   deposit_amount: number;
   initial_topup?: number;
+  total_collected?: number;
   balance?: number;
   shift_id: string;
   shift_cash?: number;
@@ -139,6 +168,9 @@ export interface CounterElderlyVerifyResponse {
   user_id: string;
   concession_type: "ELDERLY";
   age: number;
+  birth_year: number;
+  /** true: chỉ xem trước, chưa gắn ưu đãi. */
+  preview: boolean;
 }
 
 export interface CounterComplaintResponse {
@@ -161,10 +193,11 @@ export interface ExitReaderAuthResponse {
     certificate: string;
   };
   hmac_key: string;
+  /** null khi server chưa nhận sự kiện nào của máy. */
   event_chain: {
     last_seq: number;
     last_hmac_hex: string | null;
-  };
+  } | null;
 }
 
 export interface CounterPendingHandoverItem {
@@ -230,12 +263,16 @@ export interface CounterCustomerLookupResponse {
 
 export interface CounterTopupSuggestionsResponse {
   user_id: string;
-  balance: number;
-  debt_balance: number;
+  /** true: chỉ biết số điện thoại, không có số dư, nợ. */
+  limited_view: boolean;
+  balance?: number;
+  debt_balance?: number;
   min_topup: number;
   min_boarding_balance: number;
-  low_balance_warning: boolean;
+  low_balance_warning?: boolean;
   suggested_amounts: number[];
+  preview_debt_repaid?: number;
+  preview_balance_after?: number;
 }
 
 export interface CounterCardReturnResponse {
@@ -254,11 +291,25 @@ export interface ExitReaderScheduleItem {
   route_id: string;
   route_ref: string;
   route_name: string;
-  direction: "OUT" | "BACK";
+  /** Chuyến đang chạy của xe, không có thì theo chuyến dự kiến trong ca; null khi không có cả hai. */
+  direction: "OUT" | "BACK" | null;
   fare_mode: "FLAT" | "STOP_COUNT";
   exit_methods: string[];
   vehicle_plate: string;
   reader_enabled: boolean;
+  start_at: string;
+  end_at: string;
+  running_trip_id: string | null;
+  planned_trips: Array<{ direction: "OUT" | "BACK"; departure_at: string; arrival_at: string }>;
+  stops: Array<{ direction: "OUT" | "BACK"; seq: number; name: string; lat: number; lng: number }>;
+}
+
+export interface ExitReaderScheduleResponse {
+  /** Ngày làm việc (giờ Việt Nam) của lịch. */
+  date: string;
+  server_time: string;
+  server_keys: Array<{ key_id: string; public_key: string; valid_to: string | null }>;
+  items: ExitReaderScheduleItem[];
 }
 
 export interface ExitReaderTapRequest {
@@ -266,7 +317,8 @@ export interface ExitReaderTapRequest {
   method: "QR" | "NFC";
   card_uid?: string | null;
   qr_token?: string | null;
-  stop_seq: number;
+  /** null khi đầu đọc không xác định được trạm; chuỗi ký HMAC khi đó để rỗng ô này. */
+  stop_seq: number | null;
   scanned_at?: string | null;
   lat?: number | null;
   lng?: number | null;
@@ -289,6 +341,9 @@ export interface ExitReaderTapResponse {
   mode: "ONLINE" | "PENDING" | "DUPLICATE" | "REJECTED";
   matched_on_id?: string | null;
   stop_seq?: number | null;
+  stop_name?: string | null;
+  /** Lý do của kết quả GRAY. */
+  reason?: "NO_BOARDING" | "READER_OFF" | "NO_STOP";
   stops_traveled?: number | null;
   refund_amount?: number;
 }

@@ -9,6 +9,9 @@ import {
   isMoneyActionEnabled,
   LOOKUP_REASON_LABELS,
   parseVndInput,
+  concessionLabel,
+  isUuid,
+  schoolYearOptions,
 } from "./counterLogic";
 
 test("IdempotencyTracker: giu nguyen key khi retry cung noi dung, doi noi dung tao key moi", () => {
@@ -62,4 +65,18 @@ test("keypad nhap so tien xu ly 000 va xoa", () => {
   assert.equal(appendKeypad("5", "000"), "5000");
   assert.equal(appendKeypad("5000", "Xóa"), "500");
   assert.equal(parseVndInput("50.000đ"), 50000);
+});
+
+test("nam hoc tinh tu ngay hien tai, moc 1/10 gio Viet Nam", () => {
+  assert.deepEqual(schoolYearOptions(new Date("2026-12-23T03:00:00Z")), ["2026-2027", "2027-2028"]);
+  assert.deepEqual(schoolYearOptions(new Date("2027-03-01T03:00:00Z")), ["2026-2027", "2027-2028"]);
+  assert.deepEqual(schoolYearOptions(new Date("2027-09-15T03:00:00Z")), ["2027-2028", "2026-2027"]);
+  assert.deepEqual(schoolYearOptions(new Date("2027-09-30T18:00:00Z")), ["2027-2028", "2028-2029"]);
+});
+
+test("nhan uu dai va ma khieu nai", () => {
+  assert.equal(concessionLabel("STUDENT", "2027-09-30"), "HSSV đến 30/9");
+  assert.equal(concessionLabel("NONE", null), "Không");
+  assert.equal(isUuid("0192f0a1-1111-7222-8333-444455556666"), true);
+  assert.equal(isUuid("04A1B2C3"), false);
 });

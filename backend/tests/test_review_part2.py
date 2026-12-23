@@ -174,7 +174,7 @@ def test_18_it_prepares_reader_then_sync_accepted():
         return c.post("/api/v1/pos/auth/login", json={"username": e["it_user"], "password": e["it_pw"], "device": proof, **extra})
     with TestClient(app) as c:
         need = pos_login(c, device_kind="EXIT_READER")
-        assert need.status_code == 422 and need.json()["code"] == "VEHICLE_REQUIRED" and e["plate"] in need.json()["vehicles"], need.text
+        assert need.status_code == 422 and need.json()["code"] == "VEHICLE_REQUIRED" and {"plate": e["plate"], "has_exit_reader": False} in need.json()["vehicles"], need.text
         r = pos_login(c, device_kind="EXIT_READER", vehicle_plate=e["plate"], device_name="Cua sau")
         assert r.status_code == 200 and r.json()["device_status"] == "PREPARED" and "access_token" not in r.json(), r.text
         auth = exit_reader_signed_auth(c, priv, pub).json()

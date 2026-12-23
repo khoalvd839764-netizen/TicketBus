@@ -1,37 +1,52 @@
-import React, { useState } from "react";
-import { ScrollView, View } from "react-native";
+import React, { useEffect, useState } from "react";
+import { ScrollView, StyleSheet, View } from "react-native";
 import { Redirect, useRouter } from "expo-router";
-import { colors } from "@ticketbus/tokens";
-import { Alert, Button, GlassPanel, Icon, TextInput, Txt } from "@ticketbus/ui-mobile";
+import { Alert, Button, TextInput } from "@ticketbus/ui-mobile";
 import { CounterShell } from "../features/common/CounterShell";
+import { NfcPanel } from "../features/common/NfcPanel";
+import { OtpInput } from "../features/common/OtpInput";
+import { ChoiceCard } from "../features/common/parts";
 import { useCounterApi } from "../lib/counterApi";
-import { formatCounterError, formatVnd } from "../lib/counterLogic";
-import { readNfcUid } from "../lib/nfc";
+import { formatCounterError, formatVnd, isMoneyActionEnabled, isOtpDead } from "../lib/counterLogic";
+import { describeResult, type ResultSummary } from "../lib/moneyOps";
 
-/** W3: Đổi thẻ lỗi miễn phí (không ghi bút toán tiền, chuyển cọc sang thẻ mới). */
+/** W3: đổi thẻ lỗi miễn phí; thẻ do khách làm hỏng thì chuyển sang làm thẻ mới có cọc. */
 export default function ReplaceCardScreen() {
   const router = useRouter();
-  const { api, online, shift, activeCustomer, activeCardUid, replaceCardIdem } = useCounterApi();
+  const { api, online, shift, activeCustomer, activeCardUid, activeOtp, setActiveOtp, runMoney } = useCounterApi();
 
   const cards = activeCustomer?.cards ?? [];
-  const targetCard =
-    cards.find((c) => activeCardUid && c.uid === activeCardUid) ??
+  const target =
+    cards.find((c) => activeCardUid && c.uid === activeCardUid && c.status === "ACTIVE") ??
     cards.find((c) => c.status === "ACTIVE");
+  const verifiedId = activeOtp?.purpose === "REPLACE_CARD" ? activeOtp.id : null;
 
+  const [byCustomer, setByCustomer] = useState(false);
   const [challengeId, setChallengeId] = useState<string | null>(null);
   const [otpCode, setOtpCode] = useState("");
-  const [otpVerified, setOtpVerified] = useState(false);
   const [reason, setReason] = useState("");
   const [newCardUid, setNewCardUid] = useState("");
+  const [deposit, setDeposit] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
-  const [doneMsg, setDoneMsg] = useState<string | null>(null);
+  const [done, setDone] = useState<ResultSummary | null>(null);
+
+  useEffect(() => {
+    api
+      .getCounterIssueQuote(0)
+      .then((q) => setDeposit(q.deposit_amount))
+      .catch(() => undefined);
+  }, [api]);
 
   if (!shift) return <Redirect href="/open-shift" />;
-  if (!activeCustomer || !targetCard) return <Redirect href="/customer" />;
+  if (!activeCustomer || activeCustomer.limited_view || !target) return <Redirect href="/customer" />;
 
-  const requestOtp = async () => {
+  const otpReady = Boolean(verifiedId) || (Boolean(challengeId) && otpCode.length === 6);
+  const canReplace =
+    isMoneyActionEnabled(online, true, busy) && otpReady && Boolean(reason.trim()) && Boolean(newCardUid.trim());
+
+  const sendOtp = async () => {
     if (!activeCustomer.phone) return;
     setBusy(true);
     setError(null);
@@ -39,6 +54,7 @@ export default function ReplaceCardScreen() {
     try {
       const ch = await api.requestCounterOtp({ phone: activeCustomer.phone, purpose: "REPLACE_CARD" });
       setChallengeId(ch.challenge_id);
+      setOtpCode("");
       if (__DEV__ && ch.dev_otp) setInfo(`Mã OTP môi trường thử: ${ch.dev_otp}`);
     } catch (err) {
       setError(formatCounterError(err));
@@ -47,150 +63,113 @@ export default function ReplaceCardScreen() {
     }
   };
 
-  const verifyOtp = async () => {
-    if (!challengeId || otpCode.length !== 6) {
-      setError("Nhập đủ 6 chữ số OTP.");
-      return;
-    }
+  const submit = async () => {
+    if (!canReplace) return;
     setBusy(true);
     setError(null);
-    try {
-      await api.verifyCounterOtp({ challenge_id: challengeId, otp_code: otpCode });
-      setOtpVerified(true);
-    } catch (err) {
-      setError(formatCounterError(err));
-    } finally {
-      setBusy(false);
+    let otpId = verifiedId;
+    if (!otpId) {
+      try {
+        await api.verifyCounterOtp({ challenge_id: challengeId as string, otp_code: otpCode });
+        otpId = challengeId as string;
+        setActiveOtp({ id: otpId, purpose: "REPLACE_CARD" });
+      } catch (err) {
+        setError(formatCounterError(err));
+        setBusy(false);
+        return;
+      }
     }
+    const outcome = await runMoney(`Đổi thẻ lỗi ${target.uid.slice(-4)}`, {
+      kind: "REPLACE",
+      cardId: target.id,
+      body: { new_card_uid: newCardUid.trim(), otp_challenge_id: otpId, reason: reason.trim() },
+    });
+    if (outcome.status === "done") setDone(describeResult("REPLACE", outcome.result));
+    else if (outcome.status === "failed") {
+      setError(formatCounterError(outcome.error));
+      if (isOtpDead(outcome.error)) {
+        setActiveOtp(null);
+        setChallengeId(null);
+        setOtpCode("");
+      }
+    }
+    setBusy(false);
   };
 
-  const submitReplace = async () => {
-    if (!challengeId || !otpVerified) {
-      setError("Cần xác nhận OTP của khách trước khi đổi thẻ.");
-      return;
-    }
-    if (!reason.trim()) {
-      setError("Bắt buộc ghi rõ lý do lỗi thẻ.");
-      return;
-    }
-    if (!newCardUid.trim()) {
-      setError("Chưa đọc được mã thẻ mới.");
-      return;
-    }
-    setBusy(true);
-    setError(null);
-    const sig = `replace:${targetCard.id}:${newCardUid.trim()}:${reason.trim()}`;
-    const idemKey = replaceCardIdem.getOrCreate(sig);
-    try {
-      const res = await api.replaceCounterCard(
-        targetCard.id,
-        { new_card_uid: newCardUid.trim(), otp_challenge_id: challengeId, reason: reason.trim() },
-        idemKey,
-      );
-      replaceCardIdem.clear();
-      setDoneMsg(
-        `Đã đổi sang thẻ ${res.new_card_uid} miễn phí (chuyển cọc ${formatVnd(res.deposit_amount)}, không ghi bút toán tiền).`,
-      );
-    } catch (err) {
-      replaceCardIdem.clear();
-      setError(formatCounterError(err));
-    } finally {
-      setBusy(false);
-    }
-  };
+  const depositText = deposit === null ? "cọc theo quy định" : `cọc ${formatVnd(deposit)}`;
 
   return (
     <CounterShell
       title="Đổi thẻ lỗi"
-      subtitle={`${activeCustomer.short_name}, thẻ cũ cuối ${targetCard.uid.slice(-4)} · Miễn phí, giữ cọc cũ`}
+      subtitle={`${activeCustomer.short_name}, thẻ cũ số cuối ${target.uid.slice(-4)}`}
       footer={
-        doneMsg ? (
-          <Button label="Về phục vụ khách mới" onPress={() => router.replace("/home")} />
+        done ? (
+          <View style={{ flex: 1 }}>
+            <Button label="Về phục vụ khách mới" onPress={() => router.replace("/home")} />
+          </View>
         ) : (
           <>
             <View style={{ flex: 1 }}>
               <Button variant="outline" label="Hủy" disabled={busy} onPress={() => router.back()} />
             </View>
-            <View style={{ flex: 1.5 }}>
-              <Button
-                label="Đổi thẻ"
-                loading={busy}
-                disabled={!online || busy || !otpVerified || !reason.trim() || !newCardUid.trim()}
-                onPress={() => void submitReplace()}
-              />
+            <View style={{ flex: 3 }}>
+              {byCustomer ? (
+                <Button label="Làm thẻ mới, thu cọc" onPress={() => router.replace("/report-lost")} />
+              ) : (
+                <Button label="Đổi thẻ" loading={busy} disabled={!canReplace} onPress={() => void submit()} />
+              )}
             </View>
           </>
         )
       }
     >
-      <ScrollView contentContainerStyle={{ gap: 14, paddingBottom: 16 }}>
+      <ScrollView contentContainerStyle={{ gap: 14, paddingBottom: 16 }} keyboardShouldPersistTaps="handled">
         {info ? <Alert title={info} /> : null}
         {error ? <Alert tone="chan" title="Lỗi" message={error} /> : null}
-        {doneMsg ? <Alert tone="nhac" title="Thành công" message={doneMsg} /> : null}
-
-        {!otpVerified ? (
-          <View style={{ gap: 10 }}>
-            <Button
-              variant="outline"
-              label={challengeId ? "Gửi lại OTP đổi thẻ" : "Gửi OTP đổi thẻ"}
-              disabled={busy || !online}
-              onPress={() => void requestOtp()}
-            />
-            {challengeId ? (
+        {done ? (
+          <Alert title={done.title} message={done.lines.join(". ")} />
+        ) : (
+          <>
+            <View style={styles.choices}>
+              <ChoiceCard title="Lỗi thẻ, không do khách" sub="Miễn phí, giữ cọc cũ" active={!byCustomer} onPress={() => setByCustomer(false)} />
+              <ChoiceCard
+                title="Khách làm nứt, cong"
+                sub={`Phải làm thẻ mới, thu ${depositText}`}
+                active={byCustomer}
+                onPress={() => setByCustomer(true)}
+              />
+            </View>
+            {!byCustomer ? (
               <>
+                {verifiedId ? null : challengeId ? (
+                  <>
+                    <OtpInput value={otpCode} onChange={setOtpCode} />
+                    <Button compact variant="soft" label="Gửi lại mã" disabled={busy || !online} onPress={() => void sendOtp()} />
+                  </>
+                ) : (
+                  <Button variant="outline" label="Gửi mã OTP tới số của khách" disabled={busy || !online} onPress={() => void sendOtp()} />
+                )}
                 <TextInput
-                  label="Mã OTP (6 chữ số)"
-                  value={otpCode}
-                  onChangeText={(v) => setOtpCode(v.replace(/\D/g, "").slice(0, 6))}
-                  keyboardType="number-pad"
-                  maxLength={6}
+                  label="Ghi chú, bắt buộc"
+                  value={reason}
+                  onChangeText={(v) => {
+                    setReason(v);
+                    setError(null);
+                  }}
                 />
-                <Button
-                  label="Xác nhận OTP"
-                  loading={busy}
-                  disabled={busy || otpCode.length !== 6}
-                  onPress={() => void verifyOtp()}
-                />
+                <NfcPanel title="Chạm thẻ mới vào máy" cardUid={newCardUid} disabled={busy} onCard={setNewCardUid} />
+                {__DEV__ ? (
+                  <TextInput label="Mã thẻ mới (chỉ bản dev)" value={newCardUid} onChangeText={setNewCardUid} autoCapitalize="characters" />
+                ) : null}
               </>
             ) : null}
-          </View>
-        ) : null}
-
-        <TextInput
-          label="Ghi chú lỗi thẻ (bắt buộc)"
-          value={reason}
-          onChangeText={(v) => {
-            setReason(v);
-            setError(null);
-          }}
-        />
-
-        <GlassPanel style={{ alignItems: "center", justifyContent: "center", padding: 26, gap: 12 }}>
-          <Icon name="nfc" size={38} color={colors.vangDong} />
-          <Txt weight="bold" size={20} color={colors.trangNga}>
-            {newCardUid ? `Đã đọc thẻ mới: ${newCardUid}` : "Chạm thẻ mới vào máy"}
-          </Txt>
-          <Button
-            variant="accent"
-            label="Đọc thẻ mới NFC"
-            disabled={busy}
-            onPress={async () => {
-              const tag = await readNfcUid();
-              if (tag) setNewCardUid(tag.uid);
-              else setError("Không đọc được NFC; nhập mã thẻ ở bản dev.");
-            }}
-          />
-        </GlassPanel>
-
-        {__DEV__ ? (
-          <TextInput
-            label="Mã thẻ mới (chỉ bản dev)"
-            value={newCardUid}
-            onChangeText={setNewCardUid}
-            autoCapitalize="characters"
-          />
-        ) : null}
+          </>
+        )}
       </ScrollView>
     </CounterShell>
   );
 }
+
+const styles = StyleSheet.create({
+  choices: { flexDirection: "row", gap: 12 },
+});

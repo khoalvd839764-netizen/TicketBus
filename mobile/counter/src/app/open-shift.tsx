@@ -1,34 +1,39 @@
-import React, { useState } from "react";
-import { StyleSheet, View } from "react-native";
-import { Redirect, useRouter } from "expo-router";
+import React, { useCallback, useState } from "react";
+import { ScrollView, StyleSheet, View } from "react-native";
+import { Redirect, useFocusEffect, useRouter } from "expo-router";
 import { colors } from "@ticketbus/tokens";
-import { Alert, Button, GlassPanel, Icon, Txt } from "@ticketbus/ui-mobile";
+import { Alert, Button, GlassPanel, SessionCard, Txt } from "@ticketbus/ui-mobile";
 import { CounterShell } from "../features/common/CounterShell";
 import { NumPad } from "../features/common/NumPad";
 import { useCounterApi } from "../lib/counterApi";
-import { appendKeypad, formatCounterError, formatVnd, parseVndInput } from "../lib/counterLogic";
+import { appendKeypad, formatCounterError, formatTimeVn, formatVnd, parseVndInput } from "../lib/counterLogic";
 
-/** U1: Mở ca quầy, nhập tiền mặt đầu ca. */
+/** U1: mở ca quầy, nhập tiền mặt đầu ca. */
 export default function OpenShiftScreen() {
   const router = useRouter();
-  const { api, online, session, device, shift, setShift } = useCounterApi();
+  const { api, online, session, device, shift, assignment, setShift, refreshShift } = useCounterApi();
   const [cashRaw, setCashRaw] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  if (shift) {
-    return <Redirect href="/home" />;
-  }
+  useFocusEffect(
+    useCallback(() => {
+      void refreshShift();
+    }, [refreshShift]),
+  );
+
+  if (shift) return <Redirect href="/home" />;
 
   const openingCash = parseVndInput(cashRaw);
 
-  const handleOpen = async () => {
+  const open = async () => {
     if (busy || !online) return;
     setBusy(true);
     setError(null);
     try {
       const opened = await api.openCounterShift({ opening_cash: openingCash, device_time: Date.now() });
       setShift(opened);
+      void refreshShift();
       router.replace("/home");
     } catch (err) {
       setError(formatCounterError(err));
@@ -40,50 +45,45 @@ export default function OpenShiftScreen() {
   return (
     <CounterShell
       title="Mở ca"
-      subtitle="Nhập tiền mặt đầu ca (tiền lẻ để thối cho khách)"
+      subtitle={
+        assignment
+          ? `Ca của bạn hôm nay: ${assignment.counter_location ?? "quầy"}, ${formatTimeVn(assignment.start_at)} đến ${formatTimeVn(assignment.end_at)}`
+          : "Nhập tiền mặt đầu ca"
+      }
       footer={
-        <Button
-          label={openingCash > 0 ? `Mở ca với ${formatVnd(openingCash)}` : "Mở ca"}
-          loading={busy}
-          disabled={!online || busy}
-          onPress={() => void handleOpen()}
-        />
+        <View style={{ flex: 1 }}>
+          <Button
+            label={openingCash > 0 ? `Mở ca với ${formatVnd(openingCash)}` : "Mở ca"}
+            loading={busy}
+            disabled={!online || busy}
+            onPress={() => void open()}
+          />
+        </View>
       }
     >
       {error ? <Alert tone="chan" title="Không mở được ca" message={error} /> : null}
-      <View style={styles.columns}>
-        <View style={styles.leftCol}>
-          <GlassPanel style={styles.heroCard}>
-            <Txt size={15} color={colors.trangNga} style={{ opacity: 0.85 }}>
+      <ScrollView contentContainerStyle={styles.columns}>
+        <View style={styles.left}>
+          <GlassPanel style={styles.hero}>
+            <Txt size={15} color={colors.trangNga}>
               Tiền mặt đầu ca
             </Txt>
-            <Txt weight="number" size={44} color={colors.vangDong}>
+            <Txt weight="number" size={52} color={colors.vangDong}>
               {formatVnd(openingCash)}
             </Txt>
-            <Txt size={14} color={colors.trangNga} style={{ opacity: 0.8 }}>
+            <Txt size={14} color={colors.trangNga}>
               Tiền lẻ để thối cho khách
             </Txt>
           </GlassPanel>
-
-          <View style={styles.profileCard}>
-            <View style={styles.shieldBox}>
-              <Icon name="shield" size={22} color={colors.vangDong} />
-            </View>
-            <View style={{ flex: 1, gap: 2 }}>
-              <Txt weight="bold" size={16} color={colors.muc}>
-                {session?.full_name || session?.username || "Thu ngân"}
-              </Txt>
-              <Txt weight="semibold" size={13} color={colors.xanhDongCo}>
-                Thu ngân
-              </Txt>
-              <Txt size={12} color={colors.chuPhu}>
-                {device?.name ? `Máy ${device.name}` : "Máy quầy"}
-              </Txt>
-            </View>
-          </View>
+          <SessionCard
+            userName={session?.full_name || session?.username || "Thu ngân"}
+            unitLine={device?.company_name ? `Thu ngân, ${device.company_name}` : "Thu ngân"}
+            deviceName={[device?.name ? `Máy ${device.name}` : "Máy quầy", assignment?.counter_location]
+              .filter(Boolean)
+              .join(", ")}
+          />
         </View>
-
-        <View style={styles.rightCol}>
+        <View style={{ flex: 1 }}>
           <NumPad
             disabled={busy}
             onKey={(k) => {
@@ -92,32 +92,13 @@ export default function OpenShiftScreen() {
             }}
           />
         </View>
-      </View>
+      </ScrollView>
     </CounterShell>
   );
 }
 
 const styles = StyleSheet.create({
-  columns: { flex: 1, flexDirection: "row", gap: 24, alignItems: "center" },
-  leftCol: { flex: 1.2, gap: 16 },
-  rightCol: { flex: 1 },
-  heroCard: { minHeight: 230, justifyContent: "center", gap: 10, paddingHorizontal: 28 },
-  profileCard: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 14,
-    padding: 16,
-    borderRadius: 20,
-    borderWidth: 1,
-    borderColor: colors.duongKe,
-    backgroundColor: colors.trangNga,
-  },
-  shieldBox: {
-    width: 48,
-    height: 48,
-    borderRadius: 14,
-    backgroundColor: colors.xanhDongCo,
-    alignItems: "center",
-    justifyContent: "center",
-  },
+  columns: { flexDirection: "row", gap: 24 },
+  left: { flex: 1.2, gap: 16 },
+  hero: { minHeight: 260, justifyContent: "center", gap: 14, paddingHorizontal: 28 },
 });

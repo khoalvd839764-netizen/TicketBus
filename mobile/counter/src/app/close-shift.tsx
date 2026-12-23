@@ -1,26 +1,36 @@
-import React, { useState } from "react";
-import { StyleSheet, View } from "react-native";
-import { Redirect, useRouter } from "expo-router";
+import React, { useCallback, useState } from "react";
+import { ScrollView, StyleSheet, View } from "react-native";
+import { Redirect, useFocusEffect, useRouter } from "expo-router";
 import type { CounterCloseShiftResponse } from "@ticketbus/api-client";
 import { colors } from "@ticketbus/tokens";
 import { Alert, Button, GlassPanel, Txt } from "@ticketbus/ui-mobile";
 import { CounterShell } from "../features/common/CounterShell";
+import { Row } from "../features/common/parts";
 import { useCounterApi } from "../lib/counterApi";
-import { formatCounterError, formatDateTimeVn, formatVnd } from "../lib/counterLogic";
+import { formatCounterError, formatDateTimeVn, formatTimeVn, formatVnd } from "../lib/counterLogic";
 
-/** U4: Kết ca — phiếu bàn giao KHÔNG in số tiền phải nộp và KHÔNG có số vé lẻ. */
+/** U4: kết ca. Phiếu bàn giao không có số tiền phải nộp và số vé lẻ. */
 export default function CloseShiftScreen() {
   const router = useRouter();
-  const { api, online, shift, setShift, signOut } = useCounterApi();
+  const { api, online, shift, setShift, refreshShift, signOut, device } = useCounterApi();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [receipt, setReceipt] = useState<CounterCloseShiftResponse | null>(null);
 
-  if (!shift && !receipt) {
-    return <Redirect href="/open-shift" />;
-  }
+  useFocusEffect(
+    useCallback(() => {
+      void refreshShift();
+    }, [refreshShift]),
+  );
 
-  const handleClose = async () => {
+  if (!shift && !receipt) return <Redirect href="/open-shift" />;
+
+  const logout = async () => {
+    if (await signOut()) router.replace("/");
+    else setError("Còn giao dịch chưa rõ kết quả, chưa đăng xuất được.");
+  };
+
+  const close = async () => {
     if (!shift || busy || !online) return;
     setBusy(true);
     setError(null);
@@ -41,17 +51,13 @@ export default function CloseShiftScreen() {
         title="Đã kết ca"
         subtitle={`Phiếu bàn giao ${receipt.slip_code}`}
         footer={
-          <Button
-            label="Đăng xuất"
-            onPress={async () => {
-              await signOut();
-              router.replace("/");
-            }}
-          />
+          <View style={{ flex: 1 }}>
+            <Button label="Đăng xuất" onPress={() => void logout()} />
+          </View>
         }
       >
         <GlassPanel style={styles.hero}>
-          <Txt weight="bold" size={28} color={colors.vangDong}>
+          <Txt weight="number" size={32} color={colors.vangDong}>
             Phiếu {receipt.slip_code}
           </Txt>
           <Txt size={15} color={colors.trangNga}>
@@ -66,51 +72,46 @@ export default function CloseShiftScreen() {
     );
   }
 
+  const b = shift?.breakdown;
   return (
     <CounterShell
       title="Kết ca"
-      subtitle={`Mã phiếu ${shift?.slip_code ?? ""} · Mở lúc ${formatDateTimeVn(shift?.opened_at)}`}
+      subtitle={`${shift?.counter_location ?? device?.name ?? "Quầy"}, mở lúc ${formatTimeVn(shift?.opened_at)}`}
       footer={
         <>
           <View style={{ flex: 1 }}>
-            <Button
-              variant="outline"
-              label="Đăng xuất"
-              disabled={busy}
-              onPress={async () => {
-                await signOut();
-                router.replace("/");
-              }}
-            />
+            <Button variant="outline" label="Đăng xuất" disabled={busy} onPress={() => void logout()} />
           </View>
-          <View style={{ flex: 1.6 }}>
-            <Button
-              label="Kết ca và in phiếu"
-              loading={busy}
-              disabled={!online || busy}
-              onPress={() => void handleClose()}
-            />
+          <View style={{ flex: 3 }}>
+            <Button label="Kết ca và in phiếu" loading={busy} disabled={!online || busy} onPress={() => void close()} />
           </View>
         </>
       }
     >
-      {error ? <Alert tone="chan" title="Không kết được ca" message={error} /> : null}
-      <GlassPanel style={styles.hero}>
-        <Txt size={14} color={colors.trangNga} style={{ opacity: 0.85 }}>
-          Tiền mặt trong ca hiện tại
-        </Txt>
-        <Txt weight="number" size={44} color={colors.vangDong}>
-          {formatVnd(shift?.cash_collected ?? 0)}
-        </Txt>
-        <Txt size={14} color={colors.trangNga} style={{ opacity: 0.8 }}>
-          Tiền đầu ca: {formatVnd(shift?.opening_cash ?? 0)}
-        </Txt>
-      </GlassPanel>
-      <Alert title="Phiếu bàn giao sau khi kết ca không in số tiền phải nộp và số vé lẻ." />
+      <ScrollView contentContainerStyle={{ gap: 12, paddingBottom: 16 }}>
+        {error ? <Alert tone="chan" title="Không thực hiện được" message={error} /> : null}
+        <GlassPanel drum style={styles.hero}>
+          <Txt size={14} color={colors.trangNga}>
+            Tiền mặt phải bàn giao
+          </Txt>
+          <Txt weight="number" size={48} color={colors.vangDong}>
+            {formatVnd(shift?.cash_collected ?? 0)}
+          </Txt>
+        </GlassPanel>
+        <Row label="Tiền đầu ca" value={formatVnd(shift?.opening_cash ?? 0)} />
+        {b ? (
+          <>
+            <Row label="Khách nạp tiền" value={formatVnd(b.cash_topup)} />
+            <Row label="Cọc thẻ thu" value={formatVnd(b.card_deposit)} />
+            <Row label="Cọc và số dư trả khách" value={formatVnd(b.refunds)} />
+            <Row label={`Nhận bàn giao, ${b.handover_count} ca`} value={formatVnd(b.handover_received)} />
+          </>
+        ) : null}
+      </ScrollView>
     </CounterShell>
   );
 }
 
 const styles = StyleSheet.create({
-  hero: { padding: 28, gap: 10 },
+  hero: { padding: 24, gap: 6 },
 });

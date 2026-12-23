@@ -8,6 +8,7 @@ import { ScrollView, StyleSheet } from "react-native";
 import { colors } from "@ticketbus/tokens";
 import { Button, Txt, useTicketBusFonts } from "@ticketbus/ui-mobile";
 import { goRoot } from "../features/common/ui";
+import { DEVICE_KIND_KEY } from "../features/exit-reader/keys";
 import { PosApiProvider, usePosApi } from "../lib/api";
 
 SplashScreen.preventAutoHideAsync();
@@ -18,18 +19,21 @@ function SessionGate() {
   const { hydrated, session } = usePosApi();
   const router = useRouter();
   const path = usePathname();
-  const [deviceKind, setDeviceKind] = useState<string | null>(null);
+  /** undefined: chưa đọc xong. */
+  const [deviceKind, setDeviceKind] = useState<string | null | undefined>(undefined);
 
   useEffect(() => {
-    void SecureStore.getItemAsync("tb_pos_device_kind_v1").then((v) => setDeviceKind(v));
+    void SecureStore.getItemAsync(DEVICE_KIND_KEY).then((v) => setDeviceKind(v));
   }, [path]);
 
   useEffect(() => {
-    if (!hydrated) return;
+    if (!hydrated || deviceKind === undefined) return;
     if (deviceKind === "EXIT_READER") {
       if (path !== "/exit-reader") router.replace("/exit-reader");
       return;
     }
+    // Đang đăng nhập soát vé thì không vào được màn đầu đọc
+    if (session && path === "/exit-reader") goRoot(router, "/");
     if (!session && path !== "/" && path !== "/device" && path !== "/exit-reader") goRoot(router, "/");
   }, [hydrated, session, path, router, deviceKind]);
   return null;

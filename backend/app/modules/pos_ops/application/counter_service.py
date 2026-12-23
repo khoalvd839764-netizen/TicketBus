@@ -36,6 +36,7 @@ from app.modules.pos_ops.domain.counter_models import (
     CounterConcessionRequest,
     CounterElderlyVerifyRequest,
     CounterIssueCardRequest,
+    CounterIssueQuoteRequest,
     CounterLoginRequest,
     CounterLookupRequest,
     CounterOpenShiftRequest,
@@ -87,6 +88,16 @@ LOOKUP_OTP_PURPOSES: dict[str, tuple[str, ...]] = {
     "CONCESSION": ("LOOKUP",),
     "COMPLAINT": ("LOOKUP",),
 }
+
+
+# Không gian tên để suy ra mã dòng nhật ký từ Idempotency-Key: tra theo khóa chính, không cần thêm cột
+_IDEMPOTENCY_NS = uuid.UUID("5d8e3b1a-6c2f-4f0e-9a57-0b6f3c1d2e94")
+_IDEMPOTENCY_ACTION = "COUNTER_IDEMPOTENCY"
+
+
+def _fingerprint(payload: dict[str, Any]) -> str:
+    raw = json.dumps(payload, sort_keys=True, default=str, ensure_ascii=False)
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
 
 class CounterService:
@@ -178,6 +189,58 @@ class CounterService:
                 detail="Vui lòng mở ca quầy trên máy này trước khi thao tác.",
             )
         return dict(shift)
+
+    # ---------- Idempotency: lưu kết quả lần đầu để gửi lại trả đúng như vậy ----------
+    def _replay(self, scope: DataScope, key: str, operation: str, payload: dict[str, Any]) -> dict[str, Any] | None:
+        """Gọi hai lần: trước khi đòi ca đang mở, và sau khi đã khóa ca quầy (FOR UPDATE) để hai lần gửi
+        cùng lúc không cùng ghi. Vì vậy SHIFT_NOT_OPEN nghĩa là chắc chắn chưa ghi.
+
+        Khóa đã dùng cho người, thao tác hoặc nội dung khác thì 409, không trả kết quả của thao tác khác.
+        """
+        row = (
+            self.db.execute(
+                text("SELECT actor_id, after FROM audit_logs WHERE id = :id AND action = :act"),
+                {"id": uuid.uuid5(_IDEMPOTENCY_NS, key), "act": _IDEMPOTENCY_ACTION},
+            )
+            .mappings()
+            .first()
+        )
+        if not row:
+            return None
+        saved = row["after"]
+        if (
+            row["actor_id"] != scope.user_id
+            or saved["operation"] != operation
+            or saved["fingerprint"] != _fingerprint(payload)
+        ):
+            raise ProblemException(
+                status=409,
+                code="IDEMPOTENCY_KEY_REUSED",
+                title="Mã chống trùng đã dùng",
+                detail="Mã chống trùng này đã dùng cho một thao tác hoặc nội dung khác.",
+            )
+        return {**saved["result"], "idempotent": True}
+
+    def _remember(
+        self, scope: DataScope, key: str, operation: str, payload: dict[str, Any], result: dict[str, Any]
+    ) -> dict[str, Any]:
+        self.db.execute(
+            text(
+                """
+                INSERT INTO audit_logs (id, actor_id, action, entity, after)
+                VALUES (:id, :actor, :act, 'counter_operation', CAST(:after AS jsonb))
+                """
+            ),
+            {
+                "id": uuid.uuid5(_IDEMPOTENCY_NS, key),
+                "actor": scope.user_id,
+                "act": _IDEMPOTENCY_ACTION,
+                "after": json.dumps(
+                    {"operation": operation, "fingerprint": _fingerprint(payload), "result": result}, default=str
+                ),
+            },
+        )
+        return result
 
     def _require_idempotency_key(self, key: str | None) -> str:
         clean = (key or "").strip()
@@ -407,6 +470,9 @@ class CounterService:
             session_id=sid,
             client="counter",
         )
+        company_name = self.db.execute(
+            text("SELECT name FROM transport_companies WHERE id = :cid"), {"cid": user["company_id"]}
+        ).scalar_one()
         return {
             "access_token": access_token,
             "refresh_token": refresh_token,
@@ -423,6 +489,7 @@ class CounterService:
                 "kind": dev["kind"],
                 "status": dev["status"],
                 "certificate": certificate,
+                "company_name": company_name,
             },
             "device_status": "ACTIVE",
             "hmac_key": hmac_key,
@@ -436,10 +503,12 @@ class CounterService:
             self.db.execute(
                 text(
                     """
-                    SELECT id, slip_code, status, opened_at, opening_cash, cash_collected, device_id
-                    FROM shifts
-                    WHERE user_id = :uid AND device_id = :did AND role = 'CASHIER' AND status = 'OPEN'
-                    ORDER BY opened_at DESC LIMIT 1
+                    SELECT s.id, s.slip_code, s.status, s.opened_at, s.opening_cash, s.cash_collected,
+                           s.device_id, a.counter_location
+                    FROM shifts s
+                    LEFT JOIN shift_assignments a ON a.id = s.shift_assignment_id
+                    WHERE s.user_id = :uid AND s.device_id = :did AND s.role = 'CASHIER' AND s.status = 'OPEN'
+                    ORDER BY s.opened_at DESC LIMIT 1
                     """
                 ),
                 {"uid": scope.user_id, "did": scope.device_id},
@@ -448,7 +517,7 @@ class CounterService:
             .first()
         )
         if not shift:
-            return {"shift": None}
+            return {"shift": None, "assignment": self._today_assignment(scope)}
         return {
             "shift": {
                 "id": str(shift["id"]),
@@ -458,7 +527,72 @@ class CounterService:
                 "opening_cash": int(shift["opening_cash"] or 0),
                 "cash_collected": int(shift["cash_collected"] or 0),
                 "device_id": str(shift["device_id"]),
-            }
+                "counter_location": shift["counter_location"],
+                "breakdown": self._shift_breakdown(shift["id"]),
+            },
+            "assignment": None,
+        }
+
+    def _today_assignment(self, scope: DataScope) -> dict[str, Any] | None:
+        row = (
+            self.db.execute(
+                text(
+                    """
+                    SELECT start_at, end_at, counter_location FROM shift_assignments
+                    WHERE user_id = :uid AND role = 'CASHIER' AND work_date = :d
+                      AND status IN ('PUBLISHED', 'DRAFT')
+                    ORDER BY start_at ASC LIMIT 1
+                    """
+                ),
+                {"uid": scope.user_id, "d": self._today_vn()},
+            )
+            .mappings()
+            .first()
+        )
+        if not row:
+            return None
+        return {
+            "start_at": row["start_at"].isoformat(),
+            "end_at": row["end_at"].isoformat(),
+            "counter_location": row["counter_location"],
+        }
+
+    def _shift_breakdown(self, shift_id: uuid.UUID) -> dict[str, int]:
+        """Thu chi trong ca của chính mình (màn kết ca U4); app không tự cộng."""
+        tx = (
+            self.db.execute(
+                text(
+                    """
+                    SELECT COALESCE(SUM(amount) FILTER (WHERE type = 'CASH_TOPUP'), 0) AS cash_topup,
+                           COALESCE(SUM(amount) FILTER (WHERE type = 'CARD_DEPOSIT'), 0) AS card_deposit,
+                           COALESCE(SUM(amount) FILTER (WHERE type IN ('DEPOSIT_REFUND', 'CARD_RETURN_REFUND')), 0) AS refunds
+                    FROM wallet_transactions WHERE shift_id = :sid
+                    """
+                ),
+                {"sid": shift_id},
+            )
+            .mappings()
+            .one()
+        )
+        received = (
+            self.db.execute(
+                text(
+                    """
+                    SELECT COALESCE(SUM(cash_received), 0) AS total, COUNT(*) AS n
+                    FROM shifts WHERE received_in_shift_id = :sid
+                    """
+                ),
+                {"sid": shift_id},
+            )
+            .mappings()
+            .one()
+        )
+        return {
+            "cash_topup": int(tx["cash_topup"]),
+            "card_deposit": int(tx["card_deposit"]),
+            "refunds": int(tx["refunds"]),
+            "handover_received": int(received["total"]),
+            "handover_count": int(received["n"]),
         }
 
     def open_shift(self, scope: DataScope, body: CounterOpenShiftRequest) -> dict[str, Any]:
@@ -620,8 +754,21 @@ class CounterService:
             ]
         }
 
-    def receive_cash(self, scope: DataScope, shift_id: uuid.UUID, body: CounterReceiveCashRequest) -> dict[str, Any]:
+    def receive_cash(
+        self,
+        scope: DataScope,
+        shift_id: uuid.UUID,
+        body: CounterReceiveCashRequest,
+        idempotency_key: str | None = None,
+    ) -> dict[str, Any]:
+        idem = self._require_idempotency_key(idempotency_key) if idempotency_key is not None else None
+        payload = {**body.model_dump(), "shift_id": shift_id}
+        # Hỏi lại kết quả thì không cần ca còn mở (ca có thể vừa bị đóng cưỡng bức)
+        if idem and (replayed := self._replay(scope, idem, "RECEIVE_CASH", payload)):
+            return replayed
         counter_shift = self._require_open_counter_shift(scope, for_update=True)
+        if idem and (replayed := self._replay(scope, idem, "RECEIVE_CASH", payload)):
+            return replayed
         target = (
             self.db.execute(
                 text(
@@ -677,6 +824,7 @@ class CounterService:
                 UPDATE shifts
                 SET cash_received = :recv,
                     received_by = :by,
+                    received_at = now(),
                     received_in_shift_id = :in_shift,
                     status = :st
                 WHERE id = :id
@@ -713,7 +861,7 @@ class CounterService:
             },
             reason=(body.note or "").strip() or None,
         )
-        return {
+        result = {
             "id": str(shift_id),
             "slip_code": target["slip_code"],
             "status": new_status,
@@ -724,6 +872,7 @@ class CounterService:
             "chain_flag_open": chain_open,
             "counter_shift_cash": new_counter_cash,
         }
+        return self._remember(scope, idem, "RECEIVE_CASH", payload, result) if idem else result
 
     # ---------- OTP (dùng chung IdentityService._create_otp, lưu số lần sai khi lỗi) ----------
     def request_otp(self, scope: DataScope, body: CounterOtpRequest) -> dict[str, Any]:
@@ -1029,6 +1178,7 @@ class CounterService:
         if not uid:
             raise not_found("Khách hàng")
         self._forbid_self(scope, uid)
+        full_view = self._topup_full_view(uid, body.card_uid, body.otp_challenge_id)
         wallet = self._ensure_wallet(uid)
         balance = self._wallet_balance(wallet["id"])
         debt = int(wallet["debt_balance"])
@@ -1039,13 +1189,25 @@ class CounterService:
                 """
                 SELECT GREATEST(
                     COALESCE((SELECT MAX(fare) FROM fare_stop_bands WHERE valid_from <= :d AND (valid_to IS NULL OR valid_to >= :d)), 0),
-                    COALESCE((SELECT MAX(fare) FROM fare_group_prices WHERE valid_from <= :d AND (valid_to IS NULL OR valid_to >= :d)), 0)
+                    COALESCE((SELECT MAX(base_fare) FROM fare_group_prices WHERE valid_from <= :d AND (valid_to IS NULL OR valid_to >= :d)), 0)
                 )
                 """
             ),
             {"d": self._today_vn()},
         ).scalar_one()
         min_required = int(max_band) if int(max_band) > 0 else min_topup
+        common = {
+            "user_id": str(uid),
+            "min_topup": min_topup,
+            "min_boarding_balance": min_required,
+        }
+        if not full_view:
+            # Chỉ biết số điện thoại: gợi ý không phụ thuộc số dư, nợ (kẻo suy ra được)
+            return {
+                **common,
+                "limited_view": True,
+                "suggested_amounts": sorted({max(min_topup, min_required), 50_000, 100_000, 200_000}),
+            }
         base_suggest = max(min_topup, min_required + debt - max(0, balance))
         quick = sorted({
             max(min_topup, min_required),
@@ -1054,15 +1216,40 @@ class CounterService:
             100_000,
             200_000,
         })
+        preview: dict[str, int] = {}
+        if body.amount is not None:
+            repaid = min(debt, body.amount)
+            preview = {"preview_debt_repaid": repaid, "preview_balance_after": balance + body.amount - repaid}
         return {
-            "user_id": str(uid),
+            **common,
+            "limited_view": False,
             "balance": balance,
             "debt_balance": debt,
-            "min_topup": min_topup,
-            "min_boarding_balance": min_required,
             "low_balance_warning": balance < min_required or debt > 0,
             "suggested_amounts": quick,
+            **preview,
         }
+
+    def _topup_full_view(self, user_id: uuid.UUID, card_uid: str | None, otp_challenge_id: uuid.UUID | None) -> bool:
+        """Số dư, nợ chỉ lộ khi khách đã chứng minh: chạm thẻ của chính ví đó, hoặc OTP gửi tới số của ví."""
+        if card_uid:
+            owner = self.db.execute(
+                text("SELECT owner_user_id FROM physical_cards WHERE uid = :u AND status = 'ACTIVE'"),
+                {"u": card_uid.strip()},
+            ).scalar_one_or_none()
+            if owner == user_id:
+                return True
+        if otp_challenge_id:
+            phone = self.db.execute(text("SELECT phone FROM users WHERE id = :u"), {"u": user_id}).scalar_one_or_none()
+            if phone:
+                try:
+                    self._verify_otp_challenge(
+                        otp_challenge_id, phone=phone, purposes=("LOOKUP", "REPORT_LOST", "REPLACE_CARD", "CARD_ISSUE")
+                    )
+                    return True
+                except ProblemException:
+                    return False
+        return False
 
     def _apply_cash_topup_in_tx(
         self,
@@ -1128,29 +1315,13 @@ class CounterService:
         self, scope: DataScope, body: CounterCashTopupRequest, idempotency_key: str | None
     ) -> dict[str, Any]:
         idem = self._require_idempotency_key(idempotency_key)
+        payload = body.model_dump()
+        # Hỏi lại kết quả thì không cần ca còn mở (ca có thể vừa bị đóng cưỡng bức)
+        if replayed := self._replay(scope, idem, "TOPUP", payload):
+            return replayed
         shift = self._require_open_counter_shift(scope, for_update=True)
-        existing_tx = (
-            self.db.execute(
-                text("SELECT id, wallet_id, amount, shift_id FROM wallet_transactions WHERE idempotency_key = :k"),
-                {"k": f"counter:topup:{idem}"},
-            )
-            .mappings()
-            .first()
-        )
-        if existing_tx:
-            bal = self._wallet_balance(existing_tx["wallet_id"])
-            debt = self.db.execute(
-                text("SELECT debt_balance FROM wallets WHERE id = :id"),
-                {"id": existing_tx["wallet_id"]},
-            ).scalar_one()
-            return {
-                "idempotent": True,
-                "transaction_id": str(existing_tx["id"]),
-                "amount": int(existing_tx["amount"]),
-                "balance": bal,
-                "debt_balance": int(debt),
-                "shift_id": str(existing_tx["shift_id"]),
-            }
+        if replayed := self._replay(scope, idem, "TOPUP", payload):
+            return replayed
 
         uid = body.user_id
         if not uid and body.card_uid:
@@ -1180,48 +1351,52 @@ class CounterService:
             text("UPDATE shifts SET cash_collected = :c WHERE id = :id"),
             {"id": shift["id"], "c": new_shift_cash},
         )
-        bal = self._wallet_balance(wallet["id"])
-        return {
+        result: dict[str, Any] = {
             "idempotent": False,
             "transaction_id": str(tx_id),
             "amount": int(body.amount),
-            "debt_repaid": debt_repaid,
-            "balance": bal,
-            "debt_balance": debt,
             "shift_id": str(shift["id"]),
             "shift_cash": new_shift_cash,
+            "limited_view": not self._topup_full_view(uid, body.card_uid, body.otp_challenge_id),
         }
+        if not result["limited_view"]:
+            result.update(
+                debt_repaid=debt_repaid, balance=self._wallet_balance(wallet["id"]), debt_balance=debt
+            )
+        return self._remember(scope, idem, "TOPUP", payload, result)
 
     # ---------- Cards ----------
+    def issue_quote(self, scope: DataScope, body: CounterIssueQuoteRequest) -> dict[str, Any]:
+        """Số phải thu khi làm thẻ (W1, W2, W3): app không tự cộng. Chỉ đọc."""
+        self._require_open_counter_shift(scope)
+        min_topup = self._get_policy_int("MIN_TOPUP", 10_000)
+        if 0 < body.initial_topup < min_topup:
+            raise ProblemException(
+                status=422,
+                code="MINIMUM_AMOUNT",
+                title="Số tiền quá thấp",
+                detail=f"Số tiền nạp tối thiểu là {min_topup:,}đ.",
+            )
+        deposit = self._get_policy_int("CARD_DEPOSIT", 20_000)
+        return {
+            "deposit_amount": deposit,
+            "initial_topup": body.initial_topup,
+            "total_due": deposit + body.initial_topup,
+            "min_topup": min_topup,
+            "topup_options": sorted({max(min_topup, 20_000), max(min_topup, 50_000)}),
+        }
+
     def issue_card(
         self, scope: DataScope, body: CounterIssueCardRequest, idempotency_key: str | None
     ) -> dict[str, Any]:
         idem = self._require_idempotency_key(idempotency_key)
+        payload = body.model_dump()
+        # Hỏi lại kết quả thì không cần ca còn mở (ca có thể vừa bị đóng cưỡng bức)
+        if replayed := self._replay(scope, idem, "ISSUE", payload):
+            return replayed
         shift = self._require_open_counter_shift(scope, for_update=True)
-        existing_tx = (
-            self.db.execute(
-                text("SELECT wallet_id, amount FROM wallet_transactions WHERE idempotency_key = :k"),
-                {"k": f"counter:issue-dep:{idem}"},
-            )
-            .mappings()
-            .first()
-        )
-        if existing_tx:
-            c = (
-                self.db.execute(
-                    text("SELECT id, uid, status, deposit_amount FROM physical_cards WHERE uid = :u"),
-                    {"u": body.card_uid.strip()},
-                )
-                .mappings()
-                .first()
-            )
-            return {
-                "idempotent": True,
-                "card_id": str(c["id"]) if c else None,
-                "card_uid": body.card_uid.strip(),
-                "deposit_amount": int(existing_tx["amount"]),
-                "shift_id": str(shift["id"]),
-            }
+        if replayed := self._replay(scope, idem, "ISSUE", payload):
+            return replayed
 
         phone = _normalize_phone(body.phone)
         self._verify_otp_challenge(body.otp_challenge_id, phone=phone, purposes=("CARD_ISSUE",))
@@ -1261,8 +1436,14 @@ class CounterService:
         if body.managed_by_phone:
             mp = _normalize_phone(body.managed_by_phone)
             managed_by_id = self.db.execute(text("SELECT id FROM users WHERE phone = :p"), {"p": mp}).scalar_one_or_none()
-            if managed_by_id:
-                self._forbid_self(scope, uid, managed_by_id)
+            if not managed_by_id:
+                raise ProblemException(
+                    status=404,
+                    code="MANAGER_NOT_FOUND",
+                    title="Không thấy người quản lý hộ",
+                    detail="Số điện thoại người quản lý hộ chưa có tài khoản. Nhờ người đó đăng nhập App Hành khách trước.",
+                )
+            self._forbid_self(scope, uid, managed_by_id)
 
         self._consume_otp(body.otp_challenge_id, "CARD_ISSUE")
 
@@ -1330,18 +1511,20 @@ class CounterService:
             entity_id=card_id,
             after={"card_uid": body.card_uid.strip(), "deposit_amount": deposit, "initial_topup": body.initial_topup},
         )
-        return {
+        result = {
             "idempotent": False,
             "card_id": str(card_id),
             "card_uid": body.card_uid.strip(),
             "user_id": str(uid),
             "deposit_amount": deposit,
             "initial_topup": int(body.initial_topup),
+            "total_collected": cash_in,
             "balance": self._wallet_balance(wallet["id"]),
             "shift_id": str(shift["id"]),
             "shift_cash": new_shift_cash,
             "guide_slip": body.print_guide,
         }
+        return self._remember(scope, idem, "ISSUE", payload, result)
 
     def report_lost(self, scope: DataScope, card_id: uuid.UUID, body: CounterReportLostRequest) -> dict[str, Any]:
         self._require_open_counter_shift(scope)
@@ -1363,9 +1546,19 @@ class CounterService:
             raise not_found("Thẻ NFC")
         self._forbid_self(scope, card["owner_user_id"], card["managed_by_user_id"])
         self._verify_otp_challenge(body.otp_challenge_id, phone=card["phone"], purposes=("REPORT_LOST",))
+        # Gửi lại sau khi mất phản hồi: cùng mã OTP đã khóa đúng thẻ này thì trả lại kết quả
+        locked_by = self.db.execute(
+            text("SELECT consumed_ops -> 'REPORT_LOST' ->> 'card_id' FROM otp_challenges WHERE id = :cid"),
+            {"cid": body.otp_challenge_id},
+        ).scalar_one_or_none()
+        if locked_by == str(card_id) and card["status"] == "LOCKED":
+            locked_at = self.db.execute(
+                text("SELECT locked_at FROM physical_cards WHERE id = :id"), {"id": card_id}
+            ).scalar_one()
+            return {"card_id": str(card_id), "status": "LOCKED", "locked_at": locked_at.astimezone(timezone.utc).isoformat()}
         if card["status"] != "ACTIVE":
             raise ProblemException(status=409, code="CARD_NOT_ACTIVE", title="Thẻ không hoạt động", detail="Chỉ báo mất được thẻ đang ACTIVE.")
-        self._consume_otp(body.otp_challenge_id, "REPORT_LOST")
+        self._consume_otp(body.otp_challenge_id, "REPORT_LOST", card_id=str(card_id))
         now_utc = datetime.now(timezone.utc)
         self.db.execute(
             text("UPDATE physical_cards SET status = 'LOCKED', locked_at = :now WHERE id = :id"),
@@ -1395,15 +1588,13 @@ class CounterService:
         self, scope: DataScope, old_card_id: uuid.UUID, body: CounterReissueCardRequest, idempotency_key: str | None
     ) -> dict[str, Any]:
         idem = self._require_idempotency_key(idempotency_key)
+        payload = {**body.model_dump(), "old_card_id": old_card_id}
+        # Hỏi lại kết quả thì không cần ca còn mở (ca có thể vừa bị đóng cưỡng bức)
+        if replayed := self._replay(scope, idem, "REISSUE", payload):
+            return replayed
         shift = self._require_open_counter_shift(scope, for_update=True)
-        existing_tx = (
-            self.db.execute(
-                text("SELECT amount FROM wallet_transactions WHERE idempotency_key = :k"),
-                {"k": f"counter:reissue:{idem}"},
-            ).scalar_one_or_none()
-        )
-        if existing_tx is not None:
-            return {"idempotent": True, "old_card_id": str(old_card_id), "new_card_uid": body.new_card_uid.strip(), "deposit_amount": int(existing_tx)}
+        if replayed := self._replay(scope, idem, "REISSUE", payload):
+            return replayed
 
         old = (
             self.db.execute(
@@ -1493,29 +1684,31 @@ class CounterService:
             before={"old_card_id": str(old_card_id), "old_status": "LOCKED"},
             after={"new_card_id": str(new_id), "new_card_uid": body.new_card_uid.strip(), "deposit_amount": deposit},
         )
-        return {
+        result = {
             "idempotent": False,
             "old_card_id": str(old_card_id),
             "new_card_id": str(new_id),
             "new_card_uid": body.new_card_uid.strip(),
             "deposit_amount": deposit,
             "balance": self._wallet_balance(wallet["id"]),
+            "shift_id": str(shift["id"]),
             "shift_cash": new_shift_cash,
             "guide_slip": body.print_guide,
         }
+        return self._remember(scope, idem, "REISSUE", payload, result)
 
     def replace_faulty_card(
         self, scope: DataScope, old_card_id: uuid.UUID, body: CounterReplaceCardRequest, idempotency_key: str | None
     ) -> dict[str, Any]:
         """Đổi thẻ lỗi không do khách: KHÔNG ghi bút toán tiền, chuyển cọc, blacklist REPLACED, ghi audit log."""
         idem = self._require_idempotency_key(idempotency_key)
+        payload = {**body.model_dump(), "old_card_id": old_card_id}
+        # Hỏi lại kết quả thì không cần ca còn mở (ca có thể vừa bị đóng cưỡng bức)
+        if replayed := self._replay(scope, idem, "REPLACE", payload):
+            return replayed
         self._require_open_counter_shift(scope, for_update=True)
-        done = self.db.execute(
-            text("SELECT consumed_ops -> 'REPLACE_CARD' FROM otp_challenges WHERE id = :cid"),
-            {"cid": body.otp_challenge_id},
-        ).scalar_one_or_none()
-        if done and done.get("key") == idem and done["result"]["old_card_id"] == str(old_card_id):
-            return {**done["result"], "idempotent": True}
+        if replayed := self._replay(scope, idem, "REPLACE", payload):
+            return replayed
         reason = body.reason.strip()
         if not reason:
             raise ProblemException(status=400, code="REASON_REQUIRED", title="Thiếu ghi chú", detail="Bắt buộc ghi rõ lý do lỗi thẻ.")
@@ -1589,8 +1782,8 @@ class CounterService:
             "ledger_entries": 0,
             "guide_slip": body.print_guide,
         }
-        self._consume_otp(body.otp_challenge_id, "REPLACE_CARD", key=idem, result=result)
-        return result
+        self._consume_otp(body.otp_challenge_id, "REPLACE_CARD")
+        return self._remember(scope, idem, "REPLACE", payload, result)
 
     def _compute_card_return_quote(
         self,
@@ -1675,18 +1868,13 @@ class CounterService:
     ) -> dict[str, Any]:
         """Trả thẻ: khóa dòng ca FOR UPDATE, không bao giờ để cash_collected âm."""
         idem = self._require_idempotency_key(idempotency_key)
+        payload = {**body.model_dump(), "card_id": card_id}
+        # Hỏi lại kết quả thì không cần ca còn mở (ca có thể vừa bị đóng cưỡng bức)
+        if replayed := self._replay(scope, idem, "RETURN", payload):
+            return replayed
         shift = self._require_open_counter_shift(scope, for_update=True)
-        existing_dep = self.db.execute(
-            text("SELECT amount FROM wallet_transactions WHERE idempotency_key = :k"),
-            {"k": f"counter:ret-dep:{idem}"},
-        ).scalar_one_or_none()
-        existing_bal = self.db.execute(
-            text("SELECT amount FROM wallet_transactions WHERE idempotency_key = :k"),
-            {"k": f"counter:ret-bal:{idem}"},
-        ).scalar_one_or_none()
-        if existing_dep is not None or existing_bal is not None:
-            paid = abs(int(existing_dep or 0)) + abs(int(existing_bal or 0))
-            return {"idempotent": True, "card_id": str(card_id), "total_paid_out": paid, "shift_id": str(shift["id"])}
+        if replayed := self._replay(scope, idem, "RETURN", payload):
+            return replayed
 
         if not body.customer_consent:
             raise ProblemException(
@@ -1818,7 +2006,7 @@ class CounterService:
             },
             reason=(body.reason or "").strip() or None,
         )
-        return {
+        result = {
             "idempotent": False,
             "card_id": str(card_id),
             "status": "RETURNED",
@@ -1827,8 +2015,10 @@ class CounterService:
             "total_paid_out": payout,
             "kept_in_wallet": kept_in_wallet,
             "refund_limit": limit,
+            "shift_id": str(shift["id"]),
             "shift_cash": new_shift_cash,
         }
+        return self._remember(scope, idem, "RETURN", payload, result)
 
     # ---------- Concessions, Elderly CCCD, Complaints (dùng lại logic BE13 & BE08) ----------
     def submit_concession(self, scope: DataScope, body: CounterConcessionRequest) -> dict[str, Any]:
@@ -1883,6 +2073,15 @@ class CounterService:
                 title="CCCD đã được dùng",
                 detail="Số CCCD này đã được gắn cho một tài khoản khác.",
             )
+        result = {
+            "user_id": str(body.user_id),
+            "concession_type": "ELDERLY",
+            "age": age,
+            "birth_year": dob.year,
+            "preview": body.preview,
+        }
+        if body.preview:  # X2: cho thu ngân xem tuổi trước khi gắn, không ghi gì
+            return result
         self.db.execute(
             text(
                 """
@@ -1901,7 +2100,7 @@ class CounterService:
             entity_id=body.user_id,
             after={"concession_type": "ELDERLY", "age": age},
         )
-        return {"user_id": str(body.user_id), "concession_type": "ELDERLY", "age": age}
+        return result
 
     def create_complaint(self, scope: DataScope, body: CounterComplaintRequest) -> dict[str, Any]:
         self._require_open_counter_shift(scope)

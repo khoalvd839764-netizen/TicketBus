@@ -1,17 +1,5 @@
 import { ApiError, type CounterLookupReason, uuid7 } from "@ticketbus/api-client";
-
-function randomBytes(n: number): Uint8Array {
-  const out = new Uint8Array(n);
-  const cryptoObj = globalThis.crypto;
-  if (cryptoObj && typeof cryptoObj.getRandomValues === "function") {
-    cryptoObj.getRandomValues(out);
-    return out;
-  }
-  for (let i = 0; i < n; i += 1) {
-    out[i] = Math.floor(Math.random() * 256);
-  }
-  return out;
-}
+import { randomBytes } from "./random";
 
 export const LOOKUP_REASON_LABELS: Record<CounterLookupReason, string> = {
   TOPUP: "Nạp tiền",
@@ -81,6 +69,7 @@ export const COUNTER_ERROR_MESSAGES: Record<string, string> = {
   SCAN_NOT_FOUND: "Không tìm thấy lượt đi hợp lệ của khách.",
   COMPLAINT_WINDOW_EXPIRED: "Chỉ khiếu nại được lượt đi trong vòng 30 ngày.",
   COMPLAINT_ALREADY_OPEN: "Lượt đi đã có khiếu nại đang chờ xử lý.",
+  IDEMPOTENCY_KEY_REUSED: "Mã chống trùng đã dùng cho thao tác khác.",
   NOT_FOUND: "Không tìm thấy dữ liệu yêu cầu.",
   FORBIDDEN: "Bạn không có quyền thực hiện thao tác này.",
   VALIDATION_ERROR: "Thông tin chưa hợp lệ. Vui lòng kiểm tra lại.",
@@ -187,4 +176,42 @@ export function appendKeypad(current: string, key: string, maxLen = 12): string 
 export function parseVndInput(raw: string): number {
   const digits = raw.replace(/\D/g, "");
   return digits ? Number(digits) : 0;
+}
+
+export function errorCode(err: unknown): string | null {
+  return err instanceof ApiError ? (err.problem.code ?? null) : null;
+}
+
+/** Mã OTP đã tra cứu không còn dùng được: phải gửi mã mới. */
+export function isOtpDead(err: unknown): boolean {
+  return ["OTP_USED", "OTP_EXPIRED", "OTP_REQUIRED"].includes(errorCode(err) ?? "");
+}
+
+export function isUuid(value: string): boolean {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value.trim());
+}
+
+/**
+ * Hai năm học server nhận (năm học tính từ 1/10, giờ Việt Nam): năm hiện tại và năm kế.
+ * Từ tháng 8 khách thường nộp cho năm mới nên để năm kế lên trước.
+ */
+export function schoolYearOptions(now: Date = new Date()): string[] {
+  const vn = new Date(now.getTime() + 7 * 3600_000);
+  const month = vn.getUTCMonth() + 1;
+  const current = month >= 10 ? vn.getUTCFullYear() : vn.getUTCFullYear() - 1;
+  const years = [current, current + 1].map((y) => `${y}-${y + 1}`);
+  return month === 8 || month === 9 ? years.reverse() : years;
+}
+
+export function concessionLabel(type: string | null | undefined, until: string | null | undefined): string {
+  if (type === "STUDENT") {
+    const d = until ? /^(\d{4})-(\d{2})-(\d{2})/.exec(until) : null;
+    return d ? `HSSV đến ${Number(d[3])}/${Number(d[2])}` : "HSSV";
+  }
+  return type === "ELDERLY" ? "Cao tuổi" : "Không";
+}
+
+/** 8 ký tự ghép máy, chia đôi cho dễ đọc (U7). */
+export function formatPairingCode(code: string): string {
+  return code.length === 6 ? `${code.slice(0, 3)} ${code.slice(3)}` : code;
 }

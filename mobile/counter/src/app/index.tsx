@@ -72,6 +72,7 @@ export default function CounterLoginScreen() {
           kind: "COMPANY_MISMATCH",
           deviceCompanyName: err.problem.device_company_name as string | undefined,
           userCompanyName: err.problem.user_company_name as string | undefined,
+          username: username.trim(),
         });
         router.replace("/device");
       } else {
@@ -93,7 +94,7 @@ export default function CounterLoginScreen() {
           Đăng nhập
         </Txt>
         <Txt size={15} color={colors.chuPhu}>
-          Dành cho thu ngân hoặc IT chuẩn bị máy quầy
+          {device?.company_name ? `Dành cho thu ngân của ${device.company_name}` : "Dành cho thu ngân hoặc IT chuẩn bị máy quầy"}
         </Txt>
       </View>
 

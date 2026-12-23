@@ -1,7 +1,15 @@
-import type { StaffAppAbsenceItem, StaffPayrollResponse, StaffShiftItem, StaffTicketItem, StaffTripItem } from "../../types/dot10";
+import type {
+  StaffAbsencePreview,
+  StaffAppAbsenceItem,
+  StaffMe,
+  StaffPayrollResponse,
+  StaffScheduleItem,
+  StaffTicketItem,
+  StaffTripsResponse,
+} from "../../types/dot10";
 import { created, fail, notFound, type Endpoint } from "../core";
 
-const mockShifts: StaffShiftItem[] = [
+const mockShifts: StaffScheduleItem[] = [
   {
     id: "st-shift-1",
     work_date: "2026-12-23",
@@ -14,13 +22,42 @@ const mockShifts: StaffShiftItem[] = [
     start_at: "2026-12-23T05:30:00+07:00",
     end_at: "2026-12-23T13:30:00+07:00",
     status: "PUBLISHED",
+    pos_holder: true,
+    pos_holder_name: null,
+    companions: [{ full_name: "Trần Văn Tài", duty: "DRIVER" }],
+    planned_trips_count: 6,
+    counter_device_name: null,
+    handover_from: null,
+    handover_to: null,
+    is_new: false,
   },
 ];
+
+/** Ca đang làm của lịch mẫu trong khoảng ngày (bỏ các trường riêng của lịch tuần). */
+function mockAffected(from: string, to: string) {
+  return mockShifts.filter((s) => s.work_date >= from && s.work_date <= to);
+}
 
 const mockAbsences: StaffAppAbsenceItem[] = [];
 const mockTickets: StaffTicketItem[] = [];
 
 export const dot10Endpoints: Endpoint[] = [
+  {
+    method: "GET",
+    pattern: "/api/v1/staff/me",
+    roles: ["CREW", "CASHIER"],
+    handle: (): StaffMe => ({
+      user_id: "st-user-1",
+      username: "tiepvien01",
+      full_name: "Nguyễn Văn Mẫu",
+      phone_masked: "*******001",
+      company_id: "st-company-1",
+      company_name: "Đơn vị vận tải mẫu",
+      roles: ["CREW"],
+      open_shift: false,
+      last_device: { id: "st-device-1", name: "POS-MAU", kind: "POS", used_at: new Date().toISOString() },
+    }),
+  },
   {
     method: "GET",
     pattern: "/api/v1/staff/shifts",
@@ -31,9 +68,11 @@ export const dot10Endpoints: Endpoint[] = [
     method: "GET",
     pattern: "/api/v1/staff/trips",
     roles: ["CREW", "CASHIER"],
-    handle: ({ query }): { month: string; items: StaffTripItem[] } => ({
+    handle: ({ query }): StaffTripsResponse => ({
       month: query.get("month") ?? "2026-12",
       items: [],
+      planned_not_run: [],
+      sync_pending_assignments: [],
     }),
   },
   {
@@ -55,6 +94,14 @@ export const dot10Endpoints: Endpoint[] = [
           trips_count: 6,
           hours: 8,
           amount: 330_000,
+          sync_pending: false,
+          planned_trips_count: 6,
+          route_ref: "150",
+          counter_location: null,
+          start_at: "2026-12-23T05:30:00+07:00",
+          end_at: "2026-12-23T13:30:00+07:00",
+          opened_at: "2026-12-23T05:30:00+07:00",
+          closed_at: "2026-12-23T13:30:00+07:00",
         },
       ],
     }),
@@ -64,6 +111,29 @@ export const dot10Endpoints: Endpoint[] = [
     pattern: "/api/v1/staff/absences",
     roles: ["CREW", "CASHIER"],
     handle: () => ({ items: mockAbsences }),
+  },
+  {
+    method: "GET",
+    pattern: "/api/v1/staff/absences/preview",
+    roles: ["CREW", "CASHIER"],
+    handle: ({ query }): StaffAbsencePreview => {
+      const from = query.get("from_date") ?? "";
+      const to = query.get("to_date") ?? "";
+      if (!from || !to || to < from) fail(422, "VALIDATION_ERROR", "Ngày kết thúc phải sau hoặc bằng ngày bắt đầu.");
+      const overlap = mockAbsences.some(
+        (a) => (a.status === "PENDING" || a.status === "APPROVED") && a.from_date <= to && a.to_date >= from,
+      );
+      return {
+        from_date: from,
+        to_date: to,
+        affected_shifts: mockAffected(from, to),
+        urgent: false,
+        notice_hours: 24,
+        hours_until_first_shift: null,
+        blocked_code: overlap ? "ABSENCE_OVERLAP" : null,
+        blocked_message: overlap ? "Đã có đơn xin nghỉ trùng ngày." : null,
+      };
+    },
   },
   {
     method: "POST",
@@ -81,6 +151,7 @@ export const dot10Endpoints: Endpoint[] = [
         reject_reason: null,
         created_at: new Date().toISOString(),
         reviewed_at: null,
+        affected_shifts: mockAffected(String(body.from_date ?? ""), String(body.to_date ?? "")),
       };
       mockAbsences.unshift(item);
       return created(item);
@@ -112,6 +183,9 @@ export const dot10Endpoints: Endpoint[] = [
       const t: StaffTicketItem = {
         id: `tk-mock-${Date.now()}`,
         kind: (body.kind as StaffTicketItem["kind"]) ?? "DEVICE",
+        device_id: body.device_id ? String(body.device_id) : null,
+        device_name: body.device_id ? "POS-MAU" : null,
+        handled_by_name: null,
         description: String(body.description ?? ""),
         during_shift: false,
         status: "OPEN",
@@ -121,6 +195,18 @@ export const dot10Endpoints: Endpoint[] = [
       };
       mockTickets.unshift(t);
       return created(t);
+    },
+  },
+  {
+    method: "POST",
+    pattern: "/api/v1/staff/support-tickets/{id}/notes",
+    roles: ["CREW", "CASHIER"],
+    handle: ({ params, body }) => {
+      const t = mockTickets.find((x) => x.id === params.id);
+      if (!t) notFound("Yêu cầu hỗ trợ");
+      if (t.status === "RESOLVED") fail(409, "INVALID_STATUS", "Yêu cầu đã xử lý xong.");
+      t.description = `${t.description}\n[Bổ sung] ${String(body.note ?? "")}`;
+      return t;
     },
   },
   {

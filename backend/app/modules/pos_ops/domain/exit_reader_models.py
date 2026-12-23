@@ -22,7 +22,8 @@ class ExitReaderTapRequest(BaseModel):
     method: Literal["QR", "NFC"] = "NFC"
     card_uid: str | None = Field(default=None, max_length=128)
     qr_token: str | None = Field(default=None, max_length=4096)
-    stop_seq: int = Field(..., ge=1, le=500)
+    # Rỗng khi đầu đọc không xác định được trạm: không được tự điền trạm đầu
+    stop_seq: int | None = Field(default=None, ge=1, le=500)
     scanned_at: datetime | None = None
     lat: float | None = Field(default=None, ge=-90, le=90)
     lng: float | None = Field(default=None, ge=-180, le=180)

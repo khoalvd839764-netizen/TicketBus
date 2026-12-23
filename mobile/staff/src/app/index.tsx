@@ -20,6 +20,7 @@ export default function StaffLoginScreen() {
 
   if (!hydrated) return null;
   if (session) {
+    if (unitConfirmed === null) return null;
     return <Redirect href={unitConfirmed ? "/schedule" : "/confirm-unit"} />;
   }
 
@@ -38,8 +39,8 @@ export default function StaffLoginScreen() {
         return;
       }
       setPassword("");
+      // Màn tự chuyển theo việc điện thoại này đã xác nhận đơn vị hay chưa
       await applyLogin(res, username.trim());
-      router.replace("/confirm-unit");
     } catch (err) {
       setError(formatStaffError(err));
     } finally {

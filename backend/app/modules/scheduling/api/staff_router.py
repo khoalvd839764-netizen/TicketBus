@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import date
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
@@ -11,12 +11,21 @@ from app.core.database import get_db
 from app.core.security import DataScope, require_roles
 from app.modules.scheduling.application.staff_service import StaffAppService
 from app.modules.scheduling.domain.staff_models import (
+    AddStaffTicketNoteRequest,
     CreateStaffAbsenceRequest,
     CreateStaffTicketRequest,
     ReopenStaffTicketRequest,
 )
 
 router = APIRouter(prefix="/api/v1/staff", tags=["staff_app"])
+
+
+@router.get("/me")
+def staff_me(
+    scope: DataScope = Depends(require_roles("CREW", "CASHIER")),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    return StaffAppService(db).get_me(scope)
 
 
 @router.get("/shifts")
@@ -54,6 +63,17 @@ def staff_list_absences(
     return StaffAppService(db).list_absences(scope)
 
 
+@router.get("/absences/preview")
+def staff_preview_absence(
+    from_date: date = Query(...),
+    to_date: date = Query(...),
+    kind: Literal["ANNUAL", "SICK", "PERSONAL"] = Query(default="ANNUAL"),
+    scope: DataScope = Depends(require_roles("CREW", "CASHIER")),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    return StaffAppService(db).preview_absence(scope, from_date, to_date, kind)
+
+
 @router.post("/absences", status_code=201)
 def staff_create_absence(
     body: CreateStaffAbsenceRequest,
@@ -87,6 +107,16 @@ def staff_create_support_ticket(
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     return StaffAppService(db).create_support_ticket(scope, body)
+
+
+@router.post("/support-tickets/{ticket_id}/notes")
+def staff_add_ticket_note(
+    ticket_id: uuid.UUID,
+    body: AddStaffTicketNoteRequest,
+    scope: DataScope = Depends(require_roles("CREW", "CASHIER")),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    return StaffAppService(db).add_ticket_note(scope, ticket_id, body)
 
 
 @router.post("/support-tickets/{ticket_id}/reopen")

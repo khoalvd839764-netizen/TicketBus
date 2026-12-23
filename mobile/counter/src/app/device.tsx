@@ -6,6 +6,7 @@ import { colors } from "@ticketbus/tokens";
 import { Alert, Button, Txt } from "@ticketbus/ui-mobile";
 import { CounterAuthShell } from "../features/common/CounterAuthShell";
 import { useCounterApi } from "../lib/counterApi";
+import { formatPairingCode } from "../lib/counterLogic";
 
 /** U6 (sai đơn vị), U7 (chờ duyệt kèm mã, tự hỏi lại), U8 (không được duyệt). */
 export default function CounterDeviceScreen() {
@@ -58,7 +59,8 @@ export default function CounterDeviceScreen() {
             {deviceState.deviceCompanyName ? `Máy này của ${deviceState.deviceCompanyName}` : "Sai đơn vị vận tải"}
           </Txt>
           <Txt size={15} color={colors.chuPhu}>
-            Tài khoản thuộc {deviceState.userCompanyName ?? "đơn vị khác"} nên không mở được quầy này.
+            Tài khoản {deviceState.username ?? "này"} thuộc {deviceState.userCompanyName ?? "đơn vị khác"} nên không mở
+            được quầy này.
           </Txt>
         </View>
         <Alert
@@ -94,11 +96,11 @@ export default function CounterDeviceScreen() {
             Nhờ IT đơn vị duyệt máy này
           </Txt>
           <Txt size={15} color={colors.chuPhu}>
-            Được duyệt thì app tự vào ca, không phải bấm gì.
+            {deviceState.username}, máy quầy. Được duyệt thì app tự vào ca, không phải bấm gì.
           </Txt>
         </View>
         <Txt weight="number" size={48} color={colors.muc}>
-          {deviceState.pairingCode || "------"}
+          {formatPairingCode(deviceState.pairingCode) || "------"}
         </Txt>
         <Alert title="IT đối chiếu mã này với máy thật trước khi duyệt." />
         <Button label="Đăng xuất" onPress={backToLogin} />

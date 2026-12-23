@@ -2,17 +2,32 @@ import type {
   CounterCardReturnPreviewResponse,
   CounterCardReturnResponse,
   CounterCustomerLookupResponse,
+  CounterIssueQuoteResponse,
   CounterPendingHandoverItem,
   CounterReceiveCashResponse,
   CounterShiftInfo,
   CounterTopupSuggestionsResponse,
-  ExitReaderScheduleItem,
+  ExitReaderScheduleResponse,
   ExitReaderSyncResponse,
   ExitReaderTapResponse,
 } from "../../types/dot9";
 import { created, fail, type Endpoint } from "../core";
 
 let mockCounterShift: CounterShiftInfo | null = null;
+
+/** Gửi lại cùng Idempotency-Key: trả đúng kết quả lần đầu, như server. */
+const mockReplies = new Map<string, { body: string; reply: unknown }>();
+function replayable<T>(headers: Record<string, string>, body: unknown, run: () => T): T {
+  const key = headers["idempotency-key"];
+  if (!key) return run();
+  const sent = JSON.stringify(body);
+  const seen = mockReplies.get(key);
+  if (seen && seen.body !== sent) fail(409, "IDEMPOTENCY_KEY_REUSED", "Mã chống trùng đã dùng cho nội dung khác.");
+  if (seen) return seen.reply as T;
+  const reply = run();
+  mockReplies.set(key, { body: sent, reply });
+  return reply;
+}
 const mockPendingHandovers: CounterPendingHandoverItem[] = [
   {
     id: "shift-closed-pos-1",
@@ -68,7 +83,24 @@ export const dot9Endpoints: Endpoint[] = [
     method: "GET",
     pattern: "/api/v1/counter/shifts/current",
     roles: ["CASHIER"],
-    handle: () => ({ shift: mockCounterShift }),
+    handle: () =>
+      mockCounterShift
+        ? {
+            shift: {
+              ...mockCounterShift,
+              counter_location: "Quầy thử",
+              breakdown: { cash_topup: 0, card_deposit: 0, refunds: 0, handover_received: 0, handover_count: 0 },
+            },
+            assignment: null,
+          }
+        : {
+            shift: null,
+            assignment: {
+              start_at: new Date().toISOString(),
+              end_at: new Date(Date.now() + 8 * 3600_000).toISOString(),
+              counter_location: "Quầy thử",
+            },
+          },
   },
   {
     method: "POST",
@@ -115,7 +147,8 @@ export const dot9Endpoints: Endpoint[] = [
     method: "POST",
     pattern: "/api/v1/counter/shifts/{id}/receive-cash",
     roles: ["CASHIER"],
-    handle: ({ params, body }): CounterReceiveCashResponse => {
+    handle: ({ params, body, headers }): CounterReceiveCashResponse =>
+      replayable(headers, body, () => {
       const received = Number(body.received_cash ?? 0);
       const expected = 70_000;
       const diff = received - expected;
@@ -131,7 +164,7 @@ export const dot9Endpoints: Endpoint[] = [
         chain_flag_open: false,
         counter_shift_cash: mockCounterShift?.cash_collected ?? received,
       };
-    },
+      }),
   },
   {
     method: "POST",
@@ -162,6 +195,9 @@ export const dot9Endpoints: Endpoint[] = [
       const reason = String(body.reason ?? "");
       if (!reason) fail(422, "REASON_REQUIRED", "Bắt buộc chọn lý do tra cứu.");
       const isComplaint = reason === "COMPLAINT";
+      if (reason === "TOPUP" && body.phone && !body.otp_challenge_id) {
+        return { user_id: "user-pax-ok", short_name: "T. Bảo", limited_view: true, recent_trips: null };
+      }
       return {
         user_id: "user-pax-ok",
         short_name: "T. Bảo",
@@ -204,35 +240,42 @@ export const dot9Endpoints: Endpoint[] = [
     method: "POST",
     pattern: "/api/v1/counter/wallet/topup-suggestions",
     roles: ["CASHIER"],
-    handle: (): CounterTopupSuggestionsResponse => ({
-      user_id: "user-pax-ok",
-      balance: 10_000,
-      debt_balance: 0,
-      min_topup: 10_000,
-      min_boarding_balance: 15_000,
-      low_balance_warning: true,
-      suggested_amounts: [15_000, 50_000, 100_000, 200_000],
-    }),
+    handle: ({ body }): CounterTopupSuggestionsResponse => {
+      const common = { user_id: "user-pax-ok", min_topup: 10_000, min_boarding_balance: 15_000 };
+      const suggested_amounts = [15_000, 50_000, 100_000, 200_000];
+      if (!body.card_uid && !body.otp_challenge_id) return { ...common, limited_view: true, suggested_amounts };
+      const amount = Number(body.amount ?? 0);
+      return {
+        ...common,
+        limited_view: false,
+        balance: 10_000,
+        debt_balance: 0,
+        low_balance_warning: true,
+        suggested_amounts,
+        ...(amount > 0 ? { preview_debt_repaid: 0, preview_balance_after: 10_000 + amount } : {}),
+      };
+    },
   },
   {
     method: "POST",
     pattern: "/api/v1/counter/wallet/cash-topup",
     roles: ["CASHIER"],
-    handle: ({ body }) => {
-      const amt = Number(body.amount ?? 0);
-      if (amt < 10_000) fail(422, "MINIMUM_AMOUNT", "Số tiền nạp tối thiểu 10.000đ.");
-      if (mockCounterShift) mockCounterShift.cash_collected += amt;
-      return {
-        idempotent: false,
-        transaction_id: "tx-mock-topup-1",
-        amount: amt,
-        debt_repaid: 0,
-        balance: 280_000 + amt,
-        debt_balance: 0,
-        shift_id: mockCounterShift?.id ?? "counter-shift-mock-1",
-        shift_cash: mockCounterShift?.cash_collected ?? amt,
-      };
-    },
+    handle: ({ body, headers }) =>
+      replayable(headers, body, () => {
+        const amt = Number(body.amount ?? 0);
+        if (amt < 10_000) fail(422, "MINIMUM_AMOUNT", "Số tiền nạp tối thiểu 10.000đ.");
+        if (mockCounterShift) mockCounterShift.cash_collected += amt;
+        const limited = !body.card_uid && !body.otp_challenge_id;
+        return {
+          idempotent: false,
+          transaction_id: "tx-mock-topup-1",
+          amount: amt,
+          limited_view: limited,
+          ...(limited ? {} : { debt_repaid: 0, balance: 10_000 + amt, debt_balance: 0 }),
+          shift_id: mockCounterShift?.id ?? "counter-shift-mock-1",
+          shift_cash: mockCounterShift?.cash_collected ?? amt,
+        };
+      }),
   },
   {
     method: "GET",
@@ -272,7 +315,8 @@ export const dot9Endpoints: Endpoint[] = [
     method: "POST",
     pattern: "/api/v1/counter/cards/{id}/return",
     roles: ["CASHIER"],
-    handle: ({ params, body }): CounterCardReturnResponse => {
+    handle: ({ params, body, headers }): CounterCardReturnResponse =>
+      replayable(headers, body, () => {
       if (!body.customer_consent) fail(400, "CONSENT_REQUIRED", "Cần khách hàng đồng ý trước khi trả thẻ.");
       const damaged = Boolean(body.card_damaged);
       const deposit = damaged ? 0 : 20_000;
@@ -300,7 +344,110 @@ export const dot9Endpoints: Endpoint[] = [
         refund_limit: limit,
         shift_cash: Math.max(0, shiftCash - payout),
       };
+      }),
+  },
+  {
+    method: "POST",
+    pattern: "/api/v1/counter/cards/issue-quote",
+    roles: ["CASHIER"],
+    handle: ({ body }): CounterIssueQuoteResponse => {
+      const topup = Number(body.initial_topup ?? 0);
+      return { deposit_amount: 20_000, initial_topup: topup, total_due: 20_000 + topup, min_topup: 10_000, topup_options: [20_000, 50_000] };
     },
+  },
+  {
+    method: "POST",
+    pattern: "/api/v1/counter/cards/issue",
+    roles: ["CASHIER"],
+    handle: ({ body, headers }) =>
+      replayable(headers, body, () => {
+        const topup = Number(body.initial_topup ?? 0);
+        if (mockCounterShift) mockCounterShift.cash_collected += 20_000 + topup;
+        return created({
+          idempotent: false,
+          card_id: "card-mock-new",
+          card_uid: String(body.card_uid ?? ""),
+          user_id: "user-pax-ok",
+          deposit_amount: 20_000,
+          initial_topup: topup,
+          total_collected: 20_000 + topup,
+          balance: topup,
+          shift_id: mockCounterShift?.id ?? "counter-shift-mock-1",
+          shift_cash: mockCounterShift?.cash_collected ?? 20_000 + topup,
+          guide_slip: true,
+        });
+      }),
+  },
+  {
+    method: "POST",
+    pattern: "/api/v1/counter/cards/{id}/report-lost",
+    roles: ["CASHIER"],
+    handle: ({ params }) => ({ card_id: params.id, status: "LOCKED", locked_at: new Date().toISOString() }),
+  },
+  {
+    method: "POST",
+    pattern: "/api/v1/counter/cards/{id}/reissue",
+    roles: ["CASHIER"],
+    handle: ({ params, body, headers }) =>
+      replayable(headers, body, () => {
+        if (mockCounterShift) mockCounterShift.cash_collected += 20_000;
+        return created({
+          idempotent: false,
+          old_card_id: params.id,
+          new_card_id: "card-mock-reissued",
+          new_card_uid: String(body.new_card_uid ?? ""),
+          deposit_amount: 20_000,
+          balance: 280_000,
+          shift_cash: mockCounterShift?.cash_collected ?? 20_000,
+          guide_slip: true,
+        });
+      }),
+  },
+  {
+    method: "POST",
+    pattern: "/api/v1/counter/cards/{id}/replace",
+    roles: ["CASHIER"],
+    handle: ({ params, body, headers }) =>
+      replayable(headers, body, () => ({
+        idempotent: false,
+        old_card_id: params.id,
+        new_card_id: "card-mock-replaced",
+        new_card_uid: String(body.new_card_uid ?? ""),
+        deposit_amount: 20_000,
+        ledger_entries: 0,
+        guide_slip: true,
+      })),
+  },
+  {
+    method: "POST",
+    pattern: "/api/v1/counter/concession-applications",
+    roles: ["CASHIER"],
+    handle: ({ body }) => created({ id: "app-mock-1", user_id: String(body.user_id ?? ""), status: "SUBMITTED" }),
+  },
+  {
+    method: "POST",
+    pattern: "/api/v1/counter/elderly/verify-cccd",
+    roles: ["CASHIER"],
+    handle: ({ body }) => ({
+      user_id: String(body.user_id ?? ""),
+      concession_type: "ELDERLY",
+      age: 67,
+      birth_year: 1959,
+      preview: Boolean(body.preview),
+    }),
+  },
+  {
+    method: "POST",
+    pattern: "/api/v1/counter/complaints",
+    roles: ["CASHIER"],
+    handle: ({ body }) =>
+      created({
+        id: "complaint-mock-1",
+        status: "OPEN",
+        channel: "COUNTER",
+        reason: String(body.reason ?? "OTHER"),
+        scan_count: Array.isArray(body.scan_log_ids) ? body.scan_log_ids.length : 0,
+      }),
   },
   {
     method: "POST",
@@ -358,7 +505,10 @@ export const dot9Endpoints: Endpoint[] = [
     method: "GET",
     pattern: "/api/v1/pos/exit-reader/schedule",
     roles: ["PUBLIC"],
-    handle: (): { items: ExitReaderScheduleItem[] } => ({
+    handle: (): ExitReaderScheduleResponse => ({
+      date: new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10),
+      server_time: new Date().toISOString(),
+      server_keys: [],
       items: [
         {
           route_id: "route-150",
@@ -369,6 +519,14 @@ export const dot9Endpoints: Endpoint[] = [
           exit_methods: ["APP", "READER"],
           vehicle_plate: "51B-150.01",
           reader_enabled: true,
+          start_at: new Date(Date.now() - 3600_000).toISOString(),
+          end_at: new Date(Date.now() + 4 * 3600_000).toISOString(),
+          running_trip_id: "trip-mock-1",
+          planned_trips: [],
+          stops: [
+            { direction: "OUT", seq: 1, name: "Bến xe Chợ Lớn", lat: 10.7515, lng: 106.6515 },
+            { direction: "OUT", seq: 2, name: "Đại học Sư phạm", lat: 10.7613, lng: 106.6822 },
+          ],
         },
       ],
     }),

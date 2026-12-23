@@ -5,6 +5,7 @@ import { SystemBars } from "react-native-edge-to-edge";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { colors } from "@ticketbus/tokens";
 import { useTicketBusFonts } from "@ticketbus/ui-mobile";
+import { PendingOpOverlay } from "../features/common/PendingOpOverlay";
 import { CounterApiProvider, useCounterApi } from "../lib/counterApi";
 
 SplashScreen.preventAutoHideAsync();
@@ -39,6 +40,7 @@ export default function CounterRootLayout() {
         <SystemBars style="light" />
         <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.trangNga } }} />
         <CounterSessionGate />
+        <PendingOpOverlay />
       </CounterApiProvider>
     </SafeAreaProvider>
   );

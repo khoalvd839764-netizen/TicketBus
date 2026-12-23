@@ -27,7 +27,9 @@ function covers(corners: Point[], x: number, y: number): boolean {
   return x >= Math.min(...xs) && x <= Math.max(...xs) && y >= Math.min(...ys) && y <= Math.max(...ys);
 }
 
-export function createAimer() {
+export type Frame = { top: number; bottom: number; left: number; right: number };
+
+export function createAimer(frame: Frame = FRAME) {
   let manyAt = -Infinity;
   return (codes: AimCode[], image: Size, view: Size, portrait: boolean, now: number = Date.now()): Aim => {
     const seen: Array<{ value: string; corners: Point[] | null }> = [];
@@ -42,7 +44,7 @@ export function createAimer() {
       }
       const x = corners.reduce((s, p) => s + p.x, 0) / 4;
       const y = corners.reduce((s, p) => s + p.y, 0) / 4;
-      if (x >= FRAME.left && x <= view.width - FRAME.right && y >= FRAME.top && y <= view.height - FRAME.bottom) {
+      if (x >= frame.left && x <= view.width - frame.right && y >= frame.top && y <= view.height - frame.bottom) {
         seen.push({ value: code.value, corners });
       }
     }
@@ -51,9 +53,22 @@ export function createAimer() {
     if (values.size > 1) manyAt = now;
     if (now - manyAt < HOLD_MANY_MS) return { value: null, corners: null, many: true, off: false };
     // Mã bên cạnh có thể đang mờ nên máy không báo là có hai mã: chỉ nhận mã nằm đè lên tâm khung ngắm.
-    const cx = (FRAME.left + view.width - FRAME.right) / 2;
-    const cy = (FRAME.top + view.height - FRAME.bottom) / 2;
+    const cx = (frame.left + view.width - frame.right) / 2;
+    const cy = (frame.top + view.height - frame.bottom) / 2;
     const onCenter = seen.find((c) => !c.corners || covers(c.corners, cx, cy));
     return { value: onCenter?.value ?? null, corners: onCenter?.corners ?? null, many: false, off: !onCenter && seen.length > 0 };
   };
+}
+
+/** Mã hẹp hơn tỷ lệ này của khung xem mà chưa giải được thì coi là quá nhỏ (chỉnh khi đo trên máy thật). */
+const SMALL_CODE_RATIO = 0.35;
+
+/** Máy thấy mã (có góc) nhưng chưa giải được vì mã còn nhỏ. Thư viện không báo góc thì luôn false. */
+export function unreadSmallCode(codes: AimCode[], image: Size, view: Size, portrait: boolean): boolean {
+  if (codes.some((c) => c.value)) return false;
+  return codes.some((code) => {
+    if (code.corners?.length !== 4) return false;
+    const xs = mapCorners(code.corners, image, view, portrait).map((p) => p.x);
+    return xs.length === 4 && Math.max(...xs) - Math.min(...xs) < view.width * SMALL_CODE_RATIO;
+  });
 }

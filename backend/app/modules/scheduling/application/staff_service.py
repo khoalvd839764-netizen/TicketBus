@@ -10,16 +10,24 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from app.core.audit import write_audit_log
 from app.core.config import get_settings
 from app.core.errors import ProblemException
 from app.core.rbac import not_found
-from app.core.security import DataScope
-from app.modules.scheduling.application.payroll import count_trips_for_assignment
+from app.core.security import DataScope, mask_phone
+from app.modules.scheduling.application.payroll import count_trips_for_assignment, has_earned
 from app.modules.scheduling.domain.staff_models import (
+    AddStaffTicketNoteRequest,
     CreateStaffAbsenceRequest,
     CreateStaffTicketRequest,
     ReopenStaffTicketRequest,
 )
+
+
+# Trễ quá số phút này mới ghi "trễ" (cùng ngưỡng với báo cáo kế hoạch so với thực tế của Web Admin)
+LATE_AFTER_MINUTES = 5
+MAX_TICKET_DESCRIPTION = 4000
+ABSENCE_KIND_LABELS = {"ANNUAL": "nghỉ phép", "SICK": "nghỉ ốm", "PERSONAL": "nghỉ việc riêng"}
 
 
 def _month_range(month: str) -> tuple[date, date]:
@@ -37,6 +45,34 @@ def _month_range(month: str) -> tuple[date, date]:
         ) from exc
 
 
+def match_trips(
+    planned: list[dict[str, Any]], actual: list[dict[str, Any]], match_minutes: int
+) -> dict[Any, dict[str, Any]]:
+    """Ghép chuyến thực với chuyến dự kiến (timetable-dispatch mục 6): id chuyến thực -> chuyến dự kiến."""
+    result: dict[Any, dict[str, Any]] = {}
+    used: set[Any] = set()
+    by_id = {p["id"]: p for p in planned}
+    for t in actual:
+        p = by_id.get(t.get("planned_trip_id"))
+        if p is not None and p["id"] not in used:
+            result[t["id"]] = p
+            used.add(p["id"])
+    limit = timedelta(minutes=match_minutes)
+    for t in actual:
+        if t["id"] in result:
+            continue
+        near = [
+            p
+            for p in planned
+            if p["id"] not in used and p["direction"] == t["direction"] and abs(t["started_at"] - p["at"]) <= limit
+        ]
+        if near:
+            best = min(near, key=lambda p: abs(t["started_at"] - p["at"]))
+            result[t["id"]] = best
+            used.add(best["id"])
+    return result
+
+
 class StaffAppService:
     def __init__(self, db: Session) -> None:
         self.db = db
@@ -45,14 +81,20 @@ class StaffAppService:
     def _today_vn(self) -> date:
         return datetime.now(ZoneInfo(self.settings.business_timezone)).date()
 
-    def _leave_notice_hours(self) -> int:
+    def _tz(self) -> ZoneInfo:
+        return ZoneInfo(self.settings.business_timezone)
+
+    def _int_setting(self, key: str, default: int) -> int:
         val = self.db.execute(
-            text("SELECT value FROM ops_settings WHERE key = 'LEAVE_NOTICE_HOURS'")
+            text("SELECT value FROM ops_settings WHERE key = :k"), {"k": key}
         ).scalar_one_or_none()
         try:
-            return int(str(val).strip('"')) if val is not None else 24
+            return int(str(val).strip('"')) if val is not None else default
         except (TypeError, ValueError):
-            return 24
+            return default
+
+    def _leave_notice_hours(self) -> int:
+        return self._int_setting("LEAVE_NOTICE_HOURS", 24)
 
     def _expire_stale_absences(self, user_id: uuid.UUID) -> None:
         """Tới giờ ca đầu tiên bị ảnh hưởng mà đơn vẫn PENDING → EXPIRED."""
@@ -92,49 +134,259 @@ class StaffAppService:
             end_at=sa["end_at"],
         )
 
-    def list_shifts(self, scope: DataScope, week_start: date | None) -> dict[str, Any]:
-        ws = week_start or (self._today_vn() - timedelta(days=self._today_vn().weekday()))
-        we = ws + timedelta(days=6)
+    def get_me(self, scope: DataScope) -> dict[str, Any]:
+        """Thông tin của chính người đăng nhập: đơn vị, máy dùng gần nhất, có đang trong ca."""
+        u = (
+            self.db.execute(
+                text(
+                    """
+                    SELECT u.id, u.username, u.full_name, u.phone, u.company_id, c.name AS company_name
+                    FROM users u
+                    LEFT JOIN transport_companies c ON c.id = u.company_id
+                    WHERE u.id = :uid
+                    """
+                ),
+                {"uid": scope.user_id},
+            )
+            .mappings()
+            .first()
+        )
+        if not u:
+            raise not_found("Tài khoản")
+        dev = (
+            self.db.execute(
+                text(
+                    """
+                    SELECT d.id, d.name, d.kind, s.opened_at
+                    FROM shifts s JOIN devices d ON d.id = s.device_id
+                    WHERE s.user_id = :uid
+                    ORDER BY s.opened_at DESC LIMIT 1
+                    """
+                ),
+                {"uid": scope.user_id},
+            )
+            .mappings()
+            .first()
+        )
+        return {
+            "user_id": str(u["id"]),
+            "username": u["username"],
+            "full_name": u["full_name"],
+            "phone_masked": mask_phone(u["phone"]),
+            "company_id": str(u["company_id"]) if u["company_id"] else None,
+            "company_name": u["company_name"],
+            "roles": sorted({r.role for r in scope.roles}),
+            "open_shift": self._has_open_shift(scope.user_id),
+            "last_device": (
+                {
+                    "id": str(dev["id"]),
+                    "name": dev["name"],
+                    "kind": dev["kind"],
+                    "used_at": dev["opened_at"].isoformat(),
+                }
+                if dev
+                else None
+            ),
+        }
+
+    def _has_open_shift(self, user_id: uuid.UUID) -> bool:
+        return (
+            self.db.execute(
+                text("SELECT 1 FROM shifts WHERE user_id = :uid AND status = 'OPEN' LIMIT 1"),
+                {"uid": user_id},
+            ).scalar_one_or_none()
+            is not None
+        )
+
+    def _planned_for_assignment(self, sa: dict[str, Any]) -> list[dict[str, Any]]:
+        """Chuyến dự kiến nằm trong khung giờ của ca, trên cùng xe.
+
+        Mỗi chuyến dự kiến chỉ gắn với một ca phân công (thường của người giữ POS),
+        nên tài xế lấy theo xe và khung giờ chứ không theo đúng dòng phân ca của mình.
+        """
+        if sa["role"] != "CREW" or not sa["vehicle_plate"]:
+            return []
         rows = (
             self.db.execute(
                 text(
                     """
-                    SELECT sa.id, sa.work_date, sa.role, sa.duty, sa.vehicle_plate,
-                           sa.counter_location, sa.start_at, sa.end_at, sa.status,
-                           r.ref AS route_ref, r.name AS route_name
-                    FROM shift_assignments sa
-                    LEFT JOIN routes r ON r.id = sa.route_id
-                    WHERE sa.user_id = :uid
-                      AND sa.work_date BETWEEN :ws AND :we
-                      AND sa.status <> 'CANCELLED'
-                    ORDER BY sa.start_at ASC
+                    SELECT DISTINCT pt.id, pt.departure_time, tt.direction
+                    FROM shift_assignments x
+                    JOIN shift_assignment_trips sat ON sat.shift_assignment_id = x.id
+                    JOIN planned_trips pt ON pt.id = sat.planned_trip_id
+                    JOIN timetables tt ON tt.id = pt.timetable_id
+                    WHERE x.vehicle_plate = :plate AND x.company_id = :cid
+                      AND x.work_date = :wd AND x.status <> 'CANCELLED'
+                    ORDER BY pt.departure_time ASC
                     """
                 ),
-                {"uid": scope.user_id, "ws": ws, "we": we},
+                {"plate": sa["vehicle_plate"], "cid": sa["company_id"], "wd": sa["work_date"]},
             )
             .mappings()
             .all()
         )
-        return {
-            "week_start": ws.isoformat(),
-            "week_end": we.isoformat(),
-            "items": [
+        out = []
+        for r in rows:
+            at = datetime.combine(sa["work_date"], r["departure_time"], tzinfo=self._tz())
+            if sa["start_at"] <= at < sa["end_at"]:
+                out.append({**dict(r), "at": at})
+        return out
+
+    def _sync_pending(self, sa: dict[str, Any]) -> bool:
+        """Ca đã hết giờ mà máy POS của xe chưa kết ca: chuyến có thể chưa gửi hết về."""
+        if sa["role"] != "CREW" or not sa["vehicle_plate"] or sa["end_at"] > datetime.now(timezone.utc):
+            return False
+        return (
+            self.db.execute(
+                text(
+                    """
+                    SELECT 1 FROM shifts
+                    WHERE vehicle_plate = :plate AND status = 'OPEN'
+                      AND opened_at < :end_at AND opened_at > :since
+                    LIMIT 1
+                    """
+                ),
                 {
-                    "id": str(r["id"]),
-                    "work_date": r["work_date"].isoformat(),
-                    "role": r["role"],
-                    "duty": r["duty"],
-                    "route_ref": r["route_ref"],
-                    "route_name": r["route_name"],
-                    "vehicle_plate": r["vehicle_plate"],
-                    "counter_location": r["counter_location"],
-                    "start_at": r["start_at"].isoformat(),
-                    "end_at": r["end_at"].isoformat(),
-                    "status": r["status"],
-                }
-                for r in rows
-            ],
+                    "plate": sa["vehicle_plate"],
+                    "end_at": sa["end_at"],
+                    "since": sa["start_at"] - timedelta(hours=12),
+                },
+            ).scalar_one_or_none()
+            is not None
+        )
+
+    def _shift_people(self, sa: dict[str, Any]) -> dict[str, Any]:
+        """Người đi cùng, người giữ POS (ca xe); người giao và nhận quầy (thu ngân)."""
+        info: dict[str, Any] = {
+            "companions": [],
+            "pos_holder_name": None,
+            "counter_device_name": None,
+            "handover_from": None,
+            "handover_to": None,
         }
+        if sa["role"] == "CREW" and sa["vehicle_plate"]:
+            rows = (
+                self.db.execute(
+                    text(
+                        """
+                        SELECT u.full_name, x.duty, x.pos_holder
+                        FROM shift_assignments x JOIN users u ON u.id = x.user_id
+                        WHERE x.company_id = :cid AND x.vehicle_plate = :plate AND x.work_date = :wd
+                          AND x.role = 'CREW' AND x.user_id <> :uid
+                          AND x.status NOT IN ('CANCELLED', 'NEEDS_REPLACEMENT', 'DRAFT')
+                          AND x.start_at < :end_at AND x.end_at > :start_at
+                        ORDER BY x.start_at, u.full_name
+                        """
+                    ),
+                    {
+                        "cid": sa["company_id"],
+                        "plate": sa["vehicle_plate"],
+                        "wd": sa["work_date"],
+                        "uid": sa["user_id"],
+                        "start_at": sa["start_at"],
+                        "end_at": sa["end_at"],
+                    },
+                )
+                .mappings()
+                .all()
+            )
+            info["companions"] = [{"full_name": r["full_name"], "duty": r["duty"]} for r in rows]
+            info["pos_holder_name"] = next((r["full_name"] for r in rows if r["pos_holder"]), None)
+        elif sa["role"] == "CASHIER" and sa["counter_location"]:
+            params = {
+                "cid": sa["company_id"],
+                "loc": sa["counter_location"],
+                "wd": sa["work_date"],
+                "uid": sa["user_id"],
+                "start_at": sa["start_at"],
+                "end_at": sa["end_at"],
+            }
+            base = """
+                SELECT u.full_name FROM shift_assignments x JOIN users u ON u.id = x.user_id
+                WHERE x.company_id = :cid AND x.counter_location = :loc AND x.work_date = :wd
+                  AND x.role = 'CASHIER' AND x.user_id <> :uid
+                  AND x.status NOT IN ('CANCELLED', 'NEEDS_REPLACEMENT', 'DRAFT')
+            """
+            info["handover_from"] = self.db.execute(
+                text(base + " AND x.end_at <= :start_at ORDER BY x.end_at DESC LIMIT 1"), params
+            ).scalar_one_or_none()
+            info["handover_to"] = self.db.execute(
+                text(base + " AND x.start_at >= :end_at ORDER BY x.start_at ASC LIMIT 1"), params
+            ).scalar_one_or_none()
+            info["counter_device_name"] = self.db.execute(
+                text(
+                    "SELECT name FROM devices WHERE company_id = :cid AND kind = 'COUNTER' "
+                    "AND counter_location = :loc AND status = 'ACTIVE' ORDER BY name LIMIT 1"
+                ),
+                {"cid": sa["company_id"], "loc": sa["counter_location"]},
+            ).scalar_one_or_none()
+        return info
+
+    def _assignment_rows(
+        self, user_id: uuid.UUID, from_date: date, to_date: date, *, only_working: bool = False
+    ) -> list[dict[str, Any]]:
+        status_clause = "AND sa.status IN ('DRAFT', 'PUBLISHED')" if only_working else ""
+        rows = (
+            self.db.execute(
+                text(
+                    f"""
+                    SELECT sa.id, sa.user_id, sa.company_id, sa.work_date, sa.role, sa.duty, sa.pos_holder,
+                           sa.vehicle_plate, sa.counter_location, sa.start_at, sa.end_at, sa.status,
+                           r.ref AS route_ref, r.name AS route_name
+                    FROM shift_assignments sa
+                    LEFT JOIN routes r ON r.id = sa.route_id
+                    WHERE sa.user_id = :uid
+                      AND sa.work_date BETWEEN :fd AND :td
+                      {status_clause}
+                    ORDER BY sa.start_at ASC
+                    """
+                ),
+                {"uid": user_id, "fd": from_date, "td": to_date},
+            )
+            .mappings()
+            .all()
+        )
+        return [dict(r) for r in rows]
+
+    def _shift_item(self, r: dict[str, Any]) -> dict[str, Any]:
+        return {
+            "id": str(r["id"]),
+            "work_date": r["work_date"].isoformat(),
+            "role": r["role"],
+            "duty": r["duty"],
+            "route_ref": r["route_ref"],
+            "route_name": r["route_name"],
+            "vehicle_plate": r["vehicle_plate"],
+            "counter_location": r["counter_location"],
+            "start_at": r["start_at"].isoformat(),
+            "end_at": r["end_at"].isoformat(),
+            "status": r["status"],
+        }
+
+    def list_shifts(self, scope: DataScope, week_start: date | None) -> dict[str, Any]:
+        ws = week_start or (self._today_vn() - timedelta(days=self._today_vn().weekday()))
+        we = ws + timedelta(days=6)
+        rows = self._assignment_rows(scope.user_id, ws, we)
+        new_ids = set(
+            self.db.execute(
+                text(
+                    "SELECT data->>'assignment_id' FROM notifications "
+                    "WHERE user_id = :uid AND kind = 'SHIFT_ASSIGNED' AND read_at IS NULL"
+                ),
+                {"uid": scope.user_id},
+            ).scalars()
+        )
+        items = [
+            {
+                **self._shift_item(r),
+                **self._shift_people(r),
+                "pos_holder": bool(r["pos_holder"]),
+                "planned_trips_count": len(self._planned_for_assignment(r)),
+                "is_new": str(r["id"]) in new_ids,
+            }
+            for r in rows
+        ]
+        return {"week_start": ws.isoformat(), "week_end": we.isoformat(), "items": items}
 
     def list_trips(self, scope: DataScope, month: str) -> dict[str, Any]:
         m_start, m_end = _month_range(month)
@@ -142,7 +394,7 @@ class StaffAppService:
             self.db.execute(
                 text(
                     """
-                    SELECT sa.id, sa.work_date, sa.role, sa.duty, sa.vehicle_plate,
+                    SELECT sa.id, sa.company_id, sa.work_date, sa.role, sa.duty, sa.vehicle_plate,
                            sa.start_at, sa.end_at, sa.status, r.ref AS route_ref
                     FROM shift_assignments sa
                     LEFT JOIN routes r ON r.id = sa.route_id
@@ -162,15 +414,22 @@ class StaffAppService:
             .mappings()
             .all()
         )
-        items = []
+        match_min = self._int_setting("TRIP_MATCH_MINUTES", 30)
+        now_utc = datetime.now(timezone.utc)
+        items: list[dict[str, Any]] = []
+        not_run: list[dict[str, Any]] = []
+        pending_ids: list[str] = []
         for sa in assignments:
             if sa["role"] != "CREW" or not sa["vehicle_plate"]:
                 continue
+            pending = self._sync_pending(dict(sa))
+            if pending:
+                pending_ids.append(str(sa["id"]))
             trips = (
                 self.db.execute(
                     text(
                         """
-                        SELECT DISTINCT t.id, t.direction, t.started_at, t.ended_at, t.auto_closed
+                        SELECT DISTINCT t.id, t.direction, t.started_at, t.ended_at, t.auto_closed, t.planned_trip_id
                         FROM trips t
                         JOIN shifts sh ON sh.id = t.shift_id
                         WHERE sh.vehicle_plate = :plate
@@ -184,7 +443,19 @@ class StaffAppService:
                 .mappings()
                 .all()
             )
+            planned = self._planned_for_assignment(dict(sa))
+            matches = match_trips(planned, [dict(t) for t in trips], match_min)
+            used = set()
             for t in trips:
+                p = matches.get(t["id"])
+                late = None
+                punctuality = None
+                if p is not None:
+                    used.add(p["id"])
+                    late = int((t["started_at"] - p["at"]).total_seconds() // 60)
+                    punctuality = "LATE" if late > LATE_AFTER_MINUTES else "ON_TIME"
+                elif planned:
+                    punctuality = "UNSCHEDULED"
                 items.append(
                     {
                         "trip_id": str(t["id"]),
@@ -196,9 +467,30 @@ class StaffAppService:
                         "started_at": t["started_at"].isoformat(),
                         "ended_at": t["ended_at"].isoformat() if t["ended_at"] else None,
                         "auto_closed": bool(t["auto_closed"]),
+                        "planned_departure": p["departure_time"].strftime("%H:%M") if p else None,
+                        "punctuality": punctuality,
+                        "late_minutes": late if punctuality == "LATE" else None,
                     }
                 )
-        return {"month": month, "items": items}
+            for p in planned:
+                if p["id"] in used:
+                    continue
+                if pending:
+                    state = "PENDING_SYNC"
+                elif now_utc > p["at"] + timedelta(minutes=match_min):
+                    state = "MISSED"
+                else:
+                    state = "UPCOMING"
+                not_run.append(
+                    {
+                        "assignment_id": str(sa["id"]),
+                        "work_date": sa["work_date"].isoformat(),
+                        "planned_departure": p["departure_time"].strftime("%H:%M"),
+                        "direction": p["direction"],
+                        "status": state,
+                    }
+                )
+        return {"month": month, "items": items, "planned_not_run": not_run, "sync_pending_assignments": pending_ids}
 
     def get_payroll(self, scope: DataScope, month: str) -> dict[str, Any]:
         m_start, m_end = _month_range(month)
@@ -207,8 +499,14 @@ class StaffAppService:
                 text(
                     """
                     SELECT sa.id, sa.company_id, sa.work_date, sa.role, sa.duty,
-                           sa.vehicle_plate, sa.start_at, sa.end_at, sa.status
+                           sa.vehicle_plate, sa.counter_location, sa.start_at, sa.end_at, sa.status,
+                           r.ref AS route_ref, sh.opened_at, sh.closed_at
                     FROM shift_assignments sa
+                    LEFT JOIN routes r ON r.id = sa.route_id
+                    LEFT JOIN LATERAL (
+                        SELECT opened_at, closed_at FROM shifts
+                        WHERE shift_assignment_id = sa.id ORDER BY opened_at DESC LIMIT 1
+                    ) sh ON TRUE
                     WHERE sa.user_id = :uid
                       AND sa.work_date BETWEEN :ms AND :me
                       AND sa.status NOT IN ('CANCELLED', 'NEEDS_REPLACEMENT')
@@ -250,6 +548,9 @@ class StaffAppService:
             hours = round((sa["end_at"] - sa["start_at"]).total_seconds() / 3600.0, 2)
             trips = self._count_trips_for_assignment(dict(sa))
             qty = trips if unit == "TRIP" else hours
+            if not has_earned(trips, sa["start_at"]):
+                continue
+            pending = unit == "TRIP" and self._sync_pending(dict(sa))
             amount = int(round(qty * rate))
             total_pay += amount
             lines.append(
@@ -263,6 +564,14 @@ class StaffAppService:
                     "trips_count": trips,
                     "hours": hours,
                     "amount": amount,
+                    "sync_pending": pending,
+                    "planned_trips_count": len(self._planned_for_assignment(dict(sa))),
+                    "route_ref": sa["route_ref"],
+                    "counter_location": sa["counter_location"],
+                    "start_at": sa["start_at"].isoformat(),
+                    "end_at": sa["end_at"].isoformat(),
+                    "opened_at": sa["opened_at"].isoformat() if sa["opened_at"] else None,
+                    "closed_at": sa["closed_at"].isoformat() if sa["closed_at"] else None,
                 }
             )
         return {
@@ -272,64 +581,77 @@ class StaffAppService:
             "items": lines,
         }
 
-    def list_absences(self, scope: DataScope) -> dict[str, Any]:
-        self._expire_stale_absences(scope.user_id)
+    def _absence_item(self, r: dict[str, Any]) -> dict[str, Any]:
+        affected = [
+            self._shift_item(x)
+            for x in self._assignment_rows(r["user_id"], r["from_date"], r["to_date"])
+            if x["status"] != "CANCELLED"
+        ]
+        return {
+            "id": str(r["id"]),
+            "from_date": r["from_date"].isoformat(),
+            "to_date": r["to_date"].isoformat(),
+            "kind": r["kind"],
+            "reason": r["reason"],
+            "urgent": bool(r["urgent"]),
+            "status": r["status"],
+            "reject_reason": r["reject_reason"],
+            "created_at": r["created_at"].isoformat(),
+            "reviewed_at": r["reviewed_at"].isoformat() if r["reviewed_at"] else None,
+            "affected_shifts": affected,
+        }
+
+    def _absence_rows(self, user_id: uuid.UUID, absence_id: uuid.UUID | None = None) -> list[dict[str, Any]]:
+        clause = "AND id = :id" if absence_id else ""
         rows = (
             self.db.execute(
                 text(
-                    """
-                    SELECT id, from_date, to_date, kind, reason, urgent, status,
+                    f"""
+                    SELECT id, user_id, from_date, to_date, kind, reason, urgent, status,
                            reject_reason, created_at, reviewed_at
                     FROM staff_absences
-                    WHERE user_id = :uid
+                    WHERE user_id = :uid {clause}
                     ORDER BY created_at DESC
                     """
                 ),
-                {"uid": scope.user_id},
+                {"uid": user_id, "id": absence_id},
             )
             .mappings()
             .all()
         )
-        return {
-            "items": [
-                {
-                    "id": str(r["id"]),
-                    "from_date": r["from_date"].isoformat(),
-                    "to_date": r["to_date"].isoformat(),
-                    "kind": r["kind"],
-                    "reason": r["reason"],
-                    "urgent": bool(r["urgent"]),
-                    "status": r["status"],
-                    "reject_reason": r["reject_reason"],
-                    "created_at": r["created_at"].isoformat(),
-                    "reviewed_at": r["reviewed_at"].isoformat() if r["reviewed_at"] else None,
-                }
-                for r in rows
-            ]
-        }
+        return [dict(r) for r in rows]
 
-    def create_absence(self, scope: DataScope, body: CreateStaffAbsenceRequest) -> dict[str, Any]:
-        if body.to_date < body.from_date:
+    def list_absences(self, scope: DataScope) -> dict[str, Any]:
+        self._expire_stale_absences(scope.user_id)
+        return {"items": [self._absence_item(r) for r in self._absence_rows(scope.user_id)]}
+
+    def _evaluate_absence(self, scope: DataScope, from_date: date, to_date: date, kind: str) -> dict[str, Any]:
+        """Xét đơn nghỉ mà không ghi gì; dùng chung cho xem trước và gửi đơn."""
+        if to_date < from_date:
             raise ProblemException(
                 status=422,
                 code="VALIDATION_ERROR",
                 title="Ngày không hợp lệ",
                 detail="Ngày kết thúc phải sau hoặc bằng ngày bắt đầu.",
             )
+        notice_h = self._leave_notice_hours()
+        affected = self._assignment_rows(scope.user_id, from_date, to_date, only_working=True)
+        first_start = affected[0]["start_at"] if affected else None
+        hours_before = (
+            (first_start - datetime.now(timezone.utc)).total_seconds() / 3600.0 if first_start else None
+        )
+        late = hours_before is not None and hours_before < notice_h
+        blocked: tuple[int, str, str, str] | None = None
         # Không cho xin nghỉ khi đang có ca OPEN
-        open_shift = self.db.execute(
-            text("SELECT 1 FROM shifts WHERE user_id = :uid AND status = 'OPEN' LIMIT 1"),
-            {"uid": scope.user_id},
-        ).scalar_one_or_none()
-        if open_shift:
-            raise ProblemException(
-                status=409,
-                code="SHIFT_ALREADY_OPEN",
-                title="Đang trong ca làm",
-                detail="Ca đang mở không thể xin nghỉ qua app; vui lòng liên hệ điều hành.",
+        if self._has_open_shift(scope.user_id):
+            blocked = (
+                409,
+                "SHIFT_ALREADY_OPEN",
+                "Đang trong ca làm",
+                "Ca đang mở không thể xin nghỉ qua app; vui lòng liên hệ điều hành.",
             )
         # Chặn trùng ngày với đơn PENDING / APPROVED
-        overlap = self.db.execute(
+        elif self.db.execute(
             text(
                 """
                 SELECT 1 FROM staff_absences
@@ -338,40 +660,52 @@ class StaffAppService:
                 LIMIT 1
                 """
             ),
-            {"uid": scope.user_id, "fd": body.from_date, "td": body.to_date},
-        ).scalar_one_or_none()
-        if overlap:
-            raise ProblemException(
-                status=409,
-                code="ABSENCE_OVERLAP",
-                title="Trùng ngày xin nghỉ",
-                detail="Đã có đơn xin nghỉ chờ duyệt hoặc đã duyệt trùng với khoảng ngày này.",
+            {"uid": scope.user_id, "fd": from_date, "td": to_date},
+        ).scalar_one_or_none():
+            blocked = (
+                409,
+                "ABSENCE_OVERLAP",
+                "Trùng ngày xin nghỉ",
+                "Đã có đơn xin nghỉ chờ duyệt hoặc đã duyệt trùng với khoảng ngày này.",
             )
         # Kiểm thời gian báo trước (LEAVE_NOTICE_HOURS, mặc định 24h)
-        notice_h = self._leave_notice_hours()
-        first_start = self.db.execute(
-            text(
-                """
-                SELECT MIN(start_at) FROM shift_assignments
-                WHERE user_id = :uid AND work_date BETWEEN :fd AND :td
-                  AND status IN ('DRAFT', 'PUBLISHED')
-                """
+        elif late and kind != "SICK":
+            blocked = (
+                422,
+                "NOTICE_TOO_SHORT",
+                "Gửi quá sát giờ ca",
+                f"Phải gửi đơn trước ca ít nhất {notice_h} giờ; dưới {notice_h} giờ chỉ nhận nghỉ ốm.",
+            )
+        return {
+            "affected": affected,
+            "notice_hours": notice_h,
+            "hours_before": hours_before,
+            "urgent": late and kind == "SICK",
+            "blocked": blocked,
+        }
+
+    def preview_absence(self, scope: DataScope, from_date: date, to_date: date, kind: str) -> dict[str, Any]:
+        ev = self._evaluate_absence(scope, from_date, to_date, kind)
+        blocked = ev["blocked"]
+        return {
+            "from_date": from_date.isoformat(),
+            "to_date": to_date.isoformat(),
+            "affected_shifts": [self._shift_item(x) for x in ev["affected"]],
+            "urgent": ev["urgent"],
+            "notice_hours": ev["notice_hours"],
+            "hours_until_first_shift": (
+                None if ev["hours_before"] is None else max(0, int(ev["hours_before"]))
             ),
-            {"uid": scope.user_id, "fd": body.from_date, "td": body.to_date},
-        ).scalar_one_or_none()
-        now_utc = datetime.now(timezone.utc)
-        urgent = False
-        if first_start is not None:
-            hours_before = (first_start - now_utc).total_seconds() / 3600.0
-            if hours_before < notice_h:
-                if body.kind != "SICK":
-                    raise ProblemException(
-                        status=422,
-                        code="NOTICE_TOO_SHORT",
-                        title="Gửi quá sát giờ ca",
-                        detail=f"Phải gửi đơn trước ca ít nhất {notice_h} giờ; dưới {notice_h} giờ chỉ nhận nghỉ ốm.",
-                    )
-                urgent = True
+            "blocked_code": blocked[1] if blocked else None,
+            "blocked_message": blocked[3] if blocked else None,
+        }
+
+    def create_absence(self, scope: DataScope, body: CreateStaffAbsenceRequest) -> dict[str, Any]:
+        ev = self._evaluate_absence(scope, body.from_date, body.to_date, body.kind)
+        if ev["blocked"]:
+            status, code, title, detail = ev["blocked"]
+            raise ProblemException(status=status, code=code, title=title, detail=detail)
+        urgent = ev["urgent"]
         aid = uuid.uuid4()
         self.db.execute(
             text(
@@ -419,19 +753,11 @@ class StaffAppService:
                         "id": uuid.uuid4(),
                         "u": mgr_id,
                         "title": "Có đơn xin nghỉ mới" + (" (Gấp)" if urgent else ""),
-                        "body": f"Nhân viên gửi đơn nghỉ {body.kind} từ {body.from_date:%d/%m} đến {body.to_date:%d/%m}.",
+                        "body": f"Nhân viên gửi đơn {ABSENCE_KIND_LABELS[body.kind]} từ {body.from_date:%d/%m} đến {body.to_date:%d/%m}.",
                         "data": json.dumps({"absence_id": str(aid), "urgent": urgent, "audience": "ADMIN"}),
                     },
                 )
-        return {
-            "id": str(aid),
-            "from_date": body.from_date.isoformat(),
-            "to_date": body.to_date.isoformat(),
-            "kind": body.kind,
-            "reason": body.reason.strip(),
-            "urgent": urgent,
-            "status": "PENDING",
-        }
+        return self._absence_item(self._absence_rows(scope.user_id, aid)[0])
 
     def withdraw_absence(self, scope: DataScope, absence_id: uuid.UUID) -> dict[str, Any]:
         row = (
@@ -462,56 +788,71 @@ class StaffAppService:
             text("UPDATE staff_absences SET status = 'CANCELLED' WHERE id = :id"),
             {"id": absence_id},
         )
-        return {"id": str(absence_id), "status": "CANCELLED"}
+        return self._absence_item(self._absence_rows(scope.user_id, absence_id)[0])
 
-    def list_support_tickets(self, scope: DataScope) -> dict[str, Any]:
+    def _ticket_items(self, user_id: uuid.UUID, ticket_id: uuid.UUID | None = None) -> list[dict[str, Any]]:
+        clause = "AND st.id = :id" if ticket_id else ""
         rows = (
             self.db.execute(
                 text(
-                    """
-                    SELECT id, kind, description, during_shift, status, resolution, created_at, resolved_at
-                    FROM support_tickets
-                    WHERE user_id = :uid
-                    ORDER BY created_at DESC
+                    f"""
+                    SELECT st.id, st.kind, st.description, st.during_shift, st.status, st.resolution,
+                           st.created_at, st.resolved_at, st.device_id, d.name AS device_name,
+                           h.full_name AS handled_by_name
+                    FROM support_tickets st
+                    LEFT JOIN devices d ON d.id = st.device_id
+                    LEFT JOIN users h ON h.id = st.handled_by
+                    WHERE st.user_id = :uid {clause}
+                    ORDER BY st.created_at DESC
                     """
                 ),
-                {"uid": scope.user_id},
+                {"uid": user_id, "id": ticket_id},
             )
             .mappings()
             .all()
         )
-        return {
-            "items": [
-                {
-                    "id": str(r["id"]),
-                    "kind": r["kind"],
-                    "description": r["description"],
-                    "during_shift": bool(r["during_shift"]),
-                    "status": r["status"],
-                    "resolution": r["resolution"],
-                    "created_at": r["created_at"].isoformat(),
-                    "resolved_at": r["resolved_at"].isoformat() if r["resolved_at"] else None,
-                }
-                for r in rows
-            ]
-        }
+        return [
+            {
+                "id": str(r["id"]),
+                "kind": r["kind"],
+                "description": r["description"],
+                "during_shift": bool(r["during_shift"]),
+                "status": r["status"],
+                "resolution": r["resolution"],
+                "device_id": str(r["device_id"]) if r["device_id"] else None,
+                "device_name": r["device_name"],
+                "handled_by_name": r["handled_by_name"],
+                "created_at": r["created_at"].isoformat(),
+                "resolved_at": r["resolved_at"].isoformat() if r["resolved_at"] else None,
+            }
+            for r in rows
+        ]
+
+    def list_support_tickets(self, scope: DataScope) -> dict[str, Any]:
+        return {"items": self._ticket_items(scope.user_id)}
 
     def create_support_ticket(self, scope: DataScope, body: CreateStaffTicketRequest) -> dict[str, Any]:
-        during = (
-            self.db.execute(
-                text("SELECT 1 FROM shifts WHERE user_id = :uid AND status = 'OPEN' LIMIT 1"),
-                {"uid": scope.user_id},
+        if body.device_id is not None:
+            # Chỉ gắn được máy chính người gửi đã từng mở ca
+            used = self.db.execute(
+                text("SELECT 1 FROM shifts WHERE user_id = :uid AND device_id = :did LIMIT 1"),
+                {"uid": scope.user_id, "did": body.device_id},
             ).scalar_one_or_none()
-            is not None
-        )
+            if not used:
+                raise ProblemException(
+                    status=422,
+                    code="VALIDATION_ERROR",
+                    title="Máy không hợp lệ",
+                    detail="Chỉ gắn được máy bạn đã dùng.",
+                )
         tid = uuid.uuid4()
         self.db.execute(
             text(
                 """
                 INSERT INTO support_tickets (
-                    id, user_id, company_id, kind, description, during_shift, status
+                    id, user_id, company_id, device_id, kind, description, during_shift, status
                 ) VALUES (
-                    :id, :uid, :cid, :kind, :desc, :during, 'OPEN'
+                    :id, :uid, :cid, :did, :kind, :desc, :during, 'OPEN'
                 )
                 """
             ),
@@ -519,25 +860,30 @@ class StaffAppService:
                 "id": tid,
                 "uid": scope.user_id,
                 "cid": scope.company_id,
+                "did": body.device_id,
                 "kind": body.kind,
                 "desc": body.description.strip(),
-                "during": during,
+                "during": self._has_open_shift(scope.user_id),
             },
         )
-        return {
-            "id": str(tid),
-            "kind": body.kind,
-            "description": body.description.strip(),
-            "during_shift": during,
-            "status": "OPEN",
-        }
+        write_audit_log(
+            self.db,
+            actor_id=scope.user_id,
+            action="SUPPORT_TICKET_CREATE",
+            entity="SUPPORT_TICKET",
+            entity_id=tid,
+            after={"kind": body.kind},
+            reference=str(tid),
+        )
+        return self._ticket_items(scope.user_id, tid)[0]
 
-    def reopen_support_ticket(
-        self, scope: DataScope, ticket_id: uuid.UUID, body: ReopenStaffTicketRequest
-    ) -> dict[str, Any]:
+    def _own_ticket_for_update(self, scope: DataScope, ticket_id: uuid.UUID) -> dict[str, Any]:
         row = (
             self.db.execute(
-                text("SELECT id, user_id, status, resolved_at FROM support_tickets WHERE id = :id FOR UPDATE"),
+                text(
+                    "SELECT id, user_id, status, description, resolved_at FROM support_tickets "
+                    "WHERE id = :id FOR UPDATE"
+                ),
                 {"id": ticket_id},
             )
             .mappings()
@@ -545,6 +891,54 @@ class StaffAppService:
         )
         if not row or row["user_id"] != scope.user_id:
             raise not_found("Yêu cầu hỗ trợ")
+        return dict(row)
+
+    def _append_note(self, row: dict[str, Any], label: str, note: str) -> None:
+        stamp = datetime.now(self._tz()).strftime("%d/%m %H:%M")
+        desc = f"{row['description']}\n[{label} {stamp}] {note}"
+        if len(desc) > MAX_TICKET_DESCRIPTION:
+            raise ProblemException(
+                status=422,
+                code="VALIDATION_ERROR",
+                title="Nội dung quá dài",
+                detail="Yêu cầu này đã quá dài, hãy gửi yêu cầu mới.",
+            )
+        self.db.execute(
+            text("UPDATE support_tickets SET description = :d WHERE id = :id"),
+            {"id": row["id"], "d": desc},
+        )
+
+    def add_ticket_note(
+        self, scope: DataScope, ticket_id: uuid.UUID, body: AddStaffTicketNoteRequest
+    ) -> dict[str, Any]:
+        row = self._own_ticket_for_update(scope, ticket_id)
+        if row["status"] == "RESOLVED":
+            raise ProblemException(
+                status=409,
+                code="INVALID_STATUS",
+                title="Yêu cầu đã xong",
+                detail="Yêu cầu đã xử lý xong; hãy mở lại hoặc gửi yêu cầu mới.",
+            )
+        note = body.note.strip()
+        if len(note) < 3:
+            raise ProblemException(
+                status=422, code="VALIDATION_ERROR", title="Thiếu nội dung", detail="Nhập ít nhất 3 ký tự."
+            )
+        self._append_note(row, "Bổ sung", note)
+        write_audit_log(
+            self.db,
+            actor_id=scope.user_id,
+            action="SUPPORT_TICKET_NOTE",
+            entity="SUPPORT_TICKET",
+            entity_id=ticket_id,
+            reference=str(ticket_id),
+        )
+        return self._ticket_items(scope.user_id, ticket_id)[0]
+
+    def reopen_support_ticket(
+        self, scope: DataScope, ticket_id: uuid.UUID, body: ReopenStaffTicketRequest
+    ) -> dict[str, Any]:
+        row = self._own_ticket_for_update(scope, ticket_id)
         if row["status"] != "RESOLVED":
             raise ProblemException(
                 status=409,
@@ -559,8 +953,18 @@ class StaffAppService:
                 title="Đã quá hạn mở lại",
                 detail="Chỉ mở lại được yêu cầu hỗ trợ trong vòng 24 giờ sau khi xử lý.",
             )
+        if body.reason and body.reason.strip():
+            self._append_note(row, "Mở lại", body.reason.strip())
         self.db.execute(
             text("UPDATE support_tickets SET status = 'OPEN', resolved_at = NULL WHERE id = :id"),
             {"id": ticket_id},
         )
-        return {"id": str(ticket_id), "status": "OPEN"}
+        write_audit_log(
+            self.db,
+            actor_id=scope.user_id,
+            action="SUPPORT_TICKET_REOPEN",
+            entity="SUPPORT_TICKET",
+            entity_id=ticket_id,
+            reference=str(ticket_id),
+        )
+        return self._ticket_items(scope.user_id, ticket_id)[0]

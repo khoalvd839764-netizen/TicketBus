@@ -1,11 +1,13 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { KeyboardAvoidingView, ScrollView, StyleSheet, View } from "react-native";
 import { Redirect, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import * as SecureStore from "expo-secure-store";
 import { colors } from "@ticketbus/tokens";
 import { Alert, Button, Logo, TextInput, Txt } from "@ticketbus/ui-mobile";
 import { DevTools } from "../features/common/DevTools";
 import { useLock } from "../features/common/ui";
+import { DEVICE_KIND_KEY } from "../features/exit-reader/keys";
 import { errorCode, formatPosError, usePosApi } from "../lib/api";
 import { ApiError } from "@ticketbus/api-client";
 
@@ -13,14 +15,20 @@ import { ApiError } from "@ticketbus/api-client";
 export default function LoginRoute() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { api, hydrated, session, device, shift, log, summary, notice, setNotice, buildDeviceProof, applyActiveLogin, setDeviceStatus, queue, drainState } = usePosApi();
+  const { api, hydrated, session, device, shift, log, summary, notice, setNotice, buildDeviceProof, applyActiveLogin, setDeviceStatus, queue, drainState, readerBlocker } = usePosApi();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
   const [busy, run] = useLock();
+  /** Máy đầu đọc không được hiện form đăng nhập soát vé, kể cả trong chốc lát. */
+  const [deviceKind, setDeviceKind] = useState<string | null | undefined>(undefined);
+  useEffect(() => {
+    void SecureStore.getItemAsync(DEVICE_KIND_KEY).then(setDeviceKind);
+  }, []);
 
-  if (!hydrated) return null;
+  if (!hydrated || deviceKind === undefined) return null;
+  if (deviceKind === "EXIT_READER") return <Redirect href="/exit-reader" />;
   if (session) {
     return <Redirect href={summary ? "/close-shift" : shift ? (log?.trip ? "/scan" : "/trip-start") : "/shift"} />;
   }
@@ -57,6 +65,13 @@ export default function LoginRoute() {
       }
     });
 
+  const setUpReader = () =>
+    run(async () => {
+      const blocker = await readerBlocker();
+      if (blocker) setError(blocker);
+      else router.push("/exit-reader");
+    });
+
   const change = (set: (v: string) => void) => (v: string) => {
     set(v);
     setError(null);
@@ -88,6 +103,7 @@ export default function LoginRoute() {
       </ScrollView>
       <View style={[styles.footer, { paddingBottom: insets.bottom + 20 }]}>
         <Button label="Đăng nhập" onPress={() => void login()} loading={busy} />
+        <Button variant="outline" label="Đặt làm đầu đọc cửa ra" onPress={() => void setUpReader()} disabled={busy} />
       </View>
       <DevTools scope="login" />
     </KeyboardAvoidingView>
@@ -107,5 +123,5 @@ const styles = StyleSheet.create({
     paddingTop: 22,
     gap: 14,
   },
-  footer: { backgroundColor: colors.trangNga, paddingHorizontal: 22, paddingTop: 10 },
+  footer: { backgroundColor: colors.trangNga, paddingHorizontal: 22, paddingTop: 10, gap: 10 },
 });

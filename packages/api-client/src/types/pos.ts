@@ -8,8 +8,14 @@ export interface PosLoginRequest {
   device_name?: string;
   /** Chỉ khi IT chuẩn bị máy; không gửi thì là POS. */
   device_kind?: "POS" | "EXIT_READER";
-  /** Bắt buộc với EXIT_READER; thiếu thì lỗi VEHICLE_REQUIRED kèm `vehicles` là các biển số chọn được. */
+  /** Bắt buộc với EXIT_READER; thiếu thì lỗi VEHICLE_REQUIRED kèm `vehicles` (ReaderVehicleOption[]). */
   vehicle_plate?: string;
+}
+
+/** Một xe trong lỗi VEHICLE_REQUIRED. */
+export interface ReaderVehicleOption {
+  plate: string;
+  has_exit_reader: boolean;
 }
 
 /** Token cho máy đã bị thu hồi: chỉ gọi được POST /pos/events/sync, không lưu lại. */

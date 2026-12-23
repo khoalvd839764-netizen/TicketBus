@@ -62,6 +62,8 @@ class CounterTopupSuggestionsRequest(BaseModel):
     user_id: uuid.UUID | None = None
     card_uid: str | None = None
     phone: str | None = None
+    otp_challenge_id: uuid.UUID | None = None
+    amount: int | None = Field(default=None, gt=0, le=50_000_000)
 
 
 class CounterCashTopupRequest(BaseModel):
@@ -69,6 +71,11 @@ class CounterCashTopupRequest(BaseModel):
     card_uid: str | None = None
     phone: str | None = None
     user_id: uuid.UUID | None = None
+    otp_challenge_id: uuid.UUID | None = None
+
+
+class CounterIssueQuoteRequest(BaseModel):
+    initial_topup: int = Field(default=0, ge=0, le=50_000_000)
 
 
 class CounterIssueCardRequest(BaseModel):
@@ -117,6 +124,7 @@ class CounterConcessionRequest(BaseModel):
 class CounterElderlyVerifyRequest(BaseModel):
     user_id: uuid.UUID
     cccd_qr_raw: str = Field(..., min_length=10, max_length=1024)
+    preview: bool = False
 
 
 class CounterComplaintRequest(BaseModel):

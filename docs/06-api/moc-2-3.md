@@ -233,12 +233,13 @@ Mọi endpoint nghiệp vụ quầy (trừ `auth/login`, `shifts/open`, `reports
 | POST | `/api/v1/counter/shifts/open` | `CASHIER` (phải có phân ca hôm nay `PUBLISHED`/`DRAFT`) | U3 | `NO_ASSIGNMENT_TODAY`, `SHIFT_ALREADY_OPEN`, `DEVICE_NOT_ACTIVE`, `COMPANY_NOT_ACTIVE`, `VALIDATION_ERROR` |
 | POST | `/api/v1/counter/shifts/{id}/close` | `CASHIER` | U5, U6 | `NOT_FOUND`, `SHIFT_NOT_OPEN`, `FORBIDDEN` |
 | GET | `/api/v1/counter/shifts/pending-handover` | `CASHIER` | X1 | — |
-| POST | `/api/v1/counter/shifts/{id}/receive-cash` | `CASHIER` | X2, X3 | `NOT_FOUND`, `SHIFT_NOT_CLOSED`, `SELF_RECEIVE_FORBIDDEN`, `SHIFT_NOT_OPEN` |
+| POST | `/api/v1/counter/shifts/{id}/receive-cash` | `CASHIER` | X2, X3 | `NOT_FOUND`, `SHIFT_NOT_CLOSED`, `SELF_RECEIVE_FORBIDDEN`, `SHIFT_NOT_OPEN`, `IDEMPOTENCY_KEY_REUSED` |
 | POST | `/api/v1/counter/customers/otp/request` | `CASHIER` | V1, W2, W3 | `SELF_ACTION_FORBIDDEN`, `OTP_RATE_LIMITED`, `VALIDATION_ERROR` |
 | POST | `/api/v1/counter/customers/otp/verify` | `CASHIER` | V1, W2, W3 | `INVALID_OTP`, `OTP_EXPIRED`, `OTP_MAX_ATTEMPTS` |
 | POST | `/api/v1/counter/customers/lookup` | `CASHIER` | V4, V5, V6, V7 | `REASON_REQUIRED`, `SELF_ACTION_FORBIDDEN`, `OTP_REQUIRED`, `NOT_FOUND` |
 | POST | `/api/v1/counter/wallet/topup-suggestions` | `CASHIER` | V2 | `NOT_FOUND`, `SELF_ACTION_FORBIDDEN` |
 | POST | `/api/v1/counter/wallet/cash-topup` | `CASHIER` | V2, V3 | `IDEMPOTENCY_KEY_REQUIRED`, `MINIMUM_AMOUNT`, `SELF_ACTION_FORBIDDEN`, `NOT_FOUND` |
+| POST | `/api/v1/counter/cards/issue-quote` | `CASHIER` (chỉ đọc: số phải thu khi làm thẻ `{deposit_amount, initial_topup, total_due, min_topup, topup_options}`) | W1, W2, W3 | `MINIMUM_AMOUNT` |
 | POST | `/api/v1/counter/cards/issue` | `CASHIER` (tiền cọc lấy từ `fare_policies.CARD_DEPOSIT`; nạp kèm dùng chung `cash-topup`, `MIN_TOPUP`, trừ nợ trước) | W1, W2 | `IDEMPOTENCY_KEY_REQUIRED`, `CARD_UID_EXISTS`, `MINIMUM_AMOUNT`, `SELF_ACTION_FORBIDDEN`, `OTP_REQUIRED` |
 | POST | `/api/v1/counter/cards/{id}/report-lost` | `CASHIER` | W3 | `NOT_FOUND`, `OTP_REQUIRED`, `CARD_NOT_ACTIVE`, `SELF_ACTION_FORBIDDEN` |
 | POST | `/api/v1/counter/cards/{id}/reissue` | `CASHIER` (bắt buộc OTP `REPORT_LOST`, thẻ cũ `LOCKED`, mỗi thẻ mất làm lại 1 lần) | W3 | `IDEMPOTENCY_KEY_REQUIRED`, `OTP_REQUIRED`, `CARD_NOT_LOCKED`, `CARD_ALREADY_REISSUED`, `CARD_UID_EXISTS`, `NOT_FOUND`, `SELF_ACTION_FORBIDDEN` |
@@ -251,6 +252,11 @@ Mọi endpoint nghiệp vụ quầy (trừ `auth/login`, `shifts/open`, `reports
 | GET | `/api/v1/admin/reports/counter-collections` | `ADMIN`, `MANAGER:CENTER`, `MANAGER:COMPANY` | AA11, AC11, AE10 | — |
 
 Quy tắc App Quầy:
+- **Gửi lại** (nạp tiền, phát, làm lại, đổi, trả thẻ, nhận bàn giao): cùng `Idempotency-Key` và cùng nội dung trả đúng mọi trường của lần đầu, thêm `idempotent = true`; khóa đã dùng cho người, thao tác hoặc nội dung khác trả `409 IDEMPOTENCY_KEY_REUSED`. Kết quả lần đầu lưu ở `audit_logs` (`action = COUNTER_IDEMPOTENCY`). `report-lost` gửi lại với cùng mã OTP đã khóa đúng thẻ đó thì trả lại kết quả.
+- `receive-cash`: App Quầy luôn gửi `Idempotency-Key`; server hiện vẫn nhận yêu cầu thiếu khóa (không trả lại được kết quả cũ, ca đã nhận trả `SHIFT_NOT_CLOSED`).
+- **Nạp tiền chỉ biết số điện thoại:** `topup-suggestions` và `cash-topup` chỉ trả số dư, nợ, trừ nợ khi có `card_uid` đang `ACTIVE` của đúng ví, hoặc `otp_challenge_id` đã xác nhận của số đó; nếu không thì `limited_view = true`. `topup-suggestions` nhận thêm `amount` để trả `preview_debt_repaid`, `preview_balance_after`.
+- `GET shifts/current`: có ca thì kèm `counter_location` và `breakdown` (thu chi của chính ca đó, màn kết ca); chưa mở ca thì kèm `assignment` hôm nay.
+- `elderly/verify-cccd` nhận `preview = true`: chỉ trả tuổi, năm sinh để thu ngân xem, không ghi gì.
 - `GET /api/v1/counter/shifts/pending-handover` và `POST /api/v1/counter/shifts/{id}/close`: **không** trả `cash_collected`, `expected_cash` hay `ticket_count` trước khi người nhận nhập số đếm được (`cash_received`).
 - `POST /api/v1/counter/customers/lookup`: bắt buộc `reason` (`TOPUP`, `CARD_ISSUE_REPLACE`, `REPORT_LOST`, `CARD_RETURN`, `CONCESSION`, `COMPLAINT`); luôn ghi `AuditLogs` kể cả khi không tìm thấy (`NOT_FOUND`). OTP phải có mục đích `LOOKUP` hoặc đúng nghiệp vụ của lý do (`REPORT_LOST`; `CARD_ISSUE_REPLACE`: `CARD_ISSUE`, `REPLACE_CARD`, `REPORT_LOST`); mỗi mã dùng một lần cho mỗi thao tác (`OTP_USED`). `recent_trips` (tối đa 20 chuyến) chỉ trả khi `reason = "COMPLAINT"`.
 - `POST /api/v1/counter/cards/{id}/return`: `payout = min(refundable_total, CARD_CASH_REFUND_LIMIT, shift_cash)`, ưu tiên hoàn cọc trước rồi tới số dư; phần chưa chi ở nguyên trong ví. Nếu `card_damaged = false` và `shift_cash < deposit_amount` → từ chối `409 INSUFFICIENT_SHIFT_CASH` (chưa nhận thẻ).
@@ -266,15 +272,16 @@ Token đầu đọc có `client = exit_reader` (chỉ gắn với máy, không c
 | PUT | `/api/v1/admin/devices/{device_id}/assign-vehicle` | `IT` (cùng đơn vị; xe phải tồn tại và `ACTIVE`) | AF5 | `NOT_FOUND`, `VEHICLE_NOT_FOUND`, `VEHICLE_INACTIVE`, `VEHICLE_HAS_EXIT_READER`, `INVALID_DEVICE_KIND` |
 | POST | `/api/v1/pos/exit-reader/challenge` | Công khai (khóa công khai máy `EXIT_READER`) | P1 | `VALIDATION_ERROR` |
 | POST | `/api/v1/pos/exit-reader/auth` | Máy `EXIT_READER` `ACTIVE` (chữ ký ECDSA trên nonce từ `/exit-reader/challenge`); trả token, `device.certificate`, `hmac_key`, `event_chain` | P1 | `DEVICE_PROOF_INVALID`, `DEVICE_NOT_ACTIVE` |
-| GET | `/api/v1/pos/exit-reader/schedule` | Token `exit_reader` | P1, P2, P6 | `FORBIDDEN` |
+| GET | `/api/v1/pos/exit-reader/schedule` | Token `exit_reader`; trả ngày, giờ server, khóa công khai server, các ca của xe (chiều, chuyến đang chạy, chuyến dự kiến, trạm hai chiều) | P1, P2, P6 | `FORBIDDEN` |
 | POST | `/api/v1/pos/exit-reader/tap` | Token `exit_reader` (không nhận `user_id` từ client; kiểm chữ ký QR hoặc tra `card_uid`) | P2–P5, Q1–Q4 | `FORBIDDEN` |
 | POST | `/api/v1/pos/exit-reader/sync` | Token `exit_reader` (kiểm HMAC mọi sự kiện mới; mỗi sự kiện có `status` và `reject_code` riêng) | Q5 | `FORBIDDEN`; theo sự kiện: `HMAC_INVALID`, `MISSING_HMAC_CHAIN`, `SEQ_CONFLICT`, `EVENT_ID_CONFLICT`, `EVENT_PAYLOAD_INVALID`, `EVENT_CONFLICT`, `FARE_NOT_CONFIGURED` |
 | POST | `/api/v1/pos/exit-reader/positions` | Token `exit_reader` | P2 | `FORBIDDEN` |
 
 Quy tắc đầu đọc:
-- `POST /api/v1/pos/auth/login` thêm trường tùy chọn `device_kind` (`POS` | `EXIT_READER`) và `vehicle_plate` cho IT chuẩn bị máy ([device-enrollment](../04-functions/device-enrollment.md) cách 1); thiếu xe trả `422 VEHICLE_REQUIRED` kèm `vehicles`. Lỗi thêm: `VEHICLE_NOT_FOUND`, `VEHICLE_INACTIVE`, `VEHICLE_HAS_EXIT_READER`, `DEVICE_KIND_MISMATCH`, `IT_REQUIRED`.
+- `POST /api/v1/pos/auth/login` thêm trường tùy chọn `device_kind` (`POS` | `EXIT_READER`) và `vehicle_plate` cho IT chuẩn bị máy ([device-enrollment](../04-functions/device-enrollment.md) cách 1); thiếu xe trả `422 VEHICLE_REQUIRED` kèm `vehicles` (`[{plate, has_exit_reader}]`). Lỗi thêm: `VEHICLE_NOT_FOUND`, `VEHICLE_INACTIVE`, `VEHICLE_HAS_EXIT_READER`, `DEVICE_KIND_MISMATCH`, `IT_REQUIRED`.
 - `tap` dùng giờ server, bỏ qua `scanned_at` và `device_seq` của client; chỉ `sync` dùng giờ máy. Công thức `hmac_hex` (gồm cả `scanned_at`, `lat`, `lng`) ở `packages/api-client/src/types/dot9.ts`. Thiếu số thứ tự chưa đánh dấu; liền số mà sai `prev_hmac_hex` hoặc sự kiện bị từ chối vì HMAC thì ghi `CHAIN_GAP`.
 - Ghép lượt lên trong `EXIT_MATCH_HOURS`; lúc lên không bật cách nào (`exit_methods` rỗng) thì không hoàn. Mỗi lượt lên tối đa một lượt xuống từ đầu đọc.
+- Trạm xuống: server suy từ `lat/lng` theo chiều của lượt lên (trạm gần nhất từ trạm lên trở đi, tối đa 500 m), không được thì dùng `stop_seq` máy gửi. `stop_seq` có thể rỗng (chuỗi HMAC để rỗng ô đó). Không xác định được, hoặc `stop_seq` trước trạm lên: ghi lượt nhưng không ghép, giữ giá bậc cao nhất, trả `GRAY` `reason = NO_STOP`, không tính là quẹt trùng. Lượt chưa có lượt lên mà có `lat/lng` thì suy trạm khi ghép.
 - `tap` và `sync` **không bao giờ trả Đỏ** (`GREEN` hoặc `YELLOW` hoặc `GRAY`/không tìm thấy lượt lên hoặc tuyến không bật `READER` / đồng giá).
 - Ghép lượt lên cùng `vehicle_plate` (bỏ điều kiện biển số nếu chuyến đó `incident = true`).
 - Tính lại tiền hoàn dùng lại `FareWalletService.recalculate_week_scans_in_tx` và view `v_ride_fares`, không viết đường tính tiền thứ hai.
@@ -287,20 +294,32 @@ Token `client = staff` chỉ dùng được dưới `/api/v1/staff/*`; gọi b�
 
 | Phương thức | Đường dẫn | Vai trò | Màn dùng | Mã lỗi |
 | --- | --- | --- | --- | --- |
-| POST | `/api/v1/staff/auth/login` | `CREW`, `CASHIER` | R1–R3 | `INVALID_CREDENTIALS`, `CLIENT_ROLE_MISMATCH` |
-| GET | `/api/v1/staff/shifts` | `CREW`, `CASHIER` | R4–R8 | — |
-| GET | `/api/v1/staff/trips` | `CREW`, `CASHIER` | S1–S3 | `VALIDATION_ERROR` |
-| GET | `/api/v1/staff/payroll` | `CREW`, `CASHIER` | S4–S6 | `VALIDATION_ERROR` |
-| GET | `/api/v1/staff/absences` | `CREW`, `CASHIER` | T1–T5 | — |
-| POST | `/api/v1/staff/absences` | `CREW`, `CASHIER` | T6–T9 | `ABSENCE_OVERLAP`, `NOTICE_TOO_SHORT`, `SHIFT_ALREADY_OPEN`, `VALIDATION_ERROR` |
-| POST | `/api/v1/staff/absences/{id}/withdraw` | `CREW`, `CASHIER` | T10–T12 | `NOT_FOUND`, `CANNOT_WITHDRAW_APPROVED`, `INVALID_STATUS` |
-| GET | `/api/v1/staff/support-tickets` | `CREW`, `CASHIER` | TA1–TA4 | — |
-| POST | `/api/v1/staff/support-tickets` | `CREW`, `CASHIER` | TA5–TA7 | `VALIDATION_ERROR` |
-| POST | `/api/v1/staff/support-tickets/{id}/reopen` | `CREW`, `CASHIER` | TA8–TA9 | `NOT_FOUND`, `INVALID_STATUS`, `REOPEN_WINDOW_EXPIRED` |
-| GET | `/api/v1/staff/notifications` | `CREW`, `CASHIER` | R10–R12 | — |
+| POST | `/api/v1/staff/auth/login` | `CREW`, `CASHIER` | R1 | `INVALID_CREDENTIALS`, `CLIENT_ROLE_MISMATCH` |
+| GET | `/api/v1/staff/me` | `CREW`, `CASHIER` | R4, R13–R15, TA2, TA4, TA6, TA8 | — |
+| GET | `/api/v1/staff/shifts` | `CREW`, `CASHIER` | R2, R3, R6–R8, R10–R12 | — |
+| GET | `/api/v1/staff/trips` | `CREW`, `CASHIER` | R4, S2 | `VALIDATION_ERROR` |
+| GET | `/api/v1/staff/payroll` | `CREW`, `CASHIER` | S1–S6 | `VALIDATION_ERROR` |
+| GET | `/api/v1/staff/absences` | `CREW`, `CASHIER` | T1, T3, T4, T6, T8, T9, T11 | — |
+| GET | `/api/v1/staff/absences/preview` | `CREW`, `CASHIER` | T2, T5, T7, T10, T12 | `VALIDATION_ERROR` |
+| POST | `/api/v1/staff/absences` | `CREW`, `CASHIER` | T2, T5, T7, T10, T12 | `ABSENCE_OVERLAP`, `NOTICE_TOO_SHORT`, `SHIFT_ALREADY_OPEN`, `VALIDATION_ERROR` |
+| POST | `/api/v1/staff/absences/{id}/withdraw` | `CREW`, `CASHIER` | T3, T8 | `NOT_FOUND`, `CANNOT_WITHDRAW_APPROVED`, `INVALID_STATUS` |
+| GET | `/api/v1/staff/support-tickets` | `CREW`, `CASHIER` | TA1, TA3, TA7 | — |
+| POST | `/api/v1/staff/support-tickets` | `CREW`, `CASHIER` | TA2, TA6, R15 | `VALIDATION_ERROR` |
+| POST | `/api/v1/staff/support-tickets/{id}/notes` | `CREW`, `CASHIER` | TA3, TA7 | `NOT_FOUND`, `INVALID_STATUS`, `VALIDATION_ERROR` |
+| POST | `/api/v1/staff/support-tickets/{id}/reopen` | `CREW`, `CASHIER` | TA3, TA7 | `NOT_FOUND`, `INVALID_STATUS`, `REOPEN_WINDOW_EXPIRED` |
+| GET | `/api/v1/staff/notifications` | `CREW`, `CASHIER` | R5, R9 | — |
 
 Quy tắc `BE12`:
 - Chuyến được tính công cho nhân viên mà khung giờ phân công (`start_at..end_at`) **chứa `trips.started_at`**; đổi người giữa chuyến không bao giờ tính hai lần; người vắng hoặc đã duyệt nghỉ không được tính.
 - Lương tạm tính áp đơn giá `pay_rates` hiệu lực đúng vào `work_date` của từng ca; luôn kèm ghi chú `"Tạm tính, số chính thức theo bảng lương của đơn vị"`.
 - Đơn nghỉ: chặn trùng ngày với đơn `PENDING`/`APPROVED` (`409 ABSENCE_OVERLAP`); gửi dưới `LEAVE_NOTICE_HOURS` (mặc định 24h) chỉ nhận `kind = SICK` và đánh dấu `urgent = true`; tới giờ ca mà vẫn `PENDING` thì hết hạn (`EXPIRED`); đơn đã `APPROVED` không rút được trên app (`409 CANNOT_WITHDRAW_APPROVED`).
 - Yêu cầu hỗ trợ: tự gắn `during_shift = true` nếu nhân viên đang có ca `OPEN`; chỉ mở lại được đơn `RESOLVED` của chính mình trong 24 giờ (`409 REOPEN_WINDOW_EXPIRED`).
+
+Phản hồi App Nhân viên:
+- `me`: `{user_id, username, full_name, phone_masked, company_id, company_name, roles, open_shift, last_device{id,name,kind,used_at}|null}`; `last_device` là máy của ca gần nhất người đó mở. Số điện thoại luôn che.
+- `shifts?week_start=`: mỗi ca kèm `pos_holder`, `pos_holder_name`, `companions[{full_name,duty}]`, `planned_trips_count`, `counter_device_name`, `handover_from`, `handover_to`, `is_new`; gồm cả ca `CANCELLED`, `NEEDS_REPLACEMENT`.
+- `trips?month=`: `items` là chuyến đã chạy (`planned_departure`, `punctuality` `ON_TIME` | `LATE` | `UNSCHEDULED` | null, `late_minutes`, `auto_closed`); `planned_not_run[{assignment_id,work_date,planned_departure,direction,status}]` với `status` `MISSED` | `PENDING_SYNC` | `UPCOMING`; `sync_pending_assignments`. Trễ là quá 5 phút; ghép theo [timetable-dispatch mục 6](../04-functions/timetable-dispatch.md).
+- `payroll?month=`: mỗi ca kèm `route_ref`, `counter_location`, `start_at`, `end_at`, `opened_at`, `closed_at`, `planned_trips_count`, `sync_pending`. Ca chưa bắt đầu và chưa có chuyến thì không tính.
+- Chờ đồng bộ: ca xe đã hết giờ mà ca POS của xe còn `OPEN`.
+- `absences/preview?from_date=&to_date=&kind=`: chỉ đọc, trả `affected_shifts`, `urgent`, `notice_hours`, `hours_until_first_shift`, `blocked_code` (`SHIFT_ALREADY_OPEN` | `ABSENCE_OVERLAP` | `NOTICE_TOO_SHORT` | null), `blocked_message`. Gửi, rút, liệt kê đơn đều trả đủ đơn kèm `affected_shifts`.
+- Yêu cầu hỗ trợ: `kind` `ACCOUNT` | `DEVICE` | `NETWORK` | `OTHER`; `device_id` tùy chọn, chỉ nhận máy người gửi đã mở ca. `notes` `{note}` và lý do mở lại được nối vào `description` (tối đa 4000 ký tự).

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Any
 
 from sqlalchemy import text
@@ -38,3 +38,8 @@ def count_trips_for_assignment(
         {"plate": vehicle_plate, "start_at": start_at, "end_at": end_at},
     ).scalar_one()
     return int(cnt)
+
+
+def has_earned(trips: int, start_at: datetime) -> bool:
+    """Ca chưa bắt đầu thì chưa có công: không cộng giờ của lịch tương lai (dùng chung hai bên)."""
+    return trips > 0 or start_at <= datetime.now(timezone.utc)

@@ -6,7 +6,7 @@ export interface OfflineExitEvent {
   method: "QR" | "NFC";
   card_uid: string | null;
   qr_token?: string | null;
-  stop_seq: number;
+  stop_seq: number | null;
   scanned_at: string;
   lat?: number | null;
   lng?: number | null;
@@ -29,7 +29,7 @@ export function buildExitEventPayload(input: {
   method: "QR" | "NFC";
   card_uid?: string | null;
   qr_token?: string | null;
-  stop_seq: number;
+  stop_seq: number | null;
   scanned_at?: string | null;
   lat?: number | null;
   lng?: number | null;
@@ -40,7 +40,7 @@ export function buildExitEventPayload(input: {
     input.lat !== undefined && input.lat !== null ? String(Math.floor(input.lat * 1e6 + 0.5)) : "";
   const lngE6 =
     input.lng !== undefined && input.lng !== null ? String(Math.floor(input.lng * 1e6 + 0.5)) : "";
-  return `${eventIdLower}|${input.device_seq}|${input.method}|${input.card_uid ?? ""}|${input.qr_token ?? ""}|${input.stop_seq}|${ms}|${latE6}|${lngE6}`;
+  return `${eventIdLower}|${input.device_seq}|${input.method}|${input.card_uid ?? ""}|${input.qr_token ?? ""}|${input.stop_seq ?? ""}|${ms}|${latE6}|${lngE6}`;
 }
 
 export function signExitEvent(

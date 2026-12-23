@@ -1,229 +1,211 @@
 import React, { useEffect, useState } from "react";
-import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Redirect, useRouter } from "expo-router";
 import type { CounterTopupSuggestionsResponse } from "@ticketbus/api-client";
 import { colors } from "@ticketbus/tokens";
 import { Alert, Button, GlassPanel, TextInput, Txt } from "@ticketbus/ui-mobile";
 import { CounterShell } from "../features/common/CounterShell";
 import { useCounterApi } from "../lib/counterApi";
-import {
-  formatCounterError,
-  formatVnd,
-  isAmbiguousNetworkError,
-  isMoneyActionEnabled,
-  parseVndInput,
-} from "../lib/counterLogic";
+import { formatCounterError, formatVnd, isMoneyActionEnabled, parseVndInput } from "../lib/counterLogic";
+import { describeResult, type ResultSummary } from "../lib/moneyOps";
 
-/** V3: Nạp tiền mặt — giữ Idempotency-Key khi gửi lại do mất mạng/hết giờ. */
+/** V3: nạp tiền mặt. Số dư, trừ nợ, số dư sau nạp đều do server tính. */
 export default function TopupScreen() {
   const router = useRouter();
-  const { api, online, shift, setShift, activeCustomer, activeCardUid, topupIdem } = useCounterApi();
+  const { api, online, shift, activeCustomer, activeCardUid, activeOtp, runMoney } = useCounterApi();
 
   const [suggestions, setSuggestions] = useState<CounterTopupSuggestionsResponse | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [selectedAmount, setSelectedAmount] = useState<number | null>(null);
+  const [preview, setPreview] = useState<CounterTopupSuggestionsResponse | null>(null);
+  const [selected, setSelected] = useState<number | null>(null);
   const [customRaw, setCustomRaw] = useState("");
-  const [customMode, setCustomMode] = useState(false);
+  const [custom, setCustom] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [uncertain, setUncertain] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [doneMsg, setDoneMsg] = useState<string | null>(null);
+  const [done, setDone] = useState<ResultSummary | null>(null);
+
+  const userId = activeCustomer?.user_id;
+  const proof = { card_uid: activeCardUid ?? undefined, otp_challenge_id: activeOtp?.id };
+  const amount = custom ? parseVndInput(customRaw) : (selected ?? 0);
+  const minTopup = suggestions?.min_topup ?? 0;
 
   useEffect(() => {
-    if (!activeCustomer) return;
-    let active = true;
-    setLoading(true);
-    setError(null);
+    if (!userId) return;
+    let live = true;
     api
-      .getCounterTopupSuggestions({
-        user_id: activeCustomer.user_id,
-        card_uid: activeCardUid ?? undefined,
-      })
+      .getCounterTopupSuggestions({ user_id: userId, card_uid: activeCardUid ?? undefined, otp_challenge_id: activeOtp?.id })
       .then((res) => {
-        if (!active) return;
+        if (!live) return;
         setSuggestions(res);
-        setSelectedAmount(res.suggested_amounts[0] ?? res.min_topup);
+        setSelected((cur) => cur ?? res.suggested_amounts[0] ?? res.min_topup);
       })
-      .catch((err) => {
-        if (active) setError(formatCounterError(err));
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
+      .catch((err) => live && setError(formatCounterError(err)));
     return () => {
-      active = false;
+      live = false;
     };
-  }, [activeCardUid, activeCustomer, api]);
+  }, [activeCardUid, activeOtp?.id, api, userId]);
+
+  const wantPreview = Boolean(suggestions && !suggestions.limited_view && amount >= minTopup);
+  useEffect(() => {
+    setPreview(null);
+    if (!userId || !wantPreview || done) return;
+    let live = true;
+    const timer = setTimeout(() => {
+      api
+        .getCounterTopupSuggestions({ user_id: userId, card_uid: activeCardUid ?? undefined, otp_challenge_id: activeOtp?.id, amount })
+        .then((res) => live && setPreview(res))
+        .catch(() => undefined);
+    }, 300);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [activeCardUid, activeOtp?.id, amount, api, done, userId, wantPreview]);
 
   if (!shift) return <Redirect href="/open-shift" />;
   if (!activeCustomer) return <Redirect href="/home" />;
 
-  const amount = customMode ? parseVndInput(customRaw) : (selectedAmount ?? 0);
-  const canSubmit = isMoneyActionEnabled(online, Boolean(shift), busy) && amount > 0 && !doneMsg;
+  const canSubmit = isMoneyActionEnabled(online, true, busy) && suggestions !== null && amount >= minTopup && amount > 0;
 
-  const submitTopup = async () => {
-    if (!canSubmit && !uncertain) return;
+  const submit = async () => {
+    if (!canSubmit) return;
     setBusy(true);
     setError(null);
-    const sig = `topup:${activeCustomer.user_id}:${amount}`;
-    const idemKey = topupIdem.getOrCreate(sig);
-    try {
-      const res = await api.counterCashTopup(
-        {
-          user_id: activeCustomer.user_id,
-          card_uid: activeCardUid ?? undefined,
-          amount,
-        },
-        idemKey,
-      );
-      topupIdem.clear();
-      setUncertain(false);
-      if (typeof res.shift_cash === "number") {
-        setShift({ ...shift, cash_collected: res.shift_cash });
-      }
-      setDoneMsg(
-        `Đã nạp ${formatVnd(res.amount)}${res.debt_repaid ? ` (đã trừ nợ ${formatVnd(res.debt_repaid)})` : ""}. Số dư mới: ${formatVnd(res.balance)}.`,
-      );
-    } catch (err) {
-      if (isAmbiguousNetworkError(err)) {
-        // Không xóa Idempotency-Key! Hỏi lại bằng cùng khóa để chống thu tiền lần hai.
-        setUncertain(true);
-        setError("Chưa rõ kết quả do mất mạng hoặc hết giờ. Nhấn \"Kiểm tra lại kết quả\" (không thu tiền lần hai).");
-      } else {
-        topupIdem.clear();
-        setUncertain(false);
-        setError(formatCounterError(err));
-      }
-    } finally {
-      setBusy(false);
-    }
+    const outcome = await runMoney(`Nạp ${formatVnd(amount)} cho ${activeCustomer.short_name}`, {
+      kind: "TOPUP",
+      body: { user_id: activeCustomer.user_id, ...proof, amount },
+    });
+    if (outcome.status === "done") setDone(describeResult("TOPUP", outcome.result));
+    else if (outcome.status === "failed") setError(formatCounterError(outcome.error));
+    setBusy(false);
   };
 
   return (
     <CounterShell
       title={`Nạp tiền cho ${activeCustomer.short_name}`}
       subtitle={
-        suggestions
-          ? `Tối thiểu ${formatVnd(suggestions.min_topup)}${suggestions.debt_balance > 0 ? ` · Đang nợ ${formatVnd(suggestions.debt_balance)}` : ""}`
-          : "Đang tải gợi ý mức nạp từ server…"
+        suggestions && !suggestions.limited_view
+          ? `Số dư ${formatVnd(suggestions.balance ?? 0)}`
+          : suggestions
+            ? "Theo số điện thoại: không hiện số dư, nợ"
+            : "Đang tải mức nạp…"
       }
       footer={
-        doneMsg ? (
-          <Button label="Về phục vụ khách mới" onPress={() => router.replace("/home")} />
+        done ? (
+          <View style={{ flex: 1 }}>
+            <Button label="Về phục vụ khách mới" onPress={() => router.replace("/home")} />
+          </View>
         ) : (
           <>
             <View style={{ flex: 1 }}>
               <Button variant="outline" label="Hủy" disabled={busy} onPress={() => router.back()} />
             </View>
-            <View style={{ flex: 1.8 }}>
+            <View style={{ flex: 3 }}>
               <Button
-                label={
-                  uncertain
-                    ? "Đang kiểm tra — bấm để hỏi lại"
-                    : amount > 0
-                      ? `Đã thu ${formatVnd(amount)}`
-                      : "Chọn số tiền"
-                }
+                label={amount > 0 ? `Đã thu ${formatVnd(amount)}` : "Chọn số tiền"}
                 loading={busy}
-                disabled={uncertain ? busy || !online : !canSubmit}
-                onPress={() => void submitTopup()}
+                disabled={!canSubmit}
+                onPress={() => void submit()}
               />
             </View>
           </>
         )
       }
     >
-      {error ? <Alert tone={uncertain ? "nhac" : "chan"} title={uncertain ? "Đang kiểm tra giao dịch" : "Không nạp được"} message={error} /> : null}
-      {doneMsg ? <Alert tone="nhac" title="Nạp tiền thành công" message={doneMsg} /> : null}
+      {error ? <Alert tone="chan" title="Không nạp được" message={error} /> : null}
+      {done ? <Alert title={done.title} message={done.lines.join(". ")} /> : null}
 
-      {loading ? (
-        <View style={styles.center}>
-          <ActivityIndicator size="large" color={colors.xanhDongCo} />
-        </View>
-      ) : (
-        <View style={styles.columns}>
-          <View style={styles.leftCol}>
+      {!suggestions ? (
+        error ? null : <ActivityIndicator size="large" color={colors.xanhDongCo} />
+      ) : done ? null : (
+        <ScrollView contentContainerStyle={styles.columns} keyboardShouldPersistTaps="handled">
+          <View style={styles.left}>
             <View style={styles.grid}>
-              {(suggestions?.suggested_amounts ?? []).map((amt) => {
-                const active = !customMode && selectedAmount === amt;
+              {suggestions.suggested_amounts.map((value) => {
+                const active = !custom && selected === value;
                 return (
                   <Pressable
-                    key={amt}
-                    disabled={busy || Boolean(doneMsg) || uncertain}
-                    style={[styles.amtBtn, active && styles.amtBtnActive]}
+                    key={value}
+                    disabled={busy}
+                    style={[styles.amount, active && styles.amountActive]}
                     onPress={() => {
-                      setCustomMode(false);
-                      setSelectedAmount(amt);
+                      setCustom(false);
+                      setSelected(value);
                       setError(null);
                     }}
                   >
-                    <Txt weight="number" size={18} color={active ? colors.trangNga : colors.muc}>
-                      {formatVnd(amt)}
+                    <Txt weight="number" size={19} color={active ? colors.trangNga : colors.xanhXeBuyt}>
+                      {formatVnd(value)}
                     </Txt>
                   </Pressable>
                 );
               })}
-              <Pressable
-                disabled={busy || Boolean(doneMsg) || uncertain}
-                style={[styles.amtBtn, customMode && styles.amtBtnActive]}
-                onPress={() => setCustomMode(true)}
-              >
-                <Txt weight="semibold" size={16} color={customMode ? colors.trangNga : colors.muc}>
+              <Pressable disabled={busy} style={[styles.amount, custom && styles.amountActive]} onPress={() => setCustom(true)}>
+                <Txt weight="semibold" size={16} color={custom ? colors.trangNga : colors.xanhXeBuyt}>
                   Số khác
                 </Txt>
               </Pressable>
             </View>
-
-            {customMode ? (
+            {custom ? (
               <TextInput
-                label="Nhập số tiền mặt (đ)"
+                label={`Số tiền mặt, tối thiểu ${formatVnd(minTopup)}`}
                 value={customRaw}
-                onChangeText={(v) => setCustomRaw(v.replace(/\D/g, ""))}
+                onChangeText={(v) => setCustomRaw(v.replace(/\D/g, "").slice(0, 8))}
                 keyboardType="number-pad"
               />
             ) : null}
           </View>
 
           <GlassPanel style={styles.summary}>
-            <Txt size={14} color={colors.trangNga} style={{ opacity: 0.85 }}>
+            <Txt size={14} color={colors.trangNga}>
               Thu của khách
             </Txt>
             <Txt weight="number" size={40} color={colors.vangDong}>
               {formatVnd(amount)}
             </Txt>
-            <Txt size={13} color={colors.trangNga} style={{ opacity: 0.85 }}>
-              Dùng được ngay sau khi server xác nhận, không cần chạm lại thẻ.
-            </Txt>
-            {suggestions?.low_balance_warning ? (
-              <Txt size={13} color={colors.vangDong}>
-                Khách có số dư thấp hoặc đang nợ — server tự trừ nợ trước.
-              </Txt>
+            {preview?.preview_debt_repaid !== undefined ? (
+              <View style={styles.line}>
+                <Txt size={14} color={colors.trangNga}>
+                  Trừ nợ
+                </Txt>
+                <Txt weight="number" size={18} color={colors.trangNga}>
+                  {formatVnd(preview.preview_debt_repaid)}
+                </Txt>
+              </View>
             ) : null}
+            {preview?.preview_balance_after !== undefined ? (
+              <View>
+                <Txt size={14} color={colors.trangNga}>
+                  Số dư sau nạp
+                </Txt>
+                <Txt weight="number" size={28} color={colors.trangNga}>
+                  {formatVnd(preview.preview_balance_after)}
+                </Txt>
+              </View>
+            ) : null}
+            <Txt size={13} color={colors.trangNga}>
+              Dùng được ngay, không cần chạm lại thẻ.
+            </Txt>
           </GlassPanel>
-        </View>
+        </ScrollView>
       )}
     </CounterShell>
   );
 }
 
 const styles = StyleSheet.create({
-  center: { flex: 1, alignItems: "center", justifyContent: "center" },
-  columns: { flex: 1, flexDirection: "row", gap: 24, alignItems: "center" },
-  leftCol: { flex: 1.25, gap: 14 },
+  columns: { flexDirection: "row", gap: 24, alignItems: "flex-start" },
+  left: { flex: 1.15, gap: 14 },
   grid: { flexDirection: "row", flexWrap: "wrap", gap: 12 },
-  amtBtn: {
+  amount: {
     width: "47.5%",
     height: 76,
     borderRadius: 18,
-    borderWidth: 1,
-    borderColor: colors.duongKe,
-    backgroundColor: colors.trangNga,
+    borderWidth: 1.5,
+    borderColor: colors.xanhXeBuyt,
     alignItems: "center",
     justifyContent: "center",
   },
-  amtBtnActive: {
-    backgroundColor: colors.xanhDongCo,
-    borderColor: colors.xanhDongCo,
-  },
-  summary: { flex: 1, minHeight: 240, justifyContent: "center", gap: 12, padding: 26 },
+  amountActive: { backgroundColor: colors.xanhXeBuyt },
+  summary: { flex: 1, minHeight: 340, justifyContent: "center", gap: 14, padding: 26 },
+  line: { flexDirection: "row", justifyContent: "space-between" },
 });

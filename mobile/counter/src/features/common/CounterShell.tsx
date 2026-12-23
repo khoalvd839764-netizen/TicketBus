@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { usePathname, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -6,13 +6,14 @@ import { colors } from "@ticketbus/tokens";
 import { Alert, Button, Icon, Logo, Txt } from "@ticketbus/ui-mobile";
 import { useCounterApi } from "../../lib/counterApi";
 import { formatTimeVn } from "../../lib/counterLogic";
+import { nfcReader } from "./NfcPanel";
 
 type NavKey = "customers" | "handover" | "concession" | "shift";
 
-const NAV_ITEMS: Array<{ key: NavKey; label: string; icon: "users" | "money" | "ticket" | "clock"; href: string }> = [
+const NAV_ITEMS: Array<{ key: NavKey; label: string; icon: "users" | "money" | "doc" | "clock"; href: string }> = [
   { key: "customers", label: "Khách hàng", icon: "users", href: "/home" },
   { key: "handover", label: "Nhận bàn giao", icon: "money", href: "/handover" },
-  { key: "concession", label: "Hồ sơ ưu đãi", icon: "ticket", href: "/concession" },
+  { key: "concession", label: "Hồ sơ ưu đãi", icon: "doc", href: "/concession" },
   { key: "shift", label: "Ca của tôi", icon: "clock", href: "/close-shift" },
 ];
 
@@ -41,6 +42,10 @@ export function CounterShell({
   const insets = useSafeAreaInsets();
   const { online, checkConnection, shift, device, resetCustomerFlow } = useCounterApi();
   const activeKey = activeNavFromPath(pathname);
+  const [nfcOn, setNfcOn] = useState<boolean | null>(null);
+  useEffect(() => {
+    void nfcReader.isEnabled().then(setNfcOn);
+  }, [pathname]);
 
   return (
     <View style={styles.root}>
@@ -101,11 +106,13 @@ export function CounterShell({
           >
             {online ? "Online" : "Mất mạng"}
           </Txt>
-          <Txt size={12} color={colors.trangNga} style={styles.statusDim}>
-            {device?.name ? `Máy ${device.name}` : "Máy quầy"}
+          <Txt size={12} color={nfcOn === false ? colors.vangDong : colors.trangNga} style={styles.statusDim}>
+            {nfcOn === null ? "NFC…" : nfcOn ? "NFC đang bật" : "NFC đang tắt"}
           </Txt>
           <Txt size={12} color={colors.trangNga} style={styles.statusDim}>
-            {shift ? `Ca ${formatTimeVn(shift.opened_at)} · ${shift.slip_code}` : "Chưa mở ca"}
+            {shift
+              ? `Ca ${formatTimeVn(shift.opened_at)}, ${shift.counter_location ?? device?.name ?? "quầy"}`
+              : "Chưa mở ca"}
           </Txt>
         </View>
       </View>
@@ -154,8 +161,8 @@ export function CounterShell({
 const styles = StyleSheet.create({
   root: { flex: 1, flexDirection: "row", backgroundColor: colors.trangNga },
   sidebar: {
-    width: 212,
-    backgroundColor: colors.xanhDongCo,
+    width: 208,
+    backgroundColor: colors.xanhXeBuyt,
     paddingHorizontal: 14,
     justifyContent: "space-between",
   },
@@ -168,7 +175,7 @@ const styles = StyleSheet.create({
     gap: 10,
     paddingHorizontal: 14,
     paddingVertical: 12,
-    borderRadius: 999,
+    borderRadius: 14,
   },
   navItemActive: {
     backgroundColor: colors.xanhDongCo,

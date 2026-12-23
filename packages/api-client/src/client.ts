@@ -126,7 +126,9 @@ import type {
   TripRatingRequest,
   VehiclePositionPayload,
   CounterCardReturnPreviewResponse,
+  CounterAssignment,
   CounterCardReturnResponse,
+  CounterIssueQuoteResponse,
   CounterCashTopupResponse,
   CounterCloseShiftResponse,
   CounterComplaintResponse,
@@ -147,15 +149,17 @@ import type {
   CounterTopupSuggestionsResponse,
   ExitReaderAuthRequest,
   ExitReaderAuthResponse,
-  ExitReaderScheduleItem,
+  ExitReaderScheduleResponse,
   ExitReaderSyncResponse,
   ExitReaderTapRequest,
   ExitReaderTapResponse,
+  StaffAbsencePreview,
   StaffAppAbsenceItem,
+  StaffMe,
+  StaffScheduleItem,
+  StaffTripsResponse,
   StaffPayrollResponse,
-  StaffShiftItem,
   StaffTicketItem,
-  StaffTripItem,
 } from "./types";
 import { createMockServer, type MockControl, type MockScenario, type MockServer } from "./mock/mockFetch";
 
@@ -1178,8 +1182,8 @@ export function createApiClient(config: ApiClientConfig) {
       return res;
     },
 
-    getCurrentCounterShift(): Promise<{ shift: CounterShiftInfo | null }> {
-      return request<{ shift: CounterShiftInfo | null }>("/api/v1/counter/shifts/current");
+    getCurrentCounterShift(): Promise<{ shift: CounterShiftInfo | null; assignment?: CounterAssignment | null }> {
+      return request<{ shift: CounterShiftInfo | null; assignment?: CounterAssignment | null }>("/api/v1/counter/shifts/current");
     },
 
     openCounterShift(body: { opening_cash: number; device_time?: number }): Promise<CounterShiftInfo> {
@@ -1194,8 +1198,16 @@ export function createApiClient(config: ApiClientConfig) {
       return request<{ items: CounterPendingHandoverItem[] }>("/api/v1/counter/shifts/pending-handover");
     },
 
-    receiveCounterCash(shiftId: string, body: { received_cash: number; note?: string }): Promise<CounterReceiveCashResponse> {
-      return post<CounterReceiveCashResponse>(`/api/v1/counter/shifts/${shiftId}/receive-cash`, body);
+    receiveCounterCash(
+      shiftId: string,
+      body: { received_cash: number; note?: string },
+      idempotencyKey: string,
+    ): Promise<CounterReceiveCashResponse> {
+      return request<CounterReceiveCashResponse>(`/api/v1/counter/shifts/${shiftId}/receive-cash`, {
+        method: "POST",
+        headers: { "Idempotency-Key": idempotencyKey },
+        body: JSON.stringify(body),
+      });
     },
 
     requestCounterOtp(body: { phone: string; purpose: "CARD_ISSUE" | "REPORT_LOST" | "REPLACE_CARD" | "LOOKUP" }): Promise<CounterOtpRequestResponse> {
@@ -1216,12 +1228,18 @@ export function createApiClient(config: ApiClientConfig) {
       return post<CounterCustomerLookupResponse>("/api/v1/counter/customers/lookup", body);
     },
 
-    getCounterTopupSuggestions(body: { user_id?: string; card_uid?: string; phone?: string }): Promise<CounterTopupSuggestionsResponse> {
+    getCounterTopupSuggestions(body: {
+      user_id?: string;
+      card_uid?: string;
+      phone?: string;
+      otp_challenge_id?: string;
+      amount?: number;
+    }): Promise<CounterTopupSuggestionsResponse> {
       return post<CounterTopupSuggestionsResponse>("/api/v1/counter/wallet/topup-suggestions", body);
     },
 
     counterCashTopup(
-      body: { amount: number; card_uid?: string; phone?: string; user_id?: string },
+      body: { amount: number; card_uid?: string; phone?: string; user_id?: string; otp_challenge_id?: string },
       idempotencyKey: string,
     ): Promise<CounterCashTopupResponse> {
       return request<CounterCashTopupResponse>("/api/v1/counter/wallet/cash-topup", {
@@ -1229,6 +1247,10 @@ export function createApiClient(config: ApiClientConfig) {
         headers: { "Idempotency-Key": idempotencyKey },
         body: JSON.stringify(body),
       });
+    },
+
+    getCounterIssueQuote(initialTopup: number): Promise<CounterIssueQuoteResponse> {
+      return post<CounterIssueQuoteResponse>("/api/v1/counter/cards/issue-quote", { initial_topup: initialTopup });
     },
 
     issueCounterCard(
@@ -1311,7 +1333,11 @@ export function createApiClient(config: ApiClientConfig) {
       return post<ConcessionApplication & { received_by?: string }>("/api/v1/counter/concession-applications", body);
     },
 
-    verifyCounterElderlyCccd(body: { user_id: string; cccd_qr_raw: string }): Promise<CounterElderlyVerifyResponse> {
+    verifyCounterElderlyCccd(body: {
+      user_id: string;
+      cccd_qr_raw: string;
+      preview?: boolean;
+    }): Promise<CounterElderlyVerifyResponse> {
       return post<CounterElderlyVerifyResponse>("/api/v1/counter/elderly/verify-cccd", body);
     },
 
@@ -1340,8 +1366,8 @@ export function createApiClient(config: ApiClientConfig) {
       return post<ExitReaderAuthResponse>("/api/v1/pos/exit-reader/auth", body);
     },
 
-    getExitReaderSchedule(accessToken?: string): Promise<{ items: ExitReaderScheduleItem[] }> {
-      return request<{ items: ExitReaderScheduleItem[] }>("/api/v1/pos/exit-reader/schedule", undefined, { accessToken });
+    getExitReaderSchedule(accessToken?: string): Promise<ExitReaderScheduleResponse> {
+      return request<ExitReaderScheduleResponse>("/api/v1/pos/exit-reader/schedule", undefined, { accessToken });
     },
 
     exitReaderTap(
@@ -1382,14 +1408,18 @@ export function createApiClient(config: ApiClientConfig) {
     },
 
     // ---------- Đợt 10: App Nhân viên (FE12 / BE12) ----------
-    listStaffShifts(weekStart?: string): Promise<{ week_start: string; week_end: string; items: StaffShiftItem[] }> {
-      return request<{ week_start: string; week_end: string; items: StaffShiftItem[] }>(
+    getStaffMe(): Promise<StaffMe> {
+      return request<StaffMe>("/api/v1/staff/me");
+    },
+
+    listStaffShifts(weekStart?: string): Promise<{ week_start: string; week_end: string; items: StaffScheduleItem[] }> {
+      return request<{ week_start: string; week_end: string; items: StaffScheduleItem[] }>(
         `/api/v1/staff/shifts${buildQuery({ week_start: weekStart })}`,
       );
     },
 
-    listStaffTrips(month: string): Promise<{ month: string; items: StaffTripItem[] }> {
-      return request<{ month: string; items: StaffTripItem[] }>(`/api/v1/staff/trips${buildQuery({ month })}`);
+    listStaffTrips(month: string): Promise<StaffTripsResponse> {
+      return request<StaffTripsResponse>(`/api/v1/staff/trips${buildQuery({ month })}`);
     },
 
     getStaffPayroll(month: string): Promise<StaffPayrollResponse> {
@@ -1398,6 +1428,14 @@ export function createApiClient(config: ApiClientConfig) {
 
     listStaffAbsences(): Promise<{ items: StaffAppAbsenceItem[] }> {
       return request<{ items: StaffAppAbsenceItem[] }>("/api/v1/staff/absences");
+    },
+
+    previewStaffAbsence(query: {
+      from_date: string;
+      to_date: string;
+      kind: "ANNUAL" | "SICK" | "PERSONAL";
+    }): Promise<StaffAbsencePreview> {
+      return request<StaffAbsencePreview>(`/api/v1/staff/absences/preview${buildQuery(query)}`);
     },
 
     createStaffAbsence(body: {
@@ -1418,10 +1456,15 @@ export function createApiClient(config: ApiClientConfig) {
     },
 
     createStaffSupportTicket(body: {
-      kind: "DEVICE" | "SHIFT" | "OTHER";
+      kind: StaffTicketItem["kind"];
       description: string;
+      device_id?: string;
     }): Promise<StaffTicketItem> {
       return post<StaffTicketItem>("/api/v1/staff/support-tickets", body);
+    },
+
+    addStaffTicketNote(ticketId: string, note: string): Promise<StaffTicketItem> {
+      return post<StaffTicketItem>(`/api/v1/staff/support-tickets/${ticketId}/notes`, { note });
     },
 
     reopenStaffSupportTicket(ticketId: string, reason?: string): Promise<StaffTicketItem> {

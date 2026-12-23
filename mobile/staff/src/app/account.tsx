@@ -1,25 +1,48 @@
-import React from "react";
-import { Pressable, ScrollView, StyleSheet, View } from "react-native";
+import React, { useCallback } from "react";
+import { ScrollView, StyleSheet, View } from "react-native";
 import { useRouter } from "expo-router";
 import { colors } from "@ticketbus/tokens";
-import { Icon, Txt, type IconName } from "@ticketbus/ui-mobile";
-import { StaffShell } from "../features/common/StaffShell";
+import { Icon, StatusBadge, Txt, type IconName } from "@ticketbus/ui-mobile";
+import { headerColor, StaffShell } from "../features/common/StaffShell";
+import { ListRow } from "../features/common/parts";
+import { useLoad } from "../features/common/useLoad";
 import { useStaffApi } from "../lib/staffApi";
-import { roleLabel } from "../lib/staffLogic";
+import { accountRoleLabel, toneFor, type BadgeKind } from "../lib/staffLogic";
 
-/** TA1/TA5/TA9: Tài khoản nhân viên. */
+/** TA1/TA5/TA9: tài khoản nhân viên. */
 export default function AccountScreen() {
   const router = useRouter();
-  const { session, shifts, signOut } = useStaffApi();
+  const { api, session, signOut } = useStaffApi();
 
-  const latest = shifts[0];
-  const sub = latest
-    ? `${roleLabel(latest.role, latest.duty)}${session?.company_name ? `, ${session.company_name}` : ""}`
-    : session?.company_name || "Nhân viên";
+  const load = useCallback(async () => {
+    const [tickets, notes] = await Promise.all([api.listStaffSupportTickets(), api.listStaffNotifications()]);
+    return {
+      open: tickets.items.filter((t) => t.status !== "RESOLVED").length,
+      unread: notes.items.filter((n) => !n.read_at).length,
+    };
+  }, [api]);
+  const { data } = useLoad(load);
 
-  const rows: Array<{ label: string; icon: IconName; onPress: () => void }> = [
-    { label: "Báo lỗi", icon: "phone", onPress: () => router.push("/support") },
-    { label: "Thông báo", icon: "bell", onPress: () => router.push("/notifications") },
+  const roles = session?.roles ?? [];
+  const tone = toneFor(roles);
+  const rows: Array<{
+    label: string;
+    icon: IconName;
+    badge?: { label: string; tone: BadgeKind } | null;
+    onPress: () => void;
+  }> = [
+    {
+      label: "Báo lỗi",
+      icon: "phone",
+      badge: data?.open ? { label: `${data.open} đang xử lý`, tone: "cho" } : null,
+      onPress: () => router.push("/support"),
+    },
+    {
+      label: "Thông báo",
+      icon: "bell",
+      badge: data?.unread ? { label: `${data.unread} mới`, tone: "tot" } : null,
+      onPress: () => router.push("/notifications"),
+    },
     { label: "Đổi mật khẩu", icon: "lock", onPress: () => router.push("/change-password") },
     {
       label: "Đăng xuất",
@@ -32,18 +55,36 @@ export default function AccountScreen() {
   ];
 
   return (
-    <StaffShell title={session?.full_name || "Tài khoản"} subtitle={sub}>
+    <StaffShell
+      title="Tài khoản"
+      headerContent={
+        <View style={styles.person}>
+          <View style={styles.avatar}>
+            <Icon name="user" size={28} color={colors.vangDong} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Txt weight="bold" size={20} color={headerColor(tone)}>
+              {session?.full_name || session?.username || "Nhân viên"}
+            </Txt>
+            <Txt size={14} color={headerColor(tone)}>
+              {[accountRoleLabel(roles), session?.company_name].filter(Boolean).join(", ")}
+            </Txt>
+          </View>
+        </View>
+      }
+    >
       <ScrollView contentContainerStyle={styles.body}>
         {rows.map((r) => (
-          <Pressable key={r.label} style={styles.row} onPress={r.onPress}>
+          <ListRow key={r.label} onPress={r.onPress}>
             <View style={styles.iconBox}>
               <Icon name={r.icon} size={20} color={colors.xanhXeBuyt} />
             </View>
             <Txt weight="semibold" size={16} color={colors.muc} style={{ flex: 1 }}>
               {r.label}
             </Txt>
+            {r.badge ? <StatusBadge tone={r.badge.tone} label={r.badge.label} /> : null}
             <Icon name="chev" size={18} color={colors.chuPhu} />
-          </Pressable>
+          </ListRow>
         ))}
       </ScrollView>
     </StaffShell>
@@ -51,20 +92,19 @@ export default function AccountScreen() {
 }
 
 const styles = StyleSheet.create({
-  body: { padding: 18, gap: 10 },
-  row: {
-    flexDirection: "row",
+  body: { padding: 18 },
+  person: { flexDirection: "row", alignItems: "center", gap: 14 },
+  avatar: {
+    width: 58,
+    height: 58,
+    borderRadius: 29,
+    backgroundColor: colors.xanhDongCo,
     alignItems: "center",
-    gap: 12,
-    padding: 16,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: colors.duongKe,
-    backgroundColor: colors.trangNga,
+    justifyContent: "center",
   },
   iconBox: {
-    width: 40,
-    height: 40,
+    width: 42,
+    height: 42,
     borderRadius: 12,
     backgroundColor: colors.khoiNen,
     alignItems: "center",

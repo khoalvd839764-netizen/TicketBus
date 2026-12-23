@@ -1,7 +1,8 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { ScrollView, StyleSheet } from "react-native";
 import { useRouter } from "expo-router";
-import { Alert, Button, TextInput } from "@ticketbus/ui-mobile";
+import { colors } from "@ticketbus/tokens";
+import { Alert, Button, TextInput, Txt } from "@ticketbus/ui-mobile";
 import { StaffShell } from "../features/common/StaffShell";
 import { useStaffApi } from "../lib/staffApi";
 import { formatStaffError } from "../lib/staffLogic";
@@ -9,7 +10,8 @@ import { formatStaffError } from "../lib/staffLogic";
 /** TA4/TA8: Đổi / đặt lại mật khẩu qua OTP số điện thoại tài khoản. */
 export default function ChangePasswordScreen() {
   const router = useRouter();
-  const { api, online, signOut } = useStaffApi();
+  const { api, online, session, signOut } = useStaffApi();
+  const [phoneHint, setPhoneHint] = useState<string | null>(null);
 
   const [phone, setPhone] = useState("");
   const [challengeId, setChallengeId] = useState<string | null>(null);
@@ -19,6 +21,16 @@ export default function ChangePasswordScreen() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [doneMsg, setDoneMsg] = useState<string | null>(null);
+
+  // Server chỉ trả số đã che nên không điền sẵn được, chỉ gợi ý để người dùng nhận ra số của mình
+  const signedIn = !!session;
+  useEffect(() => {
+    if (!signedIn) return;
+    api
+      .getStaffMe()
+      .then((me) => setPhoneHint(me.phone_masked))
+      .catch(() => undefined);
+  }, [api, signedIn]);
 
   const requestOtp = async () => {
     if (!phone.trim()) {
@@ -55,7 +67,8 @@ export default function ChangePasswordScreen() {
     try {
       await api.confirmPasswordReset(phone.trim(), challengeId, code, newPassword);
       setDoneMsg("Đã đổi mật khẩu thành công. Các phiên cũ đã đăng xuất.");
-      await signOut();
+      // Server đã đăng xuất mọi phiên: chỉ xóa dữ liệu trên máy
+      await signOut({ remote: false });
     } catch (err) {
       setError(formatStaffError(err));
     } finally {
@@ -64,8 +77,8 @@ export default function ChangePasswordScreen() {
   };
 
   return (
-    <StaffShell title="Đổi mật khẩu" showBack showTabs={false}>
-      <ScrollView contentContainerStyle={styles.body}>
+    <StaffShell title="Đổi mật khẩu" showBack={!doneMsg} showTabs={false}>
+      <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
         <Alert title="Mật khẩu này dùng chung cho máy POS và máy quầy. Không ai ngoài bạn biết, kể cả IT." />
         {error ? <Alert tone="chan" title="Không đổi được" message={error} /> : null}
         {doneMsg ? <Alert title={doneMsg} /> : null}
@@ -79,7 +92,13 @@ export default function ChangePasswordScreen() {
               value={phone}
               onChangeText={setPhone}
               keyboardType="phone-pad"
+              editable={!challengeId}
             />
+            {phoneHint ? (
+              <Txt size={13} color={colors.chuPhu}>
+                Số của tài khoản này: {phoneHint}
+              </Txt>
+            ) : null}
             {!challengeId ? (
               <Button
                 label="Gửi mã xác nhận OTP"

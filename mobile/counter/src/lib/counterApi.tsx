@@ -3,14 +3,27 @@ import * as Network from "expo-network";
 import * as SecureStore from "expo-secure-store";
 import {
   createApiClient,
+  type CounterAssignment,
   type CounterCustomerLookupResponse,
   type CounterLoginResponse,
   type CounterLookupReason,
   type CounterShiftInfo,
   type TokenResponse,
+  uuid7,
 } from "@ticketbus/api-client";
 import { generateKeyPair, getKeyInfo, isNativeKeystoreAvailable, sign } from "@ticketbus/tb-keystore";
-import { formatCounterError, IdempotencyTracker } from "./counterLogic";
+import { errorCode, formatCounterError, isAmbiguousNetworkError } from "./counterLogic";
+import {
+  MoneyOpRunner,
+  PendingOpError,
+  type MoneyOp,
+  type MoneyOutcome,
+  type MoneyResult,
+  type MoneyResults,
+  type PendingRecord,
+  type PendingStore,
+} from "./moneyOps";
+import { addEntropy, randomBytes } from "./random";
 
 const BASE_URL = (process.env.EXPO_PUBLIC_API_BASE_URL ?? "http://10.0.2.2:8080").replace(/\/+$/, "");
 const API_MODE: "real" | "mock" = process.env.EXPO_PUBLIC_API_MODE === "mock" ? "mock" : "real";
@@ -18,6 +31,34 @@ const KEY_ALIAS = "ticketbus_counter_device_v1";
 const SECURE_TOKENS_KEY = "tb_counter_tokens_v1";
 const SECURE_META_KEY = "tb_counter_meta_v1";
 const SECURE_DEV_KEY_PUB = "tb_counter_dev_pub_v1";
+/** Tên máy, đơn vị giữ lại sau khi đăng xuất (U5). */
+const SECURE_DEVICE_KEY = "tb_counter_device_meta_v1";
+const pendingKey = (userId: string) => `tb_counter_pending_${userId}`;
+
+const pendingStore: PendingStore = {
+  async load(userId) {
+    const raw = await SecureStore.getItemAsync(pendingKey(userId));
+    return raw ? (JSON.parse(raw) as PendingRecord) : null;
+  },
+  save: (record) => SecureStore.setItemAsync(pendingKey(record.userId), JSON.stringify(record)),
+  remove: (userId) => SecureStore.deleteItemAsync(pendingKey(userId)),
+};
+
+export interface MoneyView {
+  title: string;
+  kind: MoneyOp["kind"];
+  op: MoneyOp;
+  /** sending: đang chờ; unknown: chưa rõ; resolved: đã hỏi lại được. */
+  phase: "sending" | "unknown" | "resolved";
+  error?: string;
+  errorCode?: string | null;
+  result?: MoneyResult;
+}
+
+export interface ActiveOtp {
+  id: string;
+  purpose: "LOOKUP" | "REPORT_LOST" | "REPLACE_CARD";
+}
 
 export interface CounterUserMeta {
   id: string;
@@ -36,7 +77,7 @@ export interface CounterDeviceMeta {
 export type CounterPendingState =
   | { kind: "PENDING"; enrollmentId: string; pairingCode: string; pollAfterSeconds: number; username: string; password: string }
   | { kind: "REJECTED"; reason?: string }
-  | { kind: "COMPANY_MISMATCH"; deviceCompanyName?: string; userCompanyName?: string }
+  | { kind: "COMPANY_MISMATCH"; deviceCompanyName?: string; userCompanyName?: string; username?: string }
   | null;
 
 interface StoredMeta {
@@ -62,7 +103,9 @@ interface CounterContextValue {
   setNotice: (msg: string | null) => void;
   buildProof: () => Promise<{ public_key: string; challenge_id: string; signature: string }>;
   applyLoginSuccess: (res: CounterLoginResponse) => Promise<void>;
-  signOut: () => Promise<void>;
+  /** false: còn giao dịch chưa rõ kết quả nên chưa đăng xuất. */
+  signOut: () => Promise<boolean>;
+  assignment: CounterAssignment | null;
 
   // Customer workflow state (in-memory for current customer interaction)
   selectedReason: CounterLookupReason | null;
@@ -71,16 +114,18 @@ interface CounterContextValue {
   setActiveCustomer: (c: CounterCustomerLookupResponse | null) => void;
   activeCardUid: string | null;
   setActiveCardUid: (uid: string | null) => void;
-  activeOtpChallengeId: string | null;
-  setActiveOtpChallengeId: (id: string | null) => void;
+  activeOtp: ActiveOtp | null;
+  setActiveOtp: (otp: ActiveOtp | null) => void;
   resetCustomerFlow: () => void;
 
-  // Idempotency trackers for money operations
-  topupIdem: IdempotencyTracker;
-  issueCardIdem: IdempotencyTracker;
-  reissueCardIdem: IdempotencyTracker;
-  replaceCardIdem: IdempotencyTracker;
-  returnCardIdem: IdempotencyTracker;
+  // Mọi thao tác tiền đi qua đây (xem lib/moneyOps.ts)
+  money: MoneyView | null;
+  runMoney: <K extends MoneyOp["kind"]>(
+    title: string,
+    op: Extract<MoneyOp, { kind: K }>,
+  ) => Promise<MoneyOutcome<MoneyResults[K]>>;
+  retryMoney: () => Promise<void>;
+  acknowledgeMoney: () => void;
 }
 
 const CounterContext = createContext<CounterContextValue | null>(null);
@@ -99,13 +144,9 @@ export function CounterApiProvider({ children }: { children: React.ReactNode }) 
   const [selectedReason, setSelectedReason] = useState<CounterLookupReason | null>(null);
   const [activeCustomer, setActiveCustomer] = useState<CounterCustomerLookupResponse | null>(null);
   const [activeCardUid, setActiveCardUid] = useState<string | null>(null);
-  const [activeOtpChallengeId, setActiveOtpChallengeId] = useState<string | null>(null);
-
-  const topupIdem = useMemo(() => new IdempotencyTracker(), []);
-  const issueCardIdem = useMemo(() => new IdempotencyTracker(), []);
-  const reissueCardIdem = useMemo(() => new IdempotencyTracker(), []);
-  const replaceCardIdem = useMemo(() => new IdempotencyTracker(), []);
-  const returnCardIdem = useMemo(() => new IdempotencyTracker(), []);
+  const [activeOtp, setActiveOtp] = useState<ActiveOtp | null>(null);
+  const [assignment, setAssignment] = useState<CounterAssignment | null>(null);
+  const [money, setMoney] = useState<MoneyView | null>(null);
 
   const persistTokens = useCallback(async (tokens: { access_token: string; refresh_token: string } | null) => {
     tokensRef.current = tokens;
@@ -125,7 +166,8 @@ export function CounterApiProvider({ children }: { children: React.ReactNode }) 
       setSelectedReason(null);
       setActiveCustomer(null);
       setActiveCardUid(null);
-      setActiveOtpChallengeId(null);
+      setActiveOtp(null);
+      setMoney(null); // bản lưu trên máy giữ nguyên, đăng nhập lại đúng tài khoản sẽ hỏi lại
       if (msg) setNotice(msg);
     },
     [persistTokens],
@@ -176,6 +218,7 @@ export function CounterApiProvider({ children }: { children: React.ReactNode }) 
     try {
       const res = await api.getCurrentCounterShift();
       setShift(res.shift);
+      setAssignment(res.assignment ?? null);
       setOnline(true);
       return res.shift;
     } catch (err) {
@@ -186,9 +229,122 @@ export function CounterApiProvider({ children }: { children: React.ReactNode }) 
     }
   }, [api]);
 
+  const runner = useMemo(
+    () =>
+      new MoneyOpRunner(
+        pendingStore,
+        ({ key, op }) => {
+          switch (op.kind) {
+            case "TOPUP":
+              return api.counterCashTopup(op.body, key);
+            case "ISSUE":
+              return api.issueCounterCard(op.body, key);
+            case "REISSUE":
+              return api.reissueCounterCard(op.cardId, op.body, key);
+            case "REPLACE":
+              return api.replaceCounterCard(op.cardId, op.body, key);
+            case "RETURN":
+              return api.returnCounterCard(op.cardId, op.body, key);
+            case "RECEIVE":
+              return api.receiveCounterCash(op.shiftId, op.body, key);
+          }
+        },
+        () => uuid7(randomBytes),
+      ),
+    [api],
+  );
+
+  // Đăng nhập lại / mở lại app: còn thao tác chờ thì hiện màn kiểm tra trước khi phục vụ tiếp
+  const userId = session?.id ?? null;
+  useEffect(() => {
+    if (!userId) {
+      runner.reset();
+      return;
+    }
+    void runner.restore(userId).then((record) => {
+      if (record) setMoney({ title: record.title, kind: record.op.kind, op: record.op, phase: "unknown" });
+    });
+  }, [runner, userId]);
+
+  const runMoney = useCallback(
+    async <K extends MoneyOp["kind"]>(title: string, op: Extract<MoneyOp, { kind: K }>) => {
+      if (!userId) throw new Error("Chưa đăng nhập.");
+      const view = { title, kind: op.kind, op };
+      setMoney({ ...view, phase: "sending" });
+      let outcome: MoneyOutcome<MoneyResults[K]>;
+      try {
+        outcome = await runner.run<K>(userId, title, op);
+      } catch (error) {
+        const record = runner.current();
+        if (error instanceof PendingOpError && record) {
+          setMoney({ title: record.title, kind: record.op.kind, op: record.op, phase: "unknown" });
+        } else {
+          setMoney(null);
+        }
+        return { status: "failed", error } as MoneyOutcome<MoneyResults[K]>;
+      }
+      if (outcome.status === "unknown") {
+        setMoney({ ...view, phase: "unknown", error: formatCounterError(outcome.error) });
+        if (isAmbiguousNetworkError(outcome.error)) void checkConnection();
+      } else {
+        setMoney(null);
+        // Quỹ ca lấy lại từ server, không tự cộng trừ
+        void refreshShift();
+      }
+      return outcome;
+    },
+    [checkConnection, refreshShift, runner, userId],
+  );
+
+  const retryMoney = useCallback(async () => {
+    const record = runner.current();
+    if (!record) return;
+    const view = { title: record.title, kind: record.op.kind, op: record.op };
+    setMoney({ ...view, phase: "sending" });
+    let outcome: MoneyOutcome;
+    try {
+      outcome = await runner.retry();
+    } catch {
+      return; // đang có lượt hỏi khác
+    }
+    if (outcome.status === "done") {
+      setMoney({ ...view, phase: "resolved", result: outcome.result });
+      void refreshShift();
+    } else if (outcome.status === "failed") {
+      setMoney({
+        ...view,
+        phase: "resolved",
+        error: formatCounterError(outcome.error),
+        errorCode: errorCode(outcome.error),
+      });
+      void refreshShift();
+    } else {
+      setMoney({
+        ...view,
+        phase: "unknown",
+        error: formatCounterError(outcome.error),
+        errorCode: errorCode(outcome.error),
+      });
+    }
+  }, [refreshShift, runner]);
+
+  useEffect(() => {
+    // Có chữ ký phần cứng sẵn thì gieo lại nguồn ngẫu nhiên sau khi mở lại app
+    if (!isNativeKeystoreAvailable()) return;
+    void sign(KEY_ALIAS, `entropy|${Date.now()}`)
+      .then((s) => addEntropy(s.signatureBase64))
+      .catch(() => undefined);
+  }, []);
+
   useEffect(() => {
     let active = true;
     (async () => {
+      try {
+        const rawDevice = await SecureStore.getItemAsync(SECURE_DEVICE_KEY);
+        if (rawDevice && active) setDevice(JSON.parse(rawDevice) as CounterDeviceMeta);
+      } catch {
+        // thiếu tên máy trên màn đăng nhập thì thôi
+      }
       try {
         const [rawTokens, rawMeta] = await Promise.all([
           SecureStore.getItemAsync(SECURE_TOKENS_KEY),
@@ -238,6 +394,7 @@ export function CounterApiProvider({ children }: { children: React.ReactNode }) 
       publicKeyPem = info.publicKeyPem;
       const ch = await api.createCounterDeviceChallenge(publicKeyPem);
       const sig = await sign(KEY_ALIAS, ch.nonce);
+      addEntropy(sig.signatureBase64);
       return { public_key: publicKeyPem, challenge_id: ch.challenge_id, signature: sig.signatureBase64 };
     }
     if (API_MODE === "mock") {
@@ -268,6 +425,7 @@ export function CounterApiProvider({ children }: { children: React.ReactNode }) 
       };
       await persistTokens({ access_token: res.access_token, refresh_token: res.refresh_token });
       await SecureStore.setItemAsync(SECURE_META_KEY, JSON.stringify(meta));
+      await SecureStore.setItemAsync(SECURE_DEVICE_KEY, JSON.stringify(meta.device));
       setSession(meta.user);
       setDevice(meta.device);
       setDeviceState(null);
@@ -278,25 +436,30 @@ export function CounterApiProvider({ children }: { children: React.ReactNode }) 
   );
 
   const signOut = useCallback(async () => {
+    if (runner.current() || (userId && (await pendingStore.load(userId)))) {
+      setNotice("Còn giao dịch chưa rõ kết quả, chưa đăng xuất được.");
+      return false;
+    }
     try {
       if (tokensRef.current) await api.logout("counter");
     } catch {
       // ignore network error on logout; clear local credentials anyway
     }
     await clearSessionState();
-  }, [api, clearSessionState]);
+    return true;
+  }, [api, clearSessionState, runner, userId]);
 
   const resetCustomerFlow = useCallback(() => {
     setSelectedReason(null);
     setActiveCustomer(null);
     setActiveCardUid(null);
-    setActiveOtpChallengeId(null);
-    topupIdem.clear();
-    issueCardIdem.clear();
-    reissueCardIdem.clear();
-    replaceCardIdem.clear();
-    returnCardIdem.clear();
-  }, [issueCardIdem, reissueCardIdem, replaceCardIdem, returnCardIdem, topupIdem]);
+    setActiveOtp(null);
+  }, []);
+
+  const acknowledgeMoney = useCallback(() => {
+    setMoney(null);
+    resetCustomerFlow();
+  }, [resetCustomerFlow]);
 
   const value: CounterContextValue = {
     api,
@@ -323,14 +486,14 @@ export function CounterApiProvider({ children }: { children: React.ReactNode }) 
     setActiveCustomer,
     activeCardUid,
     setActiveCardUid,
-    activeOtpChallengeId,
-    setActiveOtpChallengeId,
+    activeOtp,
+    setActiveOtp,
     resetCustomerFlow,
-    topupIdem,
-    issueCardIdem,
-    reissueCardIdem,
-    replaceCardIdem,
-    returnCardIdem,
+    assignment,
+    money,
+    runMoney,
+    retryMoney,
+    acknowledgeMoney,
   };
 
   return <CounterContext.Provider value={value}>{children}</CounterContext.Provider>;

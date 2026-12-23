@@ -1380,7 +1380,7 @@ class Be09Service:
             params["cid"] = cid
 
         # B13: dùng chung hàm count_trips_for_assignment với App Nhân viên ([start_at, end_at), tài xế không giữ POS vẫn tính)
-        from app.modules.scheduling.application.payroll import count_trips_for_assignment
+        from app.modules.scheduling.application.payroll import count_trips_for_assignment, has_earned
 
         rows = self.db.execute(
             text(
@@ -1413,6 +1413,15 @@ class Be09Service:
 
         by_user: dict[str, dict[str, Any]] = {}
         for r in rows:
+            trips_c = count_trips_for_assignment(
+                self.db,
+                role=r["role"],
+                vehicle_plate=r["vehicle_plate"],
+                start_at=r["start_at"],
+                end_at=r["end_at"],
+            )
+            if not has_earned(trips_c, r["start_at"]):
+                continue
             uid = str(r["user_id"])
             entry = by_user.setdefault(
                 uid,
@@ -1425,13 +1434,6 @@ class Be09Service:
                     "hours": 0.0,
                     "estimated_pay": 0,
                 },
-            )
-            trips_c = count_trips_for_assignment(
-                self.db,
-                role=r["role"],
-                vehicle_plate=r["vehicle_plate"],
-                start_at=r["start_at"],
-                end_at=r["end_at"],
             )
             hrs = float(r["shift_hours"] or 0.0)
             rate = int(r["rate"] or 0)

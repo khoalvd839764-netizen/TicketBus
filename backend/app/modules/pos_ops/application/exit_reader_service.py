@@ -2,8 +2,9 @@ from __future__ import annotations
 
 import base64
 import hmac
+import math
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, time, timedelta, timezone
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -16,7 +17,7 @@ from app.core.audit import write_audit_log
 from app.core.config import get_settings
 from app.core.errors import ProblemException
 from app.core.rbac import not_found
-from app.core.crypto import decrypt_secret_key, get_cert_public_key_b64, verify_dynamic_qr
+from app.core.crypto import cert_key_id, decrypt_secret_key, get_cert_public_key_b64, verify_dynamic_qr
 from app.core.security import DataScope, ExitReaderScope, create_exit_reader_token
 from app.modules.fare_wallet.application.service import FareWalletService
 from app.modules.fare_wallet.infrastructure.repository import FareWalletRepository
@@ -30,6 +31,15 @@ from app.modules.pos_ops.domain.exit_reader_models import (
 )
 from app.modules.pos_ops.domain.hmac_chain import compute_exit_event_hmac_hex, exit_event_payload
 from app.modules.pos_ops.infrastructure.repository import PosOpsRepository
+
+# Xa mọi trạm hơn mức này thì không suy ra trạm xuống từ GPS (cùng ngưỡng với app)
+_MAX_STOP_DISTANCE_M = 500
+
+
+def _distance_m(lat1: float, lng1: float, lat2: float, lng2: float) -> float:
+    p1, p2 = math.radians(lat1), math.radians(lat2)
+    h = math.sin((p2 - p1) / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(math.radians(lng2 - lng1) / 2) ** 2
+    return 2 * 6_371_000 * math.asin(math.sqrt(h))
 
 
 class ExitReaderService:
@@ -164,16 +174,28 @@ class ExitReaderService:
 
     # ---------- Daily vehicle schedule ----------
     def get_schedule(self, scope: ExitReaderScope) -> dict[str, Any]:
-        if not scope.vehicle_plate:
-            return {"items": []}
+        tz = ZoneInfo(self.settings.business_timezone)
+        now = datetime.now(timezone.utc)
         today = self._today_vn()
-        rows = (
+        spki_b64 = get_cert_public_key_b64()
+        result: dict[str, Any] = {
+            "date": today.isoformat(),
+            "server_time": now.isoformat(),
+            # Để đầu đọc kiểm chữ ký mã QR khi mất mạng
+            "server_keys": [
+                {"key_id": cert_key_id(base64.b64decode(spki_b64)).hex(), "public_key": spki_b64, "valid_to": None}
+            ],
+            "items": [],
+        }
+        if not scope.vehicle_plate:
+            return result
+        # Gồm cả ca qua đêm bắt đầu từ hôm trước còn đang chạy
+        assignments = (
             self.db.execute(
                 text(
                     """
-                    SELECT DISTINCT r.id AS route_id, r.ref AS route_ref, r.name AS route_name,
-                           rv.fare_mode, rv.exit_methods, r.exit_methods_suspended,
-                           sa.vehicle_plate
+                    SELECT sa.id, sa.route_id, sa.work_date, sa.start_at, sa.end_at, r.ref AS route_ref,
+                           r.name AS route_name, r.exit_methods_suspended, rv.fare_mode, rv.exit_methods
                     FROM shift_assignments sa
                     JOIN routes r ON r.id = sa.route_id
                     LEFT JOIN LATERAL (
@@ -182,35 +204,102 @@ class ExitReaderService:
                         ORDER BY valid_from DESC LIMIT 1
                     ) rv ON TRUE
                     WHERE sa.vehicle_plate = :plate
-                      AND sa.work_date = :today
                       AND sa.status IN ('PUBLISHED', 'OPEN')
-                    ORDER BY r.ref ASC
+                      AND (sa.work_date = :today OR (sa.start_at <= :now AND sa.end_at > :now))
+                    ORDER BY sa.start_at, sa.id
                     """
                 ),
-                {"plate": scope.vehicle_plate, "today": today},
+                {"plate": scope.vehicle_plate, "today": today, "now": now},
             )
             .mappings()
             .all()
         )
-        items = []
-        for r in rows:
-            raw_methods = (r["exit_methods"] or "APP,READER").strip()
-            methods = [m.strip() for m in raw_methods.split(",") if m.strip() and m.strip() != "NONE"]
-            suspended = {m.strip() for m in (r["exit_methods_suspended"] or "").split(",") if m.strip()}
-            active_methods = [m for m in methods if m not in suspended]
-            items.append(
-                {
+        running = (
+            self.db.execute(
+                text(
+                    """
+                    SELECT t.id, t.direction, sh.route_id
+                    FROM trips t
+                    JOIN shifts sh ON sh.id = t.shift_id
+                    WHERE sh.vehicle_plate = :plate AND sh.status = 'OPEN' AND t.ended_at IS NULL
+                      AND t.started_at > :since
+                    ORDER BY t.started_at DESC
+                    LIMIT 1
+                    """
+                ),
+                {"plate": scope.vehicle_plate, "since": now - timedelta(hours=12)},
+            )
+            .mappings()
+            .first()
+        )
+        items: dict[tuple, dict[str, Any]] = {}
+        for r in assignments:
+            # Tài xế và tiếp viên cùng ca là một mục
+            key = (r["route_id"], r["start_at"], r["end_at"])
+            item = items.get(key)
+            if item is None:
+                raw_methods = (r["exit_methods"] or "APP,READER").strip()
+                methods = [m.strip() for m in raw_methods.split(",") if m.strip() and m.strip() != "NONE"]
+                suspended = {m.strip() for m in (r["exit_methods_suspended"] or "").split(",") if m.strip()}
+                active_methods = [m for m in methods if m not in suspended]
+                item = items[key] = {
                     "route_id": str(r["route_id"]),
                     "route_ref": r["route_ref"],
                     "route_name": r["route_name"],
-                    "direction": "OUT",
+                    "direction": None,
                     "fare_mode": r["fare_mode"] or "FLAT",
                     "exit_methods": active_methods,
-                    "vehicle_plate": r["vehicle_plate"],
+                    "vehicle_plate": scope.vehicle_plate,
                     "reader_enabled": (r["fare_mode"] == "STOP_COUNT") and ("READER" in active_methods),
+                    "start_at": r["start_at"].isoformat(),
+                    "end_at": r["end_at"].isoformat(),
+                    "running_trip_id": None,
+                    "planned_trips": [],
+                    "stops": self._route_stops(r["route_id"], today),
                 }
-            )
-        return {"items": items}
+            trips = self.db.execute(
+                text(
+                    """
+                    SELECT tt.direction, pt.departure_time, pt.arrival_time
+                    FROM shift_assignment_trips sat
+                    JOIN planned_trips pt ON pt.id = sat.planned_trip_id
+                    JOIN timetables tt ON tt.id = pt.timetable_id
+                    WHERE sat.shift_assignment_id = :aid
+                    """
+                ),
+                {"aid": r["id"]},
+            ).mappings()
+            for t in trips:
+                dep = datetime.combine(r["work_date"], t["departure_time"], tz)
+                if dep < r["start_at"] - timedelta(hours=6):
+                    dep += timedelta(days=1)
+                arr = datetime.combine(dep.date(), t["arrival_time"] or time(), tz)
+                if arr < dep:
+                    arr += timedelta(days=1)
+                planned = {"direction": t["direction"], "departure_at": dep.isoformat(), "arrival_at": arr.isoformat()}
+                if planned not in item["planned_trips"]:
+                    item["planned_trips"].append(planned)
+        for (route_id, _start, _end), item in items.items():
+            item["planned_trips"].sort(key=lambda p: datetime.fromisoformat(p["departure_at"]))
+            started = [p for p in item["planned_trips"] if datetime.fromisoformat(p["departure_at"]) <= now]
+            planned = started[-1] if started else next(iter(item["planned_trips"]), None)
+            item["direction"] = planned["direction"] if planned else None
+            if running and running["route_id"] == route_id and _start <= now + timedelta(hours=1):
+                # Một chuyến đang chạy chỉ gắn vào một ca: ca gần giờ hiện tại nhất
+                if not any(x["running_trip_id"] for x in items.values()) or _start <= now < _end:
+                    for other in items.values():
+                        other["running_trip_id"] = None
+                    item["running_trip_id"] = str(running["id"])
+                    item["direction"] = running["direction"]
+        result["items"] = list(items.values())
+        return result
+
+    def _route_stops(self, route_id: uuid.UUID, on_date: Any) -> list[dict[str, Any]]:
+        return [
+            {"direction": d, "seq": int(s["seq"]), "name": s["name"], "lat": float(s["lat"]), "lng": float(s["lng"])}
+            for d in ("OUT", "BACK")
+            for s in self.fare_svc.repo.get_route_stops_at(route_id, d, on_date)
+        ]
 
     # ---------- Single exit tap (NEVER returns RED!; A3: không nhận user_id từ client) ----------
     def _resolve_user_from_tap(self, body: ExitReaderTapRequest, tap_time: datetime) -> tuple[uuid.UUID | None, uuid.UUID | None]:
@@ -251,6 +340,7 @@ class ExitReaderService:
                     SELECT s.id, s.trip_id, s.stop_seq, s.scanned_at, s.vehicle_plate,
                            s.fare_charged, s.exit_methods,
                            COALESCE(t.incident, FALSE) AS incident,
+                           t.direction,
                            sh.route_id
                     FROM scan_logs s
                     LEFT JOIN trips t ON t.id = s.trip_id
@@ -301,6 +391,32 @@ class ExitReaderService:
             return False
         methods = {m.strip().upper() for m in raw_methods.split(",") if m.strip()}
         return "READER" in methods
+
+    def _exit_stop(
+        self, seq: int | None, lat: float | None, lng: float | None, boarding: dict[str, Any]
+    ) -> tuple[int | None, str | None]:
+        """Trạm xuống theo chiều của LƯỢT LÊN. Ưu tiên vị trí đo được (fare-calculation.md), rồi tới trạm máy gửi.
+
+        Không xác định được thì trả None: không ghép, giữ giá bậc cao nhất, không tự gán trạm đầu.
+        """
+        board_seq = int(boarding["stop_seq"] or 1)
+        stops: list[dict[str, Any]] = []
+        if boarding.get("route_id") and boarding.get("direction"):
+            stops = self.fare_svc.repo.get_route_stops_at(
+                boarding["route_id"], boarding["direction"], self.fare_svc.business_date_of(boarding["scanned_at"])
+            )
+        if lat is not None and lng is not None:
+            near = min(
+                (s for s in stops if int(s["seq"]) >= board_seq),
+                key=lambda s: _distance_m(lat, lng, float(s["lat"]), float(s["lng"])),
+                default=None,
+            )
+            if near and _distance_m(lat, lng, float(near["lat"]), float(near["lng"])) <= _MAX_STOP_DISTANCE_M:
+                return int(near["seq"]), near["name"]
+        # Trạm trước trạm lên nghĩa là máy đang hiểu sai chiều: không được tính thành đi 1 trạm
+        if seq is None or seq < board_seq:
+            return None, None
+        return seq, next((s["name"] for s in stops if int(s["seq"]) == seq), None)
 
     def _wallet_balance(self, user_id: uuid.UUID) -> int:
         repo = FareWalletRepository(self.db)
@@ -376,6 +492,7 @@ class ExitReaderService:
         tap_time: datetime,
         device_seq: int | None,
         matched_on_id: uuid.UUID | None,
+        stop_seq: int | None,
     ) -> None:
         self.db.execute(
             text(
@@ -396,7 +513,7 @@ class ExitReaderService:
                 "did": scope.device_id,
                 "dseq": device_seq,
                 "plate": scope.vehicle_plate,
-                "stop": body.stop_seq,
+                "stop": stop_seq,
                 "bid": matched_on_id,
                 "method": body.method,
                 "uid": user_id,
@@ -430,6 +547,7 @@ class ExitReaderService:
             return {
                 "event_id": str(body.event_id),
                 "result": "GRAY",
+                "reason": "NO_BOARDING",
                 "message": "Không tìm thấy lượt lên · không hoàn chênh",
                 "mode": "PENDING",
                 "matched_on_id": None,
@@ -452,6 +570,7 @@ class ExitReaderService:
                 SELECT 1 FROM scan_logs
                 WHERE user_id = :uid AND tap = 'OFF' AND method IN ('QR', 'NFC')
                   AND vehicle_plate IS NOT DISTINCT FROM :plate
+                  AND stop_seq IS NOT NULL
                   AND scanned_at BETWEEN :ws AND :te
                 LIMIT 1
                 """
@@ -479,6 +598,7 @@ class ExitReaderService:
             return {
                 "event_id": str(body.event_id),
                 "result": "GRAY",
+                "reason": "READER_OFF",
                 "message": "Không cần quẹt xuống",
                 "mode": "ONLINE",
                 "matched_on_id": str(boarding["id"]),
@@ -488,7 +608,10 @@ class ExitReaderService:
         if outcome == "ALREADY":
             return {**yellow, "matched_on_id": str(boarding["id"])}
 
-        boarding_id = boarding["id"] if boarding else None
+        stop_seq, stop_name = body.stop_seq, None
+        if boarding:
+            stop_seq, stop_name = self._exit_stop(body.stop_seq, body.lat, body.lng, boarding)
+        boarding_id = boarding["id"] if boarding and stop_seq is not None else None
         if boarding_id:
             self._unlink_app_exit(boarding_id)
         # Không có lượt lên: lưu PENDING để ghép khi lượt lên đồng bộ về
@@ -500,7 +623,20 @@ class ExitReaderService:
             tap_time=tap_time,
             device_seq=device_seq,
             matched_on_id=boarding_id,
+            stop_seq=stop_seq,
         )
+        # Không biết trạm xuống: ghi lượt nhưng không hứa hoàn
+        if stop_seq is None:
+            return {
+                "event_id": str(body.event_id),
+                "result": "GRAY",
+                "reason": "NO_STOP",
+                "message": "Đã ghi nhận xuống · không rõ trạm, chưa hoàn chênh",
+                "mode": "PENDING",
+                "matched_on_id": None,
+                "stop_seq": None,
+                "refund_amount": 0,
+            }
         if not boarding:
             return {
                 "event_id": str(body.event_id),
@@ -520,7 +656,7 @@ class ExitReaderService:
             ledger_ids={boarding["id"]: body.event_id},
         )
         refund_delta = self._wallet_balance(user_id) - bal_before
-        stops_traveled = max(1, int(body.stop_seq) - int(boarding["stop_seq"] or 1))
+        stops_traveled = max(1, stop_seq - int(boarding["stop_seq"] or 1))
         if refund_delta >= 0:
             msg = f"Đã ghi nhận xuống · Đi {stops_traveled} trạm · Hoàn {refund_delta:,}đ"
         else:
@@ -531,7 +667,8 @@ class ExitReaderService:
             "message": msg,
             "mode": "ONLINE",
             "matched_on_id": str(boarding["id"]),
-            "stop_seq": body.stop_seq,
+            "stop_seq": stop_seq,
+            "stop_name": stop_name,
             "stops_traveled": stops_traveled,
             "refund_amount": refund_delta,
         }
@@ -600,7 +737,7 @@ class ExitReaderService:
                 method=ev.method,
                 card_uid=ev.card_uid,
                 qr_token=ev.qr_token,
-                stop_seq=ev.stop_seq,
+                stop_seq="" if ev.stop_seq is None else ev.stop_seq,
                 scanned_at=ev.scanned_at,
                 lat=ev.lat,
                 lng=ev.lng,
@@ -666,7 +803,7 @@ class ExitReaderService:
             self.db.execute(
                 text(
                     """
-                    SELECT id, vehicle_plate, scanned_at
+                    SELECT id, vehicle_plate, scanned_at, stop_seq, lat, lng
                     FROM scan_logs
                     WHERE user_id = :uid AND tap = 'OFF' AND method IN ('QR', 'NFC')
                       AND matched_on_id IS NULL AND mode = 'PENDING'
@@ -682,6 +819,10 @@ class ExitReaderService:
         for p in pending:
             outcome, boarding = self._match_exit(user_id, p["vehicle_plate"], p["scanned_at"])
             if outcome != "OK":
+                continue
+            # scan_logs chỉ thêm: không sửa stop_seq. Trạm đã lưu thiếu hoặc rẻ hơn trạm đo được thì không ghép.
+            stop_seq, _ = self._exit_stop(p["stop_seq"], p["lat"], p["lng"], boarding)
+            if p["stop_seq"] is None or stop_seq is None or p["stop_seq"] < stop_seq:
                 continue
             self._unlink_app_exit(boarding["id"])
             self.db.execute(

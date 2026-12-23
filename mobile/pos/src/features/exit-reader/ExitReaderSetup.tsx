@@ -1,28 +1,23 @@
 import React, { useState } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { ApiError } from "@ticketbus/api-client";
+import { ApiError, type ReaderVehicleOption } from "@ticketbus/api-client";
 import { colors } from "@ticketbus/tokens";
 import { Alert, Button, TextInput, Txt } from "@ticketbus/ui-mobile";
-
-export interface VehicleOption {
-  plate: string;
-  has_exit_reader?: boolean;
-}
 
 /** P1: IT chuẩn bị máy làm đầu đọc cửa ra và gắn vào xe của đơn vị. */
 export function ExitReaderSetup({
   onBind,
   onCancel,
 }: {
-  onBind: (params: { username: string; password: string; vehiclePlate?: string; deviceName: string }) => Promise<VehicleOption[] | void>;
+  onBind: (params: { username: string; password: string; vehiclePlate?: string; deviceName: string }) => Promise<ReaderVehicleOption[] | void>;
   onCancel?: () => void;
 }) {
   const insets = useSafeAreaInsets();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [deviceName, setDeviceName] = useState("Đầu đọc cửa sau");
-  const [vehicles, setVehicles] = useState<VehicleOption[]>([]);
+  const [vehicles, setVehicles] = useState<ReaderVehicleOption[]>([]);
   const [selectedPlate, setSelectedPlate] = useState<string>("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -42,19 +37,13 @@ export function ExitReaderSetup({
         vehiclePlate: selectedPlate || undefined,
         deviceName: deviceName.trim() || "Đầu đọc cửa sau",
       });
-      if (Array.isArray(list) && list.length > 0) {
+      if (list) {
         setVehicles(list);
-        const firstFree = list.find((v) => !v.has_exit_reader);
-        setSelectedPlate(firstFree?.plate ?? list[0].plate);
+        setSelectedPlate(list.find((v) => !v.has_exit_reader)?.plate ?? "");
+        if (!list.length) setError("Đơn vị chưa có xe đang hoạt động.");
       }
     } catch (err) {
-      if (err instanceof ApiError && err.problem.code === "VEHICLE_REQUIRED") {
-        const list = (err.problem as unknown as { vehicles?: VehicleOption[] }).vehicles ?? [];
-        setVehicles(list);
-        const firstFree = list.find((v) => !v.has_exit_reader);
-        if (firstFree) setSelectedPlate(firstFree.plate);
-        setError("Chọn xe để gắn đầu đọc cửa ra.");
-      } else if (err instanceof ApiError) {
+      if (err instanceof ApiError) {
         setError(err.problem.detail || err.problem.title);
       } else if (err instanceof Error) {
         setError(err.message);
@@ -69,10 +58,10 @@ export function ExitReaderSetup({
   return (
     <View style={styles.root}>
       <View style={[styles.header, { paddingTop: Math.max(insets.top, 20) }]}>
-        <Txt weight="bold" size={26} color={colors.trangNga}>
+        <Txt weight="bold" size={22} color={colors.trangNga}>
           Đặt làm đầu đọc cửa ra
         </Txt>
-        <Txt size={14} color={colors.trangNga} style={{ opacity: 0.85 }}>
+        <Txt size={15} color={colors.trangNga}>
           Máy sẽ chỉ nhận quẹt xuống, không bán vé, không soát vé lên.
         </Txt>
       </View>
@@ -113,7 +102,7 @@ export function ExitReaderSetup({
           </View>
         ) : (
           <View style={{ gap: 10 }}>
-            <Txt weight="semibold" size={14} color={colors.chuPhu}>
+            <Txt size={15} color={colors.chuPhu}>
               Chọn xe
             </Txt>
             {vehicles.map((v) => {
@@ -129,10 +118,10 @@ export function ExitReaderSetup({
                   ]}
                   onPress={() => setSelectedPlate(v.plate)}
                 >
-                  <Txt weight="number" size={18} color={colors.muc}>
+                  <Txt weight="number" size={20} color={colors.muc}>
                     {v.plate}
                   </Txt>
-                  <Txt size={13} color={colors.chuPhu}>
+                  <Txt size={14} color={colors.chuPhu}>
                     {v.has_exit_reader ? "Đã có máy" : "Chưa có máy"}
                   </Txt>
                 </Pressable>
@@ -177,7 +166,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     paddingHorizontal: 18,
     paddingVertical: 16,
-    borderRadius: 18,
+    borderRadius: 20,
     borderWidth: 1.5,
     borderColor: colors.duongKe,
     backgroundColor: colors.trangNga,

@@ -17,10 +17,15 @@ function StaffSessionGate() {
   useEffect(() => {
     if (!hydrated) return;
     if (!session) {
-      if (pathname !== "/" && pathname !== "/change-password") router.replace("/");
+      // Đổi mật khẩu (Quên mật khẩu) dùng được khi chưa đăng nhập
+      if (pathname !== "/" && pathname !== "/change-password") {
+        // Bỏ cả các màn còn nằm dưới ngăn xếp để không quay lại xem dữ liệu của người trước
+        if (router.canDismiss()) router.dismissAll();
+        router.replace("/");
+      }
       return;
     }
-    if (!unitConfirmed && pathname !== "/confirm-unit") {
+    if (unitConfirmed === false && pathname !== "/confirm-unit" && pathname !== "/change-password") {
       router.replace("/confirm-unit");
     }
   }, [hydrated, session, unitConfirmed, pathname, router]);

@@ -373,12 +373,23 @@ class DeviceRepository:
             {"cid": company_id, "p": plate},
         ).scalar_one_or_none()
 
-    def list_active_vehicle_plates(self, company_id: uuid.UUID) -> list[str]:
+    def list_active_vehicle_plates(self, company_id: uuid.UUID) -> list[dict[str, Any]]:
+        """Xe đang hoạt động của đơn vị, kèm xe nào đã có đầu đọc (khung P1)."""
         rows = self.db.execute(
-            text("SELECT plate FROM vehicles WHERE company_id = :cid AND status = 'ACTIVE' ORDER BY plate"),
+            text(
+                """
+                SELECT v.plate, EXISTS (
+                    SELECT 1 FROM devices d
+                    WHERE d.kind = 'EXIT_READER' AND d.status = 'ACTIVE' AND d.vehicle_plate = v.plate
+                ) AS has_exit_reader
+                FROM vehicles v
+                WHERE v.company_id = :cid AND v.status = 'ACTIVE'
+                ORDER BY v.plate
+                """
+            ),
             {"cid": company_id},
-        ).scalars()
-        return [str(r) for r in rows]
+        ).mappings()
+        return [{"plate": str(r["plate"]), "has_exit_reader": bool(r["has_exit_reader"])} for r in rows]
 
     def set_cert_expiry(self, device_id: uuid.UUID, expires_at: datetime) -> None:
         self.db.execute(

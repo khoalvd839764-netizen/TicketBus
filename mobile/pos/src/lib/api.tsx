@@ -560,6 +560,24 @@ function usePosState() {
     return { public_key: info.publicKeyPem, challenge_id: ch.challenge_id, signature: sig.signatureBase64 };
   }, [api]);
 
+  /** Khóa trong Keystore của máy, dùng chung cho POS và đầu đọc cửa ra. */
+  const deviceKey = useMemo(
+    () => ({
+      publicKey: async () => ((await getKeyInfo(POS_KEY_ALIAS)) ?? (await generateKeyPair(POS_KEY_ALIAS))).publicKeyPem,
+      sign: async (nonce: string) => (await sign(POS_KEY_ALIAS, nonce)).signatureBase64,
+    }),
+    [],
+  );
+
+  /** Lý do máy chưa đổi được thành đầu đọc cửa ra; null là đổi được. */
+  const readerBlocker = useCallback(async (): Promise<string | null> => {
+    if (authRef.current) return "Đăng xuất nhân viên trước khi đặt máy làm đầu đọc.";
+    const waiting = chain.pendingAll();
+    if (waiting) return `Máy còn ${waiting} lượt chưa gửi. Gửi hết rồi mới đổi thành đầu đọc được.`;
+    if (await db().getShift()) return "Máy đang có ca chưa kết thúc. Kết ca rồi mới đổi thành đầu đọc được.";
+    return null;
+  }, [chain, db]);
+
   // Chưa đăng nhập mà còn lượt chờ: nếu máy đã bị thu hồi thì gửi nốt; không thì thử lại thưa dần.
   useEffect(() => {
     if (!hydrated || session || !chain.pendingAll()) return;
@@ -832,6 +850,8 @@ function usePosState() {
     devFlags,
     setDevFlags,
     buildDeviceProof,
+    deviceKey,
+    readerBlocker,
     applyActiveLogin,
     signOut,
     refreshCurrentShift,

@@ -1,59 +1,75 @@
-import React, { useState } from "react";
-import { Pressable, ScrollView, StyleSheet, View } from "react-native";
+import React, { useEffect, useRef, useState } from "react";
+import { ScrollView, StyleSheet, View } from "react-native";
 import { Redirect, useRouter } from "expo-router";
-import { colors } from "@ticketbus/tokens";
-import { Alert, Button, GlassPanel, Icon, TextInput, Txt } from "@ticketbus/ui-mobile";
+import type { CounterElderlyVerifyResponse } from "@ticketbus/api-client";
+import { badges, colors } from "@ticketbus/tokens";
+import { Alert, Button, TextInput, Txt } from "@ticketbus/ui-mobile";
+import { CccdScanner } from "../features/common/CccdScanner";
 import { CounterShell } from "../features/common/CounterShell";
+import { discardPhoto, DocumentCamera, photoBase64, type DocumentPhoto } from "../features/common/DocumentCamera";
+import { Chip } from "../features/common/parts";
 import { useCounterApi } from "../lib/counterApi";
-import { formatCounterError, maskPhone } from "../lib/counterLogic";
+import { formatCounterError, maskPhone, schoolYearOptions } from "../lib/counterLogic";
 
-/** X1 (Hồ sơ HSSV) & X2 (Ưu đãi người cao tuổi). */
+/** X1 (hồ sơ HSSV) và X2 (ưu đãi người cao tuổi). */
 export default function ConcessionScreen() {
   const router = useRouter();
-  const { api, online, shift, activeCustomer } = useCounterApi();
+  const { api, online, shift, activeCustomer, setSelectedReason, resetCustomerFlow } = useCounterApi();
 
   const [tab, setTab] = useState<"student" | "elderly">("student");
   const [school, setSchool] = useState("");
-  const [schoolYear, setSchoolYear] = useState("2026-2027");
-  const [docBase64, setDocBase64] = useState("");
-  const [cccdRaw, setCccdRaw] = useState("");
+  const years = useState(() => schoolYearOptions())[0];
+  const [schoolYear, setSchoolYear] = useState(years[0] as string);
+  const [photo, setPhoto] = useState<DocumentPhoto | null>(null);
+  /** Chuỗi QR CCCD chỉ nằm trong bộ nhớ tới khi gắn xong hoặc rời màn. */
+  const cccdRaw = useRef<string | null>(null);
+  const [age, setAge] = useState<CounterElderlyVerifyResponse | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [doneMsg, setDoneMsg] = useState<string | null>(null);
+  const [done, setDone] = useState<string | null>(null);
+
+  const userId = activeCustomer && !activeCustomer.limited_view ? activeCustomer.user_id : null;
+
+  // Đổi ảnh hoặc rời màn: xóa ảnh tạm trên máy
+  useEffect(() => () => void (photo && discardPhoto(photo)), [photo]);
+  useEffect(() => {
+    cccdRaw.current = null;
+    setAge(null);
+    setPhoto(null);
+    setDone(null);
+    setError(null);
+  }, [userId]);
 
   if (!shift) return <Redirect href="/open-shift" />;
-  if (!activeCustomer) {
+  if (!activeCustomer || !userId) {
     return (
       <CounterShell
         title="Hồ sơ ưu đãi"
-        subtitle="Vui lòng tra cứu khách hàng trước khi nộp hồ sơ ưu đãi"
-        footer={<Button label="Chọn khách hàng" onPress={() => router.replace("/home")} />}
+        footer={
+          <View style={{ flex: 1 }}>
+            <Button
+              label="Tìm khách"
+              disabled={!online}
+              onPress={() => {
+                resetCustomerFlow();
+                setSelectedReason("CONCESSION");
+                router.push("/lookup");
+              }}
+            />
+          </View>
+        }
       >
-        <Alert title="Chưa chọn khách hàng" message="Quay lại mục Khách hàng, chọn lý do Hồ sơ ưu đãi để tra cứu." />
+        <Alert title="Chưa chọn khách" message="Tìm khách bằng thẻ hoặc số điện thoại kèm OTP trước khi nộp hồ sơ." />
       </CounterShell>
     );
   }
 
-  const submitStudent = async () => {
-    if (!school.trim() || !schoolYear.trim()) {
-      setError("Nhập tên trường và năm học (vd 2026-2027).");
-      return;
-    }
-    if (!docBase64.trim()) {
-      setError("Chưa có ảnh giấy tờ HSSV (base64 JPEG/PNG).");
-      return;
-    }
+  const run = async (job: () => Promise<string | null>) => {
     setBusy(true);
     setError(null);
-    setDoneMsg(null);
+    setDone(null);
     try {
-      const res = await api.submitCounterConcession({
-        user_id: activeCustomer.user_id,
-        school: school.trim(),
-        school_year: schoolYear.trim(),
-        document_base64: docBase64.trim(),
-      });
-      setDoneMsg(`Đã gửi hồ sơ HSSV (mã ${res.id.slice(0, 8)}) lên Trung tâm duyệt.`);
+      setDone(await job());
     } catch (err) {
       setError(formatCounterError(err));
     } finally {
@@ -61,109 +77,125 @@ export default function ConcessionScreen() {
     }
   };
 
-  const submitElderly = async () => {
-    if (!cccdRaw.trim()) {
-      setError("Nhập hoặc quét chuỗi QR trên CCCD gốc của khách.");
-      return;
-    }
-    setBusy(true);
-    setError(null);
-    setDoneMsg(null);
-    try {
-      const res = await api.verifyCounterElderlyCccd({
-        user_id: activeCustomer.user_id,
-        cccd_qr_raw: cccdRaw.trim(),
+  const submitStudent = () =>
+    run(async () => {
+      if (!photo) return null;
+      const res = await api.submitCounterConcession({
+        user_id: userId,
+        school: school.trim(),
+        school_year: schoolYear,
+        document_base64: await photoBase64(photo),
       });
-      setDoneMsg(`Đã gắn ưu đãi người cao tuổi (${res.age} tuổi).`);
-    } catch (err) {
-      setError(formatCounterError(err));
-    } finally {
-      setBusy(false);
-    }
+      setPhoto(null); // effect ở trên xóa tệp
+      return `Đã gửi hồ sơ HSSV (mã ${res.id.slice(0, 8)}) lên Trung tâm duyệt.`;
+    });
+
+  const preview = (raw: string) => {
+    cccdRaw.current = raw;
+    setAge(null);
+    void run(async () => {
+      setAge(await api.verifyCounterElderlyCccd({ user_id: userId, cccd_qr_raw: raw, preview: true }));
+      return null;
+    });
   };
+
+  const attach = () =>
+    run(async () => {
+      if (!cccdRaw.current) return null;
+      const res = await api.verifyCounterElderlyCccd({ user_id: userId, cccd_qr_raw: cccdRaw.current });
+      cccdRaw.current = null;
+      return `Đã gắn ưu đãi người cao tuổi vào tài khoản (${res.age} tuổi).`;
+    });
 
   return (
     <CounterShell
       title={tab === "student" ? "Hồ sơ HSSV" : "Ưu đãi cao tuổi"}
-      subtitle={`Khách ${activeCustomer.short_name}, ${maskPhone(activeCustomer.phone)}`}
+      subtitle={`Khách ${maskPhone(activeCustomer.phone)}`}
       footer={
         <>
           <View style={{ flex: 1 }}>
-            <Button variant="outline" label="Đổi khách" onPress={() => router.replace("/home")} />
+            <Button variant="outline" label="Đổi khách" disabled={busy} onPress={() => router.replace("/home")} />
           </View>
-          <View style={{ flex: 1.6 }}>
-            <Button
-              label={tab === "student" ? "Gửi Trung tâm duyệt" : "Gắn ưu đãi vào tài khoản"}
-              loading={busy}
-              disabled={!online || busy}
-              onPress={() => void (tab === "student" ? submitStudent() : submitElderly())}
-            />
+          <View style={{ flex: 3 }}>
+            {tab === "student" ? (
+              <Button
+                label="Gửi Trung tâm duyệt"
+                loading={busy}
+                disabled={!online || busy || !photo || school.trim().length < 2}
+                onPress={() => void submitStudent()}
+              />
+            ) : (
+              <Button
+                label="Gắn ưu đãi vào tài khoản"
+                loading={busy}
+                disabled={!online || busy || !age || Boolean(done)}
+                onPress={() => void attach()}
+              />
+            )}
           </View>
         </>
       }
     >
-      <ScrollView contentContainerStyle={{ gap: 14, paddingBottom: 16 }}>
-        <View style={styles.tabs}>
-          <Pressable
-            style={[styles.tab, tab === "student" && styles.tabActive]}
-            onPress={() => {
-              setTab("student");
-              setError(null);
-              setDoneMsg(null);
-            }}
-          >
-            <Txt weight="semibold" size={14} color={tab === "student" ? colors.trangNga : colors.muc}>
-              Học sinh, sinh viên
-            </Txt>
-          </Pressable>
-          <Pressable
-            style={[styles.tab, tab === "elderly" && styles.tabActive]}
-            onPress={() => {
-              setTab("elderly");
-              setError(null);
-              setDoneMsg(null);
-            }}
-          >
-            <Txt weight="semibold" size={14} color={tab === "elderly" ? colors.trangNga : colors.muc}>
-              Người cao tuổi
-            </Txt>
-          </Pressable>
+      <ScrollView contentContainerStyle={{ gap: 14, paddingBottom: 16 }} keyboardShouldPersistTaps="handled">
+        <View style={styles.chips}>
+          <Chip label="Học sinh, sinh viên" active={tab === "student"} onPress={() => setTab("student")} />
+          <Chip label="Người cao tuổi" active={tab === "elderly"} onPress={() => setTab("elderly")} />
         </View>
-
         {error ? <Alert tone="chan" title="Không thực hiện được" message={error} /> : null}
-        {doneMsg ? <Alert tone="nhac" title="Thành công" message={doneMsg} /> : null}
+        {done ? <Alert title="Thành công" message={done} /> : null}
 
         {tab === "student" ? (
-          <View style={{ gap: 12 }}>
-            <TextInput label="Tên trường" value={school} onChangeText={setSchool} />
-            <TextInput label="Năm học (YYYY-YYYY)" value={schoolYear} onChangeText={setSchoolYear} />
-            <TextInput
-              label="Dữ liệu ảnh giấy tờ HSSV (base64 JPEG/PNG)"
-              value={docBase64}
-              onChangeText={setDocBase64}
-              multiline
-            />
+          <>
+            <View style={styles.columns}>
+              <View style={{ flex: 1 }}>
+                <TextInput label="Trường" placeholder="Tên trường" value={school} onChangeText={setSchool} />
+              </View>
+              <View style={{ flex: 1, gap: 6 }}>
+                <Txt weight="medium" size={14} color={colors.chuPhu}>
+                  Năm học
+                </Txt>
+                <View style={styles.chips}>
+                  {years.map((y) => (
+                    <Chip key={y} label={y.replace("-", " - ")} active={schoolYear === y} onPress={() => setSchoolYear(y)} />
+                  ))}
+                </View>
+              </View>
+            </View>
+            <Txt weight="medium" size={14} color={colors.chuPhu}>
+              Thẻ sinh viên hoặc giấy xác nhận
+            </Txt>
+            <DocumentCamera photo={photo} onChange={setPhoto} />
             <Txt size={13} color={colors.chuPhu}>
               Kiểm tra ảnh rõ tên, trường và năm học trước khi gửi.
             </Txt>
-          </View>
+          </>
         ) : (
-          <View style={{ gap: 12 }}>
-            <GlassPanel style={styles.qrBox}>
-              <Icon name="qr" size={44} color={colors.vangDong} />
-              <Txt weight="bold" size={20} color={colors.trangNga}>
-                Quét QR trên CCCD gốc
-              </Txt>
-              <Txt size={13} color={colors.trangNga} style={{ opacity: 0.85 }}>
-                App không lưu ảnh hay số CCCD gốc; server chỉ lưu mã băm và năm sinh.
-              </Txt>
-            </GlassPanel>
-            <TextInput
-              label="Chuỗi QR CCCD"
-              value={cccdRaw}
-              onChangeText={setCccdRaw}
-              autoCapitalize="none"
-            />
+          <View style={styles.columns}>
+            <View style={{ flex: 1 }}>
+              <CccdScanner disabled={busy || !online} onRaw={preview} />
+            </View>
+            <View style={[styles.ageBox, age && styles.ageBoxOk]}>
+              {age ? (
+                <>
+                  <Txt weight="number" size={48} color={badges.tot.fg}>
+                    {age.age} tuổi
+                  </Txt>
+                  <Txt size={15} color={colors.muc}>
+                    Sinh năm {age.birth_year}
+                  </Txt>
+                  <Txt weight="bold" size={17} color={colors.muc}>
+                    Đủ điều kiện miễn vé
+                  </Txt>
+                  <Txt size={14} color={colors.muc}>
+                    Áp cho QR trên app và mọi thẻ của tài khoản
+                  </Txt>
+                </>
+              ) : (
+                <Txt size={15} color={colors.chuPhu}>
+                  Xem CCCD gốc, rồi quét mã QR. App không lưu ảnh hay số CCCD.
+                </Txt>
+              )}
+            </View>
           </View>
         )}
       </ScrollView>
@@ -172,19 +204,8 @@ export default function ConcessionScreen() {
 }
 
 const styles = StyleSheet.create({
-  tabs: { flexDirection: "row", gap: 10 },
-  tab: {
-    flex: 1,
-    paddingVertical: 12,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: colors.duongKe,
-    alignItems: "center",
-    backgroundColor: colors.trangNga,
-  },
-  tabActive: {
-    backgroundColor: colors.xanhDongCo,
-    borderColor: colors.xanhDongCo,
-  },
-  qrBox: { alignItems: "center", justifyContent: "center", padding: 26, gap: 10 },
+  chips: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
+  columns: { flexDirection: "row", gap: 16 },
+  ageBox: { flex: 1, justifyContent: "center", gap: 12, padding: 24, borderRadius: 26, backgroundColor: colors.khoiNen },
+  ageBoxOk: { backgroundColor: badges.tot.bg },
 });

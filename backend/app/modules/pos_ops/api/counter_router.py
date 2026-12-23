@@ -19,6 +19,7 @@ from app.modules.pos_ops.domain.counter_models import (
     CounterConcessionRequest,
     CounterElderlyVerifyRequest,
     CounterIssueCardRequest,
+    CounterIssueQuoteRequest,
     CounterLoginRequest,
     CounterLookupRequest,
     CounterOpenShiftRequest,
@@ -90,10 +91,11 @@ def counter_pending_handover(
 def counter_receive_cash(
     shift_id: uuid.UUID,
     body: CounterReceiveCashRequest,
+    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
     scope: DataScope = Depends(require_roles("CASHIER")),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
-    return CounterService(db).receive_cash(scope, shift_id, body)
+    return CounterService(db).receive_cash(scope, shift_id, body, idempotency_key)
 
 
 @router.post("/api/v1/counter/customers/otp/request")
@@ -140,6 +142,15 @@ def counter_cash_topup(
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     return CounterService(db).cash_topup(scope, body, idempotency_key)
+
+
+@router.post("/api/v1/counter/cards/issue-quote")
+def counter_issue_quote(
+    body: CounterIssueQuoteRequest,
+    scope: DataScope = Depends(require_roles("CASHIER")),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    return CounterService(db).issue_quote(scope, body)
 
 
 @router.post("/api/v1/counter/cards/issue", status_code=201)
