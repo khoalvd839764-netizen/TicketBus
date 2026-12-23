@@ -44,7 +44,7 @@ import {
   staffGrants,
 } from "../src/features/staff/forms";
 import { staffPermissions } from "../src/features/staff/permissions";
-import { buildRouteAfter, reenabledMethods, routeFieldText } from "../src/features/routes/routeChange";
+import { buildRouteAfter, reenabledMethods, routeFieldLabel, routeFieldText } from "../src/features/routes/routeChange";
 
 const ROLES: PrimaryRole[] = ["ADMIN", "MANAGER_CENTER", "MANAGER_COMPANY", "IT"];
 
@@ -484,4 +484,8 @@ test("màn duyệt nêu rõ cách xuống sẽ được bật lại", () => {
   assert.deepEqual(reenabledMethods(before, { fare_mode: "FLAT" }), []);
   assert.equal(routeFieldText("exit_methods_suspended", ""), "Không tắt");
   assert.equal(routeFieldText("exit_methods", "NONE"), "Tắt hết");
+  assert.equal(routeFieldLabel("fare_group_id"), "Nhóm giá");
+  assert.equal(routeFieldLabel("fare_mode"), "Cách tính giá");
+  assert.equal(routeFieldLabel("exit_methods"), "Cách xác nhận xuống");
+  assert.equal(routeFieldText("fare_mode", "STOP_COUNT"), "Theo số trạm");
 });

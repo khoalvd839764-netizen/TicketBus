@@ -52,10 +52,11 @@ const mockMeta: ChangeRequestMeta = {
     { start_time: "20:00", end_time: "23:00", discount_percent: 20 },
   ],
   routes: [
-    { id: "route-001", ref: "01", name: "Bến Thành – Bến xe Chợ Lớn", fare_group_id: "fg-noi-thanh", fare_group_name: "Nội thành TP.HCM", fare_mode: "FLAT", exit_methods: null, exit_methods_suspended: null, valid_from: "2026-01-01" },
-    { id: "route-019", ref: "19", name: "Bến Thành – Khu chế xuất Linh Trung", fare_group_id: "fg-noi-thanh", fare_group_name: "Nội thành TP.HCM", fare_mode: "FLAT", exit_methods: null, exit_methods_suspended: null, valid_from: "2026-01-01" },
-    { id: "route-150", ref: "150", name: "Bến xe Chợ Lớn – Bến xe Miền Đông mới", fare_group_id: "fg-noi-thanh", fare_group_name: "Nội thành TP.HCM", fare_mode: "STOP_COUNT", exit_methods: "APP,READER", exit_methods_suspended: null, valid_from: "2026-01-01" },
+    { id: "route-001", ref: "01", name: "Bến Thành – Bến xe Chợ Lớn", subsidized: true, fare_group_id: "fg-noi-thanh", fare_group_name: "Nội thành TP.HCM", fare_mode: "FLAT", exit_methods: null, exit_methods_suspended: null, valid_from: "2026-01-01" },
+    { id: "route-019", ref: "19", name: "Bến Thành – Khu chế xuất Linh Trung", subsidized: true, fare_group_id: "fg-noi-thanh", fare_group_name: "Nội thành TP.HCM", fare_mode: "FLAT", exit_methods: null, exit_methods_suspended: null, valid_from: "2026-01-01" },
+    { id: "route-150", ref: "150", name: "Bến xe Chợ Lớn – Bến xe Miền Đông mới", subsidized: true, fare_group_id: "fg-noi-thanh", fare_group_name: "Nội thành TP.HCM", fare_mode: "STOP_COUNT", exit_methods: "APP,READER", exit_methods_suspended: null, valid_from: "2026-01-01" },
   ],
+  pending: [],
 };
 
 const mockChangeRequests: ChangeRequestItem[] = [
@@ -232,7 +233,10 @@ export const be08Endpoints: Endpoint[] = [
     method: "GET",
     pattern: "/api/v1/admin/change-requests/meta",
     roles: ["ADMIN", "MANAGER:CENTER"],
-    handle: () => mockMeta,
+    handle: () => ({
+      ...mockMeta,
+      pending: mockChangeRequests.filter((x) => x.status === "PENDING"),
+    }),
   },
   {
     method: "GET",

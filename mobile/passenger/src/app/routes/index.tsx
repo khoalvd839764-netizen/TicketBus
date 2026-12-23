@@ -1,22 +1,36 @@
-import React, { useCallback, useEffect, useState } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { useRouter } from "expo-router";
+import * as Location from "expo-location";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import type { RouteSummary } from "@ticketbus/api-client";
+import type { RouteCrowding, RouteSummary } from "@ticketbus/api-client";
 import { colors } from "@ticketbus/tokens";
-import { BOTTOM_BAR_HEIGHT, BOTTOM_BAR_OVERHANG, BottomBar, Button, RouteBadge, TextInput, Txt } from "@ticketbus/ui-mobile";
-import { Header, SheetScreen, TabBar } from "../../features/common/ui";
+import { BOTTOM_BAR_HEIGHT, BOTTOM_BAR_OVERHANG, BottomBar, Button, RouteBadge, StatusBadge, TextInput, Txt } from "@ticketbus/ui-mobile";
+import { TabBar } from "../../features/common/ui";
 import { formatMoney } from "../../features/home/money";
+import { RoutesMap, type MapMarker } from "../../features/routes/RoutesMap";
 import { formatApiError, usePassengerApi } from "../../lib/api";
 import { withCache } from "../../lib/fileStore";
 import { dayTimeLabel } from "../../logic/time";
 
-/** M1, M4 · Tìm tuyến (chạy được cả khi chưa đăng nhập). Chưa có bản đồ. */
+const CROWD_TONE = { LOW: "tot", MEDIUM: "cho", HIGH: "xau", UNKNOWN: "trungTinh" } as const;
+
+const DEFAULT_ROUTE_COORDS: Record<string, { lat: number; lng: number }> = {
+  "01": { lat: 10.7725, lng: 106.698 },
+  "19": { lat: 10.7798, lng: 106.7052 },
+  "33": { lat: 10.8012, lng: 106.7145 },
+  "53": { lat: 10.7865, lng: 106.6884 },
+  "150": { lat: 10.7544, lng: 106.6632 },
+};
+
+/** M1, M4 · Bản đồ và tìm tuyến (chạy được cả khi chưa đăng nhập). */
 export default function RoutesListRoute() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { api, session } = usePassengerApi();
   const [routes, setRoutes] = useState<RouteSummary[]>([]);
+  const [crowdingMap, setCrowdingMap] = useState<Record<string, RouteCrowding>>({});
+  const [userLoc, setUserLoc] = useState<{ lat: number; lng: number } | null>(null);
   const [query, setQuery] = useState("");
   const [updatedAt, setUpdatedAt] = useState<string | null>(null);
   const [offline, setOffline] = useState(false);
@@ -29,6 +43,12 @@ export default function RoutesListRoute() {
         setRoutes(res.data.items);
         setOffline(res.stale);
         setUpdatedAt(dayTimeLabel(new Date(res.at).toISOString()));
+        res.data.items.slice(0, 6).forEach((r) => {
+          api.getRouteCrowding(r.id).then(
+            (c) => setCrowdingMap((prev) => ({ ...prev, [r.id]: c })),
+            () => {},
+          );
+        });
       },
       (e) => setError(formatApiError(e).message),
     );
@@ -36,46 +56,86 @@ export default function RoutesListRoute() {
 
   useEffect(load, [load]);
 
-  const filtered = routes.filter((r) => {
+  useEffect(() => {
+    Location.getForegroundPermissionsAsync()
+      .then((perm) => (perm.granted ? Location.getLastKnownPositionAsync() : null))
+      .then((pos) => {
+        if (pos?.coords) {
+          setUserLoc({ lat: pos.coords.latitude, lng: pos.coords.longitude });
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return !q || r.ref.toLowerCase().includes(q) || r.name.toLowerCase().includes(q);
-  });
+    return routes.filter((r) => !q || r.ref.toLowerCase().includes(q) || r.name.toLowerCase().includes(q));
+  }, [routes, query]);
+
+  const markers: MapMarker[] = useMemo(
+    () =>
+      filtered.map((r, idx) => {
+        const pt = DEFAULT_ROUTE_COORDS[r.ref] ?? {
+          lat: 10.7725 + (idx % 4) * 0.006,
+          lng: 106.685 + (idx % 3) * 0.008,
+        };
+        return { id: r.id, ref: r.ref, name: r.name, lat: pt.lat, lng: pt.lng };
+      }),
+    [filtered],
+  );
 
   return (
     <View style={styles.screen}>
-      <SheetScreen
-        header={<Header title="Tuyến" onBack={() => router.back()} />}
-        top={
-          <View style={styles.top}>
-            <TextInput value={query} onChangeText={setQuery} placeholder="Tìm số tuyến hoặc tên" />
-          </View>
-        }
-      >
-        <View style={{ paddingBottom: BOTTOM_BAR_HEIGHT + BOTTOM_BAR_OVERHANG }}>
-          <Txt weight="bold" size={17}>Các tuyến</Txt>
+      <View style={styles.mapBox}>
+        <RoutesMap
+          markers={markers}
+          userLocation={userLoc}
+          onSelectRoute={(routeId) => router.push(`/routes/${routeId}`)}
+        />
+        <View style={[styles.searchFloat, { top: Math.max(insets.top + 8, 18) }]}>
+          <TextInput value={query} onChangeText={setQuery} placeholder="Tìm số tuyến hoặc tên trạm" />
+        </View>
+      </View>
+
+      <View style={styles.sheet}>
+        <View style={styles.handle} />
+        <ScrollView
+          contentContainerStyle={{
+            paddingHorizontal: 22,
+            paddingBottom: BOTTOM_BAR_HEIGHT + BOTTOM_BAR_OVERHANG + insets.bottom + 16,
+          }}
+        >
+          <Txt weight="bold" size={18}>Tuyến gần bạn</Txt>
           {updatedAt ? (
             <Txt size={12} color={colors.chuPhu}>{offline ? "Đang mất mạng · " : ""}Cập nhật lúc {updatedAt}</Txt>
           ) : null}
           {error ? (
-            <>
+            <View style={styles.errBox}>
               <Txt size={13} color={colors.tuChoi}>{error}</Txt>
               <Button label="Thử lại" variant="outline" onPress={load} />
-            </>
+            </View>
           ) : null}
-          {filtered.map((r) => (
-            <Pressable key={r.id} style={styles.item} onPress={() => router.push(`/routes/${r.id}`)} accessibilityRole="button">
-              <RouteBadge refCode={r.ref} />
-              <View style={styles.flex}>
-                <Txt weight="bold" size={15}>{r.name}</Txt>
-                <Txt size={13} color={colors.chuPhu}>
-                  {r.fare_mode === "STOP_COUNT" ? "Theo số trạm, tối đa " : "Đồng giá "}
-                  {formatMoney(r.listed_fare)}
-                </Txt>
-              </View>
-            </Pressable>
-          ))}
-        </View>
-      </SheetScreen>
+          {filtered.map((r) => {
+            const crowd = crowdingMap[r.id];
+            return (
+              <Pressable key={r.id} style={styles.item} onPress={() => router.push(`/routes/${r.id}`)} accessibilityRole="button">
+                <RouteBadge refCode={r.ref} />
+                <View style={styles.flex}>
+                  <Txt weight="bold" size={15}>{r.name}</Txt>
+                  <Txt size={13} color={colors.chuPhu}>
+                    {r.fare_mode === "STOP_COUNT" ? "Theo số trạm, tối đa " : "Đồng giá "}
+                    {formatMoney(r.listed_fare)}
+                  </Txt>
+                </View>
+                {crowd ? (
+                  <StatusBadge tone={CROWD_TONE[crowd.level]} label={crowd.label} />
+                ) : null}
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+      </View>
+
       {session ? (
         <TabBar active="routes" />
       ) : (
@@ -96,13 +156,36 @@ export default function RoutesListRoute() {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1 },
+  screen: { flex: 1, backgroundColor: colors.trangNga },
+  mapBox: { position: "relative" },
+  searchFloat: {
+    position: "absolute",
+    left: 16,
+    right: 16,
+    zIndex: 10,
+  },
+  sheet: {
+    flex: 1,
+    marginTop: -24,
+    backgroundColor: colors.trangNga,
+    borderTopLeftRadius: 32,
+    borderTopRightRadius: 32,
+    paddingTop: 12,
+  },
+  handle: {
+    width: 44,
+    height: 5,
+    borderRadius: 3,
+    backgroundColor: colors.duongKe,
+    alignSelf: "center",
+    marginBottom: 12,
+  },
   flex: { flex: 1 },
-  top: { paddingHorizontal: 14, paddingBottom: 14 },
+  errBox: { gap: 8, marginTop: 8 },
   item: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 14,
+    gap: 12,
     paddingVertical: 12,
     borderBottomWidth: 1,
     borderBottomColor: colors.duongKe,

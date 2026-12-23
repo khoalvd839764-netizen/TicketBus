@@ -293,3 +293,18 @@ test("mock duyet thay doi tuyen: chi dung toi co tat khan cap khi yeu cau co gui
   await change({ exit_methods_suspended: "" });
   assert.equal(await flag(), null);
 });
+
+test("mock m2 handlers tra du lieu truc tiep, khong boc {status, body}, meta co subsidized va pending", async () => {
+  const pax = (await passenger()) as any;
+  const notifs = await pax.listPassengerNotifications();
+  assert.ok(Array.isArray(notifs.items));
+  assert.equal("status" in notifs && "body" in notifs, false);
+  const crowd = await pax.getRouteCrowding("route-150");
+  assert.equal(crowd.route_id, "route-150");
+  const opts = await pax.getPassOptions();
+  assert.ok(Array.isArray(opts.items) && opts.items.length > 0);
+  const center = await admin("ql.trungtam");
+  const meta = await center.getChangeRequestMeta();
+  assert.ok(meta.routes.every((r: any) => typeof r.subsidized === "boolean"));
+  assert.ok(Array.isArray(meta.pending));
+});

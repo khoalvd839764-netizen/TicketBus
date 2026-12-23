@@ -13,7 +13,7 @@ import { useAsyncAction } from "../features/auth/useAsyncAction";
 import { errorText } from "../features/errors";
 import { formatDayTime } from "../features/format";
 import { useResource } from "../features/list/useResource";
-import { reenabledMethods, routeFieldText } from "../features/routes/routeChange";
+import { reenabledMethods, routeFieldLabel, routeFieldText } from "../features/routes/routeChange";
 import { summarizeChangeTitle } from "./ChangeRequestsPage";
 
 export interface ChangeRequestDetailPageProps {
@@ -128,7 +128,7 @@ function buildComparisonRows(item: ChangeRequestItem): Array<{ label: string; be
     return Object.keys(a).map((k) => {
       const before = routeFieldText(k, b[k]);
       const after = routeFieldText(k, a[k]);
-      return { label: k === "exit_methods_suspended" ? "Tắt khẩn cấp" : k === "name" ? "Tên tuyến" : k, before, after, diff: before === after ? "Không đổi" : "Thay đổi" };
+      return { label: routeFieldLabel(k), before, after, diff: before === after ? "Không đổi" : "Thay đổi" };
     });
   }
 

@@ -1064,6 +1064,9 @@ class PosOpsRepository:
             .all()
         )
         configured = {x.strip().upper() for x in (r["exit_methods"] or "").split(",") if x.strip()}
+        if not configured and r["fare_mode"] != "FLAT":
+            default_methods = self.get_reference_policies(on_date).get("EXIT_METHODS", "")
+            configured = {x.strip().upper() for x in default_methods.split(",") if x.strip()}
         suspended = {x.strip().upper() for x in (r["exit_methods_suspended"] or "").split(",") if x.strip()}
         exit_methods = [m for m in ("APP", "READER") if m in configured and m not in suspended] if r["fare_mode"] != "FLAT" else []
         return {

@@ -1,5 +1,7 @@
-import React, { useCallback, useState } from "react";
+import React, { useCallback, useRef, useState } from "react";
 import { Alert, StyleSheet, View, useWindowDimensions } from "react-native";
+import * as MediaLibrary from "expo-media-library";
+import ViewShot from "react-native-view-shot";
 import { useFocusEffect, useRouter } from "expo-router";
 import type { ChildPass } from "@ticketbus/api-client";
 import { colors } from "@ticketbus/tokens";
@@ -24,6 +26,29 @@ export default function ChildrenRoute() {
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const shotRef = useRef<ViewShot>(null);
+
+  const saveQrImage = async () => {
+    setBusy(true);
+    try {
+      const perm = await MediaLibrary.requestPermissionsAsync();
+      if (!perm.granted) {
+        Alert.alert("Chưa có quyền", "Cần quyền lưu ảnh vào thư viện để xuất mã QR in.");
+        return;
+      }
+      const uri = await shotRef.current?.capture?.();
+      if (!uri) {
+        Alert.alert("Lỗi", "Không chụp được ảnh mã QR.");
+        return;
+      }
+      await MediaLibrary.saveToLibraryAsync(uri);
+      Alert.alert("Đã lưu ảnh", "Ảnh mã QR (chỉ gồm mã QR và chữ VÉ TRẺ EM, không có ngày sinh) đã lưu vào thư viện ảnh.");
+    } catch (e) {
+      Alert.alert("Lỗi", e instanceof Error ? e.message : "Không thể lưu ảnh mã QR.");
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const load = useCallback(async () => {
     if (!session) return;
@@ -89,18 +114,20 @@ export default function ChildrenRoute() {
             <Txt size={14} color={colors.trangNga}>
               {ageOn(child.birth_date, Date.now())} tuổi, mỗi lượt trừ ví của bạn
             </Txt>
-            <View style={[styles.frame, { width: size }]}>
-              {child.status === "ACTIVE" ? (
-                <QrCode value={child.qr_payload} size={size - 80} accessibilityLabel={`Mã QR của ${child.display_name}`} />
-              ) : (
-                <Txt weight="bold" size={18} color={colors.tuChoi}>
-                  {STATUS_LABEL[child.status]}
+            <ViewShot ref={shotRef} options={{ format: "png", quality: 1 }}>
+              <View style={[styles.frame, { width: size }]}>
+                {child.status === "ACTIVE" ? (
+                  <QrCode value={child.qr_payload} size={size - 80} accessibilityLabel={`Mã QR của ${child.display_name}`} />
+                ) : (
+                  <Txt weight="bold" size={18} color={colors.tuChoi}>
+                    {STATUS_LABEL[child.status]}
+                  </Txt>
+                )}
+                <Txt weight="bold" size={18} color={colors.xanhXeBuyt}>
+                  VÉ TRẺ EM
                 </Txt>
-              )}
-              <Txt weight="bold" size={18} color={colors.xanhXeBuyt}>
-                VÉ TRẺ EM
-              </Txt>
-            </View>
+              </View>
+            </ViewShot>
           </View>
         ) : null
       }
@@ -147,13 +174,7 @@ export default function ChildrenRoute() {
             ) : null}
             <Button
               label="Lưu ảnh để in"
-              variant="outline"
-              onPress={() =>
-                Alert.alert(
-                  "Lưu ảnh mã QR để in",
-                  "Ảnh in không chứa ngày sinh, chỉ gồm mã QR đã ký. Cần cài expo-media-library & react-native-view-shot và build lại APK trên máy ảo/máy thật để lưu thẳng vào thư viện ảnh.",
-                )
-              }
+              onPress={() => void saveQrImage()}
               disabled={busy || child.status !== "ACTIVE"}
             />
             <View style={styles.actions}>

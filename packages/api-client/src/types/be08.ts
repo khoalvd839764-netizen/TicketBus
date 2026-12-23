@@ -70,6 +70,7 @@ export interface ChangeMetaRoute {
   id: string;
   ref: string;
   name: string;
+  subsidized: boolean;
   fare_group_id: string | null;
   fare_group_name: string | null;
   fare_mode: string | null;
@@ -85,6 +86,7 @@ export interface ChangeRequestMeta {
   pass_prices: ChangeMetaPassPrice[];
   time_bands: ChangeMetaTimeBand[];
   routes: ChangeMetaRoute[];
+  pending: ChangeRequestItem[];
 }
 
 export interface AuditLogItem {

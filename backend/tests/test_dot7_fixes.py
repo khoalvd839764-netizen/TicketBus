@@ -447,3 +447,24 @@ def test_route_change_only_touches_emergency_switch_when_asked(extra, kept):
     cr = _create(scope, "ROUTE", f"route:{route['id']}", after)
     _call("approve_change_request", admin, uuid.UUID(cr["id"]))
     assert _one("SELECT exit_methods_suspended FROM routes WHERE id=:i", i=route["id"]) == kept
+
+
+def test_pos_reference_route_uses_default_exit_methods_when_route_empty():
+    scope, admin = _center(), _admin()
+    route = _route(bands=[(1, None, 5000)])
+    cr = _create(scope, "ROUTE", f"route:{route['id']}", {"exit_methods": ""}, eff=TODAY + timedelta(days=30))
+    assert _call("approve_change_request", admin, uuid.UUID(cr["id"]))["status"] == "APPROVED"
+    with Session(get_app_engine()) as db:
+        ref_route = PosOpsRepository(db).get_reference_route(route["id"], TODAY + timedelta(days=31))
+        assert ref_route is not None
+        assert ref_route["exit_methods"] == ["APP", "READER"]
+
+
+def test_change_request_meta_includes_subsidized_and_pending():
+    scope = _center()
+    route = _route(bands=[(1, None, 5000)])
+    cr = _create(scope, "ROUTE", f"route:{route['id']}", {"fare_mode": "STOP_COUNT"})
+    meta = _call("get_meta")
+    matched = [r for r in meta["routes"] if r["id"] == str(route["id"])]
+    assert matched and matched[0]["subsidized"] is True
+    assert any(p["id"] == cr["id"] and p["status"] == "PENDING" for p in meta["pending"])

@@ -1,4 +1,4 @@
-import { fail, type Endpoint } from "../core";
+import { created, fail, type Endpoint } from "../core";
 import { getRouteDetail } from "../routes";
 import { walletOf } from "../state";
 import type {
@@ -119,13 +119,10 @@ export const m2Endpoints: Endpoint[] = [
       const card = [...mockOwnedCards, ...mockManagedCards].find((c) => c.id === params.card_id);
       if (!card) fail(404, "NOT_FOUND", "Không tìm thấy thẻ.");
       return {
-        status: 200,
-        body: {
-          challenge_id: "otp-report-lost-mock",
-          otp_challenge_id: "otp-report-lost-mock",
-          expires_in: 300,
-          resend_after: 60,
-        },
+        challenge_id: "otp-report-lost-mock",
+        otp_challenge_id: "otp-report-lost-mock",
+        expires_in: 300,
+        resend_after: 60,
       };
     },
   },
@@ -138,7 +135,7 @@ export const m2Endpoints: Endpoint[] = [
       if (!card) fail(404, "NOT_FOUND", "Không tìm thấy thẻ.");
       card.status = "LOCKED";
       card.locked_at = new Date().toISOString();
-      return { status: 200, body: card };
+      return card;
     },
   },
 
@@ -150,7 +147,7 @@ export const m2Endpoints: Endpoint[] = [
     handle: ({ body }) => {
       const b = (body ?? {}) as { reason?: string };
       if (!b.reason || !b.reason.trim()) fail(422, "VALIDATION_ERROR", "Cần nhập lý do xem số điện thoại.");
-      return { status: 200, body: { phone: "0901234567" } };
+      return { phone: "0901234567" };
     },
   },
   {
@@ -160,7 +157,7 @@ export const m2Endpoints: Endpoint[] = [
     handle: ({ body }) => {
       const b = (body ?? {}) as { note?: string };
       if (!b.note || !b.note.trim()) fail(422, "VALIDATION_ERROR", "Cần nhập ghi chú thông báo.");
-      return { status: 200, body: { ok: true, status: "CONFIRMED" } };
+      return { ok: true, status: "CONFIRMED" };
     },
   },
   {
@@ -170,7 +167,7 @@ export const m2Endpoints: Endpoint[] = [
     handle: ({ body }) => {
       const b = (body ?? {}) as { note?: string };
       if (!b.note || !b.note.trim()) fail(422, "VALIDATION_ERROR", "Cần nhập nội dung thông báo.");
-      return { status: 200, body: { ok: true, notified_count: 1 } };
+      return { ok: true, notified_count: 1 };
     },
   },
 
@@ -212,7 +209,7 @@ export const m2Endpoints: Endpoint[] = [
         exit_methods: route.exit_methods,
         lines: [{ label: "Giá vé theo số trạm", amount: fareByStops }],
       };
-      return { status: 200, body };
+      return body;
     },
   },
   {
@@ -227,7 +224,7 @@ export const m2Endpoints: Endpoint[] = [
         occupancy_pct: 30,
         updated_at: new Date().toISOString(),
       };
-      return { status: 200, body };
+      return body;
     },
   },
 
@@ -236,13 +233,13 @@ export const m2Endpoints: Endpoint[] = [
     method: "GET",
     pattern: "/api/v1/passenger/passes/options",
     roles: ["PASSENGER"],
-    handle: () => ({ status: 200, body: { items: mockPassOptions } }),
+    handle: () => ({ items: mockPassOptions }),
   },
   {
     method: "GET",
     pattern: "/api/v1/passenger/passes",
     roles: ["PASSENGER"],
-    handle: () => ({ status: 200, body: { items: mockPasses, next_cursor: null } }),
+    handle: () => ({ items: mockPasses, next_cursor: null }),
   },
   {
     method: "POST",
@@ -253,7 +250,7 @@ export const m2Endpoints: Endpoint[] = [
       const key = headers["idempotency-key"];
       if (!key) fail(400, "IDEMPOTENCY_KEY_REQUIRED", "Bắt buộc gửi Idempotency-Key khi mua vé kỳ.");
       const bought = mockPassKeys.get(key);
-      if (bought) return { status: 200, body: bought };
+      if (bought) return bought;
       const opt = mockPassOptions.find((o) => o.kind === b.kind);
       if (!opt) fail(422, "INVALID_PASS_KIND", "Loại vé kỳ không hợp lệ.");
       if (opt.requires_route && !b.route_id) fail(422, "ROUTE_REQUIRED", "Vé tháng 1 tuyến bắt buộc chọn tuyến.");
@@ -273,7 +270,7 @@ export const m2Endpoints: Endpoint[] = [
       };
       mockPasses.unshift(pass);
       mockPassKeys.set(key, pass);
-      return { status: 201, body: pass };
+      return created(pass);
     },
   },
   {
@@ -286,7 +283,7 @@ export const m2Endpoints: Endpoint[] = [
       if (p.activated_at) fail(400, "PASS_ALREADY_ACTIVATED", "Vé đã kích hoạt, không thể hủy.");
       p.status = "CANCELLED";
       p.cancelled_at = new Date().toISOString();
-      return { status: 200, body: p };
+      return p;
     },
   },
 
@@ -295,7 +292,7 @@ export const m2Endpoints: Endpoint[] = [
     method: "GET",
     pattern: "/api/v1/passenger/active-trip",
     roles: ["PASSENGER"],
-    handle: () => ({ status: 200, body: { active_trip: mockActiveTrip.current } }),
+    handle: () => ({ active_trip: mockActiveTrip.current }),
   },
   {
     method: "POST",
@@ -308,9 +305,9 @@ export const m2Endpoints: Endpoint[] = [
       if (!b.signature) fail(422, "EXIT_SIGNATURE_INVALID", "Thiếu chữ ký của điện thoại.");
       if (!b.scan_on_id) {
         return {
-          status: 200,
-          body: { status: "PENDING_OFFLINE_ON", message: "Đã ghi nhận, chờ xe đồng bộ (mock)." } satisfies ExitConfirmResult,
-        };
+          status: "PENDING_OFFLINE_ON",
+          message: "Đã ghi nhận, chờ xe đồng bộ (mock).",
+        } satisfies ExitConfirmResult;
       }
       const res: ExitConfirmResult = {
         duplicate: mockExitIds.has(exitId),
@@ -327,20 +324,20 @@ export const m2Endpoints: Endpoint[] = [
       };
       mockActiveTrip.current = null;
       mockExitIds.add(exitId);
-      return { status: 200, body: res };
+      return res;
     },
   },
   {
     method: "POST",
     pattern: "/api/v1/passenger/trips/{scan_id}/rating",
     roles: ["PASSENGER"],
-    handle: () => ({ status: 200, body: { ok: true } }),
+    handle: () => ({ ok: true }),
   },
   {
     method: "POST",
     pattern: "/api/v1/pos/vehicle-positions",
     roles: ["CREW"],
-    handle: () => ({ status: 200, body: { ok: true } }),
+    handle: () => ({ ok: true }),
   },
   {
     method: "GET",
@@ -356,7 +353,7 @@ export const m2Endpoints: Endpoint[] = [
         phone_only_pct: 0,
         by_route: [],
       };
-      return { status: 200, body };
+      return body;
     },
   },
 
@@ -372,13 +369,10 @@ export const m2Endpoints: Endpoint[] = [
       const age = new Date().getFullYear() - by;
       const concession = age >= 60 ? "ELDERLY" : "NONE";
       return {
-        status: 200,
-        body: {
-          ekyc_verified: true,
-          birth_year: by,
-          concession,
-          concession_label: concession === "ELDERLY" ? "Người cao tuổi" : null,
-        },
+        ekyc_verified: true,
+        birth_year: by,
+        concession,
+        concession_label: concession === "ELDERLY" ? "Người cao tuổi" : null,
       };
     },
   },
@@ -386,7 +380,7 @@ export const m2Endpoints: Endpoint[] = [
     method: "GET",
     pattern: "/api/v1/passenger/concession-applications",
     roles: ["PASSENGER"],
-    handle: () => ({ status: 200, body: { items: mockApplications, next_cursor: null } }),
+    handle: () => ({ items: mockApplications, next_cursor: null }),
   },
   {
     method: "POST",
@@ -411,14 +405,14 @@ export const m2Endpoints: Endpoint[] = [
         reviewed_by: null,
       };
       mockApplications.unshift(app);
-      return { status: 201, body: app };
+      return created(app);
     },
   },
   {
     method: "GET",
     pattern: "/api/v1/passenger/child-passes",
     roles: ["PASSENGER"],
-    handle: () => ({ status: 200, body: { items: mockChildren, next_cursor: null } }),
+    handle: () => ({ items: mockChildren, next_cursor: null }),
   },
   {
     method: "POST",
@@ -438,7 +432,7 @@ export const m2Endpoints: Endpoint[] = [
         remind_renew: false,
       };
       mockChildren.unshift(child);
-      return { status: 201, body: child };
+      return created(child);
     },
   },
   {
@@ -449,7 +443,7 @@ export const m2Endpoints: Endpoint[] = [
       const c = mockChildren.find((x) => x.id === params.id);
       if (!c) fail(404, "NOT_FOUND", "Không tìm thấy mã trẻ em.");
       c.status = "LOCKED";
-      return { status: 200, body: c };
+      return c;
     },
   },
   {
@@ -462,14 +456,14 @@ export const m2Endpoints: Endpoint[] = [
       c.qr_version += 1;
       c.status = "ACTIVE";
       c.qr_payload = `TBC1:mock:${c.id}:${c.qr_version}`;
-      return { status: 200, body: c };
+      return c;
     },
   },
   {
     method: "GET",
     pattern: "/api/v1/passenger/notifications",
     roles: ["PASSENGER"],
-    handle: () => ({ status: 200, body: { items: mockNotifications, next_cursor: null } }),
+    handle: () => ({ items: mockNotifications, next_cursor: null }),
   },
   {
     method: "POST",
@@ -479,14 +473,14 @@ export const m2Endpoints: Endpoint[] = [
       const n = mockNotifications.find((x) => x.id === params.id);
       if (!n) fail(404, "NOT_FOUND", "Không tìm thấy thông báo.");
       n.read_at = new Date().toISOString();
-      return { status: 200, body: n };
+      return n;
     },
   },
   {
     method: "GET",
     pattern: "/api/v1/staff/notifications",
     roles: ["CREW", "CASHIER"],
-    handle: () => ({ status: 200, body: { items: mockStaffNotifications, next_cursor: null } }),
+    handle: () => ({ items: mockStaffNotifications, next_cursor: null }),
   },
   {
     method: "POST",
@@ -496,14 +490,14 @@ export const m2Endpoints: Endpoint[] = [
       const n = mockStaffNotifications.find((x) => x.id === params.id);
       if (!n) fail(404, "NOT_FOUND", "Không tìm thấy thông báo.");
       n.read_at = new Date().toISOString();
-      return { status: 200, body: n };
+      return n;
     },
   },
   {
     method: "GET",
     pattern: "/api/v1/passenger/complaints",
     roles: ["PASSENGER"],
-    handle: () => ({ status: 200, body: { items: mockComplaints, next_cursor: null } }),
+    handle: () => ({ items: mockComplaints, next_cursor: null }),
   },
   {
     method: "POST",
@@ -524,7 +518,7 @@ export const m2Endpoints: Endpoint[] = [
         closed_at: null,
       };
       mockComplaints.unshift(c);
-      return { status: 201, body: c };
+      return created(c);
     },
   },
 ];

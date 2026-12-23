@@ -48,6 +48,21 @@ export function reenabledMethods(
   return methodList(before?.exit_methods_suspended).filter((m) => !remaining.includes(m));
 }
 
+const ROUTE_FIELD_LABELS: Record<string, string> = {
+  ref: "Số tuyến",
+  name: "Tên tuyến",
+  network: "Mạng lưới",
+  fare_group_id: "Nhóm giá",
+  fare_mode: "Cách tính giá",
+  exit_methods: "Cách xác nhận xuống",
+  exit_methods_suspended: "Tắt khẩn cấp",
+  subsidized: "Trợ giá",
+};
+
+export function routeFieldLabel(key: string): string {
+  return ROUTE_FIELD_LABELS[key] ?? key;
+}
+
 export function routeFieldText(key: string, value: unknown): string {
   if (key === "exit_methods_suspended") {
     const list = methodList(value);
@@ -55,7 +70,15 @@ export function routeFieldText(key: string, value: unknown): string {
   }
   if (key === "exit_methods") {
     if (value === "NONE") return "Tắt hết";
-    if (value === "") return "Theo mặc định";
+    if (value === "" || value == null) return "Theo mặc định";
+  }
+  if (key === "fare_mode") {
+    if (value === "FLAT") return "Đồng giá";
+    if (value === "STOP_COUNT") return "Theo số trạm";
+  }
+  if (key === "subsidized") {
+    if (value === true) return "Có trợ giá";
+    if (value === false) return "Không trợ giá";
   }
   return value == null ? "—" : String(value);
 }

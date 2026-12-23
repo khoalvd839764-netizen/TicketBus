@@ -760,6 +760,19 @@ class Be08Service:
             {"d": d},
         ).mappings().all()
 
+        pending_rows = self.db.execute(
+            text(
+                """
+                SELECT cr.*, uc.full_name AS created_by_name, ur.full_name AS reviewed_by_name
+                FROM change_requests cr
+                LEFT JOIN users uc ON uc.id = cr.created_by
+                LEFT JOIN users ur ON ur.id = cr.reviewed_by
+                WHERE cr.status = 'PENDING'
+                ORDER BY cr.effective_from ASC NULLS LAST, cr.created_at ASC
+                """
+            )
+        ).mappings().all()
+
         return {
             "today": d.isoformat(),
             "fare_groups": fg_out,
@@ -791,6 +804,7 @@ class Be08Service:
                     "id": str(r["id"]),
                     "ref": r["ref"],
                     "name": r["name"],
+                    "subsidized": True,
                     "fare_group_id": str(r["fare_group_id"]) if r["fare_group_id"] else None,
                     "fare_group_name": r["fare_group_name"],
                     "fare_mode": r["fare_mode"],
@@ -800,6 +814,7 @@ class Be08Service:
                 }
                 for r in routes
             ],
+            "pending": [self._serialize_cr(dict(pr)) for pr in pending_rows],
         }
 
     # ---------- Change Requests CRUD & workflow ----------
