@@ -231,7 +231,15 @@ def test_same_card_debt_race():
     with ThreadPoolExecutor(2) as ex: r=list(ex.map(lambda f:f(),[lambda:a.send(sa),lambda:b.send(sb)]))
     assert bal(u)["debt_balance"]==14000; assert q("select count(*) from blacklist where target_id=:u and removed_at is null",u=u)[0][0]==1
 def test_pos_no_leak():
-    p=Pos(); u,ph=pax(50000); x=p.qr(u).text+client.get("/api/v1/pos/shifts/current",headers=p.h).text; assert "50000" not in x and "43000" not in x and ph not in x and "Khach" not in x
+    p=Pos(); u,ph=pax(50000); rs=[p.qr(u),client.get("/api/v1/pos/shifts/current",headers=p.h)]; x="".join(r.text for r in rs)
+    # So từng giá trị của từng trường (không tìm chuỗi con: "50000" có thể nằm trong phần micro giây của giờ)
+    def walk(v,k=""):
+        if isinstance(v,dict): return [kv for kk,vv in v.items() for kv in walk(vv,kk)]
+        if isinstance(v,list): return [kv for vv in v for kv in walk(vv,k)]
+        return [(k,v)]
+    kv=[i for r in rs for i in walk(r.json())]
+    assert not [(k,v) for k,v in kv if "balance" in k.lower() or "debt" in k.lower() or str(v) in ("50000","43000","50,000","43,000")],kv
+    assert ph not in x and "Khach" not in x
 def test_devqr_only_dev(monkeypatch):
     from app.core.config import get_settings
     p=Pos(); u,_=pax(50000)

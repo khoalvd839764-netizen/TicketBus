@@ -712,8 +712,12 @@ class Be09Service:
         unassigned_trips: list[dict[str, Any]] = []
         for pt_row in planned:
             pt = dict(pt_row)
-            dep = pt["departure_time"]
-            arr = pt["arrival_time"]
+            # So bằng ngày giờ đầy đủ: chuyến qua nửa đêm kết thúc vào hôm sau
+            dep = datetime.combine(body.work_date, pt["departure_time"], tzinfo=self.tz)
+            arr = datetime.combine(body.work_date, pt["arrival_time"], tzinfo=self.tz)
+            if arr <= dep:
+                arr += timedelta(days=1)
+            pt["starts_at"], pt["ends_at"] = dep, arr
             direction = pt["direction"]
             free_candidates = [
                 vs for vs in vehicle_states if vs["free_at"] is None or vs["free_at"] <= dep
@@ -732,7 +736,7 @@ class Be09Service:
             alt_candidates = [vs for vs in free_candidates if vs["last_dir"] != direction]
             chosen = min(
                 alt_candidates if alt_candidates else free_candidates,
-                key=lambda vs: (len(vs["trips"]), vs["free_at"] or time(0, 0)),
+                key=lambda vs: (len(vs["trips"]), vs["free_at"] or datetime.min.replace(tzinfo=self.tz)),
             )
             chosen["trips"].append(pt)
             chosen["free_at"] = arr
@@ -780,12 +784,8 @@ class Be09Service:
                 if not has_reader:
                     warnings.append(f"Xe {plate} chưa có đầu đọc cửa ra đang hoạt động.")
 
-            first_dep = min(x["departure_time"] for x in bucket)
-            last_arr = max(x["arrival_time"] for x in bucket)
-            start_dt = datetime.combine(body.work_date, first_dep, tzinfo=self.tz)
-            end_dt = datetime.combine(body.work_date, last_arr, tzinfo=self.tz)
-            if end_dt <= start_dt:
-                end_dt = end_dt + timedelta(days=1)
+            start_dt = min(x["starts_at"] for x in bucket)
+            end_dt = max(x["ends_at"] for x in bucket)
 
             sa_id = uuid.uuid4()
             self.db.execute(

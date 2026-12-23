@@ -597,7 +597,15 @@ class Be10Service:
                         title="Còn ca chưa đối soát",
                         detail="Mọi ca phải được đối soát xong trước khi chấm dứt.",
                     )
-                # B18: chặn chấm dứt khi máy của đơn vị còn lượt chưa đồng bộ/ghép
+                # B18: chặn chấm dứt khi còn lượt xuống thật sự treo: chưa ghép VÀ còn trong thời hạn chờ lượt lên.
+                # scan_logs chỉ thêm nên mode = 'PENDING' giữ nguyên cả sau khi đã ghép.
+                wait_hours = self.db.execute(
+                    text(
+                        "SELECT value FROM fare_policies WHERE key = 'OFFLINE_EXIT_MAX_HOURS' AND valid_from <= :d "
+                        "AND (valid_to IS NULL OR valid_to >= :d) ORDER BY valid_from DESC LIMIT 1"
+                    ),
+                    {"d": d},
+                ).scalar_one_or_none()
                 pending_events = int(
                     self.db.execute(
                         text(
@@ -605,9 +613,11 @@ class Be10Service:
                             SELECT COUNT(*) FROM scan_logs s
                             JOIN devices d ON d.id = s.device_id
                             WHERE d.company_id = :c AND s.mode = 'PENDING'
+                              AND s.tap = 'OFF' AND s.matched_on_id IS NULL
+                              AND s.scanned_at > now() - make_interval(hours => :h)
                             """
                         ),
-                        {"c": cid},
+                        {"c": cid, "h": int(str(wait_hours or 24).strip('"'))},
                     ).scalar_one()
                 )
                 if pending_events > 0:
@@ -856,7 +866,7 @@ def run_company_jobs() -> None:
                         """
                         SELECT DISTINCT u.id FROM users u
                         JOIN user_roles ur ON ur.user_id = u.id
-                        WHERE u.status = 'ACTIVE' AND (ur.role = 'ADMIN' OR (ur.role = 'MANAGER' AND ur.scope = 'SYSTEM'))
+                        WHERE u.status = 'ACTIVE' AND (ur.role = 'ADMIN' OR (ur.role = 'MANAGER' AND ur.scope = 'CENTER'))
                         """
                     )
                 ).all()
