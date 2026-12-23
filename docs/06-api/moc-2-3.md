@@ -115,15 +115,43 @@ Quy tắc chính:
 Hợp đồng khung để FE09, FE10, BE08–BE10 dùng chung:
 
 ### Duyệt thay đổi & Khiếu nại (`BE08`)
-- `GET /api/v1/admin/change-requests?status=&kind=`
-- `POST /api/v1/admin/change-requests` (soạn thay đổi giá, chính sách, tuyến, hoàn vượt ngưỡng, đơn vị)
-- `GET /api/v1/admin/change-requests/{id}`
-- `POST /api/v1/admin/change-requests/{id}/approve` (`reviewed_by != created_by`)
-- `POST /api/v1/admin/change-requests/{id}/reject` (bắt buộc `reject_reason`)
-- `GET /api/v1/admin/audit-logs?entity=&actor_id=&cursor=&limit=`
-- `GET /api/v1/admin/complaints?status=&cursor=&limit=`
-- `POST /api/v1/admin/complaints/{id}/resolve` (`ACCEPTED` / `REJECTED`, tạo `COMPLAINT_REFUND` hoặc `ChangeRequest` nếu vượt `REFUND_APPROVAL_LIMIT`)
-- `PUT /api/v1/admin/routes/{route_id}/exit-suspend` (tắt khẩn cấp `APP` / `READER`, ghi audit log)
+| Phương thức | Đường dẫn | Vai trò | Màn dùng | Mã lỗi |
+| --- | --- | --- | --- | --- |
+| GET | `/api/v1/admin/change-requests` | `MANAGER:CENTER`, `ADMIN` | AA2, AB1–AB3, AB10, AB26, AB27 | — |
+| GET | `/api/v1/admin/change-requests/meta` | `MANAGER:CENTER`, `ADMIN` | AB1–AB3, AB10, AB26, AB27 | — |
+| POST | `/api/v1/admin/change-requests` | `MANAGER:CENTER` | AB2, AB3, AB10, AB26, AB27 | `VALIDATION_ERROR`, `DECISION_NO_REQUIRED`, `EFFECTIVE_DATE_INVALID`, `WEEK_CAP_MONDAY_ONLY`, `PENDING_CHANGE_EXISTS` |
+| PUT | `/api/v1/admin/change-requests/{id}` | `MANAGER:CENTER` (chỉ `DRAFT`, người soạn) | AB2, AB3, AB10, AB26, AB27 | `NOT_FOUND`, `INVALID_STATUS`, `FORBIDDEN` |
+| POST | `/api/v1/admin/change-requests/{id}/submit` | `MANAGER:CENTER` (chỉ `DRAFT`, người soạn) | AB2, AB3, AB10, AB26, AB27 | `NOT_FOUND`, `INVALID_STATUS`, `PENDING_CHANGE_EXISTS`, `EFFECTIVE_DATE_INVALID`, `WEEK_CAP_MONDAY_ONLY`, `DECISION_NO_REQUIRED` |
+| POST | `/api/v1/admin/change-requests/{id}/cancel` | `MANAGER:CENTER` (chỉ `DRAFT`/`PENDING`, người soạn) | AB2, AB3, AB10, AB26, AB27 | `NOT_FOUND`, `INVALID_STATUS`, `FORBIDDEN` |
+| GET | `/api/v1/admin/change-requests/{id}` | `MANAGER:CENTER`, `ADMIN` | AA3, AA9, AA10 | `NOT_FOUND` |
+| POST | `/api/v1/admin/change-requests/{id}/approve` | `ADMIN` (`reviewed_by != created_by`) | AA3, AA9, AA10 | `NOT_FOUND`, `SELF_APPROVAL_FORBIDDEN`, `INVALID_STATUS`, `EFFECTIVE_DATE_EXPIRED`, `SOURCE_CHANGED`, `CONCURRENT_MODIFICATION` |
+| POST | `/api/v1/admin/change-requests/{id}/reject` | `ADMIN` (bắt buộc `reject_reason`) | AA3, AA9, AA10 | `NOT_FOUND`, `SELF_APPROVAL_FORBIDDEN`, `INVALID_STATUS`, `VALIDATION_ERROR` |
+| GET | `/api/v1/admin/audit-logs` | `ADMIN`, `MANAGER:CENTER` | AA8, AA15–AA17 | — |
+| GET | `/api/v1/admin/complaints` | `MANAGER:CENTER`, `ADMIN` | AC9, AC15, AC16 | — |
+| GET | `/api/v1/admin/complaints/{id}` | `MANAGER:CENTER`, `ADMIN` | AC3, AC15, AC16 | `NOT_FOUND` |
+| POST | `/api/v1/admin/complaints/{id}/resolve` | `MANAGER:CENTER` | AC3 | `NOT_FOUND`, `INVALID_STATUS`, `REFUND_EXCEEDS_REMAINING`, `SELF_ACTION_FORBIDDEN`, `VALIDATION_ERROR` |
+| PUT | `/api/v1/admin/routes/{route_id}/exit-suspend` | `MANAGER:CENTER` | AB10 | `NOT_FOUND`, `VALIDATION_ERROR` |
+
+Quy tắc `BE08`:
+- `GET /api/v1/admin/change-requests/meta`: trả danh sách hiện hành của `fare_groups` (kèm giá, bậc số trạm), `pass_prices`, `time_bands`, `fare_policies`, `routes` (kèm phiên bản hiện hành, `exit_methods_suspended`, `subsidized`), và danh sách bản `PENDING` sắp hiệu lực.
+- `POST /api/v1/admin/change-requests`: thân `{ kind, submit?: boolean, target_key, company_id?, after, reason, decision_no?, effective_from? }`.
+  - Server tự chụp `before` từ database tại thời điểm soạn (không tin client gửi `before`).
+  - `kind`: `FARE`, `POLICY`, `ROUTE`, `COMPANY` (chỉ dựng khung, duyệt chưa áp thay đổi đơn vị — thuộc BE10), `REFUND` (chỉ sinh từ luồng khiếu nại vượt ngưỡng).
+  - `FARE` với `target_key` thuộc nhóm giá/tuyến có `subsidized = true` bắt buộc `decision_no` khác rỗng.
+  - `POLICY` có `CAP_WEEK_RIDES` hoặc `CAP_WEEK_ENABLED`: `effective_from` bắt buộc là thứ Hai (`weekday == 0`).
+  - `effective_from` của `FARE`/`POLICY`/`ROUTE` phải là ngày tương lai (`> today` theo `Asia/Ho_Chi_Minh`).
+  - `submit = true` tạo thẳng `PENDING`, chặn nếu đã có yêu cầu `PENDING` trùng `target_key` (unique index DB + trả `409 PENDING_CHANGE_EXISTS`).
+- `POST .../approve`: khóa dòng `FOR UPDATE`, kiểm `status = 'PENDING'`, `reviewed_by != created_by`, chưa quá ngày hiệu lực (`effective_from > today`), so sánh `before` hiện hành với `before` đã chụp (khác thì `409 SOURCE_CHANGED`), rồi ghi bản mới `valid_from = effective_from` và đóng `valid_to = effective_from - 1 ngày` của bản cũ trong **cùng một giao dịch**; ghi `AuditLogs`.
+  - Với `REFUND`: khóa ví khách trước (`FOR UPDATE`), kiểm còn được hoàn từ `v_ride_fares` (`fare - complaint_refunded`), ghi bút toán `COMPLAINT_REFUND` idempotent (`complaint:{complaint_id}:scan:{scan_id}`, trừ nợ trước), cập nhật `complaints.status = 'ACCEPTED'`, gửi thông báo khách.
+- `PUT /api/v1/admin/routes/{route_id}/exit-suspend`: thân `{ suspended: ("APP" | "READER")[], reason }`. Quản lý Trung tâm chỉ được **tắt** thêm (không tự bật lại cách đang bị tắt); bật lại phải đi qua `ChangeRequests` `ROUTE`. Ghi `AuditLogs`.
+- `POST /api/v1/passenger/complaints`: thân `{ scan_ids: string[], reason, description? }`. Chỉ lượt của chính khách, trong 30 ngày, mỗi lượt tối đa một khiếu nại đang mở (`OPEN`/`WAITING_ADMIN`). Lý do: `DOUBLE_CHARGE`, `WRONG_FARE`, `NO_EXIT_REFUND`, `NOT_MY_TRIP`, `OTHER`.
+- `GET /api/v1/admin/complaints/{id}`: trả chi tiết khiếu nại, thông tin khách (SĐT đã che), lượt gốc kèm `v_ride_fares` (`fare`, `complaint_refunded`, `refundable`), các lượt cùng ngày của khách, sự kiện POS liên quan, tổng hoàn 30 ngày và ngưỡng `REFUND_APPROVAL_LIMIT`.
+- `POST /api/v1/admin/complaints/{id}/resolve`: thân `{ decision: "ACCEPTED" | "REJECTED", refund_amount?, reply? }`.
+  - `REJECTED`: bắt buộc `reply` (lý do), đóng khiếu nại, gửi thông báo khách.
+  - `ACCEPTED`: khóa ví khách (`FOR UPDATE`) để hai yêu cầu đồng thời không lách ngưỡng `REFUND_APPROVAL_LIMIT`; kiểm `0 < refund_amount <= tổng (v_ride_fares.fare - v_ride_fares.complaint_refunded)`; tính tổng `COMPLAINT_REFUND` + các `ChangeRequests` `REFUND` đang `PENDING` trong 30 ngày qua:
+    - Nếu tổng sau khi cộng lần này `<= REFUND_APPROVAL_LIMIT`: ghi bút toán `COMPLAINT_REFUND` (trừ nợ trước, idempotent theo từng lượt), cập nhật `ACCEPTED`, gửi thông báo.
+    - Nếu vượt ngưỡng: **chưa ghi sổ cái**, đặt `WAITING_ADMIN`, tạo `ChangeRequests` (`kind = 'REFUND'`, `status = 'PENDING'`, `complaint_id`). Admin duyệt mới ghi sổ cái.
+- `GET /api/v1/admin/audit-logs`: lọc theo `entity`, `actor_id`, `from`, `to`, phân trang cursor/limit; tự động che các trường nhạy cảm (`password`, `password_hash`, `token`, `secret`, `hmac_key`, `otp`, `code_hash`, `private_key`, `cccd_number`).
 
 ### Lịch chạy, điều độ, hỗ trợ, độ đông (`BE09`)
 - `GET /api/v1/admin/timetables?route_id=` & `POST /api/v1/admin/timetables`

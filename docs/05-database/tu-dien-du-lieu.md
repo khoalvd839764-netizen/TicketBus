@@ -2,7 +2,7 @@
 
 Sinh từ [ERD](../diagrams/erd/erd.md) bằng `python3 docs/src/build_tu_dien.py`; không sửa tay. Sai kiểu, khóa, ghi chú thì sửa ERD; sai ý nghĩa thì sửa trong script.
 
-53 bảng, 492 cột. PK: khóa chính (nhiều cột PK là khóa ghép). FK: khóa ngoại. UK: không trùng. Cột "Trống": có được để trống không.
+53 bảng, 493 cột. PK: khóa chính (nhiều cột PK là khóa ghép). FK: khóa ngoại. UK: không trùng. Cột "Trống": có được để trống không.
 
 ## Đơn vị, người, thiết bị (`identity`)
 
@@ -774,6 +774,7 @@ Lượt bị khiếu nại.
 |---|---|---|---|---|
 | `complaint_id` | uuid | PK, FK → `Complaints` | không | Khiếu nại |
 | `scan_log_id` | uuid | PK, FK → `ScanLogs` | không | Lượt đi |
+| `is_open` | boolean |  | không | đồng bộ trạng thái khiếu nại, unique index khi TRUE |
 
 ## Dùng chung (`core`)
 

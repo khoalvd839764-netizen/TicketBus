@@ -1207,11 +1207,16 @@ class FareWalletRepository:
             self.db.execute(
                 text(
                     """
-                    SELECT id, uid, card_type, status, owner_user_id, managed_by_user_id,
-                           deposit_amount, expiry_date, issued_at, locked_at
-                    FROM physical_cards
-                    WHERE managed_by_user_id = :uid AND owner_user_id <> :uid
-                    ORDER BY issued_at DESC NULLS LAST, id ASC
+                    SELECT pc.id, pc.uid, pc.card_type, pc.status, pc.owner_user_id, pc.managed_by_user_id,
+                           pc.deposit_amount, pc.expiry_date, pc.issued_at, pc.locked_at,
+                           u.full_name AS owner_name,
+                           COALESCE(w.debt_balance, 0)::integer AS debt_balance,
+                           COALESCE((SELECT SUM(wt.amount) FROM wallet_transactions wt WHERE wt.wallet_id = w.id), 0)::integer AS balance
+                    FROM physical_cards pc
+                    JOIN users u ON u.id = pc.owner_user_id
+                    LEFT JOIN wallets w ON w.user_id = pc.owner_user_id
+                    WHERE pc.managed_by_user_id = :uid AND pc.owner_user_id <> :uid
+                    ORDER BY pc.issued_at DESC NULLS LAST, pc.id ASC
                     """
                 ),
                 {"uid": user_id},
@@ -1453,7 +1458,7 @@ class FareWalletRepository:
                     """
                     SELECT sl.id, sl.scanned_at, sl.method, sl.concession, sl.stop_seq AS board_stop_seq,
                            sh.route_id, t.direction,
-                           v.fare, v.fare_rule, v.cap_fare,
+                           v.fare, v.fare_rule, v.cap_fare, v.complaint_refunded,
                            off_sl.id AS exit_id, off_sl.stop_seq AS off_stop_seq
                     FROM scan_logs sl
                     JOIN trips t ON t.id = sl.trip_id

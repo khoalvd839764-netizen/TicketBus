@@ -11,9 +11,11 @@ from sqlalchemy.orm import Session
 from app.core.database import get_report_db
 from app.core.security import DataScope, require_roles
 from app.core.xlsx import XLSX_MEDIA_TYPE
+from app.modules.reporting.api.be08_router import router as be08_router
 from app.modules.reporting.application.service import ReportingService
 
 router = APIRouter(tags=["reporting"])
+router.include_router(be08_router)
 
 
 @router.get("/api/v1/admin/dashboard")

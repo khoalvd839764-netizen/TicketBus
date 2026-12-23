@@ -160,6 +160,7 @@ erDiagram
     ComplaintScans {
         uuid complaint_id PK, FK
         uuid scan_log_id PK, FK
+        bool is_open "đồng bộ trạng thái khiếu nại, unique index khi TRUE"
     }
     TripOccupancy {
         uuid trip_id PK, FK

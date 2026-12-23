@@ -1406,7 +1406,17 @@ class FareWalletService:
             cap_fare = None if flat or rule in ("PASS", "TRANSFER") else this_elig
             if (rule, cap_fare) != (sc["fare_rule"], sc["cap_fare"]):
                 self.repo.upsert_scan_fare_state(sc_id, rule, cap_fare)
-            delta = expected - int(sc["fare"] or 0)
+            system_fare = int(sc["fare"] or 0)
+            complaint_refunded = int(sc.get("complaint_refunded") or 0)
+            system_delta = expected - system_fare
+            if system_delta < 0:
+                # Không hoàn hai lần phần đã hoàn qua khiếu nại; giữ nguyên hoàn khiếu nại nếu hệ thống không giảm giá
+                remaining = max(0, system_fare - complaint_refunded)
+                delta = min(0, expected - remaining)
+            elif system_delta > 0:
+                delta = system_delta
+            else:
+                delta = 0
             if delta:
                 deltas.append((sc_id, delta))
 
@@ -1520,7 +1530,7 @@ class FareWalletService:
 
     # ---------- N2: Passenger cards ----------
     def _serialize_card(self, r: dict[str, Any]) -> dict[str, Any]:
-        return {
+        out: dict[str, Any] = {
             "id": str(r["id"]),
             "uid": r["uid"],
             "card_type": r["card_type"],
@@ -1532,6 +1542,13 @@ class FareWalletService:
             "issued_at": r["issued_at"].isoformat() if r.get("issued_at") else None,
             "locked_at": r["locked_at"].isoformat() if r.get("locked_at") else None,
         }
+        if "owner_name" in r:
+            out["owner_name"] = r["owner_name"]
+        if "balance" in r and r["balance"] is not None:
+            out["balance"] = int(r["balance"])
+        if "debt_balance" in r and r["debt_balance"] is not None:
+            out["debt_balance"] = int(r["debt_balance"])
+        return out
 
     def list_passenger_cards(self, scope: DataScope) -> dict[str, Any]:
         owned, managed = self.repo.list_passenger_cards(scope.user_id)
