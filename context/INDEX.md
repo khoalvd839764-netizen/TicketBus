@@ -5,6 +5,7 @@
 | Khi cần | Đọc |
 |---|---|
 | **Đặc tả đã chốt (nguồn chuẩn)** | `docs/00-dac-ta-tong-quan.md` |
+| Tìm code, xem hàm nào gọi hàm nào | CodeGraph, cách dùng ở `AGENTS.md` mục "Tìm và hiểu code" |
 | Cấu trúc thư mục repo | `README.md` (mục Cây thư mục) |
 | Hiểu dự án làm gì, thuật ngữ | `docs/01-overview/` |
 | Công nghệ, kiến trúc, quyết định đã chốt | `docs/00-architecture/` |
@@ -41,7 +42,9 @@ Quan hệ giữa đặc tả và `docs/0x-*`: đặc tả là bản tóm tắt �
 | Việc | Lệnh |
 |---|---|
 | Nhập MapTiler key vào `config.js` | `bash setup.sh` |
-| Tạo `.env`, rồi bật database | `bash scripts/tb.sh init`, `bash scripts/tb.sh dev` |
+| Tạo `.env`, bật dev / demo | `bash scripts/tb.sh init`, `bash scripts/tb.sh dev`, `bash scripts/tb.sh demo` |
+| Sao lưu / khôi phục (gồm cả ảnh) | `bash scripts/tb.sh backup`, `bash scripts/tb.sh restore backups/<file>.dump` |
+| Build APK cài độc lập qua LAN | Xem mục "Build APK cài độc lập" ở `docs/09-deployment/docker.md` |
 | Xem mọi lệnh Docker của dự án | `bash scripts/tb.sh help` |
 | Mở lại App Hành khách khi đã cài | `cd mobile/passenger && npx expo start`, bấm `a` |
 | Chạy demo bản đồ | `python3 -m http.server 8000` rồi mở `http://localhost:8000/demo/` |

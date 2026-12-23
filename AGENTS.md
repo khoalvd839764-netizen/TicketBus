@@ -6,6 +6,14 @@
 2. Xem `context/PACKAGES.md` và các handoff gần nhất liên quan.
 3. Cần kỹ năng theo lĩnh vực thì xem `skills/README.md`.
 
+### Tìm và hiểu code
+Dự án có chỉ mục CodeGraph (`.codegraph/`, chỉ nằm trên máy, không commit). Dùng nó **trước** khi grep hoặc mở từng file:
+- Có công cụ MCP `codegraph_explore` thì gọi, truyền `projectPath` là thư mục gốc của repo.
+- Không có MCP thì chạy lệnh, dùng được với mọi AI: `codegraph explore "<tên hàm, tên file hoặc câu hỏi>"`.
+- Trước khi sửa một hàm, tra tên hàm để xem nơi nào đang gọi nó.
+- Vừa sửa nhiều file thì chạy `codegraph sync` rồi hãy tra. Chưa có `.codegraph/` thì chạy `codegraph init`.
+- Chỉ mục chỉ có code. Quy tắc nghiệp vụ vẫn đọc ở `docs/`. Máy không có lệnh `codegraph` thì tìm như thường.
+
 ### Trong khi làm
 - `docs/` là định nghĩa chuẩn của dự án. Nếu yêu cầu hoặc code mâu thuẫn với docs thì hỏi, không tự chọn.
 - Thay đổi kiến trúc, quyền, schema, API hay chức năng thì cập nhật docs trong cùng task.
