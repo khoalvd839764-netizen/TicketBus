@@ -15,6 +15,7 @@ Sau đó thêm một dòng vào bảng dưới (mới nhất ở trên).
 
 | Ngày | Gói | Tóm tắt một dòng | File |
 |---|---|---|---|
+| 2026-12-23 | P02, P03, P06, P10 | Đợt 8 (chờ review): đóng nợ Đợt 6–7, hoàn thành BE09, BE10, FE10, TS04 (DB 8, BE 335, FE 181 pass, gateway demo đạt) | `2026-12-23-dot-8.md` |
 | 2026-12-23 | P02, P03, P07, P10, P13 | Tên tuyến đổi đúng ngày hiệu lực; báo khách và nhân viên khi duyệt và vào ngày hiệu lực (migration `0013`); App Nhân viên mới có API | `2026-12-23-dot-7.md` |
 | 2026-12-23 | P04, P05, P07, P08, P10 | Nghiệm thu đợt 7: sửa nạp hộ vào sai ví, lách duyệt trùng, tự bật lại cách xuống bị tắt khẩn cấp, sai khóa giảm HSSV; chờ máy thật, gateway, so Figma | `2026-12-23-dot-7.md` |
 | 2026-12-23 | P02, P04, P05, P10 | Đợt 7: BE08 xong (migration `0011`, API & test), DB03 đo 1M lượt (`0012_db03_indexes`, 13–77ms→0.03–0.11ms), FE09 Web Admin code/build xong; bổ sung N2/N3 và POS `CHILD_QR_ENABLED` offline | `2026-12-23-dot-7.md` |

@@ -47,8 +47,8 @@ Backend và frontend cùng theo hợp đồng API ở `FE01` (mốc 1) và `FE08
 | [FE06](frontend/FE06-web-admin-khung-tai-khoan-thiet-bi.md) | Web Admin: khung, đăng nhập, tài khoản, thiết bị, phân ca | 1 | P10 | FE00, FE01 | xong | |
 | [FE07](frontend/FE07-web-admin-doi-soat-bao-cao-loi.md) | Web Admin: đối soát, chặn, nợ, nghi vấn và báo cáo lõi | 1 | P10 | FE06 | xong | |
 | [FE08](frontend/FE08-api-moc-2-app-hanh-khach-mo-rong.md) | Hợp đồng API Mốc 2–3 và App Hành khách mở rộng | 2 | P01, P07, P08 | FE02, FE04 | chờ kiểm máy thật | Đợt 6: đủ luồng; còn so Figma bằng ảnh chụp, bản đồ M1/M4, N2, N3 |
-| [FE09](frontend/FE09-web-admin-gia-tuyen-duyet-khieu-nai.md) | Web Admin: giá, tuyến, duyệt và khiếu nại | 2 | P10 | FE07, FE08 | chờ review | Code & build xong; còn chụp so 22 khung Figma & gateway E2E |
-| [FE10](frontend/FE10-web-admin-dieu-do-don-vi-van-tai.md) | Web Admin: điều độ, nghỉ, lương, hỗ trợ, đơn vị vận tải và xe | 2 | P10 | FE07, FE09 | chưa làm | |
+| [FE09](frontend/FE09-web-admin-gia-tuyen-duyet-khieu-nai.md) | Web Admin: giá, tuyến, duyệt và khiếu nại | 2 | P10 | FE07, FE08 | chờ review | Đã đóng nợ: chụp 1440×900 so Figma, chạy gateway E2E |
+| [FE10](frontend/FE10-web-admin-dieu-do-don-vi-van-tai.md) | Web Admin: điều độ, nghỉ, lương, hỗ trợ, đơn vị vận tải và xe | 2 | P10 | FE07, FE09 | chờ review | Đợt 8: đủ trang điều độ, đơn nghỉ, lương, xe, hỗ trợ, đơn vị, báo cáo |
 | [FE11](frontend/FE11-app-quay-dau-doc.md) | App Quầy và Đầu đọc cửa ra | 3 | P08, P09 | FE05, FE08 | chưa làm | |
 | [FE12](frontend/FE12-app-nhan-vien.md) | App Nhân viên | 3 | P13 | FE00, FE08 | chưa làm | |
 
@@ -64,8 +64,8 @@ Backend và frontend cùng theo hợp đồng API ở `FE01` (mốc 1) và `FE08
 | [BE06](backend/BE06-dong-goi-demo.md) | Đóng gói và chạy demo | 1 | P02, P11 | BE05, FE05, FE07 | xong | |
 | [BE07](backend/BE07-gia-day-du-xuong-xe.md) | Giá đầy đủ, vé kỳ và xác nhận xuống | 2 | P04, P05 | BE04, DB02 | xong | |
 | [BE08](backend/BE08-duyet-khieu-nai.md) | Duyệt thay đổi, nhật ký và khiếu nại | 2 | P04, P05, P10 | BE07 | xong | Đợt 7: migration `0011`, API, 5/5 test `test_dot7_be08.py` pass |
-| [BE09](backend/BE09-lich-chay-dieu-do-ho-tro-do-dong.md) | Lịch chạy, phân ca tuần, điều độ, hỗ trợ và độ đông | 2 | P03, P06, P10 | BE03, DB02 | chưa làm | |
-| [BE10](backend/BE10-don-vi-van-tai.md) | Đơn vị vận tải, hợp đồng và xe | 2 | P03, P06, P10 | BE08, BE09 | chưa làm | |
+| [BE09](backend/BE09-lich-chay-dieu-do-ho-tro-do-dong.md) | Lịch chạy, phân ca tuần, điều độ, hỗ trợ và độ đông | 2 | P03, P06, P10 | BE03, DB02 | chờ review | Đợt 8: migration `0014`, API, test |
+| [BE10](backend/BE10-don-vi-van-tai.md) | Đơn vị vận tải, hợp đồng và xe | 2 | P03, P06, P10 | BE08, BE09 | chờ review | Đợt 8: migration `0015`, `ChangeRequests COMPANY`, exclusion constraint |
 | [BE13](backend/BE13-ekyc-uu-dai-tre-em.md) | eKYC giả lập, ưu đãi và trẻ em | 2 | P03, P04, P05 | BE07 | xong | |
 | [BE11](backend/BE11-quay-va-dau-doc-cua-ra.md) | API App Quầy và Đầu đọc cửa ra | 3 | P03, P04, P05, P09 | BE05, BE08, BE10, BE13 | chưa làm | |
 | [BE12](backend/BE12-nhan-vien.md) | API App Nhân viên | 3 | P13 | BE09 | chưa làm | |
@@ -74,8 +74,8 @@ Backend và frontend cùng theo hợp đồng API ở `FE01` (mốc 1) và `FE08
 | Gói | Việc | Mốc | Thuộc | Cần trước | Trạng thái | Đang giữ |
 |---|---|---|---|---|---|---|
 | [DB01](database/DB01-postgres-bang-du-lieu-moc-1.md) | PostgreSQL, bảng mốc 1 và dữ liệu mẫu | 1 | P02 |  | xong | |
-| [DB02](database/DB02-bang-du-lieu-moc-2-3.md) | Bảng và dữ liệu mẫu mốc 2–3 | 2 | P02 | DB01 | đang làm | Đợt 6: xong phần BE07 & BE13 (0008–0009); còn bảng BE08–BE10 |
-| [DB03](database/DB03-chi-muc-do-truy-van.md) | Chỉ mục và đo truy vấn | 2 | P02 | DB01, BE04 | chờ review | Đã đo `EXPLAIN ANALYZE` 1M lượt (`0012_db03_indexes`); còn đo HTTP p50/p95 |
+| [DB02](database/DB02-bang-du-lieu-moc-2-3.md) | Bảng và dữ liệu mẫu mốc 2–3 | 2 | P02 | DB01 | chờ review | Đợt 6–8: xong `0008`–`0015` và seed idempotent |
+| [DB03](database/DB03-chi-muc-do-truy-van.md) | Chỉ mục và đo truy vấn | 2 | P02 | DB01, BE04 | chờ review | Đã đo `EXPLAIN ANALYZE` + HTTP gateway 1M lượt (p50=3.10ms, p95=4.97ms) |
 
 ## Test
 | Gói | Việc | Mốc | Thuộc | Cần trước | Trạng thái | Đang giữ |
@@ -83,7 +83,7 @@ Backend và frontend cùng theo hợp đồng API ở `FE01` (mốc 1) và `FE08
 | [TS01](test/TS01-tien-gia-api-phan-quyen.md) | Kiểm thử tiền, giá, hợp đồng API và phân quyền | 1 | P03–P06 | FE01, BE02 | xong | |
 | [TS02](test/TS02-offline-va-e2e-moc-1.md) | Mất mạng, đồng bộ và E2E Mốc 1 | 1 | P05, P07, P08, P10 | FE05, FE07, BE04, BE05 | chờ kiểm máy thật | còn Playwright, Maestro |
 | [TS03](test/TS03-nghiem-thu-moc-1-demo.md) | Nghiệm thu Mốc 1 và tập demo | 1 | P11 | TS01, TS02, BE06 | chờ kiểm máy thật | |
-| [TS04](test/TS04-nghiem-thu-moc-2.md) | Luồng nghiệp vụ và nghiệm thu Mốc 2 | 2 | P04–P07, P10 | TS03, DB03, FE08, FE09, FE10, BE07–BE10, BE13 | chưa làm | |
+| [TS04](test/TS04-nghiem-thu-moc-2.md) | Luồng nghiệp vụ và nghiệm thu Mốc 2 | 2 | P04–P07, P10 | TS03, DB03, FE08, FE09, FE10, BE07–BE10, BE13 | chờ review | Đợt 8: `test_ts04_moc2.py` + 335/335 backend, 181/181 frontend |
 | [TS05](test/TS05-luong-lien-app-moc-3.md) | Luồng liên app và nghiệm thu Mốc 3 | 3 | P07–P11, P13 | TS04, FE11, FE12, BE11, BE12 | chưa làm | |
 
 ## Tài liệu
