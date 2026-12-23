@@ -255,6 +255,31 @@ def resolve_current_scope(request: Request, db: Session = Depends(get_db)) -> Da
                 detail="Thiết bị không còn hoạt động, không thể tiếp tục sử dụng phiên này.",
             )
 
+    # Token App Quầy gắn với người và máy COUNTER đang ACTIVE
+    if row["client"] == "counter":
+        if row["device_id"] is None:
+            raise ProblemException(
+                status=401,
+                code="SESSION_REVOKED",
+                title="Phiên không hợp lệ",
+                detail="Phiên App Quầy phải gắn với một máy quầy đã duyệt.",
+            )
+        dev = (
+            db.execute(
+                text("SELECT kind, status FROM devices WHERE id = :did"),
+                {"did": row["device_id"]},
+            )
+            .mappings()
+            .first()
+        )
+        if not dev or dev["status"] != "ACTIVE" or dev["kind"] != "COUNTER":
+            raise ProblemException(
+                status=403,
+                code="DEVICE_REVOKED",
+                title="Máy quầy không hoạt động",
+                detail="Máy quầy chưa được duyệt hoặc đã bị thu hồi.",
+            )
+
     role_rows = db.execute(
         text("SELECT role, scope FROM user_roles WHERE user_id = :uid"),
         {"uid": uid},
@@ -303,6 +328,68 @@ def require_roles(*allowed_role_keys: str) -> Callable[..., DataScope]:
 def require_authenticated() -> Callable[..., DataScope]:
     """Chỉ yêu cầu phiên hợp lệ (ví dụ: logout chính mình)."""
     return require_roles()
+
+
+@dataclass(frozen=True)
+class ExitReaderScope:
+    device_id: uuid.UUID
+    company_id: uuid.UUID
+    vehicle_plate: str | None
+
+
+def require_exit_reader_scope() -> Callable[..., ExitReaderScope]:
+    """Token chỉ của máy đầu đọc cửa ra (EXIT_READER). Không gắn user_id nhân viên."""
+
+    def dependency(request: Request, db: Session = Depends(get_db)) -> ExitReaderScope:
+        auth = request.headers.get("Authorization") or ""
+        if not auth.lower().startswith("bearer "):
+            raise ProblemException(
+                status=401,
+                code="MISSING_TOKEN",
+                title="Thiếu xác thực",
+                detail="Thiếu token thiết bị đầu đọc cửa ra.",
+            )
+        token = auth.split(" ", 1)[1].strip()
+        payload = decode_access_token(token)
+        if payload.get("client") != "exit_reader" or payload.get("scope") != "EXIT_READER":
+            raise ProblemException(
+                status=403,
+                code="FORBIDDEN",
+                title="Không đủ quyền",
+                detail="Chỉ token đầu đọc cửa ra được phép gọi endpoint này.",
+            )
+        try:
+            did = uuid.UUID(str(payload["did"]))
+        except (KeyError, ValueError) as exc:
+            raise ProblemException(
+                status=401,
+                code="INVALID_TOKEN",
+                title="Token không hợp lệ",
+                detail="Token đầu đọc không đúng định dạng.",
+            ) from exc
+        row = (
+            db.execute(
+                text("SELECT id, company_id, kind, status, vehicle_plate FROM devices WHERE id = :did"),
+                {"did": did},
+            )
+            .mappings()
+            .first()
+        )
+        if not row or row["kind"] != "EXIT_READER" or row["status"] != "ACTIVE":
+            raise ProblemException(
+                status=403,
+                code="DEVICE_REVOKED",
+                title="Đầu đọc không hoạt động",
+                detail="Đầu đọc cửa ra chưa được duyệt hoặc đã bị thu hồi.",
+            )
+        return ExitReaderScope(
+            device_id=row["id"],
+            company_id=row["company_id"],
+            vehicle_plate=row["vehicle_plate"],
+        )
+
+    setattr(dependency, "_tb_rbac_dep", True)
+    return dependency
 
 
 def require_pos_sync_scope() -> Callable[..., DataScope]:

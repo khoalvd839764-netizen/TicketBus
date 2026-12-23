@@ -1,0 +1,1756 @@
+from __future__ import annotations
+
+import hashlib
+import secrets
+import uuid
+from datetime import date, datetime, timedelta, timezone
+from typing import Any
+from zoneinfo import ZoneInfo
+
+from sqlalchemy import text
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from app.core.audit import write_audit_log
+from app.core.config import get_settings
+from app.core.errors import ProblemException
+from app.core.rbac import not_found
+from app.core.security import (
+    DataScope,
+    create_access_token,
+    generate_otp_code,
+    generate_refresh_token,
+    hash_secret,
+    verify_password,
+)
+from app.modules.pos_ops.domain.counter_models import (
+    CounterCashTopupRequest,
+    CounterCloseShiftRequest,
+    CounterComplaintRequest,
+    CounterConcessionRequest,
+    CounterElderlyVerifyRequest,
+    CounterIssueCardRequest,
+    CounterLoginRequest,
+    CounterLookupRequest,
+    CounterOpenShiftRequest,
+    CounterOtpRequest,
+    CounterOtpVerifyRequest,
+    CounterReceiveCashRequest,
+    CounterReissueCardRequest,
+    CounterReplaceCardRequest,
+    CounterReportLostRequest,
+    CounterReturnCardRequest,
+    CounterTopupSuggestionsRequest,
+)
+
+
+def _short_name(full_name: str | None) -> str:
+    if not full_name:
+        return "Khách hàng"
+    parts = full_name.strip().split()
+    if len(parts) <= 1:
+        return full_name.strip()
+    return f"{parts[0][0]}. {parts[-1]}"
+
+
+def _normalize_phone(phone: str) -> str:
+    cleaned = phone.strip().replace(" ", "").replace("-", "")
+    if cleaned.startswith("+84"):
+        cleaned = "0" + cleaned[3:]
+    return cleaned
+
+
+def _parse_cccd_dob(raw: str) -> date | None:
+    """Parse DDMMYYYY birth date from Vietnamese CCCD QR format (id|old|name|ddmmyyyy|...)."""
+    parts = raw.split("|")
+    if len(parts) >= 4 and len(parts[3]) == 8 and parts[3].isdigit():
+        d = parts[3]
+        try:
+            return date(int(d[4:8]), int(d[2:4]), int(d[0:2]))
+        except ValueError:
+            return None
+    return None
+
+
+class CounterService:
+    def __init__(self, db: Session) -> None:
+        self.db = db
+        self.settings = get_settings()
+
+    # ---------- Config helpers ----------
+    def _get_policy_int(self, key: str, default: int) -> int:
+        val = self.db.execute(
+            text(
+                """
+                SELECT value FROM fare_policies
+                WHERE key = :k AND valid_from <= :today
+                  AND (valid_to IS NULL OR valid_to >= :today)
+                ORDER BY valid_from DESC LIMIT 1
+                """
+            ),
+            {"k": key, "today": self._today_vn()},
+        ).scalar_one_or_none()
+        if val is None:
+            return default
+        try:
+            return int(str(val).strip('"'))
+        except (TypeError, ValueError):
+            return default
+
+    def _today_vn(self) -> date:
+        return datetime.now(ZoneInfo(self.settings.business_timezone)).date()
+
+    def _next_blacklist_version(self) -> int:
+        cur = self.db.execute(text("SELECT COALESCE(MAX(version), 0) FROM blacklist")).scalar_one()
+        return int(cur) + 1
+
+    # ---------- Guard: all 3 counter conditions ----------
+    def _require_open_counter_shift(self, scope: DataScope, *, for_update: bool = False) -> dict[str, Any]:
+        if "CASHIER" not in scope.role_keys or scope.client != "counter":
+            raise ProblemException(
+                status=403,
+                code="FORBIDDEN",
+                title="Không đủ quyền",
+                detail="Chỉ thu ngân trên App Quầy mới được thực hiện thao tác này.",
+            )
+        if not scope.device_id:
+            raise ProblemException(
+                status=403,
+                code="DEVICE_NOT_ACTIVE",
+                title="Thiếu máy quầy",
+                detail="Phiên phải gắn với một máy quầy đã duyệt.",
+            )
+        dev = (
+            self.db.execute(
+                text("SELECT id, kind, status, company_id, name FROM devices WHERE id = :did"),
+                {"did": scope.device_id},
+            )
+            .mappings()
+            .first()
+        )
+        if not dev or dev["kind"] != "COUNTER" or dev["status"] != "ACTIVE":
+            raise ProblemException(
+                status=403,
+                code="DEVICE_REVOKED",
+                title="Máy quầy không hoạt động",
+                detail="Máy quầy chưa được duyệt hoặc đã bị thu hồi.",
+            )
+        lock_sql = "FOR UPDATE" if for_update else ""
+        shift = (
+            self.db.execute(
+                text(
+                    f"""
+                    SELECT id, user_id, device_id, company_id, role, status, slip_code,
+                           opened_at, closed_at, opening_cash, cash_collected
+                    FROM shifts
+                    WHERE user_id = :uid AND device_id = :did AND role = 'CASHIER' AND status = 'OPEN'
+                    ORDER BY opened_at DESC LIMIT 1
+                    {lock_sql}
+                    """
+                ),
+                {"uid": scope.user_id, "did": scope.device_id},
+            )
+            .mappings()
+            .first()
+        )
+        if not shift:
+            raise ProblemException(
+                status=409,
+                code="SHIFT_NOT_OPEN",
+                title="Chưa mở ca quầy",
+                detail="Vui lòng mở ca quầy trên máy này trước khi thao tác.",
+            )
+        return dict(shift)
+
+    def _require_idempotency_key(self, key: str | None) -> str:
+        clean = (key or "").strip()
+        if not clean or len(clean) > 128:
+            raise ProblemException(
+                status=400,
+                code="IDEMPOTENCY_KEY_REQUIRED",
+                title="Thiếu mã chống trùng",
+                detail="Bắt buộc truyền header Idempotency-Key cho mọi thao tác tiền.",
+            )
+        return clean
+
+    def _forbid_self(self, scope: DataScope, target_user_id: uuid.UUID | None, managed_by_user_id: uuid.UUID | None = None) -> None:
+        if target_user_id == scope.user_id or (managed_by_user_id is not None and managed_by_user_id == scope.user_id):
+            raise ProblemException(
+                status=403,
+                code="SELF_ACTION_FORBIDDEN",
+                title="Không thao tác trên tài khoản của mình",
+                detail="Thu ngân không được thực hiện nghiệp vụ trên ví hoặc thẻ của chính mình.",
+            )
+
+    def _ensure_wallet(self, user_id: uuid.UUID, *, for_update: bool = False) -> dict[str, Any]:
+        lock_sql = "FOR UPDATE" if for_update else ""
+        row = (
+            self.db.execute(
+                text(f"SELECT id, user_id, debt_balance FROM wallets WHERE user_id = :uid {lock_sql}"),
+                {"uid": user_id},
+            )
+            .mappings()
+            .first()
+        )
+        if not row:
+            wid = uuid.uuid4()
+            self.db.execute(
+                text("INSERT INTO wallets (id, user_id, debt_balance) VALUES (:id, :uid, 0) ON CONFLICT (user_id) DO NOTHING"),
+                {"id": wid, "uid": user_id},
+            )
+            row = (
+                self.db.execute(
+                    text(f"SELECT id, user_id, debt_balance FROM wallets WHERE user_id = :uid {lock_sql}"),
+                    {"uid": user_id},
+                )
+                .mappings()
+                .first()
+            )
+        assert row is not None
+        return dict(row)
+
+    def _wallet_balance(self, wallet_id: uuid.UUID) -> int:
+        val = self.db.execute(
+            text(
+                """
+                SELECT COALESCE(SUM(amount), 0) FROM wallet_transactions
+                WHERE wallet_id = :wid AND type NOT IN ('CARD_DEPOSIT', 'DEPOSIT_REFUND')
+                """
+            ),
+            {"wid": wallet_id},
+        ).scalar_one()
+        return int(val)
+
+    def _verify_otp_challenge(self, challenge_id: uuid.UUID, *, phone: str | None = None) -> dict[str, Any]:
+        row = (
+            self.db.execute(
+                text(
+                    """
+                    SELECT id, phone, purpose, expires_at, used_at
+                    FROM otp_challenges WHERE id = :cid
+                    """
+                ),
+                {"cid": challenge_id},
+            )
+            .mappings()
+            .first()
+        )
+        if not row or row["used_at"] is None:
+            raise ProblemException(
+                status=400,
+                code="OTP_REQUIRED",
+                title="Chưa xác nhận OTP",
+                detail="Cần xác nhận mã OTP của khách hàng trước khi thực hiện thao tác này.",
+            )
+        if phone is not None and _normalize_phone(row["phone"]) != _normalize_phone(phone):
+            raise ProblemException(
+                status=400,
+                code="OTP_REQUIRED",
+                title="OTP không khớp số điện thoại",
+                detail="Mã OTP không thuộc số điện thoại đang thao tác.",
+            )
+        if row["expires_at"] + timedelta(minutes=15) < datetime.now(timezone.utc):
+            raise ProblemException(
+                status=400,
+                code="OTP_EXPIRED",
+                title="OTP đã hết hạn",
+                detail="Phiên xác nhận OTP đã quá hạn, vui lòng gửi lại mã mới.",
+            )
+        return dict(row)
+
+    # ---------- Auth ----------
+    def login(self, body: CounterLoginRequest) -> dict[str, Any]:
+        user = (
+            self.db.execute(
+                text(
+                    """
+                    SELECT id, username, full_name, password_hash, status, company_id
+                    FROM users WHERE username = :u
+                    """
+                ),
+                {"u": body.username.strip()},
+            )
+            .mappings()
+            .first()
+        )
+        if not user or not verify_password(user["password_hash"], body.password):
+            raise ProblemException(
+                status=401,
+                code="INVALID_CREDENTIALS",
+                title="Sai thông tin đăng nhập",
+                detail="Tên đăng nhập hoặc mật khẩu không đúng.",
+            )
+        if user["status"] != "ACTIVE":
+            raise ProblemException(
+                status=403,
+                code="ACCOUNT_NOT_ACTIVE",
+                title="Tài khoản không hoạt động",
+                detail="Tài khoản đang bị khóa hoặc chưa kích hoạt.",
+            )
+        roles = self.db.execute(
+            text("SELECT role FROM user_roles WHERE user_id = :uid"),
+            {"uid": user["id"]},
+        ).scalars().all()
+        if "CASHIER" not in roles:
+            raise ProblemException(
+                status=403,
+                code="CLIENT_ROLE_MISMATCH",
+                title="Sai loại ứng dụng",
+                detail="Chỉ tài khoản Thu ngân (CASHIER) mới được đăng nhập App Quầy.",
+            )
+        dev = (
+            self.db.execute(
+                text("SELECT id, kind, status, company_id, name FROM devices WHERE id = :did"),
+                {"did": body.device_id},
+            )
+            .mappings()
+            .first()
+        )
+        if not dev or dev["kind"] != "COUNTER" or dev["status"] != "ACTIVE":
+            raise ProblemException(
+                status=403,
+                code="DEVICE_NOT_ACTIVE",
+                title="Máy quầy chưa được duyệt",
+                detail="Máy quầy chưa được IT duyệt hoặc đã bị thu hồi.",
+            )
+        if dev["company_id"] != user["company_id"]:
+            raise ProblemException(
+                status=403,
+                code="COMPANY_MISMATCH",
+                title="Sai đơn vị vận tải",
+                detail="Máy quầy này không thuộc đơn vị của thu ngân.",
+            )
+        comp_status = self.db.execute(
+            text("SELECT status FROM transport_companies WHERE id = :cid"),
+            {"cid": user["company_id"]},
+        ).scalar_one_or_none()
+        if comp_status != "ACTIVE":
+            raise ProblemException(
+                status=403,
+                code="COMPANY_NOT_ACTIVE",
+                title="Đơn vị chưa hoạt động",
+                detail="Đơn vị vận tải hiện không ở trạng thái hoạt động.",
+            )
+        now_utc = datetime.now(timezone.utc)
+        sid = uuid.uuid4()
+        refresh_token = generate_refresh_token()
+        expires_at = now_utc + timedelta(seconds=self.settings.refresh_ttl_pos_counter_seconds)
+        self.db.execute(
+            text(
+                """
+                INSERT INTO sessions (id, user_id, client, device_id, device_label, refresh_hash, expires_at)
+                VALUES (:id, :uid, 'counter', :did, :label, :rh, :exp)
+                """
+            ),
+            {
+                "id": sid,
+                "uid": user["id"],
+                "did": dev["id"],
+                "label": body.device_label or dev["name"] or "COUNTER",
+                "rh": hash_secret(refresh_token),
+                "exp": expires_at,
+            },
+        )
+        access_token = create_access_token(
+            user_id=user["id"],
+            session_id=sid,
+            client="counter",
+        )
+        return {
+            "access_token": access_token,
+            "refresh_token": refresh_token,
+            "token_type": "bearer",
+            "user": {
+                "id": str(user["id"]),
+                "username": user["username"],
+                "full_name": user["full_name"],
+                "company_id": str(user["company_id"]),
+            },
+            "device": {
+                "id": str(dev["id"]),
+                "name": dev["name"],
+                "kind": dev["kind"],
+                "status": dev["status"],
+            },
+        }
+
+    # ---------- Shifts ----------
+    def get_current_shift(self, scope: DataScope) -> dict[str, Any]:
+        if "CASHIER" not in scope.role_keys or scope.client != "counter":
+            raise ProblemException(status=403, code="FORBIDDEN", title="Không đủ quyền", detail="Chỉ thu ngân.")
+        shift = (
+            self.db.execute(
+                text(
+                    """
+                    SELECT id, slip_code, status, opened_at, opening_cash, cash_collected, device_id
+                    FROM shifts
+                    WHERE user_id = :uid AND device_id = :did AND role = 'CASHIER' AND status = 'OPEN'
+                    ORDER BY opened_at DESC LIMIT 1
+                    """
+                ),
+                {"uid": scope.user_id, "did": scope.device_id},
+            )
+            .mappings()
+            .first()
+        )
+        if not shift:
+            return {"shift": None}
+        return {
+            "shift": {
+                "id": str(shift["id"]),
+                "slip_code": shift["slip_code"],
+                "status": shift["status"],
+                "opened_at": shift["opened_at"].isoformat(),
+                "opening_cash": int(shift["opening_cash"] or 0),
+                "cash_collected": int(shift["cash_collected"] or 0),
+                "device_id": str(shift["device_id"]),
+            }
+        }
+
+    def open_shift(self, scope: DataScope, body: CounterOpenShiftRequest) -> dict[str, Any]:
+        if "CASHIER" not in scope.role_keys or scope.client != "counter" or not scope.device_id:
+            raise ProblemException(status=403, code="FORBIDDEN", title="Không đủ quyền", detail="Chỉ thu ngân trên máy quầy.")
+        comp_status = self.db.execute(
+            text("SELECT status FROM transport_companies WHERE id = :cid"),
+            {"cid": scope.company_id},
+        ).scalar_one_or_none()
+        if comp_status != "ACTIVE":
+            raise ProblemException(
+                status=403,
+                code="COMPANY_NOT_ACTIVE",
+                title="Đơn vị chưa hoạt động",
+                detail="Đơn vị vận tải hiện không ở trạng thái hoạt động, không thể mở ca mới.",
+            )
+        today = self._today_vn()
+        now_utc = datetime.now(timezone.utc)
+        sa = (
+            self.db.execute(
+                text(
+                    """
+                    SELECT id FROM shift_assignments
+                    WHERE user_id = :uid AND role = 'CASHIER' AND work_date = :d
+                      AND status IN ('PUBLISHED', 'DRAFT')
+                    ORDER BY start_at ASC LIMIT 1
+                    """
+                ),
+                {"uid": scope.user_id, "d": today},
+            )
+            .mappings()
+            .first()
+        )
+        if sa:
+            sa_id = sa["id"]
+            self.db.execute(text("UPDATE shift_assignments SET status = 'OPEN' WHERE id = :id"), {"id": sa_id})
+        else:
+            sa_id = uuid.uuid4()
+            start_at = now_utc
+            end_at = now_utc + timedelta(hours=8)
+            self.db.execute(
+                text(
+                    """
+                    INSERT INTO shift_assignments (
+                        id, user_id, company_id, work_date, role, duty, pos_holder,
+                        start_at, end_at, counter_location, status
+                    ) VALUES (
+                        :id, :uid, :cid, :wd, 'CASHIER', NULL, FALSE,
+                        :sa, :ea, 'Quầy chính', 'OPEN'
+                    )
+                    """
+                ),
+                {"id": sa_id, "uid": scope.user_id, "cid": scope.company_id, "wd": today, "sa": start_at, "ea": end_at},
+            )
+        shift_id = uuid.uuid4()
+        slip_code = f"CQ-{secrets.token_hex(3).upper()}"
+        try:
+            with self.db.begin_nested():
+                self.db.execute(
+                    text(
+                        """
+                        INSERT INTO shifts (
+                            id, user_id, device_id, role, company_id, opened_at,
+                            clock_offset_ms, opening_cash, cash_collected, shift_assignment_id,
+                            status, slip_code
+                        ) VALUES (
+                            :id, :uid, :did, 'CASHIER', :cid, :now,
+                            0, :open_cash, :open_cash, :sa_id,
+                            'OPEN', :slip
+                        )
+                        """
+                    ),
+                    {
+                        "id": shift_id,
+                        "uid": scope.user_id,
+                        "did": scope.device_id,
+                        "cid": scope.company_id,
+                        "now": now_utc,
+                        "open_cash": int(body.opening_cash),
+                        "sa_id": sa_id,
+                        "slip": slip_code,
+                    },
+                )
+        except IntegrityError as exc:
+            raise ProblemException(
+                status=409,
+                code="SHIFT_ALREADY_OPEN",
+                title="Đã có ca đang mở",
+                detail="Mỗi nhân viên chỉ được mở một ca tại một thời điểm.",
+            ) from exc
+        return {
+            "id": str(shift_id),
+            "slip_code": slip_code,
+            "status": "OPEN",
+            "opened_at": now_utc.isoformat(),
+            "opening_cash": int(body.opening_cash),
+            "cash_collected": int(body.opening_cash),
+            "device_id": str(scope.device_id),
+        }
+
+    def close_shift(self, scope: DataScope, shift_id: uuid.UUID, body: CounterCloseShiftRequest) -> dict[str, Any]:
+        shift = self._require_open_counter_shift(scope, for_update=True)
+        if shift["id"] != shift_id:
+            raise ProblemException(
+                status=409,
+                code="SHIFT_NOT_OPEN",
+                title="Ca không khớp",
+                detail="Ca cần kết không phải là ca quầy đang mở trên máy này.",
+            )
+        now_utc = datetime.now(timezone.utc)
+        self.db.execute(
+            text("UPDATE shifts SET status = 'CLOSED', closed_at = :now WHERE id = :id"),
+            {"id": shift_id, "now": now_utc},
+        )
+        self.db.execute(
+            text(
+                """
+                UPDATE shift_assignments SET status = 'DONE'
+                WHERE id = (SELECT shift_assignment_id FROM shifts WHERE id = :id)
+                """
+            ),
+            {"id": shift_id},
+        )
+        # Phiếu kết ca KHÔNG bao giờ in/trả cash_collected hay số vé lẻ
+        return {
+            "id": str(shift_id),
+            "slip_code": shift["slip_code"],
+            "status": "CLOSED",
+            "opened_at": shift["opened_at"].isoformat(),
+            "closed_at": now_utc.isoformat(),
+            "receipt_note": "Phiếu bàn giao không in số tiền phải nộp; người nhận phải tự đếm trước khi xác nhận.",
+        }
+
+    def list_pending_handover(self, scope: DataScope) -> dict[str, Any]:
+        self._require_open_counter_shift(scope)
+        rows = (
+            self.db.execute(
+                text(
+                    """
+                    SELECT s.id, s.slip_code, s.role, s.vehicle_plate, s.opened_at, s.closed_at,
+                           s.user_id, u.full_name AS staff_name, r.ref AS route_ref,
+                           (s.force_closed_by IS NOT NULL) AS force_closed
+                    FROM shifts s
+                    JOIN users u ON u.id = s.user_id
+                    LEFT JOIN routes r ON r.id = s.route_id
+                    WHERE s.company_id = :cid AND s.status = 'CLOSED' AND s.user_id <> :uid
+                    ORDER BY s.closed_at ASC NULLS LAST
+                    LIMIT 100
+                    """
+                ),
+                {"cid": scope.company_id, "uid": scope.user_id},
+            )
+            .mappings()
+            .all()
+        )
+        # TUYỆT ĐỐI KHÔNG trả cash_collected, expected_cash hay ticket_count!
+        return {
+            "items": [
+                {
+                    "id": str(r["id"]),
+                    "slip_code": r["slip_code"],
+                    "role": r["role"],
+                    "staff_name": r["staff_name"],
+                    "route_ref": r["route_ref"],
+                    "vehicle_plate": r["vehicle_plate"],
+                    "opened_at": r["opened_at"].isoformat(),
+                    "closed_at": r["closed_at"].isoformat() if r["closed_at"] else None,
+                    "force_closed": bool(r["force_closed"]),
+                }
+                for r in rows
+            ]
+        }
+
+    def receive_cash(self, scope: DataScope, shift_id: uuid.UUID, body: CounterReceiveCashRequest) -> dict[str, Any]:
+        counter_shift = self._require_open_counter_shift(scope, for_update=True)
+        target = (
+            self.db.execute(
+                text(
+                    """
+                    SELECT id, user_id, device_id, company_id, status, cash_collected,
+                           force_closed_by, slip_code
+                    FROM shifts WHERE id = :id FOR UPDATE
+                    """
+                ),
+                {"id": shift_id},
+            )
+            .mappings()
+            .first()
+        )
+        if not target or target["company_id"] != scope.company_id:
+            raise not_found("Ca làm việc")
+        if target["status"] != "CLOSED":
+            raise ProblemException(
+                status=409,
+                code="SHIFT_NOT_CLOSED",
+                title="Ca không chờ bàn giao",
+                detail="Chỉ nhận tiền cho ca đã kết (CLOSED).",
+            )
+        if target["user_id"] == scope.user_id:
+            raise ProblemException(
+                status=403,
+                code="SELF_RECEIVE_FORBIDDEN",
+                title="Không tự nhận tiền",
+                detail="Người nhận tiền phải khác người nộp tiền.",
+            )
+        chain_open = (
+            self.db.execute(
+                text(
+                    """
+                    SELECT 1 FROM review_flags
+                    WHERE kind = 'CHAIN_GAP' AND target_type = 'DEVICE'
+                      AND target_id = :did AND status = 'OPEN'
+                    LIMIT 1
+                    """
+                ),
+                {"did": target["device_id"]},
+            ).scalar_one_or_none()
+            is not None
+        )
+        expected = int(target["cash_collected"] or 0)
+        received = int(body.received_cash)
+        force_closed = target["force_closed_by"] is not None
+        matched = received == expected and not force_closed and not chain_open
+        new_status = "RECONCILED" if matched else "DISCREPANCY"
+        self.db.execute(
+            text(
+                """
+                UPDATE shifts
+                SET cash_received = :recv,
+                    received_by = :by,
+                    received_in_shift_id = :in_shift,
+                    status = :st
+                WHERE id = :id
+                """
+            ),
+            {
+                "id": shift_id,
+                "recv": received,
+                "by": scope.user_id,
+                "in_shift": counter_shift["id"],
+                "st": new_status,
+            },
+        )
+        # Cộng tiền thực nhận vào quỹ của ca quầy hiện tại
+        new_counter_cash = int(counter_shift["cash_collected"] or 0) + received
+        self.db.execute(
+            text("UPDATE shifts SET cash_collected = :c WHERE id = :id"),
+            {"id": counter_shift["id"], "c": new_counter_cash},
+        )
+        write_audit_log(
+            self.db,
+            actor_id=scope.user_id,
+            action="COUNTER_RECEIVE_CASH",
+            entity="shifts",
+            entity_id=shift_id,
+            after={
+                "status": new_status,
+                "received_cash": received,
+                "expected_cash": expected,
+                "difference": received - expected,
+                "received_in_shift_id": str(counter_shift["id"]),
+                "force_closed": force_closed,
+                "chain_flag_open": chain_open,
+            },
+            reason=(body.note or "").strip() or None,
+        )
+        return {
+            "id": str(shift_id),
+            "slip_code": target["slip_code"],
+            "status": new_status,
+            "received_cash": received,
+            "expected_cash": expected,
+            "difference": received - expected,
+            "force_closed": force_closed,
+            "chain_flag_open": chain_open,
+            "counter_shift_cash": new_counter_cash,
+        }
+
+    # ---------- OTP ----------
+    def request_otp(self, scope: DataScope, body: CounterOtpRequest) -> dict[str, Any]:
+        self._require_open_counter_shift(scope)
+        phone = _normalize_phone(body.phone)
+        user = (
+            self.db.execute(text("SELECT id FROM users WHERE phone = :p"), {"p": phone})
+            .mappings()
+            .first()
+        )
+        if user:
+            self._forbid_self(scope, user["id"])
+        code = generate_otp_code()
+        cid = uuid.uuid4()
+        expires_at = datetime.now(timezone.utc) + timedelta(minutes=5)
+        self.db.execute(
+            text(
+                """
+                INSERT INTO otp_challenges (id, user_id, phone, purpose, code_hash, attempts, expires_at)
+                VALUES (:id, :uid, :phone, :purpose, :hash, 0, :exp)
+                """
+            ),
+            {
+                "id": cid,
+                "uid": user["id"] if user else None,
+                "phone": phone,
+                "purpose": body.purpose,
+                "hash": hash_secret(code),
+                "exp": expires_at,
+            },
+        )
+        res: dict[str, Any] = {
+            "challenge_id": str(cid),
+            "phone": phone,
+            "expires_in": 300,
+        }
+        if self.settings.app_env != "production":
+            res["dev_otp"] = code
+        return res
+
+    def verify_otp(self, scope: DataScope, body: CounterOtpVerifyRequest) -> dict[str, Any]:
+        self._require_open_counter_shift(scope)
+        row = (
+            self.db.execute(
+                text(
+                    """
+                    SELECT id, phone, code_hash, attempts, expires_at, used_at
+                    FROM otp_challenges WHERE id = :cid FOR UPDATE
+                    """
+                ),
+                {"cid": body.challenge_id},
+            )
+            .mappings()
+            .first()
+        )
+        if not row:
+            raise not_found("Yêu cầu OTP")
+        if row["used_at"] is not None:
+            return {"verified": True, "challenge_id": str(row["id"]), "phone": row["phone"]}
+        if row["expires_at"] < datetime.now(timezone.utc):
+            raise ProblemException(status=400, code="OTP_EXPIRED", title="OTP hết hạn", detail="Mã OTP đã hết hạn.")
+        if int(row["attempts"]) >= 5:
+            raise ProblemException(status=429, code="OTP_LOCKED", title="Sai quá số lần", detail="Yêu cầu OTP đã bị khóa.")
+        if bytes(row["code_hash"]) != hash_secret(body.otp_code):
+            self.db.execute(
+                text("UPDATE otp_challenges SET attempts = attempts + 1 WHERE id = :cid"),
+                {"cid": body.challenge_id},
+            )
+            raise ProblemException(status=400, code="INVALID_OTP", title="Sai mã OTP", detail="Mã OTP không đúng.")
+        self.db.execute(
+            text("UPDATE otp_challenges SET used_at = now() WHERE id = :cid"),
+            {"cid": body.challenge_id},
+        )
+        return {"verified": True, "challenge_id": str(row["id"]), "phone": row["phone"]}
+
+    # ---------- Customer lookup (mandatory reason + audit even when not found) ----------
+    def lookup_customer(self, scope: DataScope, body: CounterLookupRequest) -> dict[str, Any]:
+        self._require_open_counter_shift(scope)
+        user_id: uuid.UUID | None = None
+        card_row: dict[str, Any] | None = None
+
+        if body.card_uid:
+            cr = (
+                self.db.execute(
+                    text(
+                        """
+                        SELECT id, uid, owner_user_id, managed_by_user_id, card_type,
+                               deposit_amount, status, locked_at
+                        FROM physical_cards WHERE uid = :uid
+                        """
+                    ),
+                    {"uid": body.card_uid.strip()},
+                )
+                .mappings()
+                .first()
+            )
+            if cr:
+                card_row = dict(cr)
+                user_id = cr["owner_user_id"]
+        elif body.phone:
+            phone = _normalize_phone(body.phone)
+            if body.reason != "TOPUP":
+                if not body.otp_challenge_id:
+                    raise ProblemException(
+                        status=400,
+                        code="OTP_REQUIRED",
+                        title="Cần xác nhận OTP",
+                        detail="Tra cứu bằng số điện thoại cho nghiệp vụ này cần OTP.",
+                    )
+                self._verify_otp_challenge(body.otp_challenge_id, phone=phone)
+            ur = self.db.execute(text("SELECT id FROM users WHERE phone = :p"), {"p": phone}).scalar_one_or_none()
+            user_id = ur
+        elif body.complaint_id:
+            ur = self.db.execute(
+                text("SELECT user_id FROM complaints WHERE id = :id"),
+                {"id": body.complaint_id},
+            ).scalar_one_or_none()
+            user_id = ur
+
+        # Ghi audit log KỂ CẢ KHI KHÔNG TÌM THẤY (commit trước khi raise 404 để không bị rollback)
+        if not user_id:
+            write_audit_log(
+                self.db,
+                actor_id=scope.user_id,
+                action="COUNTER_CUSTOMER_LOOKUP",
+                entity="users",
+                entity_id=None,
+                after={
+                    "reason": body.reason,
+                    "found": False,
+                    "by": "card_uid" if body.card_uid else "phone" if body.phone else "complaint_id",
+                },
+                reason=body.reason,
+            )
+            self.db.commit()
+            raise not_found("Khách hàng")
+
+        user = (
+            self.db.execute(
+                text(
+                    """
+                    SELECT id, full_name, phone, status, concession, concession_until
+                    FROM users WHERE id = :uid
+                    """
+                ),
+                {"uid": user_id},
+            )
+            .mappings()
+            .first()
+        )
+        if not user:
+            raise not_found("Khách hàng")
+        self._forbid_self(scope, user["id"], card_row["managed_by_user_id"] if card_row else None)
+
+        write_audit_log(
+            self.db,
+            actor_id=scope.user_id,
+            action="COUNTER_CUSTOMER_LOOKUP",
+            entity="users",
+            entity_id=user["id"],
+            after={"reason": body.reason, "found": True},
+            reason=body.reason,
+        )
+
+        # Nạp tiền bằng SĐT không OTP: chỉ hiện tên rút gọn
+        if body.phone and body.reason == "TOPUP" and not body.otp_challenge_id:
+            return {
+                "user_id": str(user["id"]),
+                "short_name": _short_name(user["full_name"]),
+                "limited_view": True,
+                "recent_trips": None,
+            }
+
+        wallet = self._ensure_wallet(user["id"])
+        balance = self._wallet_balance(wallet["id"])
+        cards = (
+            self.db.execute(
+                text(
+                    """
+                    SELECT id, uid, card_type, deposit_amount, status, managed_by_user_id, locked_at
+                    FROM physical_cards WHERE owner_user_id = :uid
+                    ORDER BY id DESC
+                    """
+                ),
+                {"uid": user["id"]},
+            )
+            .mappings()
+            .all()
+        )
+        passes = (
+            self.db.execute(
+                text(
+                    """
+                    SELECT id, kind, activated_at, valid_until
+                    FROM passes
+                    WHERE user_id = :uid AND cancelled_at IS NULL
+                      AND (valid_until IS NULL OR valid_until >= now())
+                    ORDER BY valid_until DESC NULLS LAST
+                    """
+                ),
+                {"uid": user["id"]},
+            )
+            .mappings()
+            .all()
+        )
+        # 20 lượt gần nhất CHỈ trả khi lý do là COMPLAINT
+        recent_trips = None
+        if body.reason == "COMPLAINT":
+            trip_rows = (
+                self.db.execute(
+                    text(
+                        """
+                        SELECT s.id, s.scanned_at, s.fare_charged, s.fare_rule_applied,
+                               s.method, s.stop_seq, s.matched_on_id,
+                               r.ref AS route_ref, r.name AS route_name
+                        FROM scan_logs s
+                        LEFT JOIN trips t ON t.id = s.trip_id
+                        LEFT JOIN shifts sh ON sh.id = t.shift_id
+                        LEFT JOIN routes r ON r.id = sh.route_id
+                        WHERE s.user_id = :uid AND s.tap = 'ON'
+                        ORDER BY s.scanned_at DESC
+                        LIMIT 20
+                        """
+                    ),
+                    {"uid": user["id"]},
+                )
+                .mappings()
+                .all()
+            )
+            recent_trips = [
+                {
+                    "id": str(tr["id"]),
+                    "scanned_at": tr["scanned_at"].isoformat(),
+                    "route_ref": tr["route_ref"],
+                    "route_name": tr["route_name"],
+                    "method": tr["method"],
+                    "board_stop_seq": tr["stop_seq"],
+                    "fare_charged": int(tr["fare_charged"] or 0),
+                    "fare_rule_applied": tr["fare_rule_applied"],
+                }
+                for tr in trip_rows
+            ]
+
+        return {
+            "user_id": str(user["id"]),
+            "short_name": _short_name(user["full_name"]),
+            "phone": user["phone"],
+            "status": user["status"],
+            "balance": balance,
+            "debt_balance": int(wallet["debt_balance"]),
+            "concession_type": user["concession"],
+            "concession_valid_until": user["concession_until"].isoformat() if user["concession_until"] else None,
+            "cards": [
+                {
+                    "id": str(c["id"]),
+                    "uid": c["uid"],
+                    "card_type": c["card_type"],
+                    "deposit_amount": int(c["deposit_amount"]),
+                    "status": c["status"],
+                    "is_managed": c["managed_by_user_id"] is not None,
+                    "locked_at": c["locked_at"].isoformat() if c["locked_at"] else None,
+                }
+                for c in cards
+            ],
+            "passes": [
+                {
+                    "id": str(p["id"]),
+                    "pass_type": p["kind"],
+                    "status": "ACTIVE" if p["activated_at"] else "UNUSED",
+                    "valid_until": p["valid_until"].isoformat() if p["valid_until"] else None,
+                }
+                for p in passes
+            ],
+            "recent_trips": recent_trips,
+        }
+
+    # ---------- Topup suggestions & cash topup ----------
+    def topup_suggestions(self, scope: DataScope, body: CounterTopupSuggestionsRequest) -> dict[str, Any]:
+        self._require_open_counter_shift(scope)
+        uid = body.user_id
+        if not uid and body.card_uid:
+            uid = self.db.execute(
+                text("SELECT owner_user_id FROM physical_cards WHERE uid = :u"),
+                {"u": body.card_uid.strip()},
+            ).scalar_one_or_none()
+        if not uid and body.phone:
+            uid = self.db.execute(
+                text("SELECT id FROM users WHERE phone = :p"),
+                {"p": _normalize_phone(body.phone)},
+            ).scalar_one_or_none()
+        if not uid:
+            raise not_found("Khách hàng")
+        self._forbid_self(scope, uid)
+        wallet = self._ensure_wallet(uid)
+        balance = self._wallet_balance(wallet["id"])
+        debt = int(wallet["debt_balance"])
+        min_topup = self._get_policy_int("MIN_TOPUP_AMOUNT", 10_000)
+        # Số dư tối thiểu mặc định theo bậc cao nhất của hệ thống (15.000đ)
+        min_required = self._get_policy_int("MAX_BOARDING_BALANCE", 15_000)
+        base_suggest = max(min_topup, min_required + debt - max(0, balance))
+        quick = sorted({
+            max(min_topup, min_required),
+            max(min_topup, base_suggest),
+            50_000,
+            100_000,
+            200_000,
+        })
+        return {
+            "user_id": str(uid),
+            "balance": balance,
+            "debt_balance": debt,
+            "min_topup": min_topup,
+            "min_boarding_balance": min_required,
+            "low_balance_warning": balance < min_required or debt > 0,
+            "suggested_amounts": quick,
+        }
+
+    def cash_topup(
+        self, scope: DataScope, body: CounterCashTopupRequest, idempotency_key: str | None
+    ) -> dict[str, Any]:
+        idem = self._require_idempotency_key(idempotency_key)
+        shift = self._require_open_counter_shift(scope, for_update=True)
+        existing_tx = (
+            self.db.execute(
+                text("SELECT id, wallet_id, amount, shift_id FROM wallet_transactions WHERE idempotency_key = :k"),
+                {"k": f"counter:topup:{idem}"},
+            )
+            .mappings()
+            .first()
+        )
+        if existing_tx:
+            bal = self._wallet_balance(existing_tx["wallet_id"])
+            debt = self.db.execute(
+                text("SELECT debt_balance FROM wallets WHERE id = :id"),
+                {"id": existing_tx["wallet_id"]},
+            ).scalar_one()
+            return {
+                "idempotent": True,
+                "transaction_id": str(existing_tx["id"]),
+                "amount": int(existing_tx["amount"]),
+                "balance": bal,
+                "debt_balance": int(debt),
+                "shift_id": str(existing_tx["shift_id"]),
+            }
+
+        min_topup = self._get_policy_int("MIN_TOPUP_AMOUNT", 10_000)
+        if body.amount < min_topup:
+            raise ProblemException(
+                status=422,
+                code="MINIMUM_AMOUNT",
+                title="Số tiền quá thấp",
+                detail=f"Số tiền nạp tối thiểu là {min_topup:,}đ.",
+            )
+
+        uid = body.user_id
+        if not uid and body.card_uid:
+            uid = self.db.execute(
+                text("SELECT owner_user_id FROM physical_cards WHERE uid = :u"),
+                {"u": body.card_uid.strip()},
+            ).scalar_one_or_none()
+        if not uid and body.phone:
+            uid = self.db.execute(
+                text("SELECT id FROM users WHERE phone = :p"),
+                {"p": _normalize_phone(body.phone)},
+            ).scalar_one_or_none()
+        if not uid:
+            raise not_found("Khách hàng")
+        self._forbid_self(scope, uid)
+
+        wallet = self._ensure_wallet(uid, for_update=True)
+        tx_id = uuid.uuid4()
+        self.db.execute(
+            text(
+                """
+                INSERT INTO wallet_transactions (id, wallet_id, type, amount, shift_id, idempotency_key)
+                VALUES (:id, :wid, 'CASH_TOPUP', :amt, :sid, :k)
+                """
+            ),
+            {
+                "id": tx_id,
+                "wid": wallet["id"],
+                "amt": int(body.amount),
+                "sid": shift["id"],
+                "k": f"counter:topup:{idem}",
+            },
+        )
+        # Trừ nợ trước nếu đang nợ; hết nợ thì gỡ khỏi blacklist
+        debt = int(wallet["debt_balance"])
+        debt_repaid = 0
+        if debt > 0:
+            debt_repaid = min(debt, int(body.amount))
+            new_debt = debt - debt_repaid
+            self.db.execute(
+                text("UPDATE wallets SET debt_balance = :d WHERE id = :id"),
+                {"id": wallet["id"], "d": new_debt},
+            )
+            self.db.execute(
+                text(
+                    """
+                    INSERT INTO wallet_transactions (id, wallet_id, type, amount, shift_id, idempotency_key)
+                    VALUES (:id, :wid, 'DEBT_REPAY', :amt, :sid, :k)
+                    """
+                ),
+                {
+                    "id": uuid.uuid4(),
+                    "wid": wallet["id"],
+                    "amt": -debt_repaid,
+                    "sid": shift["id"],
+                    "k": f"counter:topup-debt:{idem}",
+                },
+            )
+            debt = new_debt
+            if debt == 0:
+                self.db.execute(
+                    text("DELETE FROM blacklist WHERE target_type = 'USER' AND target_id = :uid AND reason = 'DEBT'"),
+                    {"uid": uid},
+                )
+        new_shift_cash = int(shift["cash_collected"] or 0) + int(body.amount)
+        self.db.execute(
+            text("UPDATE shifts SET cash_collected = :c WHERE id = :id"),
+            {"id": shift["id"], "c": new_shift_cash},
+        )
+        bal = self._wallet_balance(wallet["id"])
+        return {
+            "idempotent": False,
+            "transaction_id": str(tx_id),
+            "amount": int(body.amount),
+            "debt_repaid": debt_repaid,
+            "balance": bal,
+            "debt_balance": debt,
+            "shift_id": str(shift["id"]),
+            "shift_cash": new_shift_cash,
+        }
+
+    # ---------- Cards ----------
+    def issue_card(
+        self, scope: DataScope, body: CounterIssueCardRequest, idempotency_key: str | None
+    ) -> dict[str, Any]:
+        idem = self._require_idempotency_key(idempotency_key)
+        shift = self._require_open_counter_shift(scope, for_update=True)
+        existing_tx = (
+            self.db.execute(
+                text("SELECT wallet_id, amount FROM wallet_transactions WHERE idempotency_key = :k"),
+                {"k": f"counter:issue-dep:{idem}"},
+            )
+            .mappings()
+            .first()
+        )
+        if existing_tx:
+            c = (
+                self.db.execute(
+                    text("SELECT id, uid, status, deposit_amount FROM physical_cards WHERE uid = :u"),
+                    {"u": body.card_uid.strip()},
+                )
+                .mappings()
+                .first()
+            )
+            return {
+                "idempotent": True,
+                "card_id": str(c["id"]) if c else None,
+                "card_uid": body.card_uid.strip(),
+                "deposit_amount": int(existing_tx["amount"]),
+                "shift_id": str(shift["id"]),
+            }
+
+        phone = _normalize_phone(body.phone)
+        self._verify_otp_challenge(body.otp_challenge_id, phone=phone)
+
+        dup = self.db.execute(
+            text("SELECT id FROM physical_cards WHERE uid = :u"),
+            {"u": body.card_uid.strip()},
+        ).scalar_one_or_none()
+        if dup:
+            raise ProblemException(
+                status=409,
+                code="CARD_UID_EXISTS",
+                title="Thẻ đã được đăng ký",
+                detail="Mã thẻ NFC này đã gắn với một tài khoản khác.",
+            )
+
+        user = (
+            self.db.execute(text("SELECT id FROM users WHERE phone = :p"), {"p": phone})
+            .mappings()
+            .first()
+        )
+        if user:
+            uid = user["id"]
+            self._forbid_self(scope, uid)
+        else:
+            uid = uuid.uuid4()
+            self.db.execute(
+                text("INSERT INTO users (id, phone, status) VALUES (:id, :p, 'ACTIVE')"),
+                {"id": uid, "p": phone},
+            )
+            self.db.execute(
+                text("INSERT INTO user_roles (user_id, role, scope) VALUES (:uid, 'PASSENGER', NULL) ON CONFLICT DO NOTHING"),
+                {"uid": uid},
+            )
+
+        managed_by_id: uuid.UUID | None = None
+        if body.managed_by_phone:
+            mp = _normalize_phone(body.managed_by_phone)
+            managed_by_id = self.db.execute(text("SELECT id FROM users WHERE phone = :p"), {"p": mp}).scalar_one_or_none()
+            if managed_by_id:
+                self._forbid_self(scope, uid, managed_by_id)
+
+        deposit = body.deposit_amount if body.deposit_amount is not None else self._get_policy_int("CARD_DEPOSIT", 20_000)
+        wallet = self._ensure_wallet(uid, for_update=True)
+        card_id = uuid.uuid4()
+        self.db.execute(
+            text(
+                """
+                INSERT INTO physical_cards (
+                    id, uid, owner_user_id, managed_by_user_id, card_type,
+                    deposit_amount, status, issued_at
+                ) VALUES (
+                    :id, :cuid, :uid, :mid, :ctype, :dep, 'ACTIVE', now()
+                )
+                """
+            ),
+            {
+                "id": card_id,
+                "cuid": body.card_uid.strip(),
+                "uid": uid,
+                "mid": managed_by_id,
+                "ctype": body.card_type,
+                "dep": deposit,
+            },
+        )
+        # Ghi sổ cọc thẻ (thu tiền mặt tại quầy)
+        self.db.execute(
+            text(
+                """
+                INSERT INTO wallet_transactions (id, wallet_id, type, amount, shift_id, idempotency_key)
+                VALUES (:id, :wid, 'CARD_DEPOSIT', :amt, :sid, :k)
+                """
+            ),
+            {
+                "id": uuid.uuid4(),
+                "wid": wallet["id"],
+                "amt": deposit,
+                "sid": shift["id"],
+                "k": f"counter:issue-dep:{idem}",
+            },
+        )
+        cash_in = deposit
+        if body.initial_topup > 0:
+            self.db.execute(
+                text(
+                    """
+                    INSERT INTO wallet_transactions (id, wallet_id, type, amount, shift_id, idempotency_key)
+                    VALUES (:id, :wid, 'CASH_TOPUP', :amt, :sid, :k)
+                    """
+                ),
+                {
+                    "id": uuid.uuid4(),
+                    "wid": wallet["id"],
+                    "amt": int(body.initial_topup),
+                    "sid": shift["id"],
+                    "k": f"counter:issue-topup:{idem}",
+                },
+            )
+            cash_in += int(body.initial_topup)
+
+        new_shift_cash = int(shift["cash_collected"] or 0) + cash_in
+        self.db.execute(
+            text("UPDATE shifts SET cash_collected = :c WHERE id = :id"),
+            {"id": shift["id"], "c": new_shift_cash},
+        )
+        write_audit_log(
+            self.db,
+            actor_id=scope.user_id,
+            action="COUNTER_CARD_ISSUE",
+            entity="physical_cards",
+            entity_id=card_id,
+            after={"card_uid": body.card_uid.strip(), "deposit_amount": deposit, "initial_topup": body.initial_topup},
+        )
+        return {
+            "idempotent": False,
+            "card_id": str(card_id),
+            "card_uid": body.card_uid.strip(),
+            "user_id": str(uid),
+            "deposit_amount": deposit,
+            "initial_topup": int(body.initial_topup),
+            "balance": self._wallet_balance(wallet["id"]),
+            "shift_id": str(shift["id"]),
+            "shift_cash": new_shift_cash,
+            "guide_slip": body.print_guide,
+        }
+
+    def report_lost(self, scope: DataScope, card_id: uuid.UUID, body: CounterReportLostRequest) -> dict[str, Any]:
+        self._require_open_counter_shift(scope)
+        card = (
+            self.db.execute(
+                text(
+                    """
+                    SELECT c.id, c.owner_user_id, c.managed_by_user_id, c.status, u.phone
+                    FROM physical_cards c JOIN users u ON u.id = c.owner_user_id
+                    WHERE c.id = :id FOR UPDATE OF c
+                    """
+                ),
+                {"id": card_id},
+            )
+            .mappings()
+            .first()
+        )
+        if not card:
+            raise not_found("Thẻ NFC")
+        self._forbid_self(scope, card["owner_user_id"], card["managed_by_user_id"])
+        self._verify_otp_challenge(body.otp_challenge_id, phone=card["phone"])
+        if card["status"] != "ACTIVE":
+            raise ProblemException(status=409, code="CARD_NOT_ACTIVE", title="Thẻ không hoạt động", detail="Chỉ báo mất được thẻ đang ACTIVE.")
+        now_utc = datetime.now(timezone.utc)
+        self.db.execute(
+            text("UPDATE physical_cards SET status = 'LOCKED', locked_at = :now WHERE id = :id"),
+            {"id": card_id, "now": now_utc},
+        )
+        self.db.execute(
+            text(
+                """
+                INSERT INTO blacklist (id, target_type, target_id, reason, version)
+                VALUES (:id, 'CARD', :tid, 'LOST', :ver)
+                """
+            ),
+            {"id": uuid.uuid4(), "tid": card_id, "ver": self._next_blacklist_version()},
+        )
+        write_audit_log(
+            self.db,
+            actor_id=scope.user_id,
+            action="COUNTER_CARD_REPORT_LOST",
+            entity="physical_cards",
+            entity_id=card_id,
+            after={"status": "LOCKED", "locked_at": now_utc.isoformat()},
+            reason=(body.reason or "").strip() or "Khách báo mất tại quầy",
+        )
+        return {"card_id": str(card_id), "status": "LOCKED", "locked_at": now_utc.isoformat()}
+
+    def reissue_card(
+        self, scope: DataScope, old_card_id: uuid.UUID, body: CounterReissueCardRequest, idempotency_key: str | None
+    ) -> dict[str, Any]:
+        idem = self._require_idempotency_key(idempotency_key)
+        shift = self._require_open_counter_shift(scope, for_update=True)
+        existing_tx = (
+            self.db.execute(
+                text("SELECT amount FROM wallet_transactions WHERE idempotency_key = :k"),
+                {"k": f"counter:reissue:{idem}"},
+            ).scalar_one_or_none()
+        )
+        if existing_tx is not None:
+            return {"idempotent": True, "old_card_id": str(old_card_id), "new_card_uid": body.new_card_uid.strip(), "deposit_amount": int(existing_tx)}
+
+        old = (
+            self.db.execute(
+                text("SELECT id, owner_user_id, managed_by_user_id, card_type, status FROM physical_cards WHERE id = :id FOR UPDATE"),
+                {"id": old_card_id},
+            )
+            .mappings()
+            .first()
+        )
+        if not old:
+            raise not_found("Thẻ cũ")
+        self._forbid_self(scope, old["owner_user_id"], old["managed_by_user_id"])
+        dup = self.db.execute(text("SELECT id FROM physical_cards WHERE uid = :u"), {"u": body.new_card_uid.strip()}).scalar_one_or_none()
+        if dup:
+            raise ProblemException(status=409, code="CARD_UID_EXISTS", title="Thẻ mới đã tồn tại", detail="Mã thẻ mới đã gắn tài khoản khác.")
+
+        deposit = body.deposit_amount if body.deposit_amount is not None else self._get_policy_int("CARD_DEPOSIT", 20_000)
+        wallet = self._ensure_wallet(old["owner_user_id"], for_update=True)
+        new_id = uuid.uuid4()
+        self.db.execute(
+            text(
+                """
+                INSERT INTO physical_cards (id, uid, owner_user_id, managed_by_user_id, card_type, deposit_amount, status, issued_at)
+                VALUES (:id, :cuid, :uid, :mid, :ctype, :dep, 'ACTIVE', now())
+                """
+            ),
+            {
+                "id": new_id,
+                "cuid": body.new_card_uid.strip(),
+                "uid": old["owner_user_id"],
+                "mid": old["managed_by_user_id"],
+                "ctype": old["card_type"],
+                "dep": deposit,
+            },
+        )
+        self.db.execute(
+            text(
+                """
+                INSERT INTO wallet_transactions (id, wallet_id, type, amount, shift_id, idempotency_key)
+                VALUES (:id, :wid, 'CARD_DEPOSIT', :amt, :sid, :k)
+                """
+            ),
+            {"id": uuid.uuid4(), "wid": wallet["id"], "amt": deposit, "sid": shift["id"], "k": f"counter:reissue:{idem}"},
+        )
+        new_shift_cash = int(shift["cash_collected"] or 0) + deposit
+        self.db.execute(text("UPDATE shifts SET cash_collected = :c WHERE id = :id"), {"id": shift["id"], "c": new_shift_cash})
+        return {
+            "idempotent": False,
+            "old_card_id": str(old_card_id),
+            "new_card_id": str(new_id),
+            "new_card_uid": body.new_card_uid.strip(),
+            "deposit_amount": deposit,
+            "balance": self._wallet_balance(wallet["id"]),
+            "shift_cash": new_shift_cash,
+            "guide_slip": body.print_guide,
+        }
+
+    def replace_faulty_card(
+        self, scope: DataScope, old_card_id: uuid.UUID, body: CounterReplaceCardRequest, idempotency_key: str | None
+    ) -> dict[str, Any]:
+        """Đổi thẻ lỗi không do khách: KHÔNG ghi bút toán tiền, chuyển cọc, blacklist REPLACED, ghi audit log."""
+        self._require_idempotency_key(idempotency_key)
+        self._require_open_counter_shift(scope)
+        reason = body.reason.strip()
+        if not reason:
+            raise ProblemException(status=400, code="REASON_REQUIRED", title="Thiếu ghi chú", detail="Bắt buộc ghi rõ lý do lỗi thẻ.")
+        old = (
+            self.db.execute(
+                text(
+                    """
+                    SELECT c.id, c.owner_user_id, c.managed_by_user_id, c.card_type,
+                           c.deposit_amount, c.status, u.phone
+                    FROM physical_cards c JOIN users u ON u.id = c.owner_user_id
+                    WHERE c.id = :id FOR UPDATE OF c
+                    """
+                ),
+                {"id": old_card_id},
+            )
+            .mappings()
+            .first()
+        )
+        if not old:
+            raise not_found("Thẻ cũ")
+        self._forbid_self(scope, old["owner_user_id"], old["managed_by_user_id"])
+        self._verify_otp_challenge(body.otp_challenge_id, phone=old["phone"])
+        if old["status"] != "ACTIVE":
+            raise ProblemException(status=409, code="CARD_NOT_ACTIVE", title="Thẻ không hoạt động", detail="Thẻ cũ không ở trạng thái ACTIVE.")
+        dup = self.db.execute(text("SELECT id FROM physical_cards WHERE uid = :u"), {"u": body.new_card_uid.strip()}).scalar_one_or_none()
+        if dup:
+            raise ProblemException(status=409, code="CARD_UID_EXISTS", title="Thẻ mới đã tồn tại", detail="Mã thẻ mới đã gắn tài khoản khác.")
+
+        new_id = uuid.uuid4()
+        self.db.execute(text("UPDATE physical_cards SET status = 'RETURNED' WHERE id = :id"), {"id": old_card_id})
+        self.db.execute(
+            text(
+                """
+                INSERT INTO blacklist (id, target_type, target_id, reason, version)
+                VALUES (:id, 'CARD', :tid, 'REPLACED', :ver)
+                """
+            ),
+            {"id": uuid.uuid4(), "tid": old_card_id, "ver": self._next_blacklist_version()},
+        )
+        self.db.execute(
+            text(
+                """
+                INSERT INTO physical_cards (id, uid, owner_user_id, managed_by_user_id, card_type, deposit_amount, status, issued_at)
+                VALUES (:id, :cuid, :uid, :mid, :ctype, :dep, 'ACTIVE', now())
+                """
+            ),
+            {
+                "id": new_id,
+                "cuid": body.new_card_uid.strip(),
+                "uid": old["owner_user_id"],
+                "mid": old["managed_by_user_id"],
+                "ctype": old["card_type"],
+                "dep": int(old["deposit_amount"]),
+            },
+        )
+        write_audit_log(
+            self.db,
+            actor_id=scope.user_id,
+            action="COUNTER_CARD_REPLACE_FAULTY",
+            entity="physical_cards",
+            entity_id=new_id,
+            before={"old_card_id": str(old_card_id), "status": "ACTIVE"},
+            after={"old_card_status": "RETURNED", "new_card_id": str(new_id), "new_card_uid": body.new_card_uid.strip(), "deposit_carried": int(old["deposit_amount"])},
+            reason=reason,
+        )
+        return {
+            "old_card_id": str(old_card_id),
+            "new_card_id": str(new_id),
+            "new_card_uid": body.new_card_uid.strip(),
+            "deposit_amount": int(old["deposit_amount"]),
+            "ledger_entries": 0,
+            "guide_slip": body.print_guide,
+        }
+
+    def return_card(
+        self, scope: DataScope, card_id: uuid.UUID, body: CounterReturnCardRequest, idempotency_key: str | None
+    ) -> dict[str, Any]:
+        """Trả thẻ: khóa dòng ca FOR UPDATE, không bao giờ để cash_collected âm."""
+        idem = self._require_idempotency_key(idempotency_key)
+        shift = self._require_open_counter_shift(scope, for_update=True)
+        existing_dep = self.db.execute(
+            text("SELECT amount FROM wallet_transactions WHERE idempotency_key = :k"),
+            {"k": f"counter:ret-dep:{idem}"},
+        ).scalar_one_or_none()
+        existing_bal = self.db.execute(
+            text("SELECT amount FROM wallet_transactions WHERE idempotency_key = :k"),
+            {"k": f"counter:ret-bal:{idem}"},
+        ).scalar_one_or_none()
+        if existing_dep is not None or existing_bal is not None:
+            paid = abs(int(existing_dep or 0)) + abs(int(existing_bal or 0))
+            return {"idempotent": True, "card_id": str(card_id), "total_paid_out": paid, "shift_id": str(shift["id"])}
+
+        if not body.customer_consent:
+            raise ProblemException(
+                status=400,
+                code="CONSENT_REQUIRED",
+                title="Cần khách đồng ý",
+                detail="Khách hàng phải đồng ý phương án hoàn tiền trước khi trả thẻ.",
+            )
+
+        card = (
+            self.db.execute(
+                text(
+                    """
+                    SELECT id, owner_user_id, managed_by_user_id, deposit_amount, status
+                    FROM physical_cards WHERE id = :id FOR UPDATE
+                    """
+                ),
+                {"id": card_id},
+            )
+            .mappings()
+            .first()
+        )
+        if not card:
+            raise not_found("Thẻ NFC")
+        self._forbid_self(scope, card["owner_user_id"], card["managed_by_user_id"])
+        if card["managed_by_user_id"] is not None:
+            raise ProblemException(
+                status=403,
+                code="MANAGED_CARD_RETURN_FORBIDDEN",
+                title="Không trả được thẻ quản lý hộ",
+                detail="Người quản lý hộ không được trả thẻ lấy tiền; chỉ chủ thẻ trực tiếp trả.",
+            )
+        if card["status"] != "ACTIVE":
+            raise ProblemException(status=409, code="CARD_NOT_ACTIVE", title="Thẻ không hoạt động", detail="Chỉ trả được thẻ đang ACTIVE.")
+
+        wallet = self._ensure_wallet(card["owner_user_id"], for_update=True)
+        balance = self._wallet_balance(wallet["id"])
+        debt = int(wallet["debt_balance"])
+        deposit = 0 if body.card_damaged else int(card["deposit_amount"])
+        shift_cash = int(shift["cash_collected"] or 0)
+        limit = self._get_policy_int("CARD_CASH_REFUND_LIMIT", 200_000)
+
+        # Nếu quỹ không đủ trả cả tiền cọc → chưa nhận thẻ
+        if deposit > 0 and shift_cash < deposit:
+            raise ProblemException(
+                status=409,
+                code="INSUFFICIENT_SHIFT_CASH",
+                title="Quỹ ca không đủ tiền cọc",
+                detail="Quỹ ca hiện tại không đủ hoàn tiền cọc thẻ; chưa nhận lại thẻ.",
+            )
+
+        refundable_total = max(0, deposit + balance - debt)
+        payout = min(refundable_total, limit, shift_cash)
+        deposit_paid = min(deposit, payout)
+        balance_paid = max(0, payout - deposit_paid)
+        kept_in_wallet = max(0, balance - debt - balance_paid)
+
+        if deposit_paid > 0:
+            self.db.execute(
+                text(
+                    """
+                    INSERT INTO wallet_transactions (id, wallet_id, type, amount, shift_id, idempotency_key)
+                    VALUES (:id, :wid, 'DEPOSIT_REFUND', :amt, :sid, :k)
+                    """
+                ),
+                {
+                    "id": uuid.uuid4(),
+                    "wid": wallet["id"],
+                    "amt": -deposit_paid,
+                    "sid": shift["id"],
+                    "k": f"counter:ret-dep:{idem}",
+                },
+            )
+        if balance_paid > 0:
+            self.db.execute(
+                text(
+                    """
+                    INSERT INTO wallet_transactions (id, wallet_id, type, amount, shift_id, idempotency_key)
+                    VALUES (:id, :wid, 'CARD_RETURN_REFUND', :amt, :sid, :k)
+                    """
+                ),
+                {
+                    "id": uuid.uuid4(),
+                    "wid": wallet["id"],
+                    "amt": -balance_paid,
+                    "sid": shift["id"],
+                    "k": f"counter:ret-bal:{idem}",
+                },
+            )
+        new_shift_cash = shift_cash - payout
+        assert new_shift_cash >= 0
+        self.db.execute(text("UPDATE shifts SET cash_collected = :c WHERE id = :id"), {"id": shift["id"], "c": new_shift_cash})
+        self.db.execute(text("UPDATE physical_cards SET status = 'RETURNED' WHERE id = :id"), {"id": card_id})
+        self.db.execute(
+            text(
+                """
+                INSERT INTO blacklist (id, target_type, target_id, reason, version)
+                VALUES (:id, 'CARD', :tid, 'RETURNED', :ver)
+                """
+            ),
+            {"id": uuid.uuid4(), "tid": card_id, "ver": self._next_blacklist_version()},
+        )
+        write_audit_log(
+            self.db,
+            actor_id=scope.user_id,
+            action="COUNTER_CARD_RETURN",
+            entity="physical_cards",
+            entity_id=card_id,
+            after={
+                "deposit_paid": deposit_paid,
+                "balance_paid": balance_paid,
+                "total_paid_out": payout,
+                "kept_in_wallet": kept_in_wallet,
+                "refund_limit": limit,
+            },
+            reason=(body.reason or "").strip() or None,
+        )
+        return {
+            "idempotent": False,
+            "card_id": str(card_id),
+            "status": "RETURNED",
+            "deposit_refunded": deposit_paid,
+            "balance_refunded": balance_paid,
+            "total_paid_out": payout,
+            "kept_in_wallet": kept_in_wallet,
+            "refund_limit": limit,
+            "shift_cash": new_shift_cash,
+        }
+
+    # ---------- Concessions, Elderly CCCD, Complaints ----------
+    def submit_concession(self, scope: DataScope, body: CounterConcessionRequest) -> dict[str, Any]:
+        self._require_open_counter_shift(scope)
+        self._forbid_self(scope, body.user_id)
+        exists = self.db.execute(text("SELECT id FROM users WHERE id = :uid"), {"uid": body.user_id}).scalar_one_or_none()
+        if not exists:
+            raise not_found("Khách hàng")
+        app_id = uuid.uuid4()
+        self.db.execute(
+            text(
+                """
+                INSERT INTO card_applications (
+                    id, user_id, kind, status, doc_info, submitted_by, note
+                ) VALUES (:id, :uid, :kind, 'PENDING', :info::jsonb, :by, :note)
+                """
+            ),
+            {
+                "id": app_id,
+                "uid": body.user_id,
+                "kind": body.kind,
+                "info": f'{{"school_name": "{body.school_name or ""}", "student_id": "{body.student_id or ""}"}}',
+                "by": scope.user_id,
+                "note": body.note,
+            },
+        )
+        return {"id": str(app_id), "status": "PENDING", "kind": body.kind}
+
+    def verify_elderly_cccd(self, scope: DataScope, body: CounterElderlyVerifyRequest) -> dict[str, Any]:
+        self._require_open_counter_shift(scope)
+        self._forbid_self(scope, body.user_id)
+        dob = _parse_cccd_dob(body.cccd_qr_raw)
+        if not dob:
+            raise ProblemException(status=422, code="VALIDATION_ERROR", title="QR CCCD không hợp lệ", detail="Không đọc được ngày sinh từ mã QR CCCD.")
+        today = self._today_vn()
+        age = today.year - dob.year - ((today.month, today.day) < (dob.month, dob.day))
+        min_age = self._get_policy_int("ELDERLY_AGE", 60)
+        if age < min_age:
+            raise ProblemException(status=422, code="AGE_NOT_ELIGIBLE", title="Chưa đủ tuổi ưu đãi", detail=f"Cần từ {min_age} tuổi trở lên.")
+        cccd_hash = hashlib.sha256(body.cccd_qr_raw.split("|")[0].encode("utf-8")).hexdigest()
+        self.db.execute(
+            text(
+                """
+                UPDATE users
+                SET concession = 'ELDERLY', cccd_hash = :h
+                WHERE id = :uid
+                """
+            ),
+            {"uid": body.user_id, "h": cccd_hash},
+        )
+        write_audit_log(
+            self.db,
+            actor_id=scope.user_id,
+            action="COUNTER_ELDERLY_VERIFY",
+            entity="users",
+            entity_id=body.user_id,
+            after={"concession_type": "ELDERLY", "age": age},
+        )
+        return {"user_id": str(body.user_id), "concession_type": "ELDERLY", "age": age}
+
+    def create_complaint(self, scope: DataScope, body: CounterComplaintRequest) -> dict[str, Any]:
+        self._require_open_counter_shift(scope)
+        self._forbid_self(scope, body.user_id)
+        exists = self.db.execute(text("SELECT id FROM users WHERE id = :uid"), {"uid": body.user_id}).scalar_one_or_none()
+        if not exists:
+            raise not_found("Khách hàng")
+        cid = uuid.uuid4()
+        self.db.execute(
+            text(
+                """
+                INSERT INTO complaints (id, user_id, description, requested_refund, status)
+                VALUES (:id, :uid, :desc, :req, 'OPEN')
+                """
+            ),
+            {"id": cid, "uid": body.user_id, "desc": body.description.strip(), "req": body.requested_refund or 0},
+        )
+        for sid in body.scan_log_ids:
+            self.db.execute(
+                text(
+                    """
+                    INSERT INTO complaint_scans (complaint_id, scan_log_id)
+                    VALUES (:cid, :sid)
+                    ON CONFLICT DO NOTHING
+                    """
+                ),
+                {"cid": cid, "sid": sid},
+            )
+        write_audit_log(
+            self.db,
+            actor_id=scope.user_id,
+            action="COUNTER_COMPLAINT_CREATE",
+            entity="complaints",
+            entity_id=cid,
+            after={"user_id": str(body.user_id), "scan_count": len(body.scan_log_ids)},
+        )
+        return {"id": str(cid), "status": "OPEN", "scan_count": len(body.scan_log_ids)}
+
+    # ---------- Admin report: counter collections ----------
+    def counter_collections_report(
+        self, scope: DataScope, from_date: date, to_date: date, company_id: uuid.UUID | None = None
+    ) -> dict[str, Any]:
+        effective_cid = company_id if scope.global_access else scope.company_id
+        params: dict[str, Any] = {"fd": from_date, "td": to_date}
+        where = "s.role = 'CASHIER' AND (s.opened_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date BETWEEN :fd AND :td"
+        if effective_cid is not None:
+            where += " AND s.company_id = :cid"
+            params["cid"] = effective_cid
+        rows = (
+            self.db.execute(
+                text(
+                    f"""
+                    SELECT s.company_id, c.name AS company_name,
+                           COALESCE(SUM(CASE WHEN wt.type = 'CASH_TOPUP' THEN wt.amount ELSE 0 END), 0) AS cash_topup,
+                           COALESCE(SUM(CASE WHEN wt.type = 'CARD_DEPOSIT' THEN wt.amount ELSE 0 END), 0) AS card_deposit,
+                           COALESCE(SUM(CASE WHEN wt.type IN ('DEPOSIT_REFUND', 'CARD_RETURN_REFUND') THEN -wt.amount ELSE 0 END), 0) AS card_refund
+                    FROM shifts s
+                    JOIN transport_companies c ON c.id = s.company_id
+                    LEFT JOIN wallet_transactions wt ON wt.shift_id = s.id
+                    WHERE {where}
+                    GROUP BY s.company_id, c.name
+                    ORDER BY c.name ASC
+                    """
+                ),
+                params,
+            )
+            .mappings()
+            .all()
+        )
+        items = [
+            {
+                "company_id": str(r["company_id"]),
+                "company_name": r["company_name"],
+                "cash_topup": int(r["cash_topup"]),
+                "card_deposit": int(r["card_deposit"]),
+                "card_refund": int(r["card_refund"]),
+                "net_collected": int(r["cash_topup"]) + int(r["card_deposit"]) - int(r["card_refund"]),
+            }
+            for r in rows
+        ]
+        return {"from_date": from_date.isoformat(), "to_date": to_date.isoformat(), "items": items}

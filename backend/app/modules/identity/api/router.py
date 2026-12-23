@@ -275,7 +275,7 @@ def _move_refresh_to_cookie(response: Response, client: str, res: dict[str, Any]
 @router.post("/{client}/auth/login")
 @public_endpoint
 def staff_login(
-    client: Literal["counter", "staff", "admin"],
+    client: Literal["staff", "admin"],
     body: StaffLoginBody,
     response: Response,
     db: Session = Depends(get_db),
