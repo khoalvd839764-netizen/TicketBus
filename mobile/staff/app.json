@@ -1,0 +1,21 @@
+{
+  "expo": {
+    "name": "TicketBus Nhân viên",
+    "slug": "ticketbus-staff",
+    "version": "0.1.0",
+    "scheme": "ticketbus-staff",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "android": {
+      "package": "vn.ticketbus.staff",
+      "adaptiveIcon": {
+        "backgroundColor": "#06281C"
+      }
+    },
+    "plugins": [
+      "../plugins/with-lan-http.js",
+      "expo-router",
+      "expo-font"
+    ]
+  }
+}

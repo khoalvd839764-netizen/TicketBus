@@ -6,3 +6,4 @@ export * from "./m2";
 export * from "./be08";
 export * from "./dot8";
 export * from "./dot9";
+export * from "./dot10";

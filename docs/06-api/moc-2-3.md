@@ -282,9 +282,9 @@ Token `client = staff` chỉ dùng được dưới `/api/v1/staff/*`; gọi b�
 | Phương thức | Đường dẫn | Vai trò | Màn dùng | Mã lỗi |
 | --- | --- | --- | --- | --- |
 | POST | `/api/v1/staff/auth/login` | `CREW`, `CASHIER` | R1–R3 | `INVALID_CREDENTIALS`, `CLIENT_ROLE_MISMATCH` |
-| GET | `/api/v1/staff/shifts?week_start=` | `CREW`, `CASHIER` | R4–R8 | — |
-| GET | `/api/v1/staff/trips?month=YYYY-MM` | `CREW`, `CASHIER` | S1–S3 | `VALIDATION_ERROR` |
-| GET | `/api/v1/staff/payroll?month=YYYY-MM` | `CREW`, `CASHIER` | S4–S6 | `VALIDATION_ERROR` |
+| GET | `/api/v1/staff/shifts` | `CREW`, `CASHIER` | R4–R8 | — |
+| GET | `/api/v1/staff/trips` | `CREW`, `CASHIER` | S1–S3 | `VALIDATION_ERROR` |
+| GET | `/api/v1/staff/payroll` | `CREW`, `CASHIER` | S4–S6 | `VALIDATION_ERROR` |
 | GET | `/api/v1/staff/absences` | `CREW`, `CASHIER` | T1–T5 | — |
 | POST | `/api/v1/staff/absences` | `CREW`, `CASHIER` | T6–T9 | `ABSENCE_OVERLAP`, `NOTICE_TOO_SHORT`, `SHIFT_ALREADY_OPEN`, `VALIDATION_ERROR` |
 | POST | `/api/v1/staff/absences/{id}/withdraw` | `CREW`, `CASHIER` | T10–T12 | `NOT_FOUND`, `CANNOT_WITHDRAW_APPROVED`, `INVALID_STATUS` |
