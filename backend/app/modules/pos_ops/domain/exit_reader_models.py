@@ -1,10 +1,10 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime
-from typing import Literal
+from datetime import datetime, timezone
+from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 
 class AssignVehicleRequest(BaseModel):
@@ -20,19 +20,36 @@ class ExitReaderAuthRequest(BaseModel):
 class ExitReaderTapRequest(BaseModel):
     event_id: uuid.UUID
     method: Literal["QR", "NFC"] = "NFC"
-    card_uid: str | None = None
-    qr_token: str | None = None
+    card_uid: str | None = Field(default=None, max_length=128)
+    qr_token: str | None = Field(default=None, max_length=4096)
     stop_seq: int = Field(..., ge=1, le=500)
     scanned_at: datetime | None = None
     lat: float | None = Field(default=None, ge=-90, le=90)
     lng: float | None = Field(default=None, ge=-180, le=180)
-    device_seq: int | None = Field(default=None, ge=1)
-    prev_hmac_hex: str | None = None
-    hmac_hex: str | None = None
+    device_seq: int | None = Field(default=None, ge=1, le=2**62)
+    prev_hmac_hex: str | None = Field(default=None, max_length=128)
+    hmac_hex: str | None = Field(default=None, max_length=128)
+
+    @field_validator("card_uid", "qr_token", "prev_hmac_hex", "hmac_hex")
+    @classmethod
+    def _no_nul(cls, v: str | None) -> str | None:
+        if v is not None and "\x00" in v:
+            raise ValueError("Chứa ký tự không hợp lệ.")
+        return v
+
+    @field_validator("scanned_at")
+    @classmethod
+    def _sane_time(cls, v: datetime | None) -> datetime | None:
+        if v is None:
+            return v
+        if not 2000 <= v.year <= 2100:
+            raise ValueError("Giờ ngoài khoảng hợp lệ.")
+        return v if v.tzinfo else v.replace(tzinfo=timezone.utc)
 
 
 class ExitReaderSyncRequest(BaseModel):
-    events: list[ExitReaderTapRequest] = Field(..., min_length=1, max_length=200)
+    # Từng phần tử được kiểm riêng: một sự kiện hỏng không làm kẹt cả gói
+    events: list[dict[str, Any]] = Field(..., min_length=1, max_length=200)
 
 
 class ExitReaderPositionRequest(BaseModel):

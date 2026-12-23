@@ -1,20 +1,22 @@
 from __future__ import annotations
 
 import base64
+import hmac
 import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Any
 from zoneinfo import ZoneInfo
 
+from pydantic import ValidationError
 from sqlalchemy import text
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import DataError, IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.audit import write_audit_log
 from app.core.config import get_settings
 from app.core.errors import ProblemException
 from app.core.rbac import not_found
-from app.core.crypto import get_cert_public_key_b64, verify_dynamic_qr
+from app.core.crypto import decrypt_secret_key, get_cert_public_key_b64, verify_dynamic_qr
 from app.core.security import DataScope, ExitReaderScope, create_exit_reader_token
 from app.modules.fare_wallet.application.service import FareWalletService
 from app.modules.fare_wallet.infrastructure.repository import FareWalletRepository
@@ -26,6 +28,8 @@ from app.modules.pos_ops.domain.exit_reader_models import (
     ExitReaderSyncRequest,
     ExitReaderTapRequest,
 )
+from app.modules.pos_ops.domain.hmac_chain import compute_exit_event_hmac_hex, exit_event_payload
+from app.modules.pos_ops.infrastructure.repository import PosOpsRepository
 
 
 class ExitReaderService:
@@ -117,8 +121,9 @@ class ExitReaderService:
             self.db.execute(
                 text(
                     """
-                    SELECT id, company_id, kind, status, vehicle_plate, name
+                    SELECT *
                     FROM devices WHERE public_key = :pk AND kind = 'EXIT_READER'
+                    ORDER BY status = 'REVOKED', enrolled_at DESC
                     LIMIT 1
                     """
                 ),
@@ -136,6 +141,7 @@ class ExitReaderService:
             )
         token, ttl = create_exit_reader_token(device_id=dev["id"], company_id=dev["company_id"])
         self.db.execute(text("UPDATE devices SET last_used_at = now() WHERE id = :id"), {"id": dev["id"]})
+        certificate, hmac_key = DeviceService(self.db).device_credentials(dict(dev))
         return {
             "access_token": token,
             "token_type": "bearer",
@@ -145,7 +151,15 @@ class ExitReaderService:
                 "name": dev["name"],
                 "kind": dev["kind"],
                 "vehicle_plate": dev["vehicle_plate"],
+                "certificate": certificate,
             },
+            # Giống POS: chỉ trả cho máy vừa ký nonce bằng khóa riêng
+            "hmac_key": hmac_key,
+            "event_chain": (
+                {"last_seq": int(dev["last_seq"]), "last_hmac_hex": bytes(dev["last_hmac"]).hex()}
+                if dev["last_seq"] is not None and dev["last_hmac"]
+                else None
+            ),
         }
 
     # ---------- Daily vehicle schedule ----------
@@ -228,7 +242,8 @@ class ExitReaderService:
     def _find_matching_boarding(
         self, user_id: uuid.UUID, vehicle_plate: str | None, tap_time: datetime
     ) -> dict[str, Any] | None:
-        window_start = tap_time - timedelta(hours=4)
+        policies = self.fare_svc.repo.get_policies_at(self.fare_svc.business_date_of(tap_time))
+        match_hours = self.fare_svc._policy_int(policies, "EXIT_MATCH_HOURS", 3)
         row = (
             self.db.execute(
                 text(
@@ -242,6 +257,9 @@ class ExitReaderService:
                     LEFT JOIN shifts sh ON sh.id = t.shift_id
                     WHERE s.user_id = :uid
                       AND s.tap = 'ON'
+                      AND s.pos_result = 'GREEN'
+                      AND s.method IN ('QR', 'NFC')
+                      AND s.companion_of_id IS NULL
                       AND s.scanned_at BETWEEN :ws AND :te
                       AND (
                           COALESCE(t.incident, FALSE) = TRUE
@@ -252,7 +270,7 @@ class ExitReaderService:
                     LIMIT 1
                     """
                 ),
-                {"uid": user_id, "ws": window_start, "te": tap_time, "plate": vehicle_plate},
+                {"uid": user_id, "ws": tap_time - timedelta(hours=match_hours), "te": tap_time, "plate": vehicle_plate},
             )
             .mappings()
             .first()
@@ -278,9 +296,8 @@ class ExitReaderService:
         if fare_mode != "STOP_COUNT":
             return False
         raw_methods = (boarding.get("exit_methods") or "").strip()
+        # POS ghi NULL khi lúc lên xe không cách nào được bật
         if not raw_methods:
-            return True
-        if raw_methods.upper() == "NONE":
             return False
         methods = {m.strip().upper() for m in raw_methods.split(",") if m.strip()}
         return "READER" in methods
@@ -290,34 +307,125 @@ class ExitReaderService:
         wallet = repo.ensure_wallet(user_id)
         return repo.compute_balance(wallet["id"])
 
-    def tap(self, scope: ExitReaderScope, body: ExitReaderTapRequest) -> dict[str, Any]:
-        # 1. Idempotency: replay returns DUPLICATE without recalculating/refunding twice
-        existing = (
+    # ---------- Ghép lượt xuống với lượt lên: MỘT đường cho tap, sync và ghép bù ----------
+    def _match_exit(
+        self, user_id: uuid.UUID, vehicle_plate: str | None, tap_time: datetime
+    ) -> tuple[str, dict[str, Any] | None]:
+        """Gọi sau khi đã khóa ví. Trả NO_BOARDING | READER_OFF | ALREADY | OK."""
+        boarding = self._find_matching_boarding(user_id, vehicle_plate, tap_time)
+        if not boarding:
+            return "NO_BOARDING", None
+        # A4: cách READER phải bật lúc lên xe và tuyến tính theo số trạm
+        if not self._is_reader_enabled_at_boarding(boarding):
+            return "READER_OFF", boarding
+        # A5: mỗi lượt lên chỉ một lượt xuống từ đầu đọc (kể cả quẹt lại sau 10 phút)
+        already = self.db.execute(
+            text(
+                """
+                SELECT 1 FROM scan_logs
+                WHERE matched_on_id = :bid AND tap = 'OFF' AND method IN ('QR', 'NFC')
+                LIMIT 1
+                """
+            ),
+            {"bid": boarding["id"]},
+        ).scalar_one_or_none()
+        return ("ALREADY" if already else "OK"), boarding
+
+    def _unlink_app_exit(self, boarding_id: uuid.UUID) -> None:
+        """Đầu đọc được ưu tiên hơn lượt xuống qua app (chỉ sửa matched_on_id)."""
+        self.db.execute(
+            text(
+                """
+                UPDATE scan_logs SET matched_on_id = NULL
+                WHERE matched_on_id = :bid AND tap = 'OFF' AND method = 'APP_GPS'
+                """
+            ),
+            {"bid": boarding_id},
+        )
+
+    def _existing_tap(self, event_id: uuid.UUID) -> dict[str, Any] | None:
+        row = (
             self.db.execute(
-                text(
-                    """
-                    SELECT id, stop_seq, matched_on_id, mode, pos_result
-                    FROM scan_logs WHERE id = :id
-                    """
-                ),
-                {"id": body.event_id},
+                text("SELECT id, device_id, stop_seq, matched_on_id, pos_result FROM scan_logs WHERE id = :id"),
+                {"id": event_id},
             )
             .mappings()
             .first()
         )
-        if existing:
-            return {
-                "event_id": str(body.event_id),
-                "result": "YELLOW" if existing["pos_result"] == "YELLOW" else "GREEN",
-                "message": "Đã quẹt xuống",
-                "mode": "DUPLICATE",
-                "matched_on_id": str(existing["matched_on_id"]) if existing["matched_on_id"] else None,
-                "stop_seq": existing["stop_seq"],
-                "refund_amount": 0,
-            }
+        return dict(row) if row else None
 
-        tap_time = body.scanned_at or datetime.now(timezone.utc)
-        user_id, card_id = self._resolve_user_from_tap(body, tap_time)
+    @staticmethod
+    def _replay_response(existing: dict[str, Any]) -> dict[str, Any]:
+        return {
+            "event_id": str(existing["id"]),
+            "result": "YELLOW" if existing["pos_result"] == "YELLOW" else "GREEN",
+            "message": "Đã quẹt xuống",
+            "mode": "DUPLICATE",
+            "matched_on_id": str(existing["matched_on_id"]) if existing["matched_on_id"] else None,
+            "stop_seq": existing["stop_seq"],
+            "refund_amount": 0,
+        }
+
+    def _insert_exit(
+        self,
+        scope: ExitReaderScope,
+        body: ExitReaderTapRequest,
+        *,
+        user_id: uuid.UUID,
+        card_id: uuid.UUID | None,
+        tap_time: datetime,
+        device_seq: int | None,
+        matched_on_id: uuid.UUID | None,
+    ) -> None:
+        self.db.execute(
+            text(
+                """
+                INSERT INTO scan_logs (
+                    id, device_id, device_seq, prev_hmac, trip_id, tap, vehicle_plate,
+                    stop_seq, matched_on_id, method, user_id, card_id, raw_card_uid,
+                    scanned_at, lat, lng, mode, pos_result
+                ) VALUES (
+                    :id, :did, :dseq, NULL, NULL, 'OFF', :plate,
+                    :stop, :bid, :method, :uid, :cid, :raw_uid,
+                    :sat, :lat, :lng, :mode, 'GREEN'
+                )
+                """
+            ),
+            {
+                "id": body.event_id,
+                "did": scope.device_id,
+                "dseq": device_seq,
+                "plate": scope.vehicle_plate,
+                "stop": body.stop_seq,
+                "bid": matched_on_id,
+                "method": body.method,
+                "uid": user_id,
+                "cid": card_id,
+                "raw_uid": body.card_uid,
+                "sat": tap_time,
+                "lat": body.lat,
+                "lng": body.lng,
+                "mode": "ONLINE" if matched_on_id else "PENDING",
+            },
+        )
+
+    def tap(self, scope: ExitReaderScope, body: ExitReaderTapRequest) -> dict[str, Any]:
+        """Quẹt online: luôn dùng giờ server, không tin scanned_at hay device_seq (chưa ký) của client."""
+        return self._process_tap(scope, body, tap_time=None, device_seq=None)
+
+    def _process_tap(
+        self,
+        scope: ExitReaderScope,
+        body: ExitReaderTapRequest,
+        *,
+        tap_time: datetime | None,
+        device_seq: int | None,
+    ) -> dict[str, Any]:
+        existing = self._existing_tap(body.event_id)
+        if existing:
+            return self._replay_response(existing)
+
+        user_id, card_id = self._resolve_user_from_tap(body, tap_time or datetime.now(timezone.utc))
         if not user_id:
             return {
                 "event_id": str(body.event_id),
@@ -329,12 +437,20 @@ class ExitReaderService:
                 "refund_amount": 0,
             }
 
-        # 2. Anti-passback: duplicate exit tap within 10 minutes on same vehicle -> YELLOW (never RED!)
+        # Khóa ví TRƯỚC khi đọc lượt lên, lượt đã ghép, chống quẹt lại: các lượt của một khách chạy lần lượt,
+        # kể cả với lượt lên POS đang ghi (POS cũng khóa ví trước khi ghi).
+        self.fare_svc.lock_wallet_for_fare(user_id)
+        existing = self._existing_tap(body.event_id)
+        if existing:
+            return self._replay_response(existing)
+        tap_time = tap_time or datetime.now(timezone.utc)
+
+        # Anti-passback: quẹt lại trong 10 phút trên cùng xe -> YELLOW (không bao giờ RED)
         recent_dup = self.db.execute(
             text(
                 """
                 SELECT 1 FROM scan_logs
-                WHERE user_id = :uid AND tap = 'OFF'
+                WHERE user_id = :uid AND tap = 'OFF' AND method IN ('QR', 'NFC')
                   AND vehicle_plate IS NOT DISTINCT FROM :plate
                   AND scanned_at BETWEEN :ws AND :te
                 LIMIT 1
@@ -347,49 +463,45 @@ class ExitReaderService:
                 "te": tap_time,
             },
         ).scalar_one_or_none()
+        yellow = {
+            "event_id": str(body.event_id),
+            "result": "YELLOW",
+            "message": "Đã quẹt xuống",
+            "mode": "DUPLICATE",
+            "stop_seq": body.stop_seq,
+            "refund_amount": 0,
+        }
         if recent_dup:
+            return yellow
+
+        outcome, boarding = self._match_exit(user_id, scope.vehicle_plate, tap_time)
+        if outcome == "READER_OFF":
             return {
                 "event_id": str(body.event_id),
-                "result": "YELLOW",
-                "message": "Đã quẹt xuống",
-                "mode": "DUPLICATE",
+                "result": "GRAY",
+                "message": "Không cần quẹt xuống",
+                "mode": "ONLINE",
+                "matched_on_id": str(boarding["id"]),
                 "stop_seq": body.stop_seq,
                 "refund_amount": 0,
             }
+        if outcome == "ALREADY":
+            return {**yellow, "matched_on_id": str(boarding["id"])}
 
-        # 3. Try matching boarding scan (same vehicle_plate unless incident)
-        boarding = self._find_matching_boarding(user_id, scope.vehicle_plate, tap_time)
+        boarding_id = boarding["id"] if boarding else None
+        if boarding_id:
+            self._unlink_app_exit(boarding_id)
+        # Không có lượt lên: lưu PENDING để ghép khi lượt lên đồng bộ về
+        self._insert_exit(
+            scope,
+            body,
+            user_id=user_id,
+            card_id=card_id,
+            tap_time=tap_time,
+            device_seq=device_seq,
+            matched_on_id=boarding_id,
+        )
         if not boarding:
-            # Lượt xuống về trước lượt lên: lưu PENDING để ghép khi lượt lên đồng bộ về
-            self.db.execute(
-                text(
-                    """
-                    INSERT INTO scan_logs (
-                        id, device_id, device_seq, prev_hmac, trip_id, tap, vehicle_plate,
-                        stop_seq, method, user_id, card_id, raw_card_uid, scanned_at,
-                        lat, lng, mode, pos_result
-                    ) VALUES (
-                        :id, :did, :dseq, NULL, NULL, 'OFF', :plate,
-                        :stop, :method, :uid, :cid, :raw_uid, :sat,
-                        :lat, :lng, 'PENDING', 'GREEN'
-                    )
-                    """
-                ),
-                {
-                    "id": body.event_id,
-                    "did": scope.device_id,
-                    "dseq": body.device_seq,
-                    "plate": scope.vehicle_plate,
-                    "stop": body.stop_seq,
-                    "method": body.method,
-                    "uid": user_id,
-                    "cid": card_id,
-                    "raw_uid": body.card_uid,
-                    "sat": tap_time,
-                    "lat": body.lat,
-                    "lng": body.lng,
-                },
-            )
             return {
                 "event_id": str(body.event_id),
                 "result": "GREEN",
@@ -400,94 +512,14 @@ class ExitReaderService:
                 "refund_amount": 0,
             }
 
-        # A4: kiểm cách READER đã bật lúc lên xe và tuyến tính theo số trạm
-        if not self._is_reader_enabled_at_boarding(boarding):
-            return {
-                "event_id": str(body.event_id),
-                "result": "GRAY",
-                "message": "Không cần quẹt xuống",
-                "mode": "ONLINE",
-                "matched_on_id": str(boarding["id"]),
-                "stop_seq": body.stop_seq,
-                "refund_amount": 0,
-            }
-
-        # A5: đã quẹt đầu đọc cửa ra cho cùng lượt lên (kể cả sau 10 phút) -> không hoàn thêm
-        already_reader = self.db.execute(
-            text(
-                """
-                SELECT 1 FROM scan_logs
-                WHERE matched_on_id = :bid AND tap = 'OFF' AND method IN ('QR', 'NFC')
-                LIMIT 1
-                """
-            ),
-            {"bid": boarding["id"]},
-        ).scalar_one_or_none()
-        if already_reader:
-            return {
-                "event_id": str(body.event_id),
-                "result": "YELLOW",
-                "message": "Đã quẹt xuống",
-                "mode": "DUPLICATE",
-                "matched_on_id": str(boarding["id"]),
-                "stop_seq": body.stop_seq,
-                "refund_amount": 0,
-            }
-
-        # 4. If APP_GPS already matched this boarding scan, reader takes priority!
-        # Clear matched_on_id on prior APP_GPS exit (append-only safe: only matched_on_id is updatable).
-        self.db.execute(
-            text(
-                """
-                UPDATE scan_logs
-                SET matched_on_id = NULL
-                WHERE matched_on_id = :bid AND tap = 'OFF' AND method = 'APP_GPS'
-                """
-            ),
-            {"bid": boarding["id"]},
-        )
-
-        # Insert EXIT_READER exit scan linked to boarding_id
-        self.db.execute(
-            text(
-                """
-                INSERT INTO scan_logs (
-                    id, device_id, device_seq, prev_hmac, trip_id, tap, vehicle_plate,
-                    stop_seq, matched_on_id, method, user_id, card_id, raw_card_uid,
-                    scanned_at, lat, lng, mode, pos_result
-                ) VALUES (
-                    :id, :did, :dseq, NULL, NULL, 'OFF', :plate,
-                    :stop, :bid, :method, :uid, :cid, :raw_uid,
-                    :sat, :lat, :lng, 'ONLINE', 'GREEN'
-                )
-                """
-            ),
-            {
-                "id": body.event_id,
-                "did": scope.device_id,
-                "dseq": body.device_seq,
-                "plate": scope.vehicle_plate,
-                "stop": body.stop_seq,
-                "bid": boarding["id"],
-                "method": body.method,
-                "uid": user_id,
-                "cid": card_id,
-                "raw_uid": body.card_uid,
-                "sat": tap_time,
-                "lat": body.lat,
-                "lng": body.lng,
-            },
-        )
-
         bal_before = self._wallet_balance(user_id)
-        # Reuse canonical FareWalletService.recalculate_week_scans_in_tx (NO second fare path!)
+        # Chỉ một đường tính tiền
         self.fare_svc.recalculate_week_scans_in_tx(
             user_id,
             boarding["scanned_at"],
             ledger_ids={boarding["id"]: body.event_id},
         )
-        bal_after = self._wallet_balance(user_id)
-        refund_delta = bal_after - bal_before
+        refund_delta = self._wallet_balance(user_id) - bal_before
         stops_traveled = max(1, int(body.stop_seq) - int(boarding["stop_seq"] or 1))
         if refund_delta >= 0:
             msg = f"Đã ghi nhận xuống · Đi {stops_traveled} trạm · Hoàn {refund_delta:,}đ"
@@ -504,78 +536,141 @@ class ExitReaderService:
             "refund_amount": refund_delta,
         }
 
-    # ---------- Batch offline sync (A3: kiểm device_seq & chuỗi băm khi thiết bị có hmac_key_enc) ----------
+    # ---------- Batch offline sync: kiểm HMAC mọi sự kiện mới, lỗi thì chỉ từ chối riêng sự kiện đó ----------
     def sync(self, scope: ExitReaderScope, body: ExitReaderSyncRequest) -> dict[str, Any]:
-        import hashlib
-        import hmac
-
-        from app.core.crypto import decrypt_secret_key
-
-        dev = (
-            self.db.execute(
-                text("SELECT id, hmac_key_enc, last_seq, last_hmac FROM devices WHERE id = :id FOR UPDATE"),
-                {"id": scope.device_id},
-            )
-            .mappings()
-            .first()
-        )
-        hmac_key = base64.b64decode(decrypt_secret_key(bytes(dev["hmac_key_enc"]))) if dev and dev["hmac_key_enc"] else None
-        last_seq = int(dev["last_seq"]) if dev and dev["last_seq"] is not None else 0
-        last_hmac_hex = bytes(dev["last_hmac"]).hex() if dev and dev["last_hmac"] else None
-
+        repo = PosOpsRepository(self.db)
         results: list[dict[str, Any]] = []
-        for ev in body.events:
-            if hmac_key is not None:
-                if ev.device_seq is None or not ev.hmac_hex:
-                    raise ProblemException(
-                        status=422,
-                        code="MISSING_HMAC_CHAIN",
-                        title="Thiếu chuỗi băm thiết bị",
-                        detail="Sự kiện offline bắt buộc có device_seq và hmac_hex.",
-                    )
-                if ev.device_seq <= last_seq:
-                    # Event cũ đã xử lý -> idempotency qua tap()
-                    results.append(self.tap(scope, ev))
-                    continue
-                if ev.device_seq != last_seq + 1 or (last_hmac_hex and (ev.prev_hmac_hex or "").lower() != last_hmac_hex):
-                    raise ProblemException(
-                        status=409,
-                        code="HMAC_CHAIN_BROKEN",
-                        title="Chuỗi băm không hợp lệ",
-                        detail=f"Kỳ vọng device_seq={last_seq + 1}, nhận được {ev.device_seq}.",
-                    )
-                payload = f"{ev.event_id}|{ev.device_seq}|{ev.method}|{ev.card_uid or ''}|{ev.qr_token or ''}|{ev.stop_seq}"
-                msg = ((ev.prev_hmac_hex or "") + payload).encode("utf-8")
-                expected_hex = hmac.new(hmac_key, msg, hashlib.sha256).hexdigest()
-                if not hmac.compare_digest(expected_hex, ev.hmac_hex.strip().lower()):
-                    raise ProblemException(
-                        status=409,
-                        code="HMAC_INVALID",
-                        title="Chữ ký HMAC không khớp",
-                        detail=f"Sự kiện {ev.event_id} có hmac_hex không hợp lệ.",
-                    )
-                res = self.tap(scope, ev)
-                last_seq = ev.device_seq
-                last_hmac_hex = expected_hex
+        for raw in body.events:
+            # Mỗi sự kiện một giao dịch như POS. NO KEY UPDATE: không chặn khóa ngoại của /tap chạy song song
+            device = (
                 self.db.execute(
-                    text("UPDATE devices SET last_seq = :seq, last_hmac = :lh WHERE id = :id"),
-                    {"id": scope.device_id, "seq": last_seq, "lh": bytes.fromhex(last_hmac_hex)},
+                    text(
+                        "SELECT id, hmac_key_enc, last_seq, last_hmac FROM devices "
+                        "WHERE id = :id FOR NO KEY UPDATE"
+                    ),
+                    {"id": scope.device_id},
                 )
-                results.append(res)
-            else:
-                results.append(self.tap(scope, ev))
+                .mappings()
+                .one()
+            )
+            results.append(self._sync_one(repo, scope, dict(device), raw))
+            self.db.commit()
         return {"processed": len(results), "results": results}
+
+    def _sync_one(
+        self, repo: PosOpsRepository, scope: ExitReaderScope, device: dict[str, Any], raw: dict[str, Any]
+    ) -> dict[str, Any]:
+        def flag(event_id: str | None, reason: str, **extra: Any) -> None:
+            repo.mark_device_suspicious(device["id"])
+            repo.insert_review_flag(
+                kind="CHAIN_GAP",
+                target_type="DEVICE",
+                target_id=device["id"],
+                evidence={"event_id": event_id, "reason": reason, **extra},
+            )
+
+        def rejected(event_id: str | None, code: str) -> dict[str, Any]:
+            return {
+                "event_id": event_id,
+                "status": "REJECTED",
+                "reject_code": code,
+                "result": "GRAY",
+                "message": "Sự kiện bị từ chối",
+                "mode": "REJECTED",
+                "refund_amount": 0,
+            }
+
+        try:
+            ev = ExitReaderTapRequest.model_validate(raw)
+        except ValidationError:
+            try:
+                bad_id = str(uuid.UUID(str(raw.get("event_id"))))
+            except ValueError:
+                bad_id = None
+            flag(bad_id, "EVENT_PAYLOAD_INVALID")
+            return rejected(bad_id, "EVENT_PAYLOAD_INVALID")
+        event_id = str(ev.event_id)
+
+        expected_hex: str | None = None
+        if device["hmac_key_enc"] and ev.device_seq is not None and ev.hmac_hex:
+            key = base64.b64decode(decrypt_secret_key(bytes(device["hmac_key_enc"])))
+            payload = exit_event_payload(
+                event_id=event_id,
+                device_seq=ev.device_seq,
+                method=ev.method,
+                card_uid=ev.card_uid,
+                qr_token=ev.qr_token,
+                stop_seq=ev.stop_seq,
+                scanned_at=ev.scanned_at,
+                lat=ev.lat,
+                lng=ev.lng,
+            )
+            expected_hex = compute_exit_event_hmac_hex(key, ev.prev_hmac_hex, payload)
+        valid = expected_hex is not None and hmac.compare_digest(
+            expected_hex.encode(), (ev.hmac_hex or "").strip().lower().encode()
+        )
+        last_seq = int(device["last_seq"]) if device["last_seq"] is not None else 0
+        last_hmac = bytes(device["last_hmac"]) if device["last_hmac"] else None
+
+        def advance() -> None:
+            if ev.device_seq > last_seq:
+                repo.update_device_chain(device["id"], last_seq=ev.device_seq, last_hmac=bytes.fromhex(expected_hex))
+
+        existing = self._existing_tap(ev.event_id)
+        if existing and existing["device_id"] == device["id"]:
+            if valid:
+                advance()
+            return {**self._replay_response(existing), "status": "DUPLICATE", "reject_code": None}
+        if not valid:
+            missing = device["hmac_key_enc"] and (ev.device_seq is None or not ev.hmac_hex)
+            code = "MISSING_HMAC_CHAIN" if missing else "HMAC_INVALID"
+            flag(event_id, code, seq=ev.device_seq)
+            return rejected(event_id, code)
+        if existing:  # event_id của máy khác: không trả kết quả của máy đó
+            advance()
+            return rejected(event_id, "EVENT_ID_CONFLICT")
+        taken = self.db.execute(
+            text("SELECT 1 FROM scan_logs WHERE device_id = :d AND device_seq = :s"),
+            {"d": device["id"], "s": ev.device_seq},
+        ).scalar_one_or_none()
+        if taken:
+            flag(event_id, "SEQ_CONFLICT", seq=ev.device_seq)
+            return rejected(event_id, "SEQ_CONFLICT")
+        # Thiếu số (seq > last_seq + 1) chỉ là "đang chờ"; liền số mà sai HMAC trước mới là đứt chuỗi
+        if last_hmac and ev.device_seq == last_seq + 1 and (ev.prev_hmac_hex or "").lower() != last_hmac.hex():
+            flag(event_id, "HMAC_CHAIN_MISMATCH", seq=ev.device_seq)
+
+        savepoint = self.db.begin_nested()
+        try:
+            res = self._process_tap(
+                scope, ev, tap_time=ev.scanned_at or datetime.now(timezone.utc), device_seq=ev.device_seq
+            )
+            savepoint.commit()
+        except (IntegrityError, DataError):
+            savepoint.rollback()
+            advance()
+            return rejected(event_id, "EVENT_CONFLICT")
+        except ProblemException as exc:
+            savepoint.rollback()
+            if exc.code != "FARE_NOT_CONFIGURED":
+                raise
+            advance()
+            return rejected(event_id, exc.code)
+        advance()
+        return {**res, "status": "ACCEPTED", "reject_code": None}
 
     # ---------- Reconcile exit taps that arrived BEFORE boarding scans ----------
     def reconcile_pending_exit_taps(self, user_id: uuid.UUID) -> int:
+        self.fare_svc.lock_wallet_for_fare(user_id)
         pending = (
             self.db.execute(
                 text(
                     """
-                    SELECT id, vehicle_plate, stop_seq, scanned_at
+                    SELECT id, vehicle_plate, scanned_at
                     FROM scan_logs
-                    WHERE user_id = :uid AND tap = 'OFF' AND matched_on_id IS NULL AND mode = 'PENDING'
-                    ORDER BY scanned_at ASC
+                    WHERE user_id = :uid AND tap = 'OFF' AND method IN ('QR', 'NFC')
+                      AND matched_on_id IS NULL AND mode = 'PENDING'
+                    ORDER BY scanned_at ASC, id ASC
                     """
                 ),
                 {"uid": user_id},
@@ -585,18 +680,10 @@ class ExitReaderService:
         )
         matched_count = 0
         for p in pending:
-            boarding = self._find_matching_boarding(user_id, p["vehicle_plate"], p["scanned_at"])
-            if not boarding:
+            outcome, boarding = self._match_exit(user_id, p["vehicle_plate"], p["scanned_at"])
+            if outcome != "OK":
                 continue
-            self.db.execute(
-                text(
-                    """
-                    UPDATE scan_logs SET matched_on_id = NULL
-                    WHERE matched_on_id = :bid AND tap = 'OFF' AND method = 'APP_GPS'
-                    """
-                ),
-                {"bid": boarding["id"]},
-            )
+            self._unlink_app_exit(boarding["id"])
             self.db.execute(
                 text("UPDATE scan_logs SET matched_on_id = :bid WHERE id = :id"),
                 {"id": p["id"], "bid": boarding["id"]},

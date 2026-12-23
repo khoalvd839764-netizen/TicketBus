@@ -137,6 +137,13 @@ export interface ExitReaderTapRequest {
   scanned_at?: string | null;
   lat?: number | null;
   lng?: number | null;
+  /**
+   * Chỉ /sync dùng device_seq, hmac và scanned_at; /tap bỏ qua và lấy giờ server.
+   * hmac_hex = hex(HMAC-SHA256(khóa máy, (prev_hmac_hex ?? "") + chuỗi)), chuỗi =
+   * `${event_id}|${device_seq}|${method}|${card_uid ?? ""}|${qr_token ?? ""}|${stop_seq}|${ms}|${latE6}|${lngE6}`.
+   * event_id viết thường; ms = Date.parse(scanned_at); latE6 = Math.floor(lat * 1e6 + 0.5) (lng như vậy);
+   * trường không gửi thì để rỗng. Nên luôn gửi scanned_at kèm múi giờ.
+   */
   device_seq?: number | null;
   prev_hmac_hex?: string | null;
   hmac_hex?: string | null;
@@ -146,11 +153,24 @@ export interface ExitReaderTapResponse {
   event_id: string;
   result: "GREEN" | "YELLOW" | "GRAY";
   message: string;
-  mode: "ONLINE" | "PENDING" | "DUPLICATE";
+  mode: "ONLINE" | "PENDING" | "DUPLICATE" | "REJECTED";
   matched_on_id?: string | null;
   stop_seq?: number | null;
   stops_traveled?: number | null;
   refund_amount?: number;
+}
+
+/** Một phần tử của `results` từ /sync. Có trạng thái nào cũng là đã xử lý xong: app xóa khỏi hàng đợi. */
+export type ExitReaderSyncResult = Partial<ExitReaderTapResponse> & {
+  /** null khi sự kiện hỏng tới mức không đọc được mã. */
+  event_id: string | null;
+  status: "ACCEPTED" | "DUPLICATE" | "REJECTED";
+  reject_code: string | null;
+};
+
+export interface ExitReaderSyncResponse {
+  processed: number;
+  results: ExitReaderSyncResult[];
 }
 
 export interface DeviceChallengeResponse {

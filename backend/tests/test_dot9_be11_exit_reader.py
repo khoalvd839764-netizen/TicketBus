@@ -369,8 +369,8 @@ def test_a3_a4_a5_hmac_sync_reader_disabled_and_double_tap_after_10m():
         conn.execute(
             text(
                 """
-                INSERT INTO scan_logs (id, device_id, trip_id, tap, vehicle_plate, stop_seq, method, user_id, scanned_at, mode, pos_result, fare_charged)
-                VALUES (:id, :did, :tid, 'ON', :plate, 1, 'NFC', :uid, :sa, 'ONLINE', 'GREEN', 7000)
+                INSERT INTO scan_logs (id, device_id, trip_id, tap, vehicle_plate, stop_seq, method, user_id, scanned_at, mode, pos_result, fare_charged, exit_methods)
+                VALUES (:id, :did, :tid, 'ON', :plate, 1, 'NFC', :uid, :sa, 'ONLINE', 'GREEN', 7000, 'APP,READER')
                 """
             ),
             {"id": boarding_id, "did": pos_dev_id, "tid": trip_id, "plate": env["plate"], "uid": pax_id, "sa": board_time},
@@ -454,8 +454,8 @@ def test_a3_a4_a5_hmac_sync_reader_disabled_and_double_tap_after_10m():
             conn.execute(
                 text(
                     """
-                    INSERT INTO scan_logs (id, device_id, trip_id, tap, vehicle_plate, stop_seq, method, user_id, scanned_at, mode, pos_result, fare_charged)
-                    VALUES (:id, :did, :tid, 'ON', :plate, 1, 'NFC', :uid, :sa, 'ONLINE', 'GREEN', 7000)
+                    INSERT INTO scan_logs (id, device_id, trip_id, tap, vehicle_plate, stop_seq, method, user_id, scanned_at, mode, pos_result, fare_charged, exit_methods)
+                    VALUES (:id, :did, :tid, 'ON', :plate, 1, 'NFC', :uid, :sa, 'ONLINE', 'GREEN', 7000, 'APP,READER')
                     """
                 ),
                 {"id": boarding_sc, "did": pos_dev_id, "tid": trip_sc, "plate": env["plate"], "uid": pax_id, "sa": board_time + timedelta(minutes=1)},
@@ -500,9 +500,11 @@ def test_a3_a4_a5_hmac_sync_reader_disabled_and_double_tap_after_10m():
             json={"events": [{"event_id": ev_id, "method": "NFC", "card_uid": card_uid, "stop_seq": 8, "device_seq": 1, "hmac_hex": "deadbeef"}]},
             headers=rhdr,
         )
-        assert bad_sync.status_code == 409 and bad_sync.json()["code"] == "HMAC_INVALID"
+        assert bad_sync.status_code == 200, bad_sync.text
+        bad = bad_sync.json()["results"][0]
+        assert (bad["status"], bad["reject_code"]) == ("REJECTED", "HMAC_INVALID")
 
-        payload = f"{ev_id}|1|NFC|{card_uid}||8"
+        payload = f"{ev_id}|1|NFC|{card_uid}||8|||"
         good_hmac = hmac.new(hmac_key, payload.encode("utf-8"), hashlib.sha256).hexdigest()
         good_sync = client.post(
             "/api/v1/pos/exit-reader/sync",
