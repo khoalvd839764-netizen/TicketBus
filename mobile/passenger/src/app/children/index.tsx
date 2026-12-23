@@ -124,11 +124,38 @@ export default function ChildrenRoute() {
         ) : null}
         {child ? (
           <>
-            <InfoRow label="Tối đa mỗi ngày" value={`${child.daily_limit} lượt`} />
+            <InfoRow
+              label="Hôm nay"
+              value={`${child.today_count ?? 0}/${child.daily_limit} lượt`}
+            />
+            {child.last_scan_at ? (
+              <InfoRow
+                label="Lần gần nhất"
+                value={new Date(child.last_scan_at).toLocaleString("vi-VN", {
+                  hour: "2-digit",
+                  minute: "2-digit",
+                  day: "2-digit",
+                  month: "2-digit",
+                })}
+              />
+            ) : (
+              <InfoRow label="Lần gần nhất" value="Chưa có lượt nào" />
+            )}
             <InfoRow label="Mã hết hạn" value={child.valid_until.split("-").reverse().join("/")} />
             {child.remind_renew ? (
               <Txt size={13} color={colors.tuChoi}>Sắp đủ 16 tuổi, chuẩn bị tạo tài khoản riêng.</Txt>
             ) : null}
+            <Button
+              label="Lưu ảnh để in"
+              variant="outline"
+              onPress={() =>
+                Alert.alert(
+                  "Lưu ảnh mã QR để in",
+                  "Ảnh in không chứa ngày sinh, chỉ gồm mã QR đã ký. Cần cài expo-media-library & react-native-view-shot và build lại APK trên máy ảo/máy thật để lưu thẳng vào thư viện ảnh.",
+                )
+              }
+              disabled={busy || child.status !== "ACTIVE"}
+            />
             <View style={styles.actions}>
               {child.status !== "EXPIRED" ? (
                 <Button label="Đổi mã" variant="outline" onPress={() => confirmRotate(child)} disabled={busy} style={styles.flex} />

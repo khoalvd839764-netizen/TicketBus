@@ -25,8 +25,8 @@ Mốc 3:  9 → 10 → B
 | 3 | Ví và đi xe khi có mạng | 1 | [FE02](../../handoff-docs/frontend/FE02-app-hanh-khach-loi.md), [FE03](../../handoff-docs/frontend/FE03-app-soat-ve-giao-dien.md), [BE02](../../handoff-docs/backend/BE02-vi-so-cai-tinh-gia-co-ban.md), [BE03](../../handoff-docs/backend/BE03-ca-chuyen-quet-online.md), [TS01](../../handoff-docs/test/TS01-tien-gia-api-phan-quyen.md) | xong | Còn vài ca chưa chạy, xem [handoff](2026-12-22-dot-3.md) |
 | 4 | Soát vé khi mất mạng | 1 | [FE04](../../handoff-docs/frontend/FE04-app-soat-ve-sqlite-mat-mang.md), [BE04](../../handoff-docs/backend/BE04-dong-bo-offline.md), [FE05](../../handoff-docs/frontend/FE05-khoa-thiet-bi-qr-that.md) | xong | Còn phần kiểm trên máy thật, xem [handoff](2026-12-23-dot-4.md) |
 | 5 | Tiền ca, báo cáo, nghiệm thu mốc 1 | 1 | [FE07](../../handoff-docs/frontend/FE07-web-admin-doi-soat-bao-cao-loi.md), [BE05](../../handoff-docs/backend/BE05-doi-soat-bao-cao-the-chan.md), [BE06](../../handoff-docs/backend/BE06-dong-goi-demo.md), [TS02](../../handoff-docs/test/TS02-offline-va-e2e-moc-1.md), [TS03](../../handoff-docs/test/TS03-nghiem-thu-moc-1-demo.md) | chờ kiểm máy thật | TS03 cần hai điện thoại thật, xem [handoff](2026-12-23-dot-5.md) |
-| 6 | Giá đầy đủ, xuống xe, ưu đãi | 2 | [DB02](../../handoff-docs/database/DB02-bang-du-lieu-moc-2-3.md), [FE08](../../handoff-docs/frontend/FE08-api-moc-2-app-hanh-khach-mo-rong.md), [BE07](../../handoff-docs/backend/BE07-gia-day-du-xuong-xe.md), [BE13](../../handoff-docs/backend/BE13-ekyc-uu-dai-tre-em.md) | chưa giao | |
-| 7 | Đặt giá, duyệt, khiếu nại | 2 | [FE09](../../handoff-docs/frontend/FE09-web-admin-gia-tuyen-duyet-khieu-nai.md), [BE08](../../handoff-docs/backend/BE08-duyet-khieu-nai.md), [DB03](../../handoff-docs/database/DB03-chi-muc-do-truy-van.md) | chưa giao | |
+| 6 | Giá đầy đủ, xuống xe, ưu đãi | 2 | [DB02](../../handoff-docs/database/DB02-bang-du-lieu-moc-2-3.md), [FE08](../../handoff-docs/frontend/FE08-api-moc-2-app-hanh-khach-mo-rong.md), [BE07](../../handoff-docs/backend/BE07-gia-day-du-xuong-xe.md), [BE13](../../handoff-docs/backend/BE13-ekyc-uu-dai-tre-em.md) | chờ kiểm máy thật | BE07, BE13 xong; FE08 bổ sung N2/N3/POS `CHILD_QR_ENABLED` |
+| 7 | Đặt giá, duyệt, khiếu nại | 2 | [FE09](../../handoff-docs/frontend/FE09-web-admin-gia-tuyen-duyet-khieu-nai.md), [BE08](../../handoff-docs/backend/BE08-duyet-khieu-nai.md), [DB03](../../handoff-docs/database/DB03-chi-muc-do-truy-van.md) | chờ review | BE08 xong; FE09, DB03 chờ chụp Figma & đo HTTP p50/p95 |
 | 8 | Điều độ, đơn vị vận tải, nghiệm thu mốc 2 | 2 | [FE10](../../handoff-docs/frontend/FE10-web-admin-dieu-do-don-vi-van-tai.md), [BE09](../../handoff-docs/backend/BE09-lich-chay-dieu-do-ho-tro-do-dong.md), [BE10](../../handoff-docs/backend/BE10-don-vi-van-tai.md), [TS04](../../handoff-docs/test/TS04-nghiem-thu-moc-2.md) | chưa giao | |
 | 9 | App Quầy và đầu đọc cửa ra | 3 | [BE11](../../handoff-docs/backend/BE11-quay-va-dau-doc-cua-ra.md), [FE11](../../handoff-docs/frontend/FE11-app-quay-dau-doc.md) | chưa giao | |
 | 10 | App Nhân viên, nghiệm thu toàn hệ thống | 3 | [BE12](../../handoff-docs/backend/BE12-nhan-vien.md), [FE12](../../handoff-docs/frontend/FE12-app-nhan-vien.md), [TS05](../../handoff-docs/test/TS05-luong-lien-app-moc-3.md) | chưa giao | |
@@ -78,10 +78,10 @@ Chỉ đợt A được chạy cùng lúc với đợt khác. Hai AI cùng sửa
 - DB03 đo với 1 triệu lượt: đo trước, thêm chỉ mục sau.
 
 **Làm bù ngay sau đợt 7, trước khi sang đợt 8** (người dùng chốt 2026-12-23)
-- Đóng FE08. Chi tiết: [handoff đợt 6](2026-12-23-dot-6.md) mục "Nghiệm thu đợt 6, lần 2".
-  - [ ] Màn còn thiếu: bản đồ và tuyến gần bạn (M1, M4); tên, số dư thẻ quản lý hộ (N2); số lượt hôm nay và "Lưu ảnh để in" (N3).
+- Đóng FE08. Chi tiết: [handoff đợt 6](2026-12-23-dot-6.md) mục "Nghiệm thu đợt 6, lần 2" và "Làm bù FE08 sau đợt 7".
+  - [ ] Màn còn thiếu: bản đồ và tuyến gần bạn (M1, M4 — chờ cài `react-native-webview` + Leaflet); tên, số dư thẻ quản lý hộ (N2 — đã làm); số lượt hôm nay (N3 — đã làm) và "Lưu ảnh để in" (chờ cài `expo-media-library` + `react-native-view-shot`).
   - [ ] Chụp màn thật 360×800, so từng khung nhóm FE08 với Figma.
-  - [ ] POS mất mạng báo Đỏ khi mã in của trẻ đã tắt (`CHILD_QR_ENABLED`).
+  - [x] POS mất mạng báo Đỏ khi mã in của trẻ đã tắt (`CHILD_QR_ENABLED`).
 - [ ] Kiểm trên hai điện thoại thật, gộp một lần cho FE05, TS03 và FE08.
 
 **Đợt 8. Điều độ, đơn vị vận tải, nghiệm thu mốc 2**

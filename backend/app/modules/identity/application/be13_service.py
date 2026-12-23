@@ -434,22 +434,35 @@ class Be13Service:
             "qr_payload": sign_child_qr(r["id"], int(r["qr_version"]), vu.isoformat()),
             "daily_limit": daily_limit,
             "remind_renew": 0 <= days_left <= remind_days,
+            "today_count": int(r.get("today_count") or 0),
+            "last_scan_at": r["last_scan_at"].isoformat() if r.get("last_scan_at") else None,
         }
 
     def list_child_passes(self, scope: DataScope) -> dict[str, Any]:
         daily_limit = _policy_int(self.db, "CHILD_DAILY_LIMIT", 4)
         remind_days = _policy_int(self.db, "CHILD_EXPIRE_REMIND_DAYS", 30)
+        today_vn = _today()
         rows = (
             self.db.execute(
                 text(
                     """
-                    SELECT id, guardian_user_id, display_name, birth_date, qr_version, status, valid_until
-                    FROM child_passes
-                    WHERE guardian_user_id = :uid
-                    ORDER BY valid_until DESC
+                    SELECT cp.id, cp.guardian_user_id, cp.display_name, cp.birth_date, cp.qr_version, cp.status, cp.valid_until,
+                           COALESCE(st.today_count, 0)::integer AS today_count,
+                           st.last_scan_at
+                    FROM child_passes cp
+                    LEFT JOIN LATERAL (
+                        SELECT COUNT(*) FILTER (WHERE (sl.scanned_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date = :today_vn) AS today_count,
+                               MAX(sl.scanned_at) AS last_scan_at
+                        FROM scan_logs sl
+                        WHERE sl.child_pass_id = cp.id
+                          AND sl.tap = 'ON'
+                          AND sl.pos_result = 'GREEN'
+                    ) st ON TRUE
+                    WHERE cp.guardian_user_id = :uid
+                    ORDER BY cp.valid_until DESC
                     """
                 ),
-                {"uid": scope.user_id},
+                {"uid": scope.user_id, "today_vn": today_vn},
             )
             .mappings()
             .all()

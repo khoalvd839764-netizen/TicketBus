@@ -89,16 +89,26 @@ export default function CardsRoute() {
         />
       </View>
       <Txt size={14} color={colors.trangNga}>
-        {mine ? "Dùng chung ví với app" : "Bạn đang quản lý hộ"}
+        {mine ? "Dùng chung ví với app" : card.owner_name ? `Người thân: ${card.owner_name}` : "Bạn đang quản lý hộ"}
       </Txt>
       <Txt weight="number" size={26} color={colors.vangDong}>
         Số cuối {card.uid.slice(-4)}
       </Txt>
+      {!mine && typeof card.balance === "number" ? (
+        <Txt weight="bold" size={14} color={colors.trangNga}>
+          Số dư ví: {formatMoney(card.balance)}
+          {card.debt_balance && card.debt_balance > 0 ? ` · Đang nợ ${formatMoney(card.debt_balance)}` : ""}
+        </Txt>
+      ) : null}
       {card.expiry_date ? (
         <Txt size={13} color={colors.trangNga}>Hạn thẻ: {card.expiry_date.split("-").reverse().join("/")}</Txt>
       ) : null}
       <View style={styles.actions}>
-        {mine ? <Button compact variant="soft" label="Lịch sử" onPress={() => router.push("/trips")} style={styles.flex} /> : null}
+        {mine ? (
+          <Button compact variant="soft" label="Lịch sử" onPress={() => router.push("/trips")} style={styles.flex} />
+        ) : (
+          <Button compact variant="soft" label="Nạp tiền" onPress={() => router.push("/topup")} style={styles.flex} />
+        )}
         {card.status === "ACTIVE" ? (
           <Button compact variant="danger" label="Báo mất" disabled={busy} onPress={() => void startReportLost(card)} style={styles.flex} />
         ) : null}

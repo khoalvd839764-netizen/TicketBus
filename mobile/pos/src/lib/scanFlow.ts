@@ -59,9 +59,13 @@ export async function submitScan(deps: ScanDeps, subject: ScanSubject, opts: { e
     verifiedQrUserId = check.userId;
   }
 
-  // Mã trẻ em: chữ ký, hạn và danh sách chặn kiểm tại máy, cả khi có mạng
+  // Mã trẻ em: kiểm cờ bật, chữ ký, hạn và danh sách chặn tại máy, cả khi mất mạng
   let childPassId: string | undefined;
   if (subject.method === "CHILD_QR" && !deps.skipChildCheck) {
+    const rawEnabled = data?.policy?.CHILD_QR_ENABLED;
+    if (rawEnabled !== undefined && !["true", "1", "yes"].includes(String(rawEnabled).trim().toLowerCase())) {
+      return localOutcome({ method, color: "RED", code: "CHILD_QR_DISABLED" });
+    }
     const check = await verifyChildQrAtPos(subject.qr, {
       serverKeys: await store.getServerKeys(),
       blockedVersion: async (id) => (await store.getBlacklistEntry("CHILD_PASS", id))?.child_qr_version,

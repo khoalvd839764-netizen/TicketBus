@@ -13,6 +13,9 @@ export interface PassengerCard {
   expiry_date: string | null;
   issued_at: string | null;
   locked_at: string | null;
+  owner_name?: string | null;
+  balance?: number | null;
+  debt_balance?: number | null;
 }
 
 export interface PassengerCardsResponse {
@@ -243,6 +246,8 @@ export interface ChildPass {
   qr_payload: string;
   daily_limit: number;
   remind_renew: boolean;
+  today_count?: number;
+  last_scan_at?: string | null;
 }
 
 export interface CreateChildPassRequest {
