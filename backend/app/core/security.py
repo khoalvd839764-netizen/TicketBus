@@ -93,6 +93,10 @@ def decode_access_token(token: str) -> dict[str, Any]:
         ) from exc
 
 
+# Quản lý Trung tâm tách thành hai phạm vi, không có vai trò cha (docs/03-rbac/README.md)
+CENTER_SCOPES = ("CENTER_OPS", "CENTER_CARE")
+
+
 @dataclass(frozen=True)
 class RoleGrant:
     role: str
@@ -156,6 +160,11 @@ class DataScope:
             if r.role == role and (scope is None or r.scope == scope):
                 return True
         return False
+
+    @property
+    def is_center(self) -> bool:
+        """Có ít nhất một phạm vi Trung tâm. Chỉ dùng cho việc chung của hai phạm vi."""
+        return any(r.role == "MANAGER" and r.scope in CENTER_SCOPES for r in self.roles)
 
     @property
     def role_keys(self) -> set[str]:
@@ -311,7 +320,7 @@ def resolve_current_scope(request: Request, db: Session = Depends(get_db)) -> Da
         {"sid": sid},
     )
 
-    global_access = any(r.role == "ADMIN" or (r.role == "MANAGER" and r.scope == "CENTER") for r in roles)
+    global_access = any(r.role == "ADMIN" or (r.role == "MANAGER" and r.scope in CENTER_SCOPES) for r in roles)
     return DataScope(
         user_id=uid,
         session_id=sid,

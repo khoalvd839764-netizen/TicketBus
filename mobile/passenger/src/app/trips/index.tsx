@@ -2,7 +2,7 @@ import React, { useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { colors, radii } from "@ticketbus/tokens";
 import { BOTTOM_BAR_HEIGHT, BOTTOM_BAR_OVERHANG, Txt } from "@ticketbus/ui-mobile";
-import { Backdrop, Header, TabBar } from "../../features/common/ui";
+import { Backdrop, Header, TabBar, FROSTED } from "../../features/common/ui";
 import { TripList, WalletList } from "../../features/history/lists";
 import { usePassengerApi } from "../../lib/api";
 
@@ -52,7 +52,7 @@ const styles = StyleSheet.create({
   sheet: {
     flex: 1,
     overflow: "hidden",
-    backgroundColor: colors.trangNga,
+    backgroundColor: FROSTED,
     borderTopLeftRadius: radii.sheet,
     borderTopRightRadius: radii.sheet,
     paddingTop: 24,

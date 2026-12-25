@@ -6,6 +6,7 @@ import {
   Button,
   DataTable,
   FormField,
+  MoneyInput,
   PageHeader,
   StateView,
   Tabs,
@@ -15,15 +16,54 @@ import { useAuth } from "../features/auth/AuthContext";
 import { useAsyncAction } from "../features/auth/useAsyncAction";
 import { errorText } from "../features/errors";
 import { useResource } from "../features/list/useResource";
+import { groupPolicies, passName, POLICIES, policyName, policyText } from "../features/policies";
 
 type EditorTab = "FARE" | "POLICY" | "CAP" | "PASS";
 
 const TABS: Array<{ value: EditorTab; label: string }> = [
-  { value: "FARE", label: "Bảng giá (AB2)" },
-  { value: "POLICY", label: "Chính sách (AB3)" },
-  { value: "CAP", label: "Trần ngày, tuần (AB26)" },
-  { value: "PASS", label: "Giá vé kỳ (AB27)" },
+  { value: "FARE", label: "Bảng giá" },
+  { value: "POLICY", label: "Chính sách" },
+  { value: "CAP", label: "Trần ngày, tuần" },
+  { value: "PASS", label: "Giá vé kỳ" },
 ];
+
+/** Ô giá trị mới theo đúng kiểu của tham số: tiền, bật/tắt, lựa chọn hay số. */
+function PolicyValue({ id, name, value, current, onChange }: { id: string; name: string; value: string; current: string; onChange: (v: string) => void }) {
+  const p = POLICIES[name];
+  if (p?.kind === "money") {
+    return <MoneyInput id={id} className="tb-input" value={value} placeholder={current} onChange={onChange} />;
+  }
+  if (p?.kind === "bool" || p?.kind === "choice") {
+    const choices = p.choices ?? [{ value: "true", label: "Bật" }, { value: "false", label: "Tắt" }];
+    return (
+      <select id={id} className="tb-input" value={value} onChange={(e) => onChange(e.target.value)}>
+        <option value="">Giữ nguyên ({policyText(name, current)})</option>
+        {choices.map((c) => (
+          <option key={c.value} value={c.value}>
+            {c.label}
+          </option>
+        ))}
+      </select>
+    );
+  }
+  return <input id={id} className="tb-input" inputMode="decimal" value={value} placeholder={current} onChange={(e) => onChange(e.target.value)} />;
+}
+
+const CR_KIND: Record<string, string> = { FARE: "Giá vé", POLICY: "Chính sách", ROUTE: "Tuyến", REFUND: "Hoàn tiền", COMPANY: "Đơn vị", PAYEE: "Tài khoản nhận tiền" };
+const CR_STATUS: Record<string, string> = { DRAFT: "Bản nháp", PENDING: "Chờ duyệt", APPROVED: "Đã duyệt", REJECTED: "Bị từ chối", CANCELLED: "Đã rút lại" };
+
+/** "policy:STUDENT_PERCENT", "pass_price:DAY:…" thành tên đọc được. */
+function targetName(key: string, after?: unknown): string {
+  if (key.startsWith("fare_group:new:")) return `Nhóm giá mới: ${(after as { name?: string } | null)?.name ?? ""}`;
+  const [head, value = ""] = key.split(":");
+  if (head === "policy") return policyName(value);
+  if (head === "pass_price") return `Giá vé ${passName(value)}`;
+  if (head === "fare_group") return "Giá vé lượt";
+  if (head === "fare_stop_bands") return "Giá theo số trạm";
+  if (head === "payee") return "Tài khoản VietQR";
+  if (head === "route") return "Tuyến";
+  return key;
+}
 
 function addDaysIso(baseIso: string, days: number): string {
   const d = new Date(`${baseIso}T00:00:00Z`);
@@ -56,6 +96,10 @@ export function FaresPoliciesPage() {
 
   // AB2 state
   const [fareValue, setFareValue] = useState("");
+  const [groupId, setGroupId] = useState("");
+  const [adding, setAdding] = useState(false);
+  const [newName, setNewName] = useState("");
+  const [newBands, setNewBands] = useState<Array<{ from: string; to: string; fare: string }>>([]);
   // AB3 state
   const [policyKey, setPolicyKey] = useState("STUDENT_PERCENT");
   const [policyValue, setPolicyValue] = useState("");
@@ -76,15 +120,48 @@ export function FaresPoliciesPage() {
   }
 
   const meta = metaRes.data;
-  const fg = meta.fare_groups[0];
+  const fg = meta.fare_groups.find((g) => g.id === groupId) ?? meta.fare_groups[0];
   const policyMap = Object.fromEntries(meta.policies.map((p) => [p.key, p.value]));
   const defaultEff = effectiveFrom || (tab === "CAP" && capKey.includes("WEEK") ? nextMondayIso(meta.today) : addDaysIso(meta.today, 7));
 
+  function setBand(index: number, field: "from" | "to" | "fare", value: string) {
+    setNewBands((list) => list.map((b, i) => (i === index ? { ...b, [field]: value } : b)));
+  }
+
   async function saveOrSubmit(submit: boolean) {
     setMsg(null);
+    if (tab === "FARE" && adding) {
+      const missing = !newName.trim() || !fareValue || newBands.some((b) => !b.from || !b.fare);
+      if (missing) {
+        setMsg({ tone: "error", text: "Nhập tên nhóm, giá vé, và đủ trạm đầu cùng giá cho từng bậc." });
+        return;
+      }
+    }
     await run(async () => {
       try {
-        if (tab === "FARE") {
+        if (tab === "FARE" && adding) {
+          const name = newName.trim();
+          await api.createChangeRequest({
+            kind: "FARE",
+            target_key: `fare_group:new:${Date.now().toString(36)}`,
+            after: {
+              name,
+              base_fare: Number(fareValue),
+              ...(newBands.length
+                ? { bands: newBands.map((b) => ({ from_stops: Number(b.from), to_stops: b.to ? Number(b.to) : null, fare: Number(b.fare) })) }
+                : {}),
+              subsidized: true,
+            },
+            reason: reason.trim() || `Thêm nhóm giá ${name}`,
+            decision_no: decisionNo.trim() || null,
+            effective_from: defaultEff,
+            submit,
+          });
+          setAdding(false);
+          setNewName("");
+          setNewBands([]);
+          setFareValue("");
+        } else if (tab === "FARE") {
           if (!fg) return;
           const num = Number(fareValue || fg.base_fare);
           await api.createChangeRequest({
@@ -102,7 +179,7 @@ export function FaresPoliciesPage() {
             kind: "POLICY",
             target_key: `policy:${policyKey}`,
             after: { key: policyKey, value: val },
-            reason: reason.trim() || `Cập nhật chính sách ${policyKey}`,
+            reason: reason.trim() || `Cập nhật: ${policyName(policyKey)}`,
             effective_from: defaultEff,
             submit,
           });
@@ -112,7 +189,7 @@ export function FaresPoliciesPage() {
             kind: "POLICY",
             target_key: `policy:${capKey}`,
             after: { key: capKey, value: val },
-            reason: reason.trim() || `Cập nhật trần giá ${capKey}`,
+            reason: reason.trim() || `Cập nhật: ${policyName(capKey)}`,
             effective_from: defaultEff,
             submit,
           });
@@ -169,16 +246,16 @@ export function FaresPoliciesPage() {
   }
 
   const crCols: Column<ChangeRequestItem>[] = [
-    { key: "kind", header: "Loại", width: 100, render: (r) => r.kind },
-    { key: "target", header: "Mục", width: 220, render: (r) => <strong>{r.target_key}</strong> },
-    { key: "eff", header: "Hiệu lực", width: 120, render: (r) => r.effective_from ?? "—" },
+    { key: "kind", header: "Loại", width: 120, render: (r) => CR_KIND[r.kind] ?? r.kind },
+    { key: "target", header: "Mục", width: 260, render: (r) => <strong>{targetName(r.target_key, r.after)}</strong> },
+    { key: "eff", header: "Hiệu lực", width: 120, render: (r) => r.effective_from?.split("-").reverse().join("/") ?? "—" },
     {
       key: "status",
       header: "Trạng thái",
       width: 120,
       render: (r) => (
         <Badge tone={r.status === "APPROVED" ? "tot" : r.status === "REJECTED" ? "xau" : r.status === "PENDING" ? "cho" : "trung-tinh"}>
-          {r.status}
+          {CR_STATUS[r.status] ?? r.status}
         </Badge>
       ),
     },
@@ -218,30 +295,90 @@ export function FaresPoliciesPage() {
 
       <div style={{ display: "grid", gridTemplateColumns: "1.35fr 0.65fr", gap: 24, marginBottom: 28, alignItems: "start" }}>
         <div style={{ background: "var(--mau-trang-nga)", borderRadius: 20, padding: 24, border: "1px solid var(--mau-duong-ke)" }}>
-          {tab === "FARE" && fg ? (
+          {tab === "FARE" && adding ? (
             <div style={{ display: "grid", gap: 16 }}>
-              <h3>Nhóm giá: {fg.name}</h3>
-              <p className="tb-muted">Đang chạy: {fg.base_fare.toLocaleString("vi-VN")}đ (từ {fg.valid_from ?? "—"})</p>
+              <h3>Thêm nhóm giá</h3>
+              <p className="tb-muted">Nhóm chỉ được tạo sau khi Admin duyệt. Khi đó vào màn Tuyến để chuyển tuyến sang nhóm này.</p>
+              <FormField id="ab2-new-name" label="Tên nhóm">
+                <input id="ab2-new-name" className="tb-input" maxLength={100} value={newName} placeholder="VD: Ngoại thành" onChange={(e) => setNewName(e.target.value)} />
+              </FormField>
+              <FormField id="ab2-new-fare" label="Giá vé lượt (đồng)">
+                <MoneyInput id="ab2-new-fare" className="tb-input" value={fareValue} onChange={setFareValue} />
+              </FormField>
+              <p className="tb-muted">Bậc giá theo số trạm (không bắt buộc, chỉ dùng cho tuyến tính theo số trạm). Để trống "Đến trạm" nghĩa là trở lên.</p>
+              {newBands.map((b, i) => (
+                <div key={i} style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1.2fr auto", gap: 10, alignItems: "end" }}>
+                  <FormField id={`ab2-from-${i}`} label="Từ trạm">
+                    <input id={`ab2-from-${i}`} type="number" min={1} className="tb-input" value={b.from} onChange={(e) => setBand(i, "from", e.target.value)} />
+                  </FormField>
+                  <FormField id={`ab2-to-${i}`} label="Đến trạm">
+                    <input id={`ab2-to-${i}`} type="number" min={1} className="tb-input" value={b.to} onChange={(e) => setBand(i, "to", e.target.value)} />
+                  </FormField>
+                  <FormField id={`ab2-bfare-${i}`} label="Giá (đồng)">
+                    <MoneyInput id={`ab2-bfare-${i}`} className="tb-input" value={b.fare} onChange={(v) => setBand(i, "fare", v)} />
+                  </FormField>
+                  <Button variant="secondary" size="table" onClick={() => setNewBands((list) => list.filter((_, j) => j !== i))}>
+                    Bỏ
+                  </Button>
+                </div>
+              ))}
+              <div style={{ display: "flex", gap: 12 }}>
+                <Button variant="secondary" size="table" onClick={() => setNewBands((list) => [...list, { from: "", to: "", fare: "" }])}>
+                  Thêm bậc
+                </Button>
+                <Button variant="secondary" size="table" onClick={() => { setAdding(false); setFareValue(""); setMsg(null); }}>
+                  Quay lại đổi giá
+                </Button>
+              </div>
+            </div>
+          ) : null}
+
+          {tab === "FARE" && !adding && fg ? (
+            <div style={{ display: "grid", gap: 16 }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
+                <h3>Giá vé lượt</h3>
+                <Button variant="secondary" size="table" onClick={() => { setAdding(true); setFareValue(""); setMsg(null); }}>
+                  Thêm nhóm giá
+                </Button>
+              </div>
+              <FormField id="ab2-group" label="Nhóm giá (các tuyến cùng một mức giá)">
+                <select id="ab2-group" className="tb-input" value={fg.id} onChange={(e) => { setGroupId(e.target.value); setFareValue(""); }}>
+                  {meta.fare_groups.map((g) => (
+                    <option key={g.id} value={g.id}>
+                      {g.name} ({g.base_fare.toLocaleString("vi-VN")}đ)
+                    </option>
+                  ))}
+                </select>
+              </FormField>
+              <p className="tb-muted">
+                {fg.valid_from && fg.valid_from > meta.today ? "Sắp áp dụng" : "Đang chạy"}: {fg.base_fare.toLocaleString("vi-VN")}đ (từ {fg.valid_from ?? "—"})
+              </p>
               <FormField id="ab2-fare" label="Giá cơ bản mới (đồng)">
-                <input id="ab2-fare" type="number" className="tb-input" value={fareValue} placeholder={String(fg.base_fare)} onChange={(e) => setFareValue(e.target.value)} />
+                <MoneyInput id="ab2-fare" className="tb-input" value={fareValue} placeholder={String(fg.base_fare)} onChange={setFareValue} />
               </FormField>
             </div>
           ) : null}
 
           {tab === "POLICY" ? (
             <div style={{ display: "grid", gap: 16 }}>
-              <h3>Chính sách theo tuổi và ưu đãi</h3>
+              <h3>Chính sách: các quy định chỉnh được</h3>
+              <p className="tb-muted">Mức giảm, độ tuổi, thời gian chờ và các ngưỡng mà hệ thống đang áp dụng.</p>
               <FormField id="ab3-key" label="Tham số">
-                <select id="ab3-key" className="tb-input" value={policyKey} onChange={(e) => setPolicyKey(e.target.value)}>
-                  {meta.policies.map((p) => (
-                    <option key={p.key} value={p.key}>
-                      {p.key} (đang chạy: {p.value})
-                    </option>
+                <select id="ab3-key" className="tb-input" value={policyKey} onChange={(e) => { setPolicyKey(e.target.value); setPolicyValue(""); }}>
+                  {groupPolicies(meta.policies).map((g) => (
+                    <optgroup key={g.label} label={g.label}>
+                      {g.items.map((p) => (
+                        <option key={p.key} value={p.key}>
+                          {policyName(p.key)} (đang chạy: {policyText(p.key, p.value)})
+                        </option>
+                      ))}
+                    </optgroup>
                   ))}
                 </select>
               </FormField>
-              <FormField id="ab3-val" label="Giá trị mới">
-                <input id="ab3-val" className="tb-input" value={policyValue} placeholder={policyMap[policyKey] ?? ""} onChange={(e) => setPolicyValue(e.target.value)} />
+              {POLICIES[policyKey] ? <p className="tb-muted">{POLICIES[policyKey].help}</p> : null}
+              <FormField id="ab3-val" label={`Giá trị mới${POLICIES[policyKey]?.kind === "money" ? " (đồng)" : POLICIES[policyKey]?.unit ? ` (${POLICIES[policyKey].unit})` : ""}`}>
+                <PolicyValue id="ab3-val" name={policyKey} value={policyValue} current={policyMap[policyKey] ?? ""} onChange={setPolicyValue} />
               </FormField>
             </div>
           ) : null}
@@ -249,17 +386,27 @@ export function FaresPoliciesPage() {
           {tab === "CAP" ? (
             <div style={{ display: "grid", gap: 16 }}>
               <h3>Trần giá ngày, tuần</h3>
+              <p className="tb-muted">Trần là số tiền nhiều nhất khách phải trả trong một ngày hoặc một tuần. Trả đủ trần thì các lượt sau đi 0đ.</p>
               <p className="tb-muted">Lưu ý: trần tuần chỉ có hiệu lực từ thứ Hai.</p>
               <FormField id="ab26-key" label="Tham số trần">
-                <select id="ab26-key" className="tb-input" value={capKey} onChange={(e) => setCapKey(e.target.value)}>
-                  <option value="CAP_DAY_RIDES">Số lượt trần ngày (hiện tại: {policyMap.CAP_DAY_RIDES ?? "3"})</option>
-                  <option value="CAP_DAY_ENABLED">Bật trần ngày 1/0 (hiện tại: {policyMap.CAP_DAY_ENABLED ?? "1"})</option>
-                  <option value="CAP_WEEK_RIDES">Số lượt trần tuần (hiện tại: {policyMap.CAP_WEEK_RIDES ?? "15"})</option>
-                  <option value="CAP_WEEK_ENABLED">Bật trần tuần 1/0 (hiện tại: {policyMap.CAP_WEEK_ENABLED ?? "1"})</option>
+                <select id="ab26-key" className="tb-input" value={capKey} onChange={(e) => { setCapKey(e.target.value); setCapValue(""); }}>
+                  <option value="CAP_DAY_RIDES">
+                    {policyName("CAP_DAY_RIDES")} (đang chạy: {policyText("CAP_DAY_RIDES", policyMap.CAP_DAY_RIDES ?? "")})
+                  </option>
+                  <option value="CAP_DAY_ENABLED">
+                    {policyName("CAP_DAY_ENABLED")} (đang chạy: {policyText("CAP_DAY_ENABLED", policyMap.CAP_DAY_ENABLED ?? "")})
+                  </option>
+                  <option value="CAP_WEEK_RIDES">
+                    {policyName("CAP_WEEK_RIDES")} (đang chạy: {policyText("CAP_WEEK_RIDES", policyMap.CAP_WEEK_RIDES ?? "")})
+                  </option>
+                  <option value="CAP_WEEK_ENABLED">
+                    {policyName("CAP_WEEK_ENABLED")} (đang chạy: {policyText("CAP_WEEK_ENABLED", policyMap.CAP_WEEK_ENABLED ?? "")})
+                  </option>
                 </select>
               </FormField>
+              <p className="tb-muted">{POLICIES[capKey].help}</p>
               <FormField id="ab26-val" label="Giá trị mới">
-                <input id="ab26-val" className="tb-input" value={capValue} placeholder={policyMap[capKey] ?? ""} onChange={(e) => setCapValue(e.target.value)} />
+                <PolicyValue id="ab26-val" name={capKey} value={capValue} current={policyMap[capKey] ?? ""} onChange={setCapValue} />
               </FormField>
             </div>
           ) : null}
@@ -276,7 +423,7 @@ export function FaresPoliciesPage() {
                 </select>
               </FormField>
               <FormField id="ab27-price" label="Giá mới (đồng)">
-                <input id="ab27-price" type="number" className="tb-input" value={passPrice} placeholder={String(meta.pass_prices.find((p) => p.kind === passKind)?.price ?? 0)} onChange={(e) => setPassPrice(e.target.value)} />
+                <MoneyInput id="ab27-price" className="tb-input" value={passPrice} placeholder={String(meta.pass_prices.find((p) => p.kind === passKind)?.price ?? 0)} onChange={setPassPrice} />
               </FormField>
             </div>
           ) : null}
@@ -285,7 +432,7 @@ export function FaresPoliciesPage() {
             <FormField id="ab-eff" label="Hiệu lực từ">
               <input id="ab-eff" type="date" className="tb-input" value={defaultEff} onChange={(e) => setEffectiveFrom(e.target.value)} />
             </FormField>
-            <FormField id="ab-dno" label="Số quyết định (bắt buộc với FARE trợ giá)">
+            <FormField id="ab-dno" label="Số quyết định (bắt buộc khi đổi giá vé có trợ giá)">
               <input id="ab-dno" className="tb-input" value={decisionNo} placeholder="VD: QĐ-123/2026/UBND" onChange={(e) => setDecisionNo(e.target.value)} />
             </FormField>
           </div>
@@ -324,7 +471,7 @@ export function FaresPoliciesPage() {
               <div style={{ display: "flex", justifyContent: "space-between" }}>
                 <span>Giá thường</span>
                 <strong className="tb-num" style={{ color: "var(--mau-vang-dong)" }}>
-                  {Number(fareValue || fg.base_fare).toLocaleString("vi-VN")}đ
+                  {Number(fareValue || (adding ? 0 : fg.base_fare)).toLocaleString("vi-VN")}đ
                 </strong>
               </div>
               <div style={{ display: "flex", justifyContent: "space-between" }}>

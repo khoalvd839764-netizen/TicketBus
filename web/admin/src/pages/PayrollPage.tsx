@@ -1,9 +1,10 @@
 import React, { useCallback, useState } from "react";
 import type { PayRateItem, PayrollPreview } from "@ticketbus/api-client";
-import { AlertBanner, Button, FormField, PageHeader, StateView } from "../components";
+import { AlertBanner, Button, FormField, PageHeader, StateView, MoneyInput } from "../components";
 import { useAuth } from "../features/auth/AuthContext";
 import { useAsyncAction } from "../features/auth/useAsyncAction";
 import { errorText } from "../features/errors";
+import { todayIsoLocal } from "../features/format";
 import { useResource } from "../features/list/useResource";
 
 export function PayrollPage() {
@@ -13,11 +14,14 @@ export function PayrollPage() {
   const [duty, setDuty] = useState<"DRIVER" | "ATTENDANT" | "CASHIER">("ATTENDANT");
   const [unit, setUnit] = useState<"TRIP" | "HOUR">("TRIP");
   const [rate, setRate] = useState("60000");
-  const [validFrom, setValidFrom] = useState(() => new Date().toISOString().slice(0, 10));
+  const [validFrom, setValidFrom] = useState(() => todayIsoLocal());
   const [msg, setMsg] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
 
   const ratesRes = useResource<{ items: PayRateItem[] }>(useCallback(() => api.listPayRates(), [api]));
   const payrollRes = useResource<PayrollPreview>(useCallback(() => api.getPayrollPreview(month), [api, month]));
+
+  // Chức danh đã có đơn giá thì không đặt lùi ngày được nữa
+  const hasRate = (ratesRes.data?.items ?? []).some((r) => r.duty === duty);
 
   async function onSaveRate(e: React.FormEvent) {
     e.preventDefault();
@@ -63,10 +67,10 @@ export function PayrollPage() {
               </select>
             </FormField>
             <FormField id="pr-rate" label="Đơn giá (đồng)">
-              <input id="pr-rate" type="number" min={0} className="tb-input" value={rate} onChange={(e) => setRate(e.target.value)} />
+              <MoneyInput id="pr-rate" className="tb-input" value={rate} onChange={setRate} />
             </FormField>
             <FormField id="pr-vf" label="Hiệu lực từ">
-              <input id="pr-vf" type="date" className="tb-input" value={validFrom} onChange={(e) => setValidFrom(e.target.value)} />
+              <input id="pr-vf" type="date" className="tb-input" min={hasRate ? todayIsoLocal() : undefined} value={validFrom} onChange={(e) => setValidFrom(e.target.value)} />
             </FormField>
             <Button type="submit" variant="primary" disabled={busy}>
               Lưu đơn giá mới

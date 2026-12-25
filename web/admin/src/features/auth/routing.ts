@@ -1,4 +1,4 @@
-import type { PrimaryRole } from "./roles";
+import { CENTER_SCOPES, type CenterScope, type PrimaryRole } from "./roles";
 
 export const AREA_OF: Record<PrimaryRole, string> = {
   ADMIN: "/admin",
@@ -35,13 +35,18 @@ export type PageName =
   | "it-device-revoke"
   | "it-sessions"
   | "it-support"
+  | "it-audit-logs"
   | "company-dashboard"
+  | "company-sos"
   | "company-dispatch"
   | "company-schedule"
   | "company-absences"
   | "company-payroll"
   | "company-vehicles"
   | "company-support"
+  | "company-feedback"
+  | "company-bank-deposits"
+  | "center-feedback"
   | "company-staff"
   | "company-staff-detail"
   | "company-staff-lock"
@@ -53,8 +58,10 @@ export type PageName =
   | "company-shift-force-close"
   | "company-reports"
   | "center-dashboard"
+  | "center-sos"
   | "center-routes"
   | "center-fares"
+  | "center-payee"
   | "center-timetables"
   | "center-blocked"
   | "center-card-detail"
@@ -98,15 +105,19 @@ const PAGES: Record<PrimaryRole, Array<[string, PageName]>> = {
     ["/it/devices/:id/revoke", "it-device-revoke"],
     ["/it/sessions", "it-sessions"],
     ["/it/support", "it-support"],
+    ["/it/audit-logs", "it-audit-logs"],
   ],
   MANAGER_COMPANY: [
     ["/company/dashboard", "company-dashboard"],
+    ["/company/sos", "company-sos"],
     ["/company/dispatch", "company-dispatch"],
     ["/company/schedule", "company-schedule"],
     ["/company/absences", "company-absences"],
     ["/company/payroll", "company-payroll"],
     ["/company/vehicles", "company-vehicles"],
     ["/company/support", "company-support"],
+    ["/company/feedback", "company-feedback"],
+    ["/company/bank-deposits", "company-bank-deposits"],
     ["/company/staff", "company-staff"],
     ["/company/staff/:id/lock", "company-staff-lock"],
     ["/company/staff/:id", "company-staff-detail"],
@@ -120,12 +131,15 @@ const PAGES: Record<PrimaryRole, Array<[string, PageName]>> = {
   ],
   MANAGER_CENTER: [
     ["/center/dashboard", "center-dashboard"],
+    ["/center/sos", "center-sos"],
     ["/center/routes", "center-routes"],
     ["/center/fares", "center-fares"],
+    ["/center/payee-account", "center-payee"],
     ["/center/timetables", "center-timetables"],
     ["/center/blocked", "center-blocked"],
     ["/center/cards/:id", "center-card-detail"],
     ["/center/concessions", "center-concessions"],
+    ["/center/feedback", "center-feedback"],
     ["/center/complaints", "center-complaints"],
     ["/center/complaints/:id", "center-complaint-detail"],
     ["/center/review-flags", "center-review-flags"],
@@ -137,7 +151,29 @@ const PAGES: Record<PrimaryRole, Array<[string, PageName]>> = {
   ],
 };
 
-export function resolveRoute(role: PrimaryRole, pathname: string, defaultPath: string): Route {
+/** Màn Trung tâm chỉ của một phạm vi; màn không ghi ở đây là việc chung. */
+const CENTER_PAGE_SCOPE: Partial<Record<PageName, CenterScope>> = {
+  "center-routes": "CENTER_OPS",
+  "center-fares": "CENTER_OPS",
+  "center-payee": "CENTER_OPS",
+  "center-timetables": "CENTER_OPS",
+  "center-companies": "CENTER_OPS",
+  "center-blocked": "CENTER_CARE",
+  "center-card-detail": "CENTER_CARE",
+  "center-concessions": "CENTER_CARE",
+  "center-complaints": "CENTER_CARE",
+  "center-feedback": "CENTER_CARE",
+  "center-complaint-detail": "CENTER_CARE",
+  "center-review-flags": "CENTER_CARE",
+  "center-review-flag-detail": "CENTER_CARE",
+};
+
+export function resolveRoute(
+  role: PrimaryRole,
+  pathname: string,
+  defaultPath: string,
+  scopes: CenterScope[] = CENTER_SCOPES,
+): Route {
   const path = pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
   if (path === "/" || path === "/login" || path === "/forgot-password" || path === AREA_OF[role]) {
     return { kind: "redirect", to: defaultPath };
@@ -151,6 +187,8 @@ export function resolveRoute(role: PrimaryRole, pathname: string, defaultPath: s
     const expected = pattern.split("/");
     if (expected.length !== parts.length) continue;
     if (!expected.every((seg, i) => (seg === ":id" ? parts[i] !== "" : seg === parts[i]))) continue;
+    const needed = CENTER_PAGE_SCOPE[page];
+    if (needed && !scopes.includes(needed)) return { kind: "forbidden" };
     const at = expected.indexOf(":id");
     return { kind: "page", page, id: at < 0 ? null : safeDecode(parts[at]) };
   }

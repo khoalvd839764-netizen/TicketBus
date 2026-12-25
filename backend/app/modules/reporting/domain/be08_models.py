@@ -6,7 +6,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
-ChangeKind = Literal["FARE", "POLICY", "ROUTE", "REFUND", "COMPANY"]
+ChangeKind = Literal["FARE", "POLICY", "ROUTE", "REFUND", "COMPANY", "PAYEE"]
 ComplaintReason = Literal[
     "DOUBLE_CHARGE",
     "WRONG_FARE",
@@ -26,6 +26,12 @@ class CreateChangeRequestBody(BaseModel):
     decision_no: str | None = Field(default=None, max_length=120)
     effective_from: date | None = None
     submit: bool = False
+
+
+class PayeeAccountBody(BaseModel):
+    bank_bin: str = Field(..., max_length=10)
+    account_number: str = Field(..., max_length=30)
+    account_name: str = Field(..., max_length=100)
 
 
 class UpdateChangeRequestBody(BaseModel):

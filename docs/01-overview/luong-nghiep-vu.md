@@ -10,9 +10,9 @@ Bản tóm tắt dùng cho báo cáo. Quy tắc chi tiết và trường hợp l
 | 4 | Xuống xe, hoàn tiền chênh | Khách hàng |
 | 5 | Ca làm việc và đối soát tiền | Quản lý đơn vị, nhân viên xe, thu ngân |
 | 6 | Làm thẻ và nạp tiền ở quầy | Khách hàng, thu ngân |
-| 7 | Khiếu nại trừ tiền sai | Khách hàng, Quản lý Trung tâm, Admin |
-| 8 | Đổi giá vé | Quản lý Trung tâm, Admin |
-| 9 | Thêm đơn vị vận tải | Quản lý Trung tâm, Admin, Quản lý đơn vị, IT đơn vị |
+| 7 | Khiếu nại trừ tiền sai | Khách hàng, Trung tâm (Vé và khách hàng), Admin |
+| 8 | Đổi giá vé | Trung tâm (Khai thác), Admin |
+| 9 | Thêm đơn vị vận tải | Trung tâm (Khai thác), Admin, Quản lý đơn vị, IT đơn vị |
 
 ## 1. Đăng ký, nạp tiền, mua vé kỳ
 
@@ -20,7 +20,7 @@ Bản tóm tắt dùng cho báo cáo. Quy tắc chi tiết và trường hợp l
 flowchart LR
     A["Nhập số điện thoại"] --> B["Nhập OTP"] --> D["Có ví và mã QR"]
     D -.-> C["Xác thực danh tính (giả lập),<br/>chỉ khi cần ưu đãi"]
-    D --> E["Nạp tiền qua<br/>MoMo, VNPay (giả lập)"] --> F{"Kết quả?"}
+    D --> E["Nạp tiền: VietQR khách tự xác nhận,<br/>hoặc cổng giả lập"] --> F{"Kết quả?"}
     F -- "Thành công" --> G["Cộng ví, trừ nợ trước nếu có"]
     F -- "Thất bại" --> E
     G --> H["Đi xe bằng ví"]
@@ -120,7 +120,7 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    A["Khách chọn lượt đi,<br/>gửi trên app hoặc nhờ quầy"] --> B["Quản lý Trung tâm<br/>xem lượt gốc, tính lại"]
+    A["Khách chọn lượt đi,<br/>gửi trên app hoặc nhờ quầy"] --> B["Trung tâm (Vé và khách hàng)<br/>xem lượt gốc, tính lại"]
     B --> C{"Khách đúng?"}
     C -- "Không" --> D["Từ chối, ghi lý do"]
     C -- "Đúng" --> E{"Vượt ngưỡng hoàn?"}
@@ -137,7 +137,7 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    A["Quản lý Trung tâm soạn<br/>giá mới, chọn ngày hiệu lực"] --> B["Gửi Admin"]
+    A["Trung tâm (Khai thác) soạn<br/>giá mới, chọn ngày hiệu lực"] --> B["Gửi Admin"]
     B --> C{"Admin so sánh<br/>giá cũ và mới"}
     C -- "Từ chối" --> D["Trả lại kèm lý do"]
     C -- "Duyệt" --> E["Chờ tới ngày hiệu lực"] --> F["Server tính theo giá mới"]
@@ -151,7 +151,7 @@ flowchart LR
 
 ```mermaid
 flowchart TD
-    A["Trúng thầu hoặc được đặt hàng,<br/>ký hợp đồng (ngoài hệ thống)"] --> B["Quản lý Trung tâm lập hồ sơ:<br/>giấy phép, hợp đồng, tuyến"]
+    A["Trúng thầu hoặc được đặt hàng,<br/>ký hợp đồng (ngoài hệ thống)"] --> B["Trung tâm (Khai thác) lập hồ sơ:<br/>giấy phép, hợp đồng, tuyến"]
     B --> C{"Admin duyệt?"}
     C -- "Từ chối" --> B
     C -- "Duyệt" --> D["Admin tạo 2 Quản lý đơn vị,<br/>1 IT đơn vị"]

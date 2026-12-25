@@ -8,7 +8,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.core.database import get_app_engine
-from app.core.security import DataScope
+from app.core.security import DataScope, RoleGrant
 from app.modules.identity.application.be10_service import Be10Service
 from app.modules.reporting.api.router import get_schedule_adherence_report
 from app.modules.reporting.application.be08_service import Be08Service
@@ -28,7 +28,7 @@ def _scope(uid: uuid.UUID, roles: set[str], company_id: uuid.UUID | None = None,
         user_id=uid,
         session_id=uuid.uuid4(),
         client="admin",
-        roles=frozenset(roles),
+        roles=tuple(RoleGrant(*r.split(":", 1)) for r in roles),
         company_id=company_id,
         global_access=global_access,
     )
@@ -45,7 +45,7 @@ def test_ts04_end_to_end_timetable_dispatch_adherence_payroll_and_company_lifecy
     with get_app_engine().begin() as conn:
         center = uuid.uuid4()
         admin = uuid.uuid4()
-        for uid, role, sc, tag in [(center, "MANAGER", "CENTER", "c"), (admin, "ADMIN", None, "a")]:
+        for uid, role, sc, tag in [(center, "MANAGER", "CENTER_OPS", "c"), (admin, "ADMIN", None, "a")]:
             conn.execute(
                 text("INSERT INTO users (id, phone, username, full_name, status) VALUES (:i, :p, :u, :f, 'ACTIVE')"),
                 {"i": uid, "p": f"096{int(uid.hex[:7], 16) % 10000000:07d}", "u": f"ts4_{tag}_{uid.hex[:5]}", "f": f"TS4 {tag}"},
@@ -65,7 +65,7 @@ def test_ts04_end_to_end_timetable_dispatch_adherence_payroll_and_company_lifecy
     with Session(get_app_engine()) as db:
         # 1. Onboarding đơn vị mới qua ChangeRequests kind=COMPANY
         cr = Be08Service(db).create_change_request(
-            _scope(center, {"MANAGER:CENTER"}, global_access=True),
+            _scope(center, {"MANAGER:CENTER_OPS"}, global_access=True),
             kind="COMPANY",
             target_key=f"company:new:{bc}",
             company_id=None,
@@ -126,7 +126,7 @@ def test_ts04_end_to_end_timetable_dispatch_adherence_payroll_and_company_lifecy
 
     with Session(get_app_engine()) as db:
         mgr_sc = _scope(mgr, {"MANAGER:COMPANY"}, company_id=cid)
-        ctr_sc = _scope(center, {"MANAGER:CENTER"}, global_access=True)
+        ctr_sc = _scope(center, {"MANAGER:CENTER_OPS"}, global_access=True)
 
         # 2. Thêm xe -> đơn vị tự chuyển ACTIVE
         v = Be10Service(db).create_vehicle(

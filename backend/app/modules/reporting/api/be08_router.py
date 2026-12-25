@@ -17,15 +17,37 @@ from app.modules.reporting.domain.be08_models import (
     RejectChangeRequestBody,
     ResolveComplaintBody,
     UpdateChangeRequestBody,
+    PayeeAccountBody,
 )
 
 router = APIRouter(tags=["be08"])
 
 
+# ---------- Tài khoản nhận tiền nạp ví ----------
+# Đổi tài khoản đi qua yêu cầu thay đổi loại PAYEE bên dưới
+
+
+@router.get("/api/v1/admin/payee-account")
+def get_payee_account(
+    scope: DataScope = Depends(require_roles("MANAGER:CENTER_OPS", "ADMIN")),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    return Be08Service(db).get_payee_account()
+
+
+@router.post("/api/v1/admin/payee-account/preview")
+def preview_payee_qr(
+    body: PayeeAccountBody,
+    scope: DataScope = Depends(require_roles("MANAGER:CENTER_OPS", "ADMIN")),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    return Be08Service(db).preview_payee_qr(body.model_dump())
+
+
 # ---------- Change Requests (Admin & Center Manager) ----------
 @router.get("/api/v1/admin/change-requests/meta")
 def get_change_request_meta(
-    _scope: DataScope = Depends(require_roles("ADMIN", "MANAGER:CENTER")),
+    _scope: DataScope = Depends(require_roles("ADMIN", "MANAGER:CENTER_OPS")),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     return Be08Service(db).get_meta()
@@ -37,16 +59,16 @@ def list_change_requests(
     kind: str | None = Query(default=None),
     cursor: str | None = Query(default=None),
     limit: int = Query(default=50, ge=1, le=100),
-    _scope: DataScope = Depends(require_roles("ADMIN", "MANAGER:CENTER")),
+    scope: DataScope = Depends(require_roles("ADMIN", "MANAGER:CENTER_OPS", "MANAGER:CENTER_CARE")),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
-    return Be08Service(db).list_change_requests(status=status, kind=kind, cursor=cursor, limit=limit)
+    return Be08Service(db).list_change_requests(scope, status=status, kind=kind, cursor=cursor, limit=limit)
 
 
 @router.post("/api/v1/admin/change-requests", status_code=201)
 def create_change_request(
     body: CreateChangeRequestBody,
-    scope: DataScope = Depends(require_roles("MANAGER:CENTER")),
+    scope: DataScope = Depends(require_roles("MANAGER:CENTER_OPS")),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     return Be08Service(db).create_change_request(
@@ -65,17 +87,19 @@ def create_change_request(
 @router.get("/api/v1/admin/change-requests/{cr_id}")
 def get_change_request(
     cr_id: uuid.UUID,
-    _scope: DataScope = Depends(require_roles("ADMIN", "MANAGER:CENTER")),
+    scope: DataScope = Depends(require_roles("ADMIN", "MANAGER:CENTER_OPS", "MANAGER:CENTER_CARE")),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
-    return Be08Service(db).get_change_request(cr_id)
+    service = Be08Service(db)
+    service.assert_change_visible(scope, cr_id)
+    return service.get_change_request(cr_id)
 
 
 @router.put("/api/v1/admin/change-requests/{cr_id}")
 def update_change_request(
     cr_id: uuid.UUID,
     body: UpdateChangeRequestBody,
-    scope: DataScope = Depends(require_roles("MANAGER:CENTER")),
+    scope: DataScope = Depends(require_roles("MANAGER:CENTER_OPS")),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     return Be08Service(db).update_change_request(
@@ -91,7 +115,7 @@ def update_change_request(
 @router.post("/api/v1/admin/change-requests/{cr_id}/submit")
 def submit_change_request(
     cr_id: uuid.UUID,
-    scope: DataScope = Depends(require_roles("MANAGER:CENTER")),
+    scope: DataScope = Depends(require_roles("MANAGER:CENTER_OPS")),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     return Be08Service(db).submit_change_request(scope, cr_id)
@@ -100,7 +124,7 @@ def submit_change_request(
 @router.post("/api/v1/admin/change-requests/{cr_id}/cancel")
 def cancel_change_request(
     cr_id: uuid.UUID,
-    scope: DataScope = Depends(require_roles("MANAGER:CENTER")),
+    scope: DataScope = Depends(require_roles("MANAGER:CENTER_OPS", "MANAGER:CENTER_CARE")),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     return Be08Service(db).cancel_change_request(scope, cr_id)
@@ -130,7 +154,7 @@ def reject_change_request(
 def suspend_exit_methods(
     route_id: uuid.UUID,
     body: ExitSuspendBody,
-    scope: DataScope = Depends(require_roles("MANAGER:CENTER")),
+    scope: DataScope = Depends(require_roles("MANAGER:CENTER_OPS")),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     return Be08Service(db).suspend_exit_methods(scope, route_id, list(body.suspended), body.reason)
@@ -145,7 +169,7 @@ def list_audit_logs(
     date_to: date | None = Query(default=None, alias="to"),
     cursor: str | None = Query(default=None),
     limit: int = Query(default=50, ge=1, le=100),
-    _scope: DataScope = Depends(require_roles("ADMIN", "MANAGER:CENTER")),
+    _scope: DataScope = Depends(require_roles("ADMIN", "MANAGER:CENTER_OPS", "MANAGER:CENTER_CARE")),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     return Be08Service(db).list_audit_logs(
@@ -187,7 +211,7 @@ def list_admin_complaints(
     status: str | None = Query(default=None),
     cursor: str | None = Query(default=None),
     limit: int = Query(default=50, ge=1, le=100),
-    _scope: DataScope = Depends(require_roles("MANAGER:CENTER", "ADMIN")),
+    _scope: DataScope = Depends(require_roles("MANAGER:CENTER_CARE", "ADMIN")),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     return Be08Service(db).list_admin_complaints(status=status, cursor=cursor, limit=limit)
@@ -196,7 +220,7 @@ def list_admin_complaints(
 @router.get("/api/v1/admin/complaints/{complaint_id}")
 def get_admin_complaint(
     complaint_id: uuid.UUID,
-    _scope: DataScope = Depends(require_roles("MANAGER:CENTER", "ADMIN")),
+    _scope: DataScope = Depends(require_roles("MANAGER:CENTER_CARE", "ADMIN")),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     return Be08Service(db).get_admin_complaint(complaint_id)
@@ -206,7 +230,7 @@ def get_admin_complaint(
 def resolve_admin_complaint(
     complaint_id: uuid.UUID,
     body: ResolveComplaintBody,
-    scope: DataScope = Depends(require_roles("MANAGER:CENTER")),
+    scope: DataScope = Depends(require_roles("MANAGER:CENTER_CARE")),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     return Be08Service(db).resolve_complaint(

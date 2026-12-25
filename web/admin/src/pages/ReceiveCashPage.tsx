@@ -17,6 +17,7 @@ import {
   formatMoney,
   formatSignedMoney,
   parseMoneyInput,
+  groupDigits,
 } from "../features/format";
 import { findInPages } from "../features/list/pagedList";
 import { useResource } from "../features/list/useResource";
@@ -184,7 +185,7 @@ export function ReceiveCashPage({ shiftId, onNavigate }: ReceiveCashPageProps) {
             aria-invalid={!!cashErr}
             aria-describedby={cashErr ? "cash-counted-error" : undefined}
             value={cashText}
-            onChange={(e) => setCashText(e.target.value)}
+            onChange={(e) => setCashText(groupDigits(e.target.value))}
             onBlur={() => {
               if (cash !== null) setCashText(formatMoney(cash));
             }}

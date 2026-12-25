@@ -158,7 +158,7 @@ export default function QrRoute() {
 
   return (
     <View style={styles.screen}>
-      <Backdrop />
+      <Backdrop drum={false} />
       {device.status === "ready" && !debt && !offline ? (
         // Trống đồng chìm ở đáy, chỉ có ở khung H2
         <Image
@@ -188,7 +188,7 @@ export default function QrRoute() {
               {qrValue ? (
                 <QrCode value={qrValue} size={frameSize - 44} accessibilityLabel="Mã lên xe" />
               ) : (
-                <LoadingView message="Đang ký mã…" />
+                <LoadingView message="Đang ký mã…" slowMessage={null} />
               )}
             </QrFrame>
 

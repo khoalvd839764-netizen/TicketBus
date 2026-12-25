@@ -1,11 +1,10 @@
 import React, { useEffect, useState } from "react";
-import { ActivityIndicator, Keyboard, Pressable, ScrollView, StyleSheet, ToastAndroid, View, type StyleProp, type ViewStyle } from "react-native";
+import { Keyboard, Pressable, ScrollView, StyleSheet, ToastAndroid, View, type StyleProp, type ViewStyle } from "react-native";
 import { SystemBars } from "react-native-edge-to-edge";
-import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import { useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { alerts, badges, colors, radii, space } from "@ticketbus/tokens";
-import { BottomBar, Button, Icon, Txt, type BottomBarItem, type IconName } from "@ticketbus/ui-mobile";
+import { Backdrop, BottomBar, FROSTED, Icon, MessageView, Txt, useWaitedLong, Wiper, type BottomBarItem, type IconName } from "@ticketbus/ui-mobile";
 
 export const comingSoon = () => ToastAndroid.show("Chức năng này sẽ có ở bản sau", ToastAndroid.SHORT);
 
@@ -41,20 +40,8 @@ export function TabBar({ active }: { active: "home" | "routes" | "history" | "ac
   );
 }
 
-/** Nền xanh tối dần xuống đáy, chung cho mọi màn. */
-export function Backdrop() {
-  return (
-    <Svg style={StyleSheet.absoluteFill} width="100%" height="100%">
-      <Defs>
-        <LinearGradient id="nen" x1="0" y1="0.375" x2="0" y2="1">
-          <Stop offset="0" stopColor={colors.xanhDongCo} stopOpacity="0" />
-          <Stop offset="1" stopColor={colors.xanhDongCo} stopOpacity="0.55" />
-        </LinearGradient>
-      </Defs>
-      <Rect width="100%" height="100%" fill="url(#nen)" />
-    </Svg>
-  );
-}
+// Nền kính mờ và trạng thái rỗng dùng chung với App Nhân viên
+export { Backdrop, FROSTED, MessageView };
 
 export function Header({ title, onBack, right }: { title: string; onBack?: () => void; right?: { label: string; onPress: () => void } }) {
   const insets = useSafeAreaInsets();
@@ -80,7 +67,7 @@ export function Header({ title, onBack, right }: { title: string; onBack?: () =>
 }
 
 /** Chiều cao bàn phím đang mở; bàn phím mở sẵn từ màn trước cũng tính. */
-function useKeyboardHeight(): number {
+export function useKeyboardHeight(): number {
   const [height, setHeight] = useState(() => Keyboard.metrics()?.height ?? 0);
   useEffect(() => {
     setHeight(Keyboard.metrics()?.height ?? 0);
@@ -103,7 +90,9 @@ export function SheetScreen({
   top,
   children,
   footer,
+  scrollRef,
 }: {
+  scrollRef?: React.Ref<ScrollView>;
   header: React.ReactNode;
   top?: React.ReactNode;
   children: React.ReactNode;
@@ -117,7 +106,7 @@ export function SheetScreen({
       <Backdrop />
       <SystemBars style={{ statusBar: "light", navigationBar: "dark" }} />
       {header}
-      <ScrollView contentContainerStyle={styles.grow} keyboardShouldPersistTaps="handled" bounces={false}>
+      <ScrollView ref={scrollRef} contentContainerStyle={styles.grow} keyboardShouldPersistTaps="handled" bounces={false}>
         {top}
         <View style={[styles.sheet, { paddingBottom: insets.bottom + 20 }]}>
           {children}
@@ -183,48 +172,31 @@ export function IconBox({ name }: { name: IconName }) {
   );
 }
 
-export function LoadingView({ message = "Đang tải…", onDark, style }: { message?: string; onDark?: boolean; style?: StyleProp<ViewStyle> }) {
+/** Chờ trong màn. Quá 5 giây thì hiện `slowMessage` để khách biết app không treo; null = không hiện. */
+export function LoadingView({
+  message = "Đang tải…",
+  slowMessage = "Mạng đang chậm, vẫn đang tải.",
+  onDark,
+  style,
+}: {
+  message?: string;
+  slowMessage?: string | null;
+  onDark?: boolean;
+  style?: StyleProp<ViewStyle>;
+}) {
+  const long = useWaitedLong();
   const color = onDark ? colors.trangNga : colors.chuPhu;
   return (
     <View style={[styles.center, style]}>
-      <ActivityIndicator size="large" color={onDark ? colors.vangDong : colors.xanhXeBuyt} />
-      <Txt size={14} color={color} align="center">
+      <Wiper />
+      <Txt weight="semibold" size={15} color={onDark ? colors.trangNga : colors.muc} align="center">
         {message}
       </Txt>
-    </View>
-  );
-}
-
-/** Trạng thái rỗng hoặc lỗi. */
-export function MessageView({
-  icon = "clock",
-  title,
-  message,
-  actionLabel,
-  onAction,
-  onDark,
-}: {
-  icon?: IconName;
-  title: string;
-  message?: string;
-  actionLabel?: string;
-  onAction?: () => void;
-  onDark?: boolean;
-}) {
-  return (
-    <View style={styles.center}>
-      <View style={styles.circle}>
-        <Icon name={icon} size={28} color={colors.xanhXeBuyt} />
-      </View>
-      <Txt weight="semibold" size={17} color={onDark ? colors.trangNga : colors.muc} align="center">
-        {title}
-      </Txt>
-      {message ? (
-        <Txt size={14} color={onDark ? colors.trangNga : colors.chuPhu} align="center">
-          {message}
+      {long && slowMessage ? (
+        <Txt size={14} color={color} align="center">
+          {slowMessage}
         </Txt>
       ) : null}
-      {actionLabel && onAction ? <Button label={actionLabel} variant={onDark ? "accent" : "outline"} onPress={onAction} /> : null}
     </View>
   );
 }
@@ -254,7 +226,7 @@ const styles = StyleSheet.create({
   right: { minHeight: 44, justifyContent: "center", paddingHorizontal: 8 },
   sheet: {
     flexGrow: 1,
-    backgroundColor: colors.trangNga,
+    backgroundColor: FROSTED,
     borderTopLeftRadius: radii.sheet,
     borderTopRightRadius: radii.sheet,
     paddingHorizontal: 22,
@@ -265,14 +237,15 @@ const styles = StyleSheet.create({
   mark: { width: 28, alignItems: "center" },
   info: {
     flexDirection: "row",
+    flexWrap: "wrap",
     justifyContent: "space-between",
     gap: space.md,
     paddingVertical: 11,
     borderBottomWidth: 1,
     borderBottomColor: colors.duongKe,
   },
-  infoLabel: { flexShrink: 0 },
-  infoValue: { flex: 1 },
+  infoLabel: { flexShrink: 1 },
+  infoValue: { flexGrow: 1 },
   iconBox: { width: 42, height: 42, borderRadius: 14, backgroundColor: colors.khoiNen, alignItems: "center", justifyContent: "center" },
   listRow: {
     flexDirection: "row",
@@ -286,7 +259,6 @@ const styles = StyleSheet.create({
   segment: { flex: 1, minHeight: 40, borderRadius: radii.input, alignItems: "center", justifyContent: "center" },
   segmentOn: { backgroundColor: colors.xanhDongCo },
   center: { alignItems: "center", justifyContent: "center", paddingVertical: 40, paddingHorizontal: space.lg, gap: space.md },
-  circle: { width: 60, height: 60, borderRadius: 30, backgroundColor: colors.khoiNen, alignItems: "center", justifyContent: "center" },
 });
 
 /** Dòng bấm được: biểu tượng, hai dòng chữ, phần cuối tùy chọn (N6, N7). */

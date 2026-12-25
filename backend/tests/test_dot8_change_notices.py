@@ -115,7 +115,7 @@ def _call(method: str, *args, **kwargs):
 
 
 def _center() -> DataScope:
-    return _session_scope(_user("MANAGER", "CENTER")["id"], "MANAGER:CENTER")
+    return _session_scope(_user("MANAGER", "CENTER_OPS")["id"], "MANAGER:CENTER_OPS")
 
 
 def _admin() -> DataScope:

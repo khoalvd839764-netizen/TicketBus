@@ -20,7 +20,7 @@ router.include_router(be08_router)
 
 @router.get("/api/v1/admin/dashboard")
 def get_admin_dashboard(
-    scope: DataScope = Depends(require_roles("ADMIN", "MANAGER:CENTER", "MANAGER:COMPANY")),
+    scope: DataScope = Depends(require_roles("ADMIN", "MANAGER:CENTER_OPS", "MANAGER:CENTER_CARE", "MANAGER:COMPANY")),
     report_db: Session = Depends(get_report_db),
 ) -> dict[str, Any]:
     return ReportingService(report_db).get_dashboard(scope)
@@ -30,7 +30,7 @@ def get_admin_dashboard(
 def get_phone_only_exits_report(
     from_date: date = Query(...),
     to_date: date = Query(...),
-    _scope: DataScope = Depends(require_roles("MANAGER:CENTER", "ADMIN")),
+    _scope: DataScope = Depends(require_roles("MANAGER:CENTER_OPS", "MANAGER:CENTER_CARE", "ADMIN")),
     report_db: Session = Depends(get_report_db),
 ) -> dict[str, Any]:
     """BE07: báo cáo tỷ lệ lượt xác nhận xuống PHONE_ONLY theo tuyến."""
@@ -86,7 +86,7 @@ def get_schedule_adherence_report(
     to_date: date = Query(...),
     route_id: str | None = Query(default=None),
     company_id: str | None = Query(default=None),
-    scope: DataScope = Depends(require_roles("ADMIN", "MANAGER:CENTER", "MANAGER:COMPANY")),
+    scope: DataScope = Depends(require_roles("ADMIN", "MANAGER:CENTER_OPS", "MANAGER:CENTER_CARE", "MANAGER:COMPANY")),
     report_db: Session = Depends(get_report_db),
 ) -> dict[str, Any]:
     """BE09: báo cáo kế hoạch so với thực tế (lọc theo shifts.company_id, không lộ số liệu khi đổi chủ tuyến)."""
@@ -220,7 +220,7 @@ def get_offline_sync_report(
     from_date: date = Query(...),
     to_date: date = Query(...),
     company_id: str | None = Query(default=None),
-    scope: DataScope = Depends(require_roles("ADMIN", "MANAGER:CENTER", "MANAGER:COMPANY")),
+    scope: DataScope = Depends(require_roles("ADMIN", "MANAGER:CENTER_OPS", "MANAGER:CENTER_CARE", "MANAGER:COMPANY")),
     report_db: Session = Depends(get_report_db),
 ) -> dict[str, Any]:
     """BE09: báo cáo mất mạng và đồng bộ POS (lọc theo shifts.company_id)."""
@@ -280,7 +280,7 @@ def get_admin_report(
     date_from: str = Query(alias="from"),
     date_to: str = Query(alias="to"),
     group_by: str = Query(default="company"),
-    scope: DataScope = Depends(require_roles("ADMIN", "MANAGER:CENTER", "MANAGER:COMPANY")),
+    scope: DataScope = Depends(require_roles("ADMIN", "MANAGER:CENTER_OPS", "MANAGER:CENTER_CARE", "MANAGER:COMPANY")),
     report_db: Session = Depends(get_report_db),
 ) -> dict[str, Any]:
     return ReportingService(report_db).get_report(
@@ -294,7 +294,7 @@ def export_admin_report(
     date_from: str = Query(alias="from"),
     date_to: str = Query(alias="to"),
     group_by: str = Query(default="company"),
-    scope: DataScope = Depends(require_roles("ADMIN", "MANAGER:CENTER", "MANAGER:COMPANY")),
+    scope: DataScope = Depends(require_roles("ADMIN", "MANAGER:CENTER_OPS", "MANAGER:CENTER_CARE", "MANAGER:COMPANY")),
     report_db: Session = Depends(get_report_db),
 ) -> Response:
     content = ReportingService(report_db).export_report_xlsx(

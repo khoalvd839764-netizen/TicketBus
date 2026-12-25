@@ -458,7 +458,7 @@ def test_notify_discrepancy_recipient_reveal_phone_and_report_dates():
 
     reveal = f"/api/v1/admin/users/{pax_id}/reveal-phone"
     assert client.post(reveal, headers=ctx["mgr_headers"], json={"reason": "tra cứu"}).status_code == 403
-    _, center, _ = H._create_user(role="MANAGER", scope="CENTER")
+    _, center, _ = H._create_user(role="MANAGER", scope="CENTER_CARE")
     hdr = {"Authorization": f"Bearer {H._login_admin(client, center)}"}
     assert client.post(reveal, headers=hdr, json={"reason": "khiếu nại"}).json() == {"phone": pax_phone}
 
@@ -528,7 +528,7 @@ def test_student_application_validation_and_keeps_elderly():
     assert doc.status_code == 200 and doc.content == base64.b64decode(JPEG)
 
     _sql("UPDATE users SET concession='ELDERLY' WHERE id=:u", u=pax["id"])
-    _, center, _ = H._create_user(role="MANAGER", scope="CENTER")
+    _, center, _ = H._create_user(role="MANAGER", scope="CENTER_CARE")
     hdr = {"Authorization": f"Bearer {H._login_admin(client, center)}"}
     review = f"/api/v1/admin/concession-applications/{made.json()['id']}/review"
     assert client.post(review, headers=hdr, json={"decision": 1}).status_code == 422
@@ -582,7 +582,7 @@ def test_exit_recalculates_with_concession_applied_at_boarding():
 
 def test_reviewer_cannot_review_own_application():
     client = TestClient(app)
-    uid, center, _ = H._create_user(role="MANAGER", scope="CENTER")
+    uid, center, _ = H._create_user(role="MANAGER", scope="CENTER_CARE")
     app_id = uuid.uuid4()
     _sql(
         "INSERT INTO card_applications (id, user_id, kind, school, school_year, document_url) "

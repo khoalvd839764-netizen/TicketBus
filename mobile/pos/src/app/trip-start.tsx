@@ -6,6 +6,7 @@ import { colors } from "@ticketbus/tokens";
 import { Button, GlassPanel, Icon, StatusBadge, Txt } from "@ticketbus/ui-mobile";
 import { DevTools } from "../features/common/DevTools";
 import { Shell, TextLink, useLock } from "../features/common/ui";
+import { SosButton } from "../features/common/SosButton";
 import { lateMinutes, plannedTrips } from "../features/trip/schedule";
 import { formatPosError, usePosApi } from "../lib/api";
 import { formatTime } from "../lib/format";
@@ -94,14 +95,17 @@ export default function TripStartRoute() {
       <Shell
         title="Bắt đầu chuyến"
         right={
-          <TextLink
-            label="Kết ca"
-            color={colors.vangDong}
-            onPress={() => {
-              setEndAsk(null);
-              router.push("/close-shift");
-            }}
-          />
+          <View style={styles.headerActions}>
+            <SosButton />
+            <TextLink
+              label="Kết ca"
+              color={colors.vangDong}
+              onPress={() => {
+                setEndAsk(null);
+                router.push("/close-shift");
+              }}
+            />
+          </View>
         }
         footer={
           <>
@@ -127,6 +131,7 @@ export default function TripStartRoute() {
 }
 
 const styles = StyleSheet.create({
+  headerActions: { flexDirection: "row", alignItems: "center", gap: 14 },
   flex: { flex: 1 },
   right: { textAlign: "right" },
   next: { paddingHorizontal: 22, gap: 10, paddingBottom: 18 },

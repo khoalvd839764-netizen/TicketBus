@@ -42,7 +42,17 @@ Tham số ở `FarePolicies`:
 
 Chưa số nào được đo thực tế.
 
+## Hoạt ảnh và hướng dẫn đi (chốt 2026-12-24)
+- **Hoạt ảnh:** trên bản đồ, người đi bộ rồi xe buýt lần lượt chạy dọc từng chặng tới đúng trạm, bản đồ tự phóng vào chặng đang chạy. Khách chạm bản đồ thì thôi tự chuyển khung nhìn. Chạm một chặng trong "Chi tiết chặng" thì chỉ chạy chặng đó. Máy bật giảm chuyển động thì đứng yên.
+- **Hình theo bước khi hướng dẫn:** đi bộ → đứng chờ ở trạm → ngồi trên xe. Khách ở trong 300 m quanh chặng thì hình nằm ở vị trí GPS thật; ở xa (xem thử) thì chạy mẫu dọc chặng.
+- **"Bắt đầu đi":** hướng dẫn theo bước bằng GPS: đi bộ tới trạm → chờ và lên xe → ngồi trên xe → đi bộ tiếp. **Không** chỉ đường từng ngã rẽ, không báo xe sắp tới (ngoài phạm vi); đường đi bộ là đường thẳng và app nói rõ.
+- Tự chuyển bước: đi bộ còn cách đích 35 m; lên xe khi chạy từ 4 m/s, rời trạm 100 m và bám đường tuyến; xuống khi cách trạm 60 m. Sai số GPS trên 60 m thì không tự chuyển. Các ngưỡng này **chưa đo ngoài đường**.
+- Còn 500 m tới trạm xuống thì rung và báo "Chuẩn bị xuống xe". Lệch đường tuyến quá 300 m thì nhắc kiểm tra lại xe.
+- Luôn có nút tự chuyển bước, dùng được khi không có GPS. Hướng dẫn không tự xác nhận xuống xe để hoàn tiền: chỉ mở màn [exit-confirm](exit-confirm.md).
+- Chỉ chạy khi màn đang mở; không xin quyền vị trí chạy nền.
+
 ## Riêng tư
+- Vị trí trong lúc hướng dẫn chỉ xử lý trên máy; lộ trình đang đi chỉ giữ trong bộ nhớ, tắt app là mất.
 - Từ khóa và tọa độ gửi bằng thân `POST`, không nằm trong URL, vì URL bị ghi vào nhật ký nginx.
 - Không lưu điểm đi, điểm đến, từ khóa ở server. Lịch sử tìm chỉ nằm trên máy khách, xóa được.
 
@@ -57,7 +67,7 @@ Chưa số nào được đo thực tế.
 | Địa điểm đã đóng cửa hoặc sai chỗ | Chấp nhận: nguồn gần như không có trạng thái đóng cửa; khách chấm điểm trên bản đồ |
 
 ## Giới hạn
-- Chỉ gợi ý tuyến có trong database: hiện 5 tuyến mẫu. Đo ngày 2026-12-24: 30% địa điểm (115.680/379.597) nằm trong 700 m quanh trạm của 5 tuyến này. Nạp thêm tuyến là việc riêng, cần gán giá mẫu.
+- Chỉ gợi ý tuyến có trong database. Seed mặc định có 5 tuyến mẫu; `bash scripts/tb.sh load-routes` nạp thêm 175 tuyến OSM ([05-database](../05-database/README.md)). Đo ngày 2026-12-24: 30% địa điểm nằm trong 700 m quanh trạm khi có 5 tuyến, 87% khi có đủ.
 - Không dùng giờ trong lịch chạy để tính thời gian: lịch mẫu ghi mọi chuyến 50 phút. Không báo xe sắp tới.
 
 ## Tiêu chí nghiệm thu

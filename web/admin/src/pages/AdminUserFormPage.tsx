@@ -7,6 +7,7 @@ import {
   ConfirmModal,
   FormField,
   LoadError,
+  Modal,
   PageHeader,
   RadioCards,
   RolePermissionPanel,
@@ -55,7 +56,7 @@ export function AdminUserFormPage({
   return <StateView kind="loading" />;
 }
 
-type Dialog = "lock" | "unlock" | "confirm" | null;
+type Dialog = "lock" | "unlock" | "confirm" | "phone" | "phoneConfirm" | "phoneReject" | null;
 
 function UserForm({
   companies,
@@ -74,6 +75,8 @@ function UserForm({
   const [companyId, setCompanyId] = useState(user?.company_id ?? companies[0]?.id ?? "");
   const [msg, setMsg] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
   const [dialog, setDialog] = useState<Dialog>(null);
+  const [newPhone, setNewPhone] = useState("");
+  const [phoneReason, setPhoneReason] = useState("");
 
   const role = managerRole(choice);
   const companyName = companies.find((c) => c.id === companyId)?.name ?? null;
@@ -98,7 +101,7 @@ function UserForm({
     e.preventDefault();
     if (user) {
       await act(
-        () => api.updateAdminUser(user.id, { full_name: fullName.trim(), roles: [role.grant] }),
+        () => api.updateAdminUser(user.id, { full_name: fullName.trim(), roles: role.grants }),
         "Đã lưu thay đổi tài khoản.",
         "Không lưu được tài khoản.",
       );
@@ -111,7 +114,7 @@ function UserForm({
           buildCreateRequest({
             fullName,
             phone,
-            roles: [role.grant],
+            roles: role.grants,
             companyId: role.needsCompany ? companyId : undefined,
           }),
         );
@@ -215,6 +218,11 @@ function UserForm({
                   ? "Admin khác phải xác nhận. Xác nhận xong, link đặt mật khẩu mới được gửi đi."
                   : "Link đặt mật khẩu gửi thẳng tới số điện thoại này. Bạn không thấy mật khẩu."}
           </AlertBanner>
+          {user?.pending_phone ? (
+            <AlertBanner tone="warn">
+              {`${user.pending_phone_requested_by_name ?? "Admin"} đề nghị đổi số thành ${ensureMaskedPhone(user.pending_phone)}. Cần người thứ hai xác nhận: chủ tài khoản Admin hoặc một Admin không phải người đề nghị.`}
+            </AlertBanner>
+          ) : null}
           {msg ? <AlertBanner tone={msg.tone}>{msg.text}</AlertBanner> : null}
 
           <div className="tb-action-bar">
@@ -239,6 +247,21 @@ function UserForm({
                   >
                     Mở khóa tài khoản
                   </Button>
+                ) : null}
+                {user.status !== "PENDING" && !isSelf && !user.pending_phone ? (
+                  <Button size="lg" variant="secondary" disabled={busy} onClick={() => setDialog("phone")}>
+                    Đề nghị đổi số
+                  </Button>
+                ) : null}
+                {user.pending_phone ? (
+                  <>
+                    <Button size="lg" disabled={busy} onClick={() => setDialog("phoneConfirm")}>
+                      Xác nhận số mới
+                    </Button>
+                    <Button size="lg" variant="secondary" disabled={busy} onClick={() => setDialog("phoneReject")}>
+                      Từ chối số mới
+                    </Button>
+                  </>
                 ) : null}
                 {user.status === "PENDING" ? (
                   <Button
@@ -286,6 +309,77 @@ function UserForm({
 
       {user ? (
         <>
+          <ConfirmModal
+            open={dialog === "phoneConfirm"}
+            title="Xác nhận số điện thoại mới?"
+            description={`Đổi sang ${ensureMaskedPhone(user.pending_phone)}. Mã đăng nhập sẽ gửi tới số mới và mọi phiên đang mở bị đăng xuất.`}
+            confirmLabel="Xác nhận số mới"
+            busy={busy}
+            onCancel={() => setDialog(null)}
+            onConfirm={() =>
+              void act(
+                () => api.confirmAdminPhoneChange(user.id),
+                "Đã đổi số điện thoại.",
+                "Không xác nhận được số mới.",
+              )
+            }
+          />
+          <ConfirmModal
+            open={dialog === "phoneReject"}
+            title="Từ chối đổi số?"
+            description="Ghi rõ lý do để lưu nhật ký."
+            confirmLabel="Từ chối"
+            danger
+            requireReason
+            busy={busy}
+            onCancel={() => setDialog(null)}
+            onConfirm={(reason) =>
+              void act(
+                () => api.rejectAdminPhoneChange(user.id, { reason }),
+                "Đã từ chối đề nghị đổi số.",
+                "Không từ chối được.",
+              )
+            }
+          />
+          {dialog === "phone" ? (
+            <Modal
+              title="Đề nghị đổi số điện thoại"
+              description="Người thứ hai xác nhận thì số mới mới có hiệu lực."
+              busy={busy}
+              onClose={() => setDialog(null)}
+            >
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (!newPhone.trim() || !phoneReason.trim()) return;
+                  void act(
+                    () =>
+                      api.requestAdminPhoneChange(user.id, {
+                        new_phone: newPhone.trim(),
+                        reason: phoneReason.trim(),
+                      }),
+                    "Đã gửi đề nghị. Chờ một Admin khác xác nhận.",
+                    "Không gửi được đề nghị đổi số.",
+                  );
+                }}
+              >
+                <FormField id="mgr-new-phone" label="Số điện thoại mới">
+                  <input id="mgr-new-phone" type="tel" className="tb-input" value={newPhone} onChange={(e) => setNewPhone(e.target.value)} required />
+                </FormField>
+                <FormField id="mgr-phone-reason" label="Lý do">
+                  <input id="mgr-phone-reason" className="tb-input" value={phoneReason} onChange={(e) => setPhoneReason(e.target.value)} required />
+                </FormField>
+                <div className="tb-modal-actions">
+                  <Button variant="secondary" disabled={busy} onClick={() => setDialog(null)}>
+                    Hủy
+                  </Button>
+                  <Button type="submit" disabled={busy}>
+                    Gửi Admin khác xác nhận
+                  </Button>
+                </div>
+              </form>
+            </Modal>
+          ) : null}
           <ConfirmModal
             open={dialog === "lock"}
             title="Khóa tài khoản?"

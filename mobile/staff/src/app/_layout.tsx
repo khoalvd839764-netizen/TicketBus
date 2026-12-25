@@ -46,7 +46,12 @@ export default function StaffRootLayout() {
     <SafeAreaProvider>
       <StaffApiProvider>
         <SystemBars style="light" />
-        <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.xanhXeBuyt } }} />
+        <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.xanhXeBuyt } }}>
+          {/* Đổi tab thì hiện dần, chỉ màn mở sâu mới trượt */}
+          {["schedule", "payroll", "absences", "account"].map((name) => (
+            <Stack.Screen key={name} name={name} options={{ animation: "fade" }} />
+          ))}
+        </Stack>
         <StaffSessionGate />
       </StaffApiProvider>
     </SafeAreaProvider>

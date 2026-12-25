@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { Sidebar, StateView } from "./components";
 import { AuthProvider, useAuth } from "./features/auth/AuthContext";
-import { getRoleMeta } from "./features/auth/roles";
+import { centerScopes, getRoleMeta } from "./features/auth/roles";
+import { IncidentAlerts } from "./features/incidents/IncidentAlerts";
 import { resolveRoute, type PageName } from "./features/auth/routing";
 import { AbsencesPage } from "./pages/AbsencesPage";
 import { AdminSessionsPage } from "./pages/AdminSessionsPage";
@@ -35,22 +36,29 @@ import { ForgotPasswordPage } from "./pages/ForgotPasswordPage";
 import { ItSessionsPage } from "./pages/ItSessionsPage";
 import { LoginPage } from "./pages/LoginPage";
 import { ForbiddenPage, NotFoundPage } from "./pages/MissingPages";
+import { PayeeAccountPage } from "./pages/PayeeAccountPage";
 import { ReceiveCashPage } from "./pages/ReceiveCashPage";
 import { ReportsPage } from "./pages/ReportsPage";
 import { ReviewFlagDetailPage } from "./pages/ReviewFlagDetailPage";
 import { ReviewFlagsPage } from "./pages/ReviewFlagsPage";
+import { SosPage } from "./pages/SosPage";
 import { SessionConfirmPage } from "./pages/SessionConfirmPage";
 import { ShiftReconciliationPage } from "./pages/ShiftReconciliationPage";
 import { StaffFormPage } from "./pages/StaffFormPage";
 import { StaffListPage } from "./pages/StaffListPage";
 import { StaffOffboardPage } from "./pages/StaffOffboardPage";
 import { WeeklySchedulePage } from "./pages/WeeklySchedulePage";
+import { BankDepositsPage } from "./pages/BankDepositsPage";
+import { FeedbackPage } from "./pages/FeedbackPage";
+import { UnitAuditPage } from "./pages/UnitAuditPage";
 import { WrongCompanyPage } from "./pages/WrongCompanyPage";
 
 type Navigate = (path: string) => void;
 
 const PAGES: Record<PageName, (id: string, go: Navigate) => React.ReactElement> = {
   "admin-dashboard": () => <DashboardPage mode="admin" />,
+  "center-sos": () => <SosPage center />,
+  "company-sos": () => <SosPage center={false} />,
   "admin-change-requests": (_, go) => <ChangeRequestsPage onNavigate={go} />,
   "admin-change-request-detail": (id, go) => <ChangeRequestDetailPage requestId={id} onNavigate={go} />,
   "admin-reports": () => <ReportsPage mode="admin" />,
@@ -67,6 +75,7 @@ const PAGES: Record<PageName, (id: string, go: Navigate) => React.ReactElement> 
   "it-device-revoke": (id, go) => <DeviceRevokePage deviceId={id} mode="it" onNavigate={go} />,
   "it-sessions": (_, go) => <ItSessionsPage onNavigate={go} />,
   "it-support": () => <SupportTicketsPage mode="it" />,
+  "it-audit-logs": () => <UnitAuditPage />,
   "company-dashboard": () => <DashboardPage mode="company" />,
   "company-dispatch": () => <DispatchPage />,
   "company-schedule": () => <WeeklySchedulePage />,
@@ -74,6 +83,9 @@ const PAGES: Record<PageName, (id: string, go: Navigate) => React.ReactElement> 
   "company-payroll": () => <PayrollPage />,
   "company-vehicles": () => <VehiclesPage />,
   "company-support": () => <SupportTicketsPage mode="company" />,
+  "company-feedback": () => <FeedbackPage mode="company" />,
+  "company-bank-deposits": () => <BankDepositsPage />,
+  "center-feedback": () => <FeedbackPage mode="center" />,
   "company-staff": (_, go) => <StaffListPage mode="company" onNavigate={go} />,
   "company-staff-detail": (id, go) => <CompanyStaffDetailPage userId={id} onNavigate={go} />,
   "company-staff-lock": (id, go) => <EmergencyLockUserPage userId={id} onNavigate={go} />,
@@ -91,6 +103,7 @@ const PAGES: Record<PageName, (id: string, go: Navigate) => React.ReactElement> 
   "center-dashboard": () => <DashboardPage mode="center" />,
   "center-routes": () => <RoutesCenterPage />,
   "center-fares": () => <FaresPoliciesPage />,
+  "center-payee": () => <PayeeAccountPage />,
   "center-timetables": () => <TimetablesPage />,
   "center-blocked": (_, go) => <BlockedItemsPage onNavigate={go} />,
   "center-card-detail": (id) => <CardDetailPage cardId={id} />,
@@ -144,7 +157,8 @@ function RouterView() {
     );
   }
 
-  const meta = getRoleMeta(primaryRole, adminMe.company?.name ?? null);
+  const scopes = centerScopes(adminMe.session.roles);
+  const meta = getRoleMeta(primaryRole, adminMe.company?.name ?? null, scopes);
   const companyRole = primaryRole === "MANAGER_COMPANY" || primaryRole === "IT";
 
   if (!sessionConfirmed || pathname === "/session-confirm" || pathname === "/wrong-company") {
@@ -165,7 +179,7 @@ function RouterView() {
   }
 
   // Kiểm vai trò trước khi dựng màn, nên màn của vai khác không gọi API nào.
-  const route = resolveRoute(primaryRole, pathname, meta.defaultPath);
+  const route = resolveRoute(primaryRole, pathname, meta.defaultPath, scopes);
   if (route.kind === "redirect") return <Redirect to={route.to} onNavigate={navigate} />;
 
   const goHome = () => navigate(meta.defaultPath);
@@ -199,6 +213,9 @@ function RouterView() {
           )}
         </React.Fragment>
       </main>
+      {primaryRole === "MANAGER_COMPANY" || primaryRole === "MANAGER_CENTER" ? (
+        <IncidentAlerts center={primaryRole === "MANAGER_CENTER"} onNavigate={navigate} hideDock={pathname.endsWith("/sos")} />
+      ) : null}
     </div>
   );
 }

@@ -1,6 +1,18 @@
 // --- BE08: Duyệt thay đổi, nhật ký, khiếu nại, tắt khẩn cấp xác nhận xuống ---
 
-export type ChangeKind = "FARE" | "POLICY" | "ROUTE" | "REFUND" | "COMPANY";
+export type ChangeKind = "FARE" | "POLICY" | "ROUTE" | "REFUND" | "COMPANY" | "PAYEE";
+
+export interface PayeeAccount {
+  bank_bin: string;
+  account_number: string;
+  account_name: string;
+}
+
+export interface PayeeAccountState {
+  current: (PayeeAccount & { bank_name: string }) | null;
+  pending_request_id: string | null;
+  banks: Array<{ bin: string; name: string }>;
+}
 export type ChangeStatus = "DRAFT" | "PENDING" | "APPROVED" | "REJECTED" | "CANCELLED";
 
 export interface ChangeRequestItem {

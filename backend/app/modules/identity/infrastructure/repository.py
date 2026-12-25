@@ -158,6 +158,14 @@ class IdentityRepository:
         params = {**fields, "id": user_id}
         self.db.execute(text(f"UPDATE users SET {set_clause} WHERE id = :id"), params)
 
+    def has_role(self, user_id: uuid.UUID | None, role: str) -> bool:
+        return bool(
+            self.db.execute(
+                text("SELECT 1 FROM user_roles WHERE user_id = :uid AND role = :role"),
+                {"uid": user_id, "role": role},
+            ).first()
+        )
+
     def remove_staff_roles(self, user_id: uuid.UUID) -> None:
         self.db.execute(
             text("DELETE FROM user_roles WHERE user_id = :uid AND role <> 'PASSENGER'"),

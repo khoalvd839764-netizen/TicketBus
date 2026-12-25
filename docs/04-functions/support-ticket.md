@@ -12,10 +12,15 @@ Quyết định: [đặc tả 8.22](../00-dac-ta-tong-quan.md). Quyền: [03-rba
 ## Luồng
 1. Gửi → `SupportTickets` `OPEN`. Yêu cầu "Trong ca" xếp trên cùng.
 2. IT đơn vị nhận → `IN_PROGRESS`, làm ngay trong yêu cầu: gửi link đặt lại mật khẩu, mở khóa tài khoản, duyệt hoặc thu hồi máy.
+   - Chỉ khi yêu cầu `IN_PROGRESS`; quyền của từng thao tác giống hệt ở màn Nhân viên và Thiết bị.
+   - Máy liên quan: máy ghi trên yêu cầu, máy người gửi đăng ký hoặc từng đăng nhập, cùng đơn vị. Máy khác làm ở màn Thiết bị.
+   - Cần hỏi thêm thì IT nhắn ngay trong yêu cầu; người gửi trả lời trên App Nhân viên hoặc Web Admin. Trao đổi chỉ thêm, dừng khi yêu cầu đã xong.
 3. Xong → `RESOLVED`, bắt buộc ghi cách xử lý; người gửi nhận thông báo và mở lại được trong 24 giờ.
 
 ## Quy tắc
-- Đổi số điện thoại: IT nhập số mới, trạng thái `WAITING_MANAGER`; Quản lý đơn vị xác nhận rồi mới có hiệu lực ([03-rbac](../03-rbac/README.md)).
+- Đổi số điện thoại: IT nhập số mới, trạng thái `WAITING_MANAGER`; Quản lý đơn vị xác nhận rồi mới có hiệu lực ([03-rbac](../03-rbac/README.md)). Không có số mới thì không chuyển Quản lý; yêu cầu không có số đang chờ đổi thì IT vẫn đóng được.
+- Đổi số qua yêu cầu theo đúng luồng đổi số ở màn Nhân viên: chỉ cho `CREW`, `CASHIER`, số chưa ai dùng; Quản lý thấy số mới (đã che) trước khi xác nhận. Đang chờ thì IT không chuyển sang trạng thái khác được.
+- Quản lý đơn vị chỉ xác nhận đổi số, không xử lý yêu cầu khác. Yêu cầu đã xong chỉ người gửi mở lại được.
 - Máy nghi vấn không xử lý ở đây, thuộc Quản lý Trung tâm ([offline-sync](offline-sync.md)).
 - Mọi thao tác từ yêu cầu ghi `AuditLogs` kèm mã yêu cầu.
 

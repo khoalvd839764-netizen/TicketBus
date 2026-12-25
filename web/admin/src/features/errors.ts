@@ -33,6 +33,11 @@ const MESSAGES: Record<string, string> = {
   COMPANY_NOT_ALLOWED: "Vai trò này không thuộc đơn vị nào.",
   NO_PENDING_PHONE: "Không còn đề nghị đổi số nào chờ xác nhận.",
   REASON_REQUIRED: "Vui lòng nhập lý do thực hiện.",
+  NO_RESOLVER_LEFT:
+    "Đơn vị chỉ có 2 Quản lý. Thu ngân hoặc người đã đóng ca phải nhận tiền, để bạn xử lý lệch.",
+  SELF_RESOLVE_FORBIDDEN:
+    "Người nộp, người nhận tiền và người đóng ca cưỡng bức không được tự xử lý lệch.",
+  PHONE_CHANGE_PENDING: "Quản lý đơn vị phải xác nhận hoặc từ chối đổi số trước.",
   DEVICE_NOT_PENDING: "Máy không còn chờ duyệt. Hãy tải lại danh sách.",
   DEVICE_ALREADY_REVOKED: "Máy đã được thu hồi trước đó.",
   SHIFT_CONFLICT: "Trùng giờ với ca đã phân cho người này.",

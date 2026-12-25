@@ -14,6 +14,14 @@ erDiagram
     Users ||--o{ Passes : "mua"
     Users ||--o{ CardApplications : "nộp"
     Users ||--o{ Complaints : "gửi"
+    SupportTickets ||--o{ SupportTicketMessages : "trao đổi"
+    Users ||--o{ ServiceFeedback : "phản ánh"
+    TransportCompanies ||--o{ BankDeposits : "nộp"
+    BankDeposits ||--o{ BankDepositShifts : "gồm"
+    BankDeposits ||--o| BankDepositVoids : "bị hủy"
+    Shifts ||--o{ BankDepositShifts : "được nộp"
+    TransportCompanies ||--o{ ServiceFeedback : "trả lời"
+    Routes ||--o{ ServiceFeedback : "về tuyến"
     Wallets ||--o{ WalletTransactions : "sổ cái"
     Devices ||--o{ Shifts : "mở ca trên"
     Users ||--o{ ShiftAssignments : "được phân"
@@ -79,6 +87,7 @@ erDiagram
     TransportCompanies ||--o{ PayRates : "đơn giá"
     Users ||--o{ ChangeRequests : "soạn"
     Users |o--o{ ChangeRequests : "duyệt"
+    ChangeRequests ||--o| PayeeAccounts : "duyệt xong"
     Complaints |o--o| ChangeRequests : "hoàn vượt ngưỡng"
     Shifts |o--o{ Shifts : "nhận bàn giao"
 
@@ -129,7 +138,7 @@ erDiagram
         uuid id PK
         string code UK "mã giao dịch hiện cho khách"
         uuid wallet_id FK
-        string gateway "MOMO | VNPAY"
+        string gateway "MOMO | VNPAY | VIETQR"
         int amount
         string status "PENDING | SUCCEEDED | FAILED"
         string idempotency_key "không trùng trong một ví"
@@ -176,6 +185,75 @@ erDiagram
         date valid_from PK
         date valid_to
         json path "mảng [lat, lng] theo chiều chạy"
+    }
+    Incidents {
+        uuid id PK "tạo trên POS, gửi lại không trùng"
+        uuid company_id FK
+        uuid shift_id FK
+        uuid trip_id "không khóa ngoại: chuyến có thể chưa đồng bộ"
+        uuid user_id FK "người bấm"
+        uuid device_id FK
+        uuid route_id FK
+        string vehicle_plate
+        string kind "UNSPECIFIED | ASSAULT | MEDICAL | FIRE | ACCIDENT | BREAKDOWN | OTHER"
+        float lat
+        float lng
+        timestamptz pressed_at "giờ máy đã bù lệch"
+        timestamptz received_at
+        string status "NEW | ACKNOWLEDGED | RESOLVED"
+        bool false_alarm "người bấm báo bấm nhầm"
+        uuid acked_by FK
+        timestamptz acked_at
+        uuid resolved_by FK
+        timestamptz resolved_at
+        string resolution_note "bắt buộc khi đóng"
+    }
+    ServiceFeedback {
+        uuid id PK
+        int number UK
+        uuid user_id FK "khách gửi"
+        uuid company_id FK "đơn vị khai thác tuyến vào ngày xảy ra"
+        uuid route_id FK
+        string kind "ATTITUDE | SKIPPED_STOP | LOST_ITEM | OTHER"
+        string vehicle_plate
+        timestamptz occurred_at
+        string description
+        string status "OPEN | ANSWERED"
+        string reply
+        uuid replied_by FK
+        timestamptz replied_at
+        timestamptz created_at
+    }
+    BankDeposits {
+        uuid id PK
+        uuid company_id FK
+        int amount "số đã nộp"
+        int expected_amount "tổng tiền các ca lúc ghi"
+        date deposited_on
+        string proof_key "tệp ảnh chứng từ"
+        string note "bắt buộc khi số lệch"
+        uuid recorded_by FK
+        timestamptz created_at
+    }
+    BankDepositShifts {
+        uuid deposit_id PK, FK
+        uuid shift_id PK, FK "một ca chỉ ở một phiếu còn hiệu lực"
+        int amount
+        bool released "phiếu đã hủy, ca được ghi lại"
+    }
+    BankDepositVoids {
+        uuid deposit_id PK, FK
+        uuid voided_by FK "khác người ghi phiếu"
+        string reason
+        timestamptz created_at
+    }
+    SupportTicketMessages {
+        uuid id PK
+        uuid ticket_id FK
+        uuid author_id FK
+        bool from_it "IT hỏi; ngược lại là người gửi"
+        string body
+        timestamptz created_at
     }
     ReviewFlags {
         uuid id PK
@@ -256,9 +334,17 @@ erDiagram
         date badge_expires_on
         string status "ACTIVE | INACTIVE"
     }
+    PayeeAccounts {
+        bigint seq PK "dòng mới nhất là tài khoản đang dùng"
+        string bank_bin "mã ngân hàng NAPAS"
+        string account_number
+        string account_name
+        uuid change_request_id FK "yêu cầu đã được duyệt"
+        timestamptz created_at
+    }
     ChangeRequests {
         uuid id PK
-        string kind "FARE | POLICY | ROUTE | REFUND | COMPANY"
+        string kind "FARE | POLICY | ROUTE | REFUND | COMPANY | PAYEE"
         uuid complaint_id FK "chỉ REFUND"
         uuid company_id FK "chỉ COMPANY"
         string target_key "mục bị sửa, để không gửi hai yêu cầu chồng nhau"
@@ -300,6 +386,7 @@ erDiagram
         int birth_year
         string concession "NONE | ELDERLY | STUDENT"
         date concession_until "HSSV: 30/9"
+        timestamptz concession_since "ngày kích hoạt ưu đãi; rỗng: chưa ghi nhận"
         bool ekyc_verified
         string status "PENDING (chờ Admin thứ hai) | ACTIVE | LOCKED | DELETED (ẩn danh)"
         uuid created_by FK
@@ -309,7 +396,7 @@ erDiagram
     UserRoles {
         uuid user_id PK, FK
         string role PK "PASSENGER | CREW | CASHIER | MANAGER | IT | ADMIN"
-        string scope "COMPANY | CENTER, chỉ MANAGER"
+        string scope "COMPANY | CENTER_OPS | CENTER_CARE, chỉ MANAGER; duy nhất theo (user_id, role, scope)"
     }
     Devices {
         uuid id PK
@@ -339,6 +426,10 @@ erDiagram
         timestamptz enrollment_expires_at "hạn 24 giờ của yêu cầu duyệt máy"
         timestamptz enrollment_claimed_at "đánh dấu claim đã cấp token một lần"
         bool approved_in_emergency "true khi Quản lý đơn vị duyệt khẩn cấp"
+        timestamptz status_reported_at "lúc POS báo tình trạng"
+        string app_version
+        int battery_pct
+        int pending_count "lượt chưa đồng bộ"
     }
     DeviceChallenges {
         uuid id PK

@@ -1,29 +1,44 @@
-import React, { useEffect, useState } from "react";
-import { Alert, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import React, { useCallback, useState } from "react";
+import { Alert, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
 import { SystemBars } from "react-native-edge-to-edge";
-import { useRouter } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { PassengerProfile } from "@ticketbus/api-client";
 import { colors, radii } from "@ticketbus/tokens";
-import { BOTTOM_BAR_HEIGHT, BOTTOM_BAR_OVERHANG, Icon, Txt, type IconName } from "@ticketbus/ui-mobile";
-import { Backdrop, Header, IconBox, TabBar } from "../features/common/ui";
+import { BOTTOM_BAR_HEIGHT, BOTTOM_BAR_OVERHANG, Icon, StatusBadge, Txt, type BadgeTone, type IconName } from "@ticketbus/ui-mobile";
+import { Card } from "../features/common/Card";
+import { Backdrop, Header, IconBox, InfoRow, TabBar, FROSTED } from "../features/common/ui";
+import { accountStatusLabel, concessionName, concessionTerm, dateLabel } from "../logic/account";
 import { usePassengerApi, useSingleAction } from "../lib/api";
 
 const ITEMS: Array<{ label: string; icon: IconName; path: "/cards" | "/children" | "/concession" | "/notifications" | "/help" }> = [
   { label: "Thẻ NFC", icon: "nfc", path: "/cards" },
   { label: "Vé cho con", icon: "kid", path: "/children" },
-  { label: "Ưu đãi HSSV", icon: "ticket", path: "/concession" },
+  { label: "Đối tượng ưu tiên", icon: "ticket", path: "/concession" },
   { label: "Thông báo", icon: "bell", path: "/notifications" },
   { label: "Trợ giúp", icon: "ques", path: "/help" },
 ];
 
-function Row({ label, icon, onPress }: { label: string; icon: IconName; onPress: () => void }) {
+interface Mark {
+  text: string;
+  /** Bỏ trống thì hiện chữ thường, có thì hiện nhãn màu. */
+  tone?: BadgeTone;
+}
+
+function Row({ label, icon, mark, onPress }: { label: string; icon: IconName; mark?: Mark; onPress: () => void }) {
   return (
     <Pressable style={styles.row} onPress={onPress} accessibilityRole="button">
       <IconBox name={icon} />
       <Txt weight="semibold" style={styles.label}>
         {label}
       </Txt>
+      {mark?.tone ? (
+        <StatusBadge label={mark.text} tone={mark.tone} />
+      ) : mark ? (
+        <Txt size={14} color={colors.chuPhu}>
+          {mark.text}
+        </Txt>
+      ) : null}
       <Icon name="chev" size={18} color={colors.chuPhu} />
     </Pressable>
   );
@@ -36,11 +51,35 @@ export default function AccountRoute() {
   const { api, session, signOut } = usePassengerApi();
   const [profile, setProfile] = useState<PassengerProfile | null>(null);
 
-  useEffect(() => {
-    if (!session) return;
-    // Lỗi mạng thì dùng tên và số đã lưu trong phiên
-    api.getPassengerMe().then(setProfile, () => undefined);
-  }, [api, session]);
+  const { width } = useWindowDimensions();
+  const [marks, setMarks] = useState<Partial<Record<(typeof ITEMS)[number]["path"], Mark>>>({});
+
+  useFocusEffect(
+    useCallback(() => {
+      if (!session) return;
+      // Lỗi mạng thì dùng tên và số đã lưu trong phiên; số đếm nào lỗi thì bỏ
+      api.getPassengerMe().then(setProfile, () => undefined);
+      const set = (path: (typeof ITEMS)[number]["path"], mark: Mark | undefined) => setMarks((prev) => ({ ...prev, [path]: mark }));
+      api.listPassengerCards().then(
+        (r) => {
+          const n = [...r.owned, ...r.managed].filter((c) => c.status !== "RETURNED").length;
+          set("/cards", n ? { text: `${n} thẻ` } : undefined);
+        },
+        () => undefined,
+      );
+      api.listChildPasses().then(
+        (r) => {
+          const n = r.items.filter((c) => c.status === "ACTIVE").length;
+          set("/children", n ? { text: `${n} mã` } : undefined);
+        },
+        () => undefined,
+      );
+      api.listConcessionApplications().then(
+        (r) => set("/concession", r.items.some((a) => a.status === "SUBMITTED") ? { text: "Đang chờ duyệt", tone: "cho" } : undefined),
+        () => undefined,
+      );
+    }, [api, session]),
+  );
 
   const { run: logout, busy } = useSingleAction(signOut);
 
@@ -55,6 +94,14 @@ export default function AccountRoute() {
   const name = profile?.full_name || session.full_name || "Hành khách";
   const phone = profile?.phone_masked || session.phone_masked;
   const identity = profile ? `, ${profile.ekyc_verified ? "đã" : "chưa"} xác thực danh tính` : "";
+  const concession = profile?.concession;
+  const wide = width >= 600;
+
+  const markOf = (path: (typeof ITEMS)[number]["path"]): Mark | undefined => {
+    if (path === "/notifications" && profile?.unread_notifications) return { text: `${profile.unread_notifications} mới`, tone: "tot" };
+    if (path === "/concession") return marks[path] ?? (concession ? { text: "Đã duyệt", tone: "tot" } : undefined);
+    return marks[path];
+  };
 
   return (
     <View style={styles.screen}>
@@ -77,8 +124,43 @@ export default function AccountRoute() {
           </View>
         </View>
         <View style={[styles.sheet, { paddingBottom: BOTTOM_BAR_HEIGHT + BOTTOM_BAR_OVERHANG + insets.bottom + 12 }]}>
+          {profile ? (
+            <View style={[styles.cards, wide && styles.cardsWide]}>
+              <View style={wide && styles.label}>
+                <Card title="Hoạt động">
+                  <InfoRow
+                    label="Trạng thái"
+                    value={accountStatusLabel(profile.status)}
+                    color={profile.status === "ACTIVE" ? colors.xanhXeBuyt : colors.tuChoi}
+                  />
+                  <InfoRow label="Ngày kích hoạt" value={dateLabel(profile.created_at)} />
+                  <InfoRow
+                    label="Điện thoại đang dùng"
+                    value={
+                      profile.device
+                        ? `${profile.device.name ?? "Không rõ tên"}, từ ${dateLabel(profile.device.enrolled_at)}`
+                        : "Chưa đăng ký"
+                    }
+                  />
+                  <InfoRow label="Thông báo chưa đọc" value={String(profile.unread_notifications)} />
+                </Card>
+              </View>
+              <View style={wide && styles.label}>
+                <Card title="Thông tin cá nhân">
+                  <InfoRow label="Họ tên" value={profile.full_name || "Chưa có"} />
+                  <InfoRow label="Điện thoại" value={profile.phone_masked} />
+                  <InfoRow label="Năm sinh" value={profile.birth_year ? String(profile.birth_year) : "Chưa xác thực"} />
+                  <InfoRow label="Danh tính" value={profile.ekyc_verified ? "Đã xác thực" : "Chưa xác thực"} />
+                  <InfoRow
+                    label="Đối tượng"
+                    value={concession ? `${concessionName(concession.kind)}, ${concessionTerm(concession.until)}` : "Không có ưu đãi"}
+                  />
+                </Card>
+              </View>
+            </View>
+          ) : null}
           {ITEMS.map((item) => (
-            <Row key={item.label} label={item.label} icon={item.icon} onPress={() => router.push(item.path)} />
+            <Row key={item.label} label={item.label} icon={item.icon} mark={markOf(item.path)} onPress={() => router.push(item.path)} />
           ))}
           <Row label={busy ? "Đang đăng xuất…" : "Đăng xuất"} icon="out" onPress={askLogout} />
         </View>
@@ -96,12 +178,14 @@ const styles = StyleSheet.create({
   label: { flex: 1 },
   sheet: {
     flexGrow: 1,
-    backgroundColor: colors.trangNga,
+    backgroundColor: FROSTED,
     borderTopLeftRadius: radii.sheet,
     borderTopRightRadius: radii.sheet,
     paddingHorizontal: 22,
     paddingTop: 22,
   },
+  cards: { gap: 12, marginBottom: 8 },
+  cardsWide: { flexDirection: "row", alignItems: "stretch" },
   row: {
     flexDirection: "row",
     alignItems: "center",

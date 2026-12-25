@@ -126,7 +126,7 @@ def test_11_report_lost_wrong_purpose():
         assert r.status_code == 400, r.text[:200]
 def test_12_center_manager_contract_reminder():
     m, co = U(), U()
-    q("insert into users(id,phone,username,full_name,status) values(:i,:p,:n,'C','ACTIVE')", i=m, p=f"089{m.int%10**7:07d}", n="c"+m.hex[:8]); q("insert into user_roles(user_id,role,scope) values(:i,'MANAGER','CENTER')", i=m)
+    q("insert into users(id,phone,username,full_name,status) values(:i,:p,:n,'C','ACTIVE')", i=m, p=f"089{m.int%10**7:07d}", n="c"+m.hex[:8]); q("insert into user_roles(user_id,role,scope) values(:i,'MANAGER','CENTER_OPS')", i=m)
     q("insert into transport_companies(id,name,business_code,address,legal_representative,license_no,license_issued_at,license_issuer,license_document_url,status) values(:i,:n,:b,'a','b',:l,'2025-01-01','c','d','ACTIVE')", i=co, n="X"+co.hex[:5], b=co.hex[:10], l=co.hex[:9])
     q("insert into company_contracts(id,company_id,contract_no,award_type,decision_no,starts_on,ends_on) values(:i,:c,:n,'TENDER','q','2025-01-01',:e)", i=U(), c=co, n=co.hex[:9], e=date.today()+timedelta(days=60))
     run_company_jobs(); assert q("select count(*) from notifications where user_id=:u and kind='CONTRACT_EXPIRING'", u=m)[0][0] >= 1
@@ -135,7 +135,7 @@ def test_13_overnight_trips_not_overlapping():
     q("insert into routes(id,network,ref,name,company_id) values(:i,'HCMC',:f,'P',:c)", i=r, f="N"+r.hex[:5], c=e["comp_id"])
     mk = lambda role, sc, g: DataScope(user_id=m, session_id=U(), client="admin", company_id=e["comp_id"], roles=(RoleGrant(role=role, scope=sc),), device_id=None, global_access=g)
     with Session(get_app_engine()) as db:
-        s = Be09Service(db); s.create_timetable(mk("MANAGER", "CENTER", True), CreateTimetableBody(route_id=r, direction="OUT", day_type="WEEKDAY", mode="LIST", departure_times=["23:20", "23:40"], duration_min=45, valid_from=date(2027, 1, 1)))
+        s = Be09Service(db); s.create_timetable(mk("MANAGER", "CENTER_OPS", True), CreateTimetableBody(route_id=r, direction="OUT", day_type="WEEKDAY", mode="LIST", departure_times=["23:20", "23:40"], duration_min=45, valid_from=date(2027, 1, 1)))
         g = s.generate_shifts_from_timetable(mk("MANAGER", "COMPANY", False), GenerateShiftsBody(route_id=r, work_date=wd, num_vehicles=1, vehicle_plates=[e["plate"]]))
     assert g["items"][0]["planned_trip_count"] == 1, g
 def test_14_old_deposit_and_bruteforce():

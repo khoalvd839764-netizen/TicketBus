@@ -24,7 +24,7 @@ test("B vai tro o docs khop bang dinh tuyen cua ban gia lap", () => {
   for (const row of docRows()) {
     const roles = mine.get(`${row.method} ${row.pattern}`);
     assert.ok(Array.isArray(roles), `${row.method} ${row.pattern} khong co roles`);
-    const doc = [...row.role.matchAll(/`([A-Z:]+)`/g)].map((m) => m[1]);
+    const doc = [...row.role.matchAll(/`([A-Z_:]+)`/g)].map((m) => m[1]);
     assert.deepEqual([...roles].sort(), doc.sort(), `${row.method} ${row.pattern}`);
   }
 });

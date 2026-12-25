@@ -85,6 +85,29 @@ export interface AdminDevice {
   requested_shift: { start_at: string; route_ref: string | null; counter_location: string | null } | null;
   approved_in_emergency: boolean;
   decision_note: string | null;
+  /** Lần máy liên lạc với server gần nhất. */
+  last_contact_at?: string | null;
+  app_version?: string | null;
+  battery_pct?: number | null;
+  /** Số lượt chưa đồng bộ lúc máy báo; không kèm tiền. */
+  pending_count?: number | null;
+}
+
+export interface UnitAuditLog {
+  id: string;
+  at: string;
+  action: string;
+  entity: string;
+  actor_name: string | null;
+  target_name: string | null;
+  reason: string | null;
+  reference: string | null;
+}
+
+export interface DeviceStatusReport {
+  app_version: string;
+  pending_count: number;
+  battery_pct?: number;
 }
 
 export interface DeviceQuery extends PageQuery {

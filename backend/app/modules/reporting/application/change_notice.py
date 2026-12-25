@@ -200,6 +200,8 @@ def _notice(
 def _fare_notice(db: Any, tkey: str, eff: date) -> dict[str, Any] | None:
     prev = eff - timedelta(days=1)
     head, _, rest = tkey.partition(":")
+    if tkey.startswith("fare_group:new:"):
+        return None  # nhóm mới chưa có tuyến nên chưa đổi tiền của ai
     lines: list[str] = []
     title = "Thay đổi giá vé"
     if head in ("fare_group", "fare_stop_bands"):

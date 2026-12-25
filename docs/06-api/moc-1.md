@@ -25,13 +25,13 @@ Quy ước chung: [README.md](README.md). Trường request, response: kiểu Ty
   - Yêu cầu quá 24 giờ: không hiện ở danh sách, số đếm; `approve` trả `ENROLLMENT_EXPIRED` cho máy đó trong `results`; đăng nhập lại dùng tiếp đúng dòng cũ.
   - IT `approve` được cả máy `REJECTED` (máy có 24 giờ mới để `claim`); Quản lý đơn vị thì không (`DEVICE_NOT_PENDING`).
 - **Số đếm thiết bị:** `counts.POS`, `EXIT_READER`, `COUNTER` chỉ đếm máy `ACTIVE`; `PENDING` là máy đang chờ còn hạn.
-- **Sửa tài khoản (`PATCH`):** thêm `ADMIN` hoặc `MANAGER:CENTER` cho người chưa có thì tài khoản về `PENDING`, bị đăng xuất, chờ Admin khác `confirm`. Tài khoản chờ xác nhận không sửa được (`USER_NOT_ACTIVE`); đang khóa thì Admin không đổi được vai trò.
+- **Sửa tài khoản (`PATCH`):** thêm `ADMIN`, `MANAGER:CENTER_OPS` hoặc `MANAGER:CENTER_CARE` cho người chưa có thì tài khoản về `PENDING`, bị đăng xuất, chờ Admin khác `confirm`. Tài khoản chờ xác nhận không sửa được (`USER_NOT_ACTIVE`); đang khóa thì Admin không đổi được vai trò.
 - **Dữ liệu tham chiếu:** `?assignment_id=` (tải được trước khi mở ca; bỏ trống = ca đang mở) và `?known=BLACKLIST:12,ROUTE:3`. Chỉ trả loại đã đổi; `BLACKLIST` gửi phiên bản cũ thì `full = false`, gồm `upserts`, `removals`; mỗi (`target_type`, `match_key`) một dòng, còn lý do chặn khác thì là `upsert` chứ không `removal`. Phiên bản `ROUTE`, `POLICY`, `SERVER_KEYS` là số 48 bit rút từ nội dung: chỉ so bằng nhau, không so lớn nhỏ.
 - **Gửi nốt hàng đợi (`sync-token`):** thân `{public_key, challenge_id, signature}` (chứng minh máy như `claim`); trả `{sync_token, expires_in, revoked_at}`. Token chỉ gọi được `events/sync`. Sai chứng minh: 400 `DEVICE_PROOF_INVALID`; máy chưa bị thu hồi: 403 cùng mã.
 - **Đổi điện thoại:** `change-otp` (`purpose = CHANGE_DEVICE`), rồi gửi `change` kèm `POST /passenger/devices`.
 - **Danh sách:** `q` của `blocked-items`, `cards`, `debt-accounts` tìm theo số thẻ hoặc số điện thoại. `assignments?week_start=YYYY-MM-DD`, `review-flags?status=`, `cards?status=`, `users?q=&status=`, `devices?status=&kind=`, `shifts?status=&date=&resolved=`, `shifts/counts?date=`.
 - **Duyệt máy khẩn cấp:** Quản lý đơn vị gọi `approve` phải có `emergency_reason`.
-- **Nạp tiền:** tối đa `topup_max_amount` (cấu hình, mặc định 10.000.000đ) mỗi lệnh, quá thì `INVALID_AMOUNT`. Ở dev và demo, `home`, `wallet/transactions` và hỏi lệnh đều chốt các lệnh `PENDING` quá hạn của ví. Gửi thêm `card_id` (thẻ mình đang quản lý hộ) thì nạp vào ví chủ thẻ, không phải thẻ đó thì `NOT_FOUND`; người nạp hỏi được lệnh mình tạo khi còn quản lý, và `GET /passenger/cards` cũng chốt lệnh quá hạn của chủ thẻ.
+- **Nạp tiền:** tối đa `topup_max_amount` (cấu hình, mặc định 10.000.000đ) mỗi lệnh, quá thì `INVALID_AMOUNT`. Ở dev và demo, `home`, `wallet/transactions` và hỏi lệnh đều chốt các lệnh `PENDING` quá hạn của ví (trừ lệnh `VIETQR`). Khi đã có tài khoản nhận tiền được duyệt ([moc-2-3](moc-2-3.md), mục Tài khoản nhận tiền nạp ví) thì `gateways` chỉ còn `VIETQR`; lệnh `VIETQR` đang chờ có thêm `transfer {qr_payload, bank_name, account_number, account_name, content}` và chỉ thành công khi gọi `confirm`. Gửi thêm `card_id` (thẻ mình đang quản lý hộ) thì nạp vào ví chủ thẻ, không phải thẻ đó thì `NOT_FOUND`; người nạp hỏi được lệnh mình tạo khi còn quản lý, và `GET /passenger/cards` cũng chốt lệnh quá hạn của chủ thẻ.
 - **Mở, kết ca:** chỉ mở phân ca `PUBLISHED` của hôm nay (giờ Việt Nam). Kết ca phải từ máy đang giữ ca (máy khác: `NOT_FOUND`, `current` trả `shift: null`); `last_seq` lớn hơn server đã nhận thì `SHIFT_EVENTS_PENDING`. Đóng cưỡng bức đưa phân ca về `PUBLISHED`.
 - **Phân ca:** `CREW` bắt buộc `route_id`, `vehicle_plate`, `CASHIER` bắt buộc `counter_location`, nhân viên phải có đúng vai trò; sai thì `VALIDATION_ERROR`.
 - **Excel:** `reports/{kind}/export` nhận cùng tham số với báo cáo, trả `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`.
@@ -89,9 +89,13 @@ Mỗi sự kiện là một giao dịch: lỗi giữa lô (vd 422) thì các s�
 | GET | `/api/v1/passenger/topup/options` | `PASSENGER` | K1 | BE02 | — | Đã có |
 | POST | `/api/v1/passenger/topup/orders` | `PASSENGER` | K1 | BE02 | `INVALID_AMOUNT`, `INVALID_GATEWAY`, `IDEMPOTENCY_KEY_REQUIRED`, `IDEMPOTENCY_KEY_REUSED`, `NOT_FOUND` | Đã có |
 | GET | `/api/v1/passenger/topup/orders/{order_id}` | `PASSENGER` | K2 | BE02 | `NOT_FOUND` | Đã có |
+| POST | `/api/v1/passenger/topup/orders/{order_id}/confirm` | `PASSENGER` | K2 | BE02 | `NOT_FOUND` (cả khi không phải lệnh `VIETQR` hoặc ngoài dev, demo) | Đã có |
 | GET | `/api/v1/passenger/wallet/transactions` | `PASSENGER` | K4 | BE02 | — | Đã có |
 | GET | `/api/v1/passenger/trips` | `PASSENGER` | L1 | BE03 | — | Đã có |
 | GET | `/api/v1/passenger/trips/{scan_id}` | `PASSENGER` | L2, J2 | BE03 | `NOT_FOUND` | Đã có |
+
+- `passenger/me` còn trả (2026-12-24): `status`, `created_at`, `birth_year`, `device` (điện thoại đang đăng ký, `null` nếu chưa), `unread_notifications`, `concession` (`kind`, `since`, `until`, `school`, `school_year`; `null` khi không có hoặc đã hết hạn), `concession_rules` (`student_percent`, `elderly_min_age`, `elderly_fare`).
+- `passenger/home.daily_cap`: số lượt trần ngày × giá xét trần cao nhất đã đi hôm nay; `null` khi trần tắt hoặc hôm nay chưa đi lượt nào tính vào trần.
 
 ## App Soát vé (FE03, FE04)
 
@@ -112,48 +116,48 @@ Mỗi sự kiện là một giao dịch: lỗi giữa lô (vd 422) thì các s�
 
 | Phương thức | Đường dẫn | Vai trò | Màn dùng | Gói BE | Mã lỗi | Trạng thái |
 | --- | --- | --- | --- | --- | --- | --- |
-| GET | `/api/v1/admin/me` | `ADMIN`, `MANAGER:CENTER`, `MANAGER:COMPANY`, `IT` | AG3–AG6, AG10, menu | BE01 | — | Đã có |
-| GET | `/api/v1/admin/companies` | `ADMIN`, `MANAGER:CENTER`, `MANAGER:COMPANY`, `IT` | AA4, AA5, AA6, AG10 | BE01 | — | Đã có |
+| GET | `/api/v1/admin/me` | `ADMIN`, `MANAGER:CENTER_OPS`, `MANAGER:CENTER_CARE`, `MANAGER:COMPANY`, `IT` | AG3–AG6, AG10, menu | BE01 | — | Đã có |
+| GET | `/api/v1/admin/companies` | `ADMIN`, `MANAGER:CENTER_OPS`, `MANAGER:CENTER_CARE`, `MANAGER:COMPANY`, `IT` | AA4, AA5, AA6, AG10 | BE01 | — | Đã có |
 | POST | `/api/v1/admin/auth/report-wrong-company` | `IT`, `MANAGER:COMPANY` | AG10 | BE01 | `NOT_FOUND` | Đã có |
-| GET | `/api/v1/admin/users` | `ADMIN`, `MANAGER:CENTER`, `MANAGER:COMPANY`, `IT` | AA4, AF3, AD4, AD2 | BE00 | — | Đã có |
-| GET | `/api/v1/admin/users/{user_id}` | `ADMIN`, `MANAGER:CENTER`, `MANAGER:COMPANY`, `IT` | AA6, AF5, AD5 | BE00 | `NOT_FOUND` | Đã có |
+| GET | `/api/v1/admin/users` | `ADMIN`, `MANAGER:CENTER_OPS`, `MANAGER:CENTER_CARE`, `MANAGER:COMPANY`, `IT` | AA4, AF3, AD4, AD2 | BE00 | — | Đã có |
+| GET | `/api/v1/admin/users/{user_id}` | `ADMIN`, `MANAGER:CENTER_OPS`, `MANAGER:CENTER_CARE`, `MANAGER:COMPANY`, `IT` | AA6, AF5, AD5 | BE00 | `NOT_FOUND` | Đã có |
 | POST | `/api/v1/admin/users` | `ADMIN`, `IT` | AA5, AA19, AF4, AF11 | BE00 | `ADMIN_ROLE_LIMIT`, `IT_ROLE_LIMIT`, `COMPANY_REQUIRED`, `COMPANY_NOT_ALLOWED`, `PHONE_EXISTS`, `PHONE_IN_OTHER_COMPANY`, `USER_CONFLICT`, `ROLES_REQUIRED`, `INVALID_ROLE_COMBINATION`, `INVALID_MANAGER_SCOPE`, `INVALID_ROLE_SCOPE`, `VALIDATION_ERROR` | Đã có |
 | PATCH | `/api/v1/admin/users/{user_id}` | `ADMIN`, `IT` | AA6, AF5 | BE01 | `NOT_FOUND`, `SELF_ACTION_FORBIDDEN`, `ADMIN_ROLE_LIMIT`, `IT_ROLE_LIMIT`, `COMPANY_REQUIRED`, `USER_NOT_ACTIVE`, `MIN_ACTIVE_ADMINS`, `INVALID_ROLE_COMBINATION`, `INVALID_MANAGER_SCOPE`, `INVALID_ROLE_SCOPE`, `ROLES_REQUIRED` | Đã có |
 | POST | `/api/v1/admin/users/{user_id}/confirm` | `ADMIN` | AA4, AA19 | BE00 | `NOT_FOUND`, `USER_NOT_PENDING`, `SELF_APPROVAL_FORBIDDEN` | Đã có |
 | POST | `/api/v1/admin/users/{user_id}/lock` | `ADMIN`, `IT`, `MANAGER:COMPANY` | AA6, AF5, AD6, AF10 | BE00 | `SELF_ACTION_FORBIDDEN`, `NOT_FOUND`, `USER_NOT_ACTIVE`, `MIN_ACTIVE_ADMINS` | Đã có |
 | POST | `/api/v1/admin/users/{user_id}/unlock` | `ADMIN`, `IT` | AA6, AF5 | BE00 | `NOT_FOUND`, `USER_NOT_LOCKED` | Đã có |
 | POST | `/api/v1/admin/users/{user_id}/password-reset-link` | `ADMIN`, `IT` | AA6, AF5 | BE01 | `NOT_FOUND` | Đã có |
-| POST | `/api/v1/admin/users/{user_id}/phone-change` | `IT` | AF5 | BE00 | `NOT_FOUND`, `PHONE_EXISTS` | Đã có |
-| POST | `/api/v1/admin/users/{user_id}/confirm-phone-change` | `MANAGER:COMPANY` | AD5 | BE00 | `NOT_FOUND`, `NO_PENDING_PHONE`, `SELF_APPROVAL_FORBIDDEN`, `PHONE_EXISTS` | Đã có |
-| POST | `/api/v1/admin/users/{user_id}/reject-phone-change` | `MANAGER:COMPANY` | AD5 | BE01 | `NOT_FOUND`, `NO_PENDING_PHONE` | Đã có |
+| POST | `/api/v1/admin/users/{user_id}/phone-change` | `IT`, `ADMIN` | AF5 | BE00 | `NOT_FOUND`, `PHONE_EXISTS`, `SELF_ACTION_FORBIDDEN`, `USER_NOT_ACTIVE` | Đã có |
+| POST | `/api/v1/admin/users/{user_id}/confirm-phone-change` | `MANAGER:COMPANY`, `ADMIN` | AD5, AA6 | BE00 | `NOT_FOUND`, `NO_PENDING_PHONE`, `SELF_APPROVAL_FORBIDDEN`, `PHONE_EXISTS`, `SELF_ACTION_FORBIDDEN`, `PHONE_CHANGE_STALE` | Đã có |
+| POST | `/api/v1/admin/users/{user_id}/reject-phone-change` | `MANAGER:COMPANY`, `ADMIN` | AD5, AA6 | BE01 | `NOT_FOUND`, `NO_PENDING_PHONE` | Đã có |
 | GET | `/api/v1/admin/users/{user_id}/offboard-check` | `IT`, `MANAGER:COMPANY` | AF10 | BE01 | `NOT_FOUND` | Đã có |
 | POST | `/api/v1/admin/users/{user_id}/offboard` | `IT` | AF10 | BE00 | `SELF_ACTION_FORBIDDEN`, `NOT_FOUND`, `OFFBOARD_BLOCKED` | Đã có |
 | GET | `/api/v1/admin/sessions` | `ADMIN`, `IT` | AA18, AF9 | BE00 | — | Đã có |
 | POST | `/api/v1/admin/sessions/{session_id}/revoke` | `ADMIN`, `IT` | AA18, AF9 | BE00 | `NOT_FOUND` | Đã có |
-| GET | `/api/v1/admin/devices` | `IT`, `MANAGER:COMPANY`, `MANAGER:CENTER` | AF6, AF12, AE1 | BE01 | — | Đã có |
+| GET | `/api/v1/admin/devices` | `IT`, `MANAGER:COMPANY`, `MANAGER:CENTER_OPS`, `MANAGER:CENTER_CARE` | AF6, AF12, AE1 | BE01 | — | Đã có |
 | POST | `/api/v1/admin/devices/approve` | `IT`, `MANAGER:COMPANY` | AF8, AF12, AE17 | BE01 | `REASON_REQUIRED`, `DEVICE_NOT_PENDING`, `NOT_FOUND` | Đã có |
 | POST | `/api/v1/admin/devices/{device_id}/reject` | `IT`, `MANAGER:COMPANY` | AF6, AF8, AF12 | BE01 | `REASON_REQUIRED`, `DEVICE_NOT_PENDING`, `NOT_FOUND` | Đã có |
 | POST | `/api/v1/admin/devices/{device_id}/revoke` | `IT`, `MANAGER:COMPANY` | AF6, AE1, AE8 | BE01 | `REASON_REQUIRED`, `DEVICE_ALREADY_REVOKED`, `NOT_FOUND` | Đã có |
-| GET | `/api/v1/admin/assignments` | `MANAGER:COMPANY`, `MANAGER:CENTER` | AD2 | BE03 | — | Đã có |
+| GET | `/api/v1/admin/assignments` | `MANAGER:COMPANY`, `MANAGER:CENTER_OPS` | AD2 | BE03 | — | Đã có |
 | POST | `/api/v1/admin/assignments` | `MANAGER:COMPANY` | AD2 | BE03 | `SHIFT_CONFLICT`, `USER_NOT_ACTIVE`, `NOT_FOUND`, `VALIDATION_ERROR` | Đã có |
 | POST | `/api/v1/admin/assignments/{assignment_id}/cancel` | `MANAGER:COMPANY` | AD2 | BE03 | `NOT_FOUND`, `ASSIGNMENT_NOT_CANCELLABLE` | Đã có |
-| GET | `/api/v1/admin/shifts/counts` | `MANAGER:COMPANY`, `MANAGER:CENTER` | AE2, AE6, AE7, AE14 | BE05 | — | Đã có |
-| GET | `/api/v1/admin/shifts` | `MANAGER:COMPANY`, `MANAGER:CENTER` | AE2, AE6, AE7, AE14, AE18 | BE05 | — | Đã có |
+| GET | `/api/v1/admin/shifts/counts` | `MANAGER:COMPANY`, `MANAGER:CENTER_OPS`, `MANAGER:CENTER_CARE` | AE2, AE6, AE7, AE14 | BE05 | — | Đã có |
+| GET | `/api/v1/admin/shifts` | `MANAGER:COMPANY`, `MANAGER:CENTER_OPS`, `MANAGER:CENTER_CARE` | AE2, AE6, AE7, AE14, AE18 | BE05 | — | Đã có |
 | POST | `/api/v1/admin/shifts/{shift_id}/receive-cash` | `MANAGER:COMPANY` | AE15, AE16 | BE05 | `SHIFT_NOT_CLOSED`, `SELF_RECEIVE_FORBIDDEN`, `NOT_FOUND` | Đã có |
 | POST | `/api/v1/admin/shifts/{shift_id}/resolve` | `MANAGER:COMPANY` | AE2, AE14 | BE05 | `SELF_RESOLVE_FORBIDDEN`, `SHIFT_NOT_DISCREPANCY`, `ALREADY_RESOLVED`, `REASON_REQUIRED`, `NOT_FOUND` | Đã có |
 | POST | `/api/v1/admin/shifts/{shift_id}/force-close` | `MANAGER:COMPANY` | AE18 | BE03 | `DEVICE_RECENTLY_SEEN`, `SHIFT_ALREADY_CLOSED`, `REASON_REQUIRED`, `NOT_FOUND` | Đã có |
-| GET | `/api/v1/admin/blocked-items` | `MANAGER:CENTER` | AC1 | BE05 | — | Đã có |
-| GET | `/api/v1/admin/debt-accounts` | `MANAGER:CENTER` | AC6 | BE05 | — | Đã có |
-| GET | `/api/v1/admin/cards` | `MANAGER:CENTER` | AC7 | BE05 | — | Đã có |
-| GET | `/api/v1/admin/cards/{card_id}` | `MANAGER:CENTER` | AC8 | BE05 | `NOT_FOUND` | Đã có |
-| POST | `/api/v1/admin/cards/{card_id}/lock` | `MANAGER:CENTER` | AC8 | BE05 | `REASON_REQUIRED`, `SELF_ACTION_FORBIDDEN`, `CARD_RETIRED`, `NOT_FOUND` | Đã có |
-| POST | `/api/v1/admin/cards/{card_id}/unlock` | `MANAGER:CENTER` | AC8 | BE05 | `REASON_REQUIRED`, `SELF_ACTION_FORBIDDEN`, `CARD_RETIRED`, `NOT_FOUND` | Đã có |
-| GET | `/api/v1/admin/review-flags` | `MANAGER:CENTER` | AC4 | BE05 | — | Đã có |
-| GET | `/api/v1/admin/review-flags/{flag_id}` | `MANAGER:CENTER` | AC10 | BE05 | `NOT_FOUND` | Đã có |
-| POST | `/api/v1/admin/review-flags/{flag_id}/resolve` | `MANAGER:CENTER` | AC4, AC10 | BE05 | `NOT_FOUND`, `ALREADY_RESOLVED`, `REASON_REQUIRED` | Đã có |
-| GET | `/api/v1/admin/dashboard` | `ADMIN`, `MANAGER:CENTER`, `MANAGER:COMPANY` | AA1, AB5, AD7 | BE05 | — | Đã có |
-| GET | `/api/v1/admin/reports/{kind}` | `ADMIN`, `MANAGER:CENTER`, `MANAGER:COMPANY` | AA7, AA12, AA13, AC5, AC12, AC13, AE3, AE11, AE12 | BE05 | `INVALID_REPORT_KIND`, `VALIDATION_ERROR` | Đã có |
-| GET | `/api/v1/admin/reports/{kind}/export` | `ADMIN`, `MANAGER:CENTER`, `MANAGER:COMPANY` | AA7, AA12, AA13, AC5, AC12, AC13, AE3, AE11, AE12 | BE05 | `INVALID_REPORT_KIND`, `VALIDATION_ERROR` | Đã có |
+| GET | `/api/v1/admin/blocked-items` | `MANAGER:CENTER_CARE` | AC1 | BE05 | — | Đã có |
+| GET | `/api/v1/admin/debt-accounts` | `MANAGER:CENTER_CARE` | AC6 | BE05 | — | Đã có |
+| GET | `/api/v1/admin/cards` | `MANAGER:CENTER_CARE` | AC7 | BE05 | — | Đã có |
+| GET | `/api/v1/admin/cards/{card_id}` | `MANAGER:CENTER_CARE` | AC8 | BE05 | `NOT_FOUND` | Đã có |
+| POST | `/api/v1/admin/cards/{card_id}/lock` | `MANAGER:CENTER_CARE` | AC8 | BE05 | `REASON_REQUIRED`, `SELF_ACTION_FORBIDDEN`, `CARD_RETIRED`, `NOT_FOUND` | Đã có |
+| POST | `/api/v1/admin/cards/{card_id}/unlock` | `MANAGER:CENTER_CARE` | AC8 | BE05 | `REASON_REQUIRED`, `SELF_ACTION_FORBIDDEN`, `CARD_RETIRED`, `NOT_FOUND` | Đã có |
+| GET | `/api/v1/admin/review-flags` | `MANAGER:CENTER_CARE` | AC4 | BE05 | — | Đã có |
+| GET | `/api/v1/admin/review-flags/{flag_id}` | `MANAGER:CENTER_CARE` | AC10 | BE05 | `NOT_FOUND` | Đã có |
+| POST | `/api/v1/admin/review-flags/{flag_id}/resolve` | `MANAGER:CENTER_CARE` | AC4, AC10 | BE05 | `NOT_FOUND`, `ALREADY_RESOLVED`, `REASON_REQUIRED` | Đã có |
+| GET | `/api/v1/admin/dashboard` | `ADMIN`, `MANAGER:CENTER_OPS`, `MANAGER:CENTER_CARE`, `MANAGER:COMPANY` | AA1, AB5, AD7 | BE05 | — | Đã có |
+| GET | `/api/v1/admin/reports/{kind}` | `ADMIN`, `MANAGER:CENTER_OPS`, `MANAGER:CENTER_CARE`, `MANAGER:COMPANY` | AA7, AA12, AA13, AC5, AC12, AC13, AE3, AE11, AE12 | BE05 | `INVALID_REPORT_KIND`, `VALIDATION_ERROR` | Đã có |
+| GET | `/api/v1/admin/reports/{kind}/export` | `ADMIN`, `MANAGER:CENTER_OPS`, `MANAGER:CENTER_CARE`, `MANAGER:COMPANY` | AA7, AA12, AA13, AC5, AC12, AC13, AE3, AE11, AE12 | BE05 | `INVALID_REPORT_KIND`, `VALIDATION_ERROR` | Đã có |
 
 ## Mã lỗi (RFC 9457)
 
@@ -188,6 +192,7 @@ Mỗi sự kiện là một giao dịch: lỗi giữa lô (vd 422) thì các s�
 | `DEVICE_RECENTLY_SEEN` | 409 | Máy vừa liên lạc, gửi lại kèm `confirm_recent_contact: true` |
 | `CARD_RETIRED` | 409 | Thẻ đã trả hoặc đã đổi thẻ mới, không khóa hay mở khóa được |
 | `SELF_RECEIVE_FORBIDDEN`, `SELF_RESOLVE_FORBIDDEN` | 403 | Tự nhận tiền hoặc tự xử lý lệch |
+| `NO_RESOLVER_LEFT` | 409 | Nhận tiền ca đóng cưỡng bức mà sau đó không còn Quản lý nào được xử lý lệch |
 | `OFFBOARD_BLOCKED` | 409 | Còn ca hoặc phiên chưa xong |
 | `NETWORK_ERROR` | 0 (client) | Mất mạng |
 | `TIMEOUT_ERROR` | 0 (client) | Quá hạn chờ của client |

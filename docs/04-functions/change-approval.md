@@ -12,11 +12,14 @@ Vì sao có luồng này: [đặc tả 8.17](../00-dac-ta-tong-quan.md). Ai đư
 | `ROUTE` | Thêm/đổi tuyến, danh sách trạm, cách tính giá, cách xác nhận xuống của tuyến |
 | `COMPANY` | Hồ sơ, hợp đồng, giao tuyến, mở lại, chấm dứt đơn vị vận tải ([company-onboarding](company-onboarding.md)) |
 | `REFUND` | Hoàn tiền khiếu nại vượt ngưỡng |
+| `PAYEE` | Tài khoản nhận tiền nạp ví (ngân hàng, số tài khoản, tên chủ). Không có ngày hiệu lực, áp dụng ngay khi duyệt; bảng `payee_accounts` chỉ thêm dòng |
+
+**Thêm nhóm giá** (chốt 2026-12-24): một yêu cầu `FARE` gồm tên (không trùng), giá vé lượt, ngày hiệu lực, số quyết định, bậc số trạm (không bắt buộc). Duyệt xong mới có nhóm; chuyển tuyến sang nhóm là yêu cầu `ROUTE`, ngày hiệu lực phải từ ngày nhóm có giá. Chưa đổi tên, xóa nhóm.
 
 Không qua duyệt: lịch chạy, phân ca, điều độ, khóa thẻ, hồ sơ HSSV, hoàn tiền dưới ngưỡng, tắt khẩn cấp cách xác nhận xuống ([exit-confirm](exit-confirm.md)), tạm ngừng đơn vị vận tải. Bắt duyệt cả các việc hằng ngày thì Admin thành nút thắt.
 
 ## Luồng
-1. Quản lý Trung tâm soạn thay đổi (lưu nháp được, `DRAFT`), ghi lý do và số quyết định của thành phố (bắt buộc với `FARE` của tuyến trợ giá), chọn ngày hiệu lực trong tương lai → `ChangeRequests` `PENDING`. Bảng giá đang chạy chưa đổi.
+1. Quản lý Trung tâm (Khai thác) soạn thay đổi (lưu nháp được, `DRAFT`), ghi lý do và số quyết định của thành phố (bắt buộc với `FARE` của tuyến trợ giá), chọn ngày hiệu lực trong tương lai → `ChangeRequests` `PENDING`. Bảng giá đang chạy chưa đổi.
 2. Admin mở "Chờ duyệt", xem so sánh cũ/mới và các tuyến bị ảnh hưởng → `APPROVED`, hoặc `REJECTED` (bắt buộc ghi lý do).
 3. `APPROVED`: hệ thống ghi bản mới với `valid_from`, đóng `valid_to` của bản cũ, ghi audit log. `REFUND` thì ghi bút toán hoàn tiền ngay, không cần ngày hiệu lực. Với `ROUTE`, tên mới lưu chờ theo bản `RouteVersions`; `Routes.name` là tên đang dùng và bộ hẹn giờ của server chỉ đổi khi tới ngày hiệu lực (giờ Việt Nam, server tắt qua ngày thì đổi khi chạy lại). Bật lại cách xuống bị tắt khẩn cấp có hiệu lực ngay khi duyệt ([exit-confirm](exit-confirm.md)). `COMPANY` theo luồng riêng ở [company-onboarding](company-onboarding.md).
 4. Người soạn rút lại được khi còn `PENDING` (`CANCELLED`).
@@ -37,6 +40,8 @@ Không qua duyệt: lịch chạy, phân ca, điều độ, khóa thẻ, hồ s�
 | Hai yêu cầu đang chờ cùng sửa một mục | Không cho gửi yêu cầu sau, báo yêu cầu đang chờ |
 | Mục đã có thay đổi được duyệt, lên lịch từ ngày bằng hoặc sau ngày hiệu lực mới | Không cho gửi, không cho duyệt; báo ngày đã lên lịch, người soạn chọn ngày sau đó. Không ghi đè bản đã duyệt |
 | Dữ liệu gốc đã đổi từ lúc soạn | Không cho duyệt, yêu cầu soạn lại trên bản mới |
+| Thêm nhóm giá trùng tên nhóm đã có hoặc đang chờ duyệt | Không cho gửi, không cho duyệt |
+| Gán tuyến vào nhóm chưa có giá tại ngày hiệu lực | Không cho gửi |
 
 ## Tiêu chí nghiệm thu (đặc tả)
 - Trước khi duyệt và trước ngày hiệu lực, server vẫn tính theo giá cũ.

@@ -27,13 +27,23 @@ class UpdateSupportTicketBody(BaseModel):
     new_phone: str | None = Field(default=None, min_length=8, max_length=20)
 
 
+class SupportTicketActionBody(BaseModel):
+    action: Literal["SEND_RESET_LINK", "UNLOCK", "APPROVE_DEVICE", "REVOKE_DEVICE"]
+    device_id: uuid.UUID | None = None
+    reason: str | None = Field(default=None, max_length=500)
+
+
+class SupportTicketMessageBody(BaseModel):
+    body: str = Field(min_length=1, max_length=1000)
+
+
 @router.get("")
 def list_support_tickets(
     status: str | None = Query(default=None),
     company_id: uuid.UUID | None = Query(default=None),
     cursor: str | None = Query(default=None),
     limit: int = Query(default=50, ge=1, le=100),
-    scope: DataScope = Depends(require_roles("IT", "MANAGER:COMPANY", "MANAGER:CENTER", "ADMIN")),
+    scope: DataScope = Depends(require_roles("IT", "MANAGER:COMPANY", "ADMIN")),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     return SupportTicketService(db).list_tickets(
@@ -59,7 +69,7 @@ def create_support_ticket(
 @router.get("/{ticket_id}")
 def get_support_ticket(
     ticket_id: uuid.UUID,
-    scope: DataScope = Depends(require_roles("IT", "MANAGER:COMPANY", "MANAGER:CENTER", "ADMIN")),
+    scope: DataScope = Depends(require_roles("IT", "MANAGER:COMPANY", "ADMIN")),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     return SupportTicketService(db).get_ticket(scope, ticket_id)
@@ -79,3 +89,25 @@ def update_support_ticket(
         resolution=body.resolution,
         new_phone=body.new_phone,
     )
+
+
+@router.post("/{ticket_id}/actions")
+def run_support_ticket_action(
+    ticket_id: uuid.UUID,
+    body: SupportTicketActionBody,
+    scope: DataScope = Depends(require_roles("IT")),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    return SupportTicketService(db).run_action(
+        scope, ticket_id, action=body.action, device_id=body.device_id, reason=body.reason
+    )
+
+
+@router.post("/{ticket_id}/messages", status_code=201)
+def post_support_ticket_message(
+    ticket_id: uuid.UUID,
+    body: SupportTicketMessageBody,
+    scope: DataScope = Depends(require_roles("IT", "MANAGER:COMPANY")),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    return SupportTicketService(db).post_message(scope, ticket_id, body.body)

@@ -216,7 +216,7 @@ export const dot8Endpoints: Endpoint[] = [
   {
     method: "GET",
     pattern: "/api/v1/admin/timetables",
-    roles: ["MANAGER:CENTER", "ADMIN", "MANAGER:COMPANY"],
+    roles: ["MANAGER:CENTER_OPS", "ADMIN", "MANAGER:COMPANY"],
     handle: ({ query }) => {
       const rid = query.get("route_id");
       const dt = query.get("day_type");
@@ -228,7 +228,7 @@ export const dot8Endpoints: Endpoint[] = [
   {
     method: "POST",
     pattern: "/api/v1/admin/timetables",
-    roles: ["MANAGER:CENTER"],
+    roles: ["MANAGER:CENTER_OPS"],
     handle: ({ body }) => {
       const item: TimetableItem = {
         id: `tt-${Date.now()}`,
@@ -250,7 +250,7 @@ export const dot8Endpoints: Endpoint[] = [
   {
     method: "GET",
     pattern: "/api/v1/admin/timetables/{id}/trips",
-    roles: ["MANAGER:CENTER", "ADMIN", "MANAGER:COMPANY"],
+    roles: ["MANAGER:CENTER_OPS", "ADMIN", "MANAGER:COMPANY"],
     handle: ({ params }) => ({
       timetable_id: params.id,
       items: [
@@ -262,7 +262,7 @@ export const dot8Endpoints: Endpoint[] = [
   {
     method: "POST",
     pattern: "/api/v1/admin/timetables/{id}/generate-trips",
-    roles: ["MANAGER:CENTER"],
+    roles: ["MANAGER:CENTER_OPS"],
     handle: ({ params }) => ({
       timetable_id: params.id,
       items: [
@@ -322,7 +322,7 @@ export const dot8Endpoints: Endpoint[] = [
   {
     method: "GET",
     pattern: "/api/v1/admin/dispatch/today",
-    roles: ["MANAGER:COMPANY", "MANAGER:CENTER", "ADMIN"],
+    roles: ["MANAGER:COMPANY", "MANAGER:CENTER_OPS", "ADMIN"],
     handle: ({ query }) => ({
       date: query.get("date") ?? new Date().toISOString().slice(0, 10),
       items: mockDispatch,
@@ -376,7 +376,7 @@ export const dot8Endpoints: Endpoint[] = [
   {
     method: "GET",
     pattern: "/api/v1/admin/absences",
-    roles: ["MANAGER:COMPANY", "MANAGER:CENTER", "ADMIN"],
+    roles: ["MANAGER:COMPANY", "MANAGER:CENTER_OPS", "ADMIN"],
     handle: ({ query }) => {
       const st = query.get("status");
       return {
@@ -405,7 +405,7 @@ export const dot8Endpoints: Endpoint[] = [
   {
     method: "GET",
     pattern: "/api/v1/admin/pay-rates",
-    roles: ["MANAGER:COMPANY", "MANAGER:CENTER", "ADMIN"],
+    roles: ["MANAGER:COMPANY", "MANAGER:CENTER_OPS", "ADMIN"],
     handle: () => ({ items: mockPayRates }),
   },
   {
@@ -413,6 +413,9 @@ export const dot8Endpoints: Endpoint[] = [
     pattern: "/api/v1/admin/pay-rates",
     roles: ["MANAGER:COMPANY"],
     handle: ({ body }) => {
+      const today = new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
+      if (String(body.valid_from) < today && mockPayRates.some((r) => r.duty === body.duty))
+        fail(422, "PAY_RATE_BACKDATED", "Đơn giá mới chỉ có hiệu lực từ hôm nay trở đi.");
       const item: PayRateItem = {
         id: `pr-${Date.now()}`,
         company_id: "comp-samco",
@@ -429,7 +432,7 @@ export const dot8Endpoints: Endpoint[] = [
   {
     method: "GET",
     pattern: "/api/v1/admin/payroll/preview",
-    roles: ["MANAGER:COMPANY", "MANAGER:CENTER", "ADMIN"],
+    roles: ["MANAGER:COMPANY", "MANAGER:CENTER_OPS", "ADMIN"],
     handle: ({ query }) => ({
       month: query.get("month") ?? "2026-12",
       total_estimated_pay: 6600000,
@@ -441,13 +444,13 @@ export const dot8Endpoints: Endpoint[] = [
   {
     method: "GET",
     pattern: "/api/v1/admin/ops-settings",
-    roles: ["MANAGER:CENTER", "ADMIN", "MANAGER:COMPANY"],
+    roles: ["MANAGER:CENTER_OPS", "ADMIN", "MANAGER:COMPANY"],
     handle: () => ({ settings: mockOpsSettings }),
   },
   {
     method: "PUT",
     pattern: "/api/v1/admin/ops-settings",
-    roles: ["MANAGER:CENTER", "ADMIN"],
+    roles: ["MANAGER:CENTER_OPS", "ADMIN"],
     handle: ({ body }) => {
       mockOpsSettings = { ...mockOpsSettings, ...((body.settings as Record<string, string>) ?? {}) };
       return { settings: mockOpsSettings };
@@ -456,7 +459,7 @@ export const dot8Endpoints: Endpoint[] = [
   {
     method: "GET",
     pattern: "/api/v1/admin/support-tickets",
-    roles: ["IT", "MANAGER:COMPANY", "MANAGER:CENTER", "ADMIN"],
+    roles: ["IT", "MANAGER:COMPANY", "ADMIN"],
     handle: ({ query }) => {
       const st = query.get("status");
       return { items: mockTickets.filter((t) => !st || t.status === st), next_cursor: null };
@@ -491,10 +494,53 @@ export const dot8Endpoints: Endpoint[] = [
   {
     method: "GET",
     pattern: "/api/v1/admin/support-tickets/{id}",
-    roles: ["IT", "MANAGER:COMPANY", "MANAGER:CENTER", "ADMIN"],
+    roles: ["IT", "MANAGER:COMPANY", "ADMIN"],
+    handle: ({ params, auth }) => {
+      const t = mockTickets.find((x) => x.id === params.id);
+      if (!t) notFound("Yêu cầu hỗ trợ");
+      if (!auth.has("IT")) return t;
+      return {
+        ...t,
+        requester: {
+          user_id: t.user_id,
+          roles: ["CREW"],
+          phone_masked: "*******206",
+          status: "ACTIVE",
+          last_login_at: new Date().toISOString(),
+          last_login_device: t.device_name,
+        },
+        related_devices: t.device_id
+          ? [{ id: t.device_id, name: t.device_name, kind: "POS", status: "ACTIVE", pairing_code: null }]
+          : [],
+      };
+    },
+  },
+  {
+    method: "POST",
+    pattern: "/api/v1/admin/support-tickets/{id}/messages",
+    roles: ["IT", "MANAGER:COMPANY"],
+    handle: ({ params, body, auth }) => {
+      const t = mockTickets.find((x) => x.id === params.id);
+      if (!t) notFound("Yêu cầu hỗ trợ");
+      if (t.status === "RESOLVED") fail(409, "INVALID_STATUS", "Yêu cầu đã xử lý xong.");
+      (t.messages ??= []).push({
+        id: `msg-${Date.now()}`,
+        author_name: auth.user.full_name,
+        from_it: auth.has("IT"),
+        body: String(body.body ?? ""),
+        created_at: new Date().toISOString(),
+      });
+      return created(t);
+    },
+  },
+  {
+    method: "POST",
+    pattern: "/api/v1/admin/support-tickets/{id}/actions",
+    roles: ["IT"],
     handle: ({ params }) => {
       const t = mockTickets.find((x) => x.id === params.id);
       if (!t) notFound("Yêu cầu hỗ trợ");
+      if (t.status !== "IN_PROGRESS") fail(409, "INVALID_STATUS", "Nhận yêu cầu trước khi thao tác.");
       return t;
     },
   },
@@ -514,7 +560,7 @@ export const dot8Endpoints: Endpoint[] = [
   {
     method: "GET",
     pattern: "/api/v1/admin/companies/{id}",
-    roles: ["ADMIN", "MANAGER:CENTER", "MANAGER:COMPANY"],
+    roles: ["ADMIN", "MANAGER:CENTER_OPS", "MANAGER:COMPANY"],
     handle: ({ params }) => {
       const c = mockCompaniesBe10.find((x) => x.id === params.id);
       if (!c) notFound("Đơn vị vận tải");
@@ -524,7 +570,7 @@ export const dot8Endpoints: Endpoint[] = [
   {
     method: "POST",
     pattern: "/api/v1/admin/companies/{id}/suspend",
-    roles: ["MANAGER:CENTER"],
+    roles: ["MANAGER:CENTER_OPS"],
     handle: ({ params, body }) => {
       const c = mockCompaniesBe10.find((x) => x.id === params.id);
       if (!c) notFound("Đơn vị vận tải");
@@ -537,7 +583,7 @@ export const dot8Endpoints: Endpoint[] = [
   {
     method: "GET",
     pattern: "/api/v1/admin/companies/{id}/contracts",
-    roles: ["ADMIN", "MANAGER:CENTER", "MANAGER:COMPANY"],
+    roles: ["ADMIN", "MANAGER:CENTER_OPS", "MANAGER:COMPANY"],
     handle: ({ params }) => {
       const c = mockCompaniesBe10.find((x) => x.id === params.id);
       if (!c) notFound("Đơn vị vận tải");
@@ -547,7 +593,7 @@ export const dot8Endpoints: Endpoint[] = [
   {
     method: "GET",
     pattern: "/api/v1/admin/vehicles",
-    roles: ["MANAGER:COMPANY", "MANAGER:CENTER", "ADMIN", "IT"],
+    roles: ["MANAGER:COMPANY", "MANAGER:CENTER_OPS", "ADMIN", "IT"],
     handle: ({ query }) => {
       const st = query.get("status");
       return { items: mockVehicles.filter((v) => !st || v.status === st) };
@@ -592,7 +638,7 @@ export const dot8Endpoints: Endpoint[] = [
   {
     method: "GET",
     pattern: "/api/v1/admin/reports/schedule-adherence",
-    roles: ["ADMIN", "MANAGER:CENTER", "MANAGER:COMPANY"],
+    roles: ["ADMIN", "MANAGER:CENTER_OPS", "MANAGER:CENTER_CARE", "MANAGER:COMPANY"],
     handle: ({ query }) => ({
       from_date: query.get("from_date") ?? "2026-12-01",
       to_date: query.get("to_date") ?? "2026-12-23",
@@ -610,7 +656,7 @@ export const dot8Endpoints: Endpoint[] = [
   {
     method: "GET",
     pattern: "/api/v1/admin/reports/offline-sync",
-    roles: ["ADMIN", "MANAGER:CENTER", "MANAGER:COMPANY"],
+    roles: ["ADMIN", "MANAGER:CENTER_OPS", "MANAGER:CENTER_CARE", "MANAGER:COMPANY"],
     handle: ({ query }) => ({
       from_date: query.get("from_date") ?? "2026-12-01",
       to_date: query.get("to_date") ?? "2026-12-23",

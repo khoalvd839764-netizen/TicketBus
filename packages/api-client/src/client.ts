@@ -1,4 +1,8 @@
 import type {
+  Incident,
+  IncidentHistoryQuery,
+  RaiseIncidentRequest,
+  UpdateIncidentRequest,
   AdminCardDetail,
   AdminDevice,
   AdminMe,
@@ -92,6 +96,8 @@ import type {
   AdminComplaintSummary,
   AuditLogItem,
   ChangeRequestItem,
+  PayeeAccount,
+  PayeeAccountState,
   ChangeRequestMeta,
   CompanyContractItem,
   CompanyDetailBe10,
@@ -109,6 +115,17 @@ import type {
   ScheduleAdherenceReport,
   StaffAbsenceItem,
   SupportTicketItem,
+  SupportTicketAction,
+  CreateFeedbackRequest,
+  UnitAuditLog,
+  DeviceStatusReport,
+  BankDeposit,
+  CreateBankDepositRequest,
+  DepositableShift,
+  FeedbackStatus,
+  ServiceFeedback,
+  StaffServiceFeedback,
+  LoginHistoryItem,
   TimetableItem,
   UpdateChangeRequestPayload,
   VehicleItem,
@@ -523,6 +540,11 @@ export function createApiClient(config: ApiClientConfig) {
 
     getTopupOrder(orderId: string): Promise<TopupOrder> {
       return request<TopupOrder>(`/api/v1/passenger/topup/orders/${orderId}`);
+    },
+
+    /** Chỉ bản dev và demo: khách tự báo đã chuyển khoản VietQR. */
+    confirmTopupOrder(orderId: string): Promise<TopupOrder> {
+      return post<TopupOrder>(`/api/v1/passenger/topup/orders/${orderId}/confirm`, {});
     },
 
     listWalletTransactions(query?: PageQuery): Promise<Page<WalletTransaction>> {
@@ -971,6 +993,42 @@ export function createApiClient(config: ApiClientConfig) {
       return post<ChildPass>(`/api/v1/passenger/child-passes/${id}/rotate`);
     },
 
+    listPassengerFeedback(): Promise<Page<ServiceFeedback>> {
+      return request<Page<ServiceFeedback>>("/api/v1/passenger/feedback");
+    },
+
+    createPassengerFeedback(body: CreateFeedbackRequest): Promise<ServiceFeedback> {
+      return post<ServiceFeedback>("/api/v1/passenger/feedback", body);
+    },
+
+    listAdminFeedback(query?: { status?: FeedbackStatus; cursor?: string; limit?: number }): Promise<Page<StaffServiceFeedback>> {
+      return request<Page<StaffServiceFeedback>>(`/api/v1/admin/feedback${buildQuery({ ...query })}`);
+    },
+
+    replyAdminFeedback(id: string, reply: string): Promise<StaffServiceFeedback> {
+      return post<StaffServiceFeedback>(`/api/v1/admin/feedback/${id}/reply`, { reply });
+    },
+
+    listBankDeposits(query?: PageQuery): Promise<Page<BankDeposit>> {
+      return request<Page<BankDeposit>>(`/api/v1/admin/bank-deposits${buildQuery(query)}`);
+    },
+
+    listDepositableShifts(): Promise<{ items: DepositableShift[] }> {
+      return request<{ items: DepositableShift[] }>("/api/v1/admin/bank-deposits/eligible-shifts");
+    },
+
+    recordBankDeposit(body: CreateBankDepositRequest): Promise<BankDeposit> {
+      return post<BankDeposit>("/api/v1/admin/bank-deposits", body);
+    },
+
+    voidBankDeposit(id: string, reason: string): Promise<BankDeposit> {
+      return post<BankDeposit>(`/api/v1/admin/bank-deposits/${id}/void`, { reason });
+    },
+
+    getBankDepositProof(id: string): Promise<Blob> {
+      return request<Blob>(`/api/v1/admin/bank-deposits/${id}/proof`, undefined, { parse: "blob" });
+    },
+
     listPassengerNotifications(): Promise<Page<PassengerNotification>> {
       return request<Page<PassengerNotification>>("/api/v1/passenger/notifications");
     },
@@ -1005,6 +1063,14 @@ export function createApiClient(config: ApiClientConfig) {
 
     listChangeRequests(query?: { status?: string; kind?: string; cursor?: string; limit?: number }): Promise<Page<ChangeRequestItem>> {
       return request<Page<ChangeRequestItem>>(`/api/v1/admin/change-requests${buildQuery(query)}`);
+    },
+
+    getPayeeAccount(): Promise<PayeeAccountState> {
+      return request<PayeeAccountState>("/api/v1/admin/payee-account");
+    },
+
+    previewPayeeQr(body: PayeeAccount): Promise<{ qr_payload: string }> {
+      return post<{ qr_payload: string }>("/api/v1/admin/payee-account/preview", body);
     },
 
     getChangeRequest(id: string): Promise<ChangeRequestItem> {
@@ -1135,6 +1201,30 @@ export function createApiClient(config: ApiClientConfig) {
 
     createAdminSupportTicket(body: { kind: "ACCOUNT" | "DEVICE" | "NETWORK" | "OTHER"; description: string; device_id?: string; for_user_id?: string }): Promise<SupportTicketItem> {
       return post<SupportTicketItem>("/api/v1/admin/support-tickets", body);
+    },
+
+    getAdminSupportTicket(id: string): Promise<SupportTicketItem> {
+      return request<SupportTicketItem>(`/api/v1/admin/support-tickets/${id}`);
+    },
+
+    runSupportTicketAction(id: string, body: SupportTicketAction): Promise<SupportTicketItem> {
+      return post<SupportTicketItem>(`/api/v1/admin/support-tickets/${id}/actions`, body);
+    },
+
+    postAdminSupportMessage(id: string, body: string): Promise<SupportTicketItem> {
+      return post<SupportTicketItem>(`/api/v1/admin/support-tickets/${id}/messages`, { body });
+    },
+
+    listUnitAuditLogs(query?: PageQuery): Promise<Page<UnitAuditLog>> {
+      return request<Page<UnitAuditLog>>(`/api/v1/admin/unit-audit-logs${buildQuery(query)}`);
+    },
+
+    reportPosDeviceStatus(body: DeviceStatusReport): Promise<{ status: string }> {
+      return post<{ status: string }>("/api/v1/pos/device-status", body);
+    },
+
+    listAdminLoginHistory(userId: string, query?: PageQuery): Promise<Page<LoginHistoryItem>> {
+      return request<Page<LoginHistoryItem>>(`/api/v1/admin/users/${userId}/login-history${buildQuery(query)}`);
     },
 
     updateAdminSupportTicket(id: string, body: { status: "IN_PROGRESS" | "WAITING_MANAGER" | "RESOLVED"; resolution?: string; new_phone?: string }): Promise<SupportTicketItem> {
@@ -1505,6 +1595,34 @@ export function createApiClient(config: ApiClientConfig) {
       return request<RouteShapeResponse>(
         `/api/v1/passenger/public/routes/${encodeURIComponent(routeId)}/shape${buildQuery({ direction })}`,
       );
+    },
+
+    raisePosIncident(body: RaiseIncidentRequest): Promise<Incident> {
+      return post<Incident>("/api/v1/pos/incidents", body);
+    },
+
+    updatePosIncident(id: string, body: UpdateIncidentRequest): Promise<Incident> {
+      return post<Incident>(`/api/v1/pos/incidents/${encodeURIComponent(id)}`, body);
+    },
+
+    getPosIncident(id: string): Promise<Incident> {
+      return request<Incident>(`/api/v1/pos/incidents/${encodeURIComponent(id)}`);
+    },
+
+    listOpenIncidents(): Promise<{ items: Incident[] }> {
+      return request<{ items: Incident[] }>("/api/v1/admin/incidents");
+    },
+
+    listIncidentHistory(query: IncidentHistoryQuery = {}): Promise<Page<Incident>> {
+      return request<Page<Incident>>(`/api/v1/admin/incidents/history${buildQuery({ ...query })}`);
+    },
+
+    ackIncident(id: string): Promise<Incident> {
+      return post<Incident>(`/api/v1/admin/incidents/${encodeURIComponent(id)}/ack`);
+    },
+
+    resolveIncident(id: string, note: string): Promise<Incident> {
+      return post<Incident>(`/api/v1/admin/incidents/${encodeURIComponent(id)}/resolve`, { note });
     },
   };
 }

@@ -1,3 +1,4 @@
+import Constants from "expo-constants";
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { AppState } from "react-native";
 import {
@@ -36,6 +37,7 @@ import { warmUpQrVerify } from "./qrVerify";
 import { receiptNo, type SalePlan } from "./sale";
 import { submitScan } from "./scanFlow";
 import type { ShiftLog } from "./shiftLog";
+import { createSos, type SosState } from "./sos";
 import { playExitSignal, playResult } from "./sound";
 import { PosSqliteStore } from "./sqliteStore";
 import {
@@ -56,11 +58,17 @@ import { createRandom, uuid7, type RandomBytes } from "./uuid7";
 import { createDevSimulatedBusPosition, freshPosition, startVehicleGpsSender, wantsVehiclePosition, type GpsFix } from "./vehicleGps";
 
 const POS_KEY_ALIAS = "ticketbus_pos_device_key";
+const STATUS_REPORT_MS = 60_000;
 const HEALTH_EVERY_MS = CIRCUIT_DEFAULTS.healthIntervalMs;
 const REF_REFRESH_EVERY_MS = 60_000;
 /** Nhắc chạy ngược chiều lặp lại tới khi kết thúc chuyến. */
 const REVERSE_REMIND_MS = 6_000;
 const KEY_SUMMARY = "tb_pos_summary";
+const KEY_SOS = "tb_pos_sos";
+/** Gửi lại hoặc hỏi trạng thái SOS. */
+const SOS_EVERY_MS = 5_000;
+/** Máy đứng yên không gọi API nào, nên phải tự hỏi server để biết vừa bị thu hồi. */
+const SESSION_CHECK_MS = 5_000;
 
 export type DeviceStatusState =
   | { kind: "PENDING"; pending: EnrollmentPending }
@@ -451,6 +459,42 @@ function usePosState() {
     };
   }, [session, api, chain, flush, setOffline]);
 
+  // Báo tình trạng máy cho IT đơn vị: chỉ phiên bản và số lượt chờ gửi, không có tiền. Lỗi thì bỏ qua.
+  useEffect(() => {
+    if (!session) return;
+    const report = () => {
+      if (offlineRef.current) return;
+      void api
+        .reportPosDeviceStatus({ app_version: Constants.expoConfig?.version ?? "?", pending_count: chain.pendingAll() })
+        .catch(() => {});
+    };
+    report();
+    const timer = setInterval(report, STATUS_REPORT_MS);
+    return () => clearInterval(timer);
+  }, [session, api, chain]);
+
+  // Thu hồi máy hoặc phiên thì về đăng nhập ngay, không chờ tới thao tác kế tiếp hay lần mở lại app.
+  useEffect(() => {
+    if (!session) return;
+    let busy = false;
+    const check = () => {
+      if (busy || offlineRef.current) return;
+      busy = true;
+      // guard xử lý máy bị thu hồi, client xử lý phiên bị thu hồi (401); lỗi mạng bỏ qua
+      void guard(api.getCurrentPosShift())
+        .catch(() => {})
+        .finally(() => {
+          busy = false;
+        });
+    };
+    const timer = setInterval(check, SESSION_CHECK_MS);
+    const sub = AppState.addEventListener("change", (s) => s === "active" && check());
+    return () => {
+      clearInterval(timer);
+      sub.remove();
+    };
+  }, [session, api, guard]);
+
   // Hệ điều hành báo mất mạng thì mở cầu dao ngay; có lại thì kiểm và gửi ngay.
   const flushRef = useRef(flush);
   flushRef.current = flush;
@@ -754,6 +798,51 @@ function usePosState() {
     [appendEvent, refreshLog, flush, newId],
   );
 
+  // ---------- SOS (docs/04-functions/sos-incident.md) ----------
+  const [sos, setSos] = useState<SosState | null>(null);
+  const sosControl = useMemo(
+    () =>
+      createSos({
+        api,
+        load: () => readJson<SosState>(kv, KEY_SOS),
+        save: (state) => (state ? writeJson(kv, KEY_SOS, state) : delLong(kv, KEY_SOS)),
+        onChange: setSos,
+        // Mất mạng, quá giờ, máy chủ lỗi hay hết phiên thì còn thử lại; còn lại là bị từ chối hẳn
+        refusal: (err) =>
+          err instanceof ApiError && err.problem.status >= 400 && err.problem.status < 500 && ![401, 408, 429].includes(err.problem.status)
+            ? err.problem.detail || err.problem.title || "Máy chủ từ chối."
+            : null,
+      }),
+    [api],
+  );
+  useEffect(() => {
+    void sosControl.restore();
+  }, [sosControl, newId]);
+  useEffect(() => {
+    if (!session) return;
+    const id = setInterval(() => void sosControl.tick(), SOS_EVERY_MS);
+    return () => clearInterval(id);
+  }, [session, sosControl]);
+
+  const raiseSos = useCallback(async () => {
+    const current = shiftRef.current;
+    if (!current) return;
+    const pressedAt = new Date().toISOString();
+    // Không chờ định vị: chỉ lấy vị trí đã biết, quá 1 giây thì gửi không kèm
+    const last = await Promise.race([
+      Location.getLastKnownPositionAsync().catch(() => null),
+      new Promise<null>((done) => setTimeout(() => done(null), 1000)),
+    ]);
+    await sosControl.raise({
+      id: newId(),
+      shift_id: current.id,
+      trip_id: logRef.current?.trip?.id ?? null,
+      lat: last?.coords.latitude ?? null,
+      lng: last?.coords.longitude ?? null,
+      pressed_at: pressedAt,
+    });
+  }, [sosControl, newId]);
+
   const endTrip = useCallback(
     async (incident: boolean) => {
       const trip = logRef.current?.trip;
@@ -896,6 +985,10 @@ function usePosState() {
     startTrip,
     endTrip,
     moveStopBy,
+    sos,
+    raiseSos,
+    chooseSos: sosControl.choose,
+    clearSos: sosControl.clear,
     submit,
     show,
     scanText,

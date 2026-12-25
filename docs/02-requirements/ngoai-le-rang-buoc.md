@@ -15,7 +15,7 @@ Chi tiết: [scan-ticket](../04-functions/scan-ticket.md), [online-offline](../0
 | Khách hết tiền đi lúc mất mạng | Vẫn cho lên; khi đồng bộ thì ghi nợ và chặn tới khi trả |
 | Quẹt hai lần trong một chuyến | Màu Vàng, không trừ tiền |
 | Chụp màn hình QR gửi người khác | Mã quá 90 giây bị từ chối; dùng trong 90 giây thì trừ vào chủ tài khoản và đánh dấu nghi vấn |
-| Một thẻ quẹt trên hai xe gần như cùng lúc | Khóa thẻ, chuyển Quản lý Trung tâm xem xét |
+| Một thẻ quẹt trên hai xe gần như cùng lúc | Khóa thẻ, chuyển Quản lý Trung tâm (Vé và khách hàng) xem xét |
 | Có người xóa bớt lượt trong máy POS | Server thấy đứt chuỗi, đánh dấu máy nghi vấn, không tự đối soát ca đó |
 | Máy POS hỏng trước khi gửi hết | Mất các lượt chưa gửi (**chấp nhận rủi ro**); Quản lý đơn vị đóng ca cưỡng bức để nhân viên mở ca mới trên máy dự phòng; tiền vẫn phải nộp và luôn được Quản lý đơn vị xem lại |
 

@@ -1,24 +1,33 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import type { Direction, RouteCrowding, RouteDetail } from "@ticketbus/api-client";
 import { colors } from "@ticketbus/tokens";
 import { Button, GlassPanel, StatusBadge, Txt } from "@ticketbus/ui-mobile";
-import { Header, Segmented, SheetScreen } from "../../features/common/ui";
+import { Header, LoadingView, Segmented, SheetScreen } from "../../features/common/ui";
 import { formatMoney } from "../../features/home/money";
+import { RoutesMap, type MapMarker, type MapPolyline } from "../../features/routes/RoutesMap";
 import { formatApiError, usePassengerApi } from "../../lib/api";
 import { withCache } from "../../lib/fileStore";
 import { dayTimeLabel } from "../../logic/time";
 
 const CROWD_TONE = { LOW: "tot", MEDIUM: "cho", HIGH: "xau", UNKNOWN: "trungTinh" } as const;
 
-/** M2 · Chi tiết tuyến, trạm, độ đông. */
+/** M2 · Chi tiết tuyến: đường trên bản đồ, trạm, độ đông. Mở từ Tìm đường thì đánh dấu trạm lên, trạm xuống. */
 export default function RouteDetailScreen() {
   const router = useRouter();
-  const { routeId } = useLocalSearchParams<{ routeId: string }>();
+  const params = useLocalSearchParams<{
+    routeId: string;
+    direction?: string;
+    from?: string;
+    to?: string;
+  }>();
+  const { routeId } = params;
+  const askedDirection: Direction = params.direction === "BACK" ? "BACK" : "OUT";
   const { api } = usePassengerApi();
   const [route, setRoute] = useState<RouteDetail | null>(null);
-  const [direction, setDirection] = useState<Direction>("OUT");
+  const [direction, setDirection] = useState<Direction>(askedDirection);
+  const [path, setPath] = useState<Array<[number, number]>>([]);
   const [crowding, setCrowding] = useState<RouteCrowding | null>(null);
   const [crowdingFailed, setCrowdingFailed] = useState(false);
   const [staleAt, setStaleAt] = useState<number | null>(null);
@@ -40,8 +49,55 @@ export default function RouteDetailScreen() {
 
   useEffect(load, [load]);
 
+  useEffect(() => {
+    setPath([]);
+    if (!routeId) return undefined;
+    let alive = true;
+    // Thiếu đường thì vẫn còn danh sách trạm, không báo lỗi
+    withCache(`route_shape_${routeId}_${direction}`, () => api.getRouteShape(routeId, direction)).then(
+      (r) => alive && setPath(r.data.path),
+      () => undefined,
+    );
+    return () => {
+      alive = false;
+    };
+  }, [api, routeId, direction]);
+
   const current = route?.directions.find((d) => d.direction === direction);
-  const stops = current?.stops ?? [];
+  const stops = useMemo(() => current?.stops ?? [], [current]);
+  const trip = params.from && params.to && direction === askedDirection ? { from: Number(params.from), to: Number(params.to) } : null;
+  const boardSeq = trip?.from ?? stops[0]?.seq;
+  const leaveSeq = trip?.to ?? stops[stops.length - 1]?.seq;
+  const markers = useMemo(
+    () =>
+      stops.flatMap((s): MapMarker[] => {
+        if (s.seq === boardSeq)
+          return [
+            {
+              id: "from",
+              ref: trip ? "Lên" : "Đầu",
+              name: s.name,
+              lat: s.lat,
+              lng: s.lng,
+              kind: "ORIGIN",
+            },
+          ];
+        if (s.seq === leaveSeq)
+          return [
+            {
+              id: "to",
+              ref: trip ? "Xuống" : "Cuối",
+              name: s.name,
+              lat: s.lat,
+              lng: s.lng,
+              kind: "DEST",
+            },
+          ];
+        return [];
+      }),
+    [stops, boardSeq, leaveSeq, !!trip],
+  );
+  const polylines = useMemo((): MapPolyline[] => (path.length > 1 ? [{ id: "route", color: colors.xanhXeBuyt, points: path }] : []), [path]);
   const fare = current?.listed_fare ?? route?.listed_fare ?? 0;
 
   return (
@@ -54,10 +110,16 @@ export default function RouteDetailScreen() {
               <Txt weight="bold" size={16} color={colors.trangNga}>
                 {route.fare_mode === "STOP_COUNT" ? "Giá theo số trạm" : "Đồng giá"}
               </Txt>
-              <Txt size={14} color={colors.trangNga}>{route.name}</Txt>
-              <Txt weight="number" size={30} color={colors.vangDong}>{formatMoney(fare)}</Txt>
+              <Txt size={14} color={colors.trangNga}>
+                {route.name}
+              </Txt>
+              <Txt weight="number" size={30} color={colors.vangDong}>
+                {formatMoney(fare)}
+              </Txt>
               {route.fare_mode === "STOP_COUNT" ? (
-                <Txt weight="semibold" size={14} color={colors.trangNga}>Cần có {formatMoney(fare)} khi lên xe</Txt>
+                <Txt weight="semibold" size={14} color={colors.trangNga}>
+                  Cần có {formatMoney(fare)} khi lên xe
+                </Txt>
               ) : null}
             </GlassPanel>
           </View>
@@ -65,10 +127,7 @@ export default function RouteDetailScreen() {
       }
       footer={
         route ? (
-          <Button
-            label="Xem trước giá"
-            onPress={() => router.push({ pathname: "/routes/fare-preview", params: { routeId: route.id } })}
-          />
+          <Button label="Xem trước giá" onPress={() => router.push({ pathname: "/routes/fare-preview", params: { routeId: route.id } })} />
         ) : null
       }
     >
@@ -85,7 +144,9 @@ export default function RouteDetailScreen() {
             />
           ) : null}
           {staleAt ? (
-            <Txt size={12} color={colors.chuPhu}>Đang mất mạng · cập nhật lúc {dayTimeLabel(new Date(staleAt).toISOString())}</Txt>
+            <Txt size={12} color={colors.chuPhu}>
+              Đang mất mạng · cập nhật lúc {dayTimeLabel(new Date(staleAt).toISOString())}
+            </Txt>
           ) : null}
           {crowding || crowdingFailed ? (
             <View style={styles.crowd}>
@@ -93,17 +154,31 @@ export default function RouteDetailScreen() {
               <StatusBadge tone={CROWD_TONE[crowding?.level ?? "UNKNOWN"]} label={crowding?.label ?? "Chưa có thông tin"} />
             </View>
           ) : null}
+          {polylines.length ? (
+            <View style={styles.map}>
+              <RoutesMap markers={markers} polylines={polylines} height={280} />
+            </View>
+          ) : null}
           <View>
-            <Txt weight="bold" size={16}>Các trạm</Txt>
-            {stops.map((s, i) => (
-              <View key={s.id} style={styles.stop}>
-                <View style={styles.rail}>
-                  <View style={styles.dot} />
-                  {i < stops.length - 1 ? <View style={styles.line} /> : null}
+            <Txt weight="bold" size={16}>
+              Các trạm
+            </Txt>
+            {stops.map((s, i) => {
+              const mark = trip && s.seq === trip.from ? "Lên tại đây" : trip && s.seq === trip.to ? "Xuống tại đây" : null;
+              const onTrip = !trip || (s.seq >= trip.from && s.seq <= trip.to);
+              return (
+                <View key={s.seq} style={styles.stop}>
+                  <View style={styles.rail}>
+                    <View style={styles.dot} />
+                    {i < stops.length - 1 ? <View style={styles.line} /> : null}
+                  </View>
+                  <Txt size={14} weight={mark ? "bold" : "regular"} color={onTrip ? colors.muc : colors.chuPhu} style={styles.name}>
+                    {s.name}
+                  </Txt>
+                  {mark ? <StatusBadge tone="tot" label={mark} /> : null}
                 </View>
-                <Txt size={14} style={styles.name}>{s.name}</Txt>
-              </View>
-            ))}
+              );
+            })}
           </View>
         </View>
       ) : error ? (
@@ -112,7 +187,7 @@ export default function RouteDetailScreen() {
           <Button label="Thử lại" variant="outline" onPress={load} />
         </>
       ) : (
-        <Txt color={colors.chuPhu}>Đang tải thông tin tuyến…</Txt>
+        <LoadingView message="Đang tải thông tin tuyến" />
       )}
     </SheetScreen>
   );
@@ -122,6 +197,7 @@ const styles = StyleSheet.create({
   top: { paddingHorizontal: 14, paddingBottom: 14 },
   glass: { gap: 6, paddingVertical: 20 },
   content: { gap: 12 },
+  map: { borderRadius: 16, overflow: "hidden", borderWidth: 1, borderColor: colors.duongKe },
   crowd: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
   stop: { flexDirection: "row", gap: 14, minHeight: 38 },
   rail: { width: 16, alignItems: "center", paddingTop: 4 },

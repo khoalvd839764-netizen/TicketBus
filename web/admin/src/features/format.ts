@@ -170,3 +170,9 @@ export function formatWaited(iso: string | null | undefined, now = new Date()): 
   const hours = Math.floor(minutes / 60);
   return hours < 48 ? `${hours} giờ` : `${Math.floor(hours / 24)} ngày`;
 }
+
+/** Chữ đang gõ trong ô tiền: chỉ giữ chữ số và tách hàng nghìn ("50000" thành "50.000"). */
+export function groupDigits(text: string): string {
+  const digits = text.replace(/\D/g, "").replace(/^0+(?=\d)/, "");
+  return digits.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+}

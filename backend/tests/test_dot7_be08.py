@@ -16,7 +16,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 
 from app.core.database import get_app_engine
-from app.core.security import DataScope
+from app.core.security import DataScope, RoleGrant
 from app.main import app
 from app.modules.fare_wallet.application.service import FareWalletService
 from app.modules.reporting.application.be08_service import Be08Service
@@ -47,7 +47,7 @@ def _session_scope(user_id: uuid.UUID, *roles: str) -> DataScope:
         user_id=user_id,
         session_id=uuid.uuid4(),
         client="admin",
-        roles=frozenset(roles),
+        roles=tuple(RoleGrant(*r.split(":", 1)) for r in roles),
         company_id=None,
         global_access=True,
     )
@@ -173,7 +173,7 @@ def _next_monday(after_date: date) -> date:
 def test_a1_db_blocks_self_review_and_duplicate_open_complaint():
     engine = get_app_engine()
     with engine.begin() as conn:
-        u1 = _create_user(conn, f"0971{str(uuid.uuid4().int)[:6]}", "Center T7", "MANAGER", "CENTER")
+        u1 = _create_user(conn, f"0971{str(uuid.uuid4().int)[:6]}", "Center T7", "MANAGER", "CENTER_OPS")
         pax = _create_user(conn, f"0972{str(uuid.uuid4().int)[:6]}", "Pax T7", "PASSENGER")
         wid = _create_wallet(conn, pax)
         sc_id = _create_boarded_ride(conn, pax, wid)
@@ -233,12 +233,12 @@ def test_a2_a3_a4_a5_change_request_lifecycle_and_concurrency():
 
     engine = get_app_engine()
     with engine.begin() as conn:
-        center = _create_user(conn, f"0961{str(uuid.uuid4().int)[:6]}", "Center CR", "MANAGER", "CENTER")
+        center = _create_user(conn, f"0961{str(uuid.uuid4().int)[:6]}", "Center CR", "MANAGER", "CENTER_OPS")
         admin1 = _create_user(conn, f"0962{str(uuid.uuid4().int)[:6]}", "Admin 1", "ADMIN")
         admin2 = _create_user(conn, f"0963{str(uuid.uuid4().int)[:6]}", "Admin 2", "ADMIN")
         fg_id = conn.execute(text("SELECT id FROM fare_groups LIMIT 1")).scalar_one()
 
-    center_scope = _session_scope(center, "MANAGER:CENTER")
+    center_scope = _session_scope(center, "MANAGER:CENTER_OPS")
     admin1_scope = _session_scope(admin1, "ADMIN")
     admin2_scope = _session_scope(admin2, "ADMIN")
 
@@ -358,12 +358,12 @@ def test_a6_emergency_exit_suspend_and_reenable_requires_approval():
 
     engine = get_app_engine()
     with engine.begin() as conn:
-        center = _create_user(conn, f"0951{str(uuid.uuid4().int)[:6]}", "Center Susp", "MANAGER", "CENTER")
+        center = _create_user(conn, f"0951{str(uuid.uuid4().int)[:6]}", "Center Susp", "MANAGER", "CENTER_OPS")
         route_id = conn.execute(text("SELECT id FROM routes WHERE ref = '150' LIMIT 1")).scalar_one()
         orig_susp = conn.execute(text("SELECT exit_methods_suspended FROM routes WHERE id = :id"), {"id": route_id}).scalar_one()
         conn.execute(text("UPDATE routes SET exit_methods_suspended = NULL WHERE id = :id"), {"id": route_id})
 
-    scope = _session_scope(center, "MANAGER:CENTER")
+    scope = _session_scope(center, "MANAGER:CENTER_OPS")
     try:
         with Session(engine) as db:
             res = Be08Service(db).suspend_exit_methods(scope, route_id, ["APP"], "Gian lận GPS")
@@ -382,13 +382,13 @@ def test_a7_a8_a9_complaint_refund_threshold_debt_and_no_double_refund():
 
     engine = get_app_engine()
     with engine.begin() as conn:
-        center = _create_user(conn, f"0941{str(uuid.uuid4().int)[:6]}", "Center Comp", "MANAGER", "CENTER")
+        center = _create_user(conn, f"0941{str(uuid.uuid4().int)[:6]}", "Center Comp", "MANAGER", "CENTER_OPS")
         admin = _create_user(conn, f"0942{str(uuid.uuid4().int)[:6]}", "Admin Comp", "ADMIN")
         pax = _create_user(conn, f"0943{str(uuid.uuid4().int)[:6]}", "Pax Comp", "PASSENGER")
         wid = _create_wallet(conn, pax, initial_topup=200000, debt=4000)
         sc1 = _create_boarded_ride(conn, pax, wid, route_ref="150", fare=15000, age_days=1)
 
-    center_scope = _session_scope(center, "MANAGER:CENTER")
+    center_scope = _session_scope(center, "MANAGER:CENTER_OPS")
     admin_scope = _session_scope(admin, "ADMIN")
     pax_scope = DataScope(user_id=pax, session_id=uuid.uuid4(), client="passenger", roles=frozenset({"PASSENGER"}), company_id=None, global_access=False)
 

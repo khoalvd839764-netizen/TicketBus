@@ -21,6 +21,15 @@ import { errorText } from "../features/errors";
 import { formatRecent, lowerFirst } from "../features/format";
 import { PAGE_SIZE, usePagedList } from "../features/list/usePagedList";
 
+const SILENT_AFTER_MS = 24 * 3600_000;
+
+/** Đầu đọc cửa ra không giữ phiên nên không cảnh báo, tránh báo nhầm. */
+const isSilent = (d: AdminDevice) =>
+  d.status === "ACTIVE" &&
+  d.kind !== "EXIT_READER" &&
+  Boolean(d.last_contact_at) &&
+  Date.now() - new Date(d.last_contact_at as string).getTime() > SILENT_AFTER_MS;
+
 export function DevicesPage({
   mode,
   onNavigate,
@@ -45,6 +54,7 @@ export function DevicesPage({
     ),
   );
   const [target, setTarget] = useState<AdminDevice | null>(null);
+  const [again, setAgain] = useState<AdminDevice | null>(null);
   const [msg, setMsg] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
   const counts = list.last?.counts;
 
@@ -60,6 +70,29 @@ export function DevicesPage({
         setMsg({ tone: "error", text: errorText(err, "Không từ chối được máy.") });
       }
       setTarget(null);
+    });
+  }
+
+  async function approveAgain() {
+    if (!again) return;
+    setMsg(null);
+    await run(async () => {
+      const fail = "Không duyệt lại được máy.";
+      try {
+        const res = await api.approveAdminDevices({
+          items: [{ device_id: again.id, name: deviceName(again) }],
+        });
+        const item = res.results[0];
+        setMsg(
+          item?.ok
+            ? { tone: "ok", text: `Đã duyệt lại máy ${deviceName(again)}.` }
+            : { tone: "error", text: errorText({ problem: { code: item?.error_code } }, fail) },
+        );
+        void list.reload();
+      } catch (err) {
+        setMsg({ tone: "error", text: errorText(err, fail) });
+      }
+      setAgain(null);
     });
   }
 
@@ -84,10 +117,24 @@ export function DevicesPage({
       width: 290,
       render: (d) => {
         const at = d.last_used_at ? formatRecent(d.last_used_at) : null;
+        const used =
+          [d.last_user_name, at && (d.last_user_name ? lowerFirst(at) : at)].filter(Boolean).join(", ") ||
+          "Chưa dùng";
+        const report = [
+          d.app_version ? `bản ${d.app_version}` : null,
+          d.battery_pct != null ? `pin ${d.battery_pct}%` : null,
+          d.pending_count != null ? `${d.pending_count} lượt chưa gửi` : null,
+        ].filter(Boolean);
         return (
-          [d.last_user_name, at && (d.last_user_name ? lowerFirst(at) : at)]
-            .filter(Boolean)
-            .join(", ") || "Chưa dùng"
+          <>
+            {used}
+            {d.last_contact_at ? (
+              <div className="tb-muted">
+                {[`Liên lạc ${lowerFirst(formatRecent(d.last_contact_at))}`, ...report].join(", ")}
+              </div>
+            ) : null}
+            {isSilent(d) ? <Badge tone="xau">Lâu không liên lạc</Badge> : null}
+          </>
         );
       },
     },
@@ -129,6 +176,15 @@ export function DevicesPage({
                 </Button>
               ) : null}
             </>
+          ) : null}
+          {d.status === "REJECTED" && mode === "it" ? (
+            <Button
+              size="table"
+              aria-label={`Duyệt lại ${deviceName(d)}`}
+              onClick={() => setAgain(d)}
+            >
+              Duyệt lại
+            </Button>
           ) : null}
           {d.status === "ACTIVE" ? (
             <Button
@@ -200,6 +256,20 @@ export function DevicesPage({
       <ListState list={list} emptyTitle="Không có máy nào phù hợp">
         <DataTable columns={columns} rows={list.items} caption="Danh sách thiết bị" />
       </ListState>
+
+      <ConfirmModal
+        open={again !== null}
+        title="Duyệt lại máy đã từ chối?"
+        description={
+          again
+            ? `Chỉ duyệt khi chắc máy ${deviceName(again)} thuộc đơn vị. Lý do từ chối: ${again.decision_note ?? "không ghi"}.`
+            : ""
+        }
+        confirmLabel="Duyệt lại"
+        busy={busy}
+        onCancel={() => setAgain(null)}
+        onConfirm={() => void approveAgain()}
+      />
 
       <ConfirmModal
         open={target !== null}

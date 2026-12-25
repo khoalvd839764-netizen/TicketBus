@@ -25,14 +25,14 @@ Nguyên tắc đồng bộ (dữ liệu xuống, sự kiện lên, chuỗi băm,
    - Thiếu tiền → trừ phần có, phần còn lại ghi nợ, đưa vào blacklist lý do nợ ([đặc tả 8.12](../00-dac-ta-tong-quan.md)).
    - Mã thẻ chưa đăng ký hoặc QR của tài khoản đã xóa → không trừ được ai, ghi thất thu. Thẻ khóa trước lượt đi cũng ghi thất thu; khóa sau lượt đi, hoặc tài khoản chỉ bị khóa, thì vẫn tính cho khách.
 5. Phát hiện gian lận:
-   - Cùng thẻ NFC quẹt trên hai xe quá gần nhau về thời gian (nghi sao chép) → vẫn tính tiền; chỉ tự động khóa thẻ và đẩy blacklist khi khoảng cách GPS giữa hai lượt không thể đi kịp (ngưỡng cấu hình), còn lại chỉ đánh dấu nghi vấn (`ReviewFlags`) để Quản lý Trung tâm xem xét.
+   - Cùng thẻ NFC quẹt trên hai xe quá gần nhau về thời gian (nghi sao chép) → vẫn tính tiền; chỉ tự động khóa thẻ và đẩy blacklist khi khoảng cách GPS giữa hai lượt không thể đi kịp (ngưỡng cấu hình), còn lại chỉ đánh dấu nghi vấn (`ReviewFlags`) để Quản lý Trung tâm (Vé và khách hàng) xem xét.
    - Cùng QR (cùng timestamp) dùng trên hai xe → tính cả hai lượt cho chủ tài khoản, đánh dấu nghi vấn.
 6. Tạo thông báo trong app cho khách nếu có ghi nợ hoặc khóa thẻ ([đặc tả mục 4](../00-dac-ta-tong-quan.md)).
 
 ## Trường hợp lỗi
 | Tình huống | Xử lý |
 |---|---|
-| Thiếu số thứ tự (log bị xóa bớt) hoặc HMAC không khớp | Vẫn nhận các sự kiện hợp lệ; đánh dấu máy POS "nghi vấn", báo Quản lý Trung tâm; ca không được đối soát tự động |
+| Thiếu số thứ tự (log bị xóa bớt) hoặc HMAC không khớp | Vẫn nhận các sự kiện hợp lệ; đánh dấu máy POS "nghi vấn", báo Quản lý Trung tâm (Vé và khách hàng); ca không được đối soát tự động |
 | Chứng chỉ thiết bị POS đã thu hồi (máy mất) | Từ chối sự kiện mới; sự kiện ghi trước thời điểm thu hồi vẫn xử lý; máy chỉ được gọi API gửi hàng đợi, không gọi được API nào khác |
 | Mất mạng giữa lúc gửi | Sự kiện chưa có `ack` gửi lại ở lần sau với cùng UUIDv7 |
 | Hàng đợi chưa đồng bộ quá 4 giờ | POS cảnh báo tiếp viên |

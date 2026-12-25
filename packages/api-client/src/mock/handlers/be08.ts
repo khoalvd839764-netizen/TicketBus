@@ -231,8 +231,25 @@ function summarizeComplaint(c: AdminComplaintDetail): AdminComplaintSummary {
 export const be08Endpoints: Endpoint[] = [
   {
     method: "GET",
+    pattern: "/api/v1/admin/payee-account",
+    roles: ["ADMIN", "MANAGER:CENTER_OPS"],
+    handle: () => ({
+      current: null,
+      pending_request_id: mockChangeRequests.find((r) => r.kind === "PAYEE" && r.status === "PENDING")?.id ?? null,
+      banks: [{ bin: "970436", name: "Vietcombank" }],
+    }),
+  },
+  {
+    method: "POST",
+    pattern: "/api/v1/admin/payee-account/preview",
+    roles: ["ADMIN", "MANAGER:CENTER_OPS"],
+    // Bản giả lập không dựng chuỗi VietQR thật
+    handle: () => ({ qr_payload: "MOCK-VIETQR" }),
+  },
+  {
+    method: "GET",
     pattern: "/api/v1/admin/change-requests/meta",
-    roles: ["ADMIN", "MANAGER:CENTER"],
+    roles: ["ADMIN", "MANAGER:CENTER_OPS"],
     handle: () => ({
       ...mockMeta,
       pending: mockChangeRequests.filter((x) => x.status === "PENDING"),
@@ -241,7 +258,7 @@ export const be08Endpoints: Endpoint[] = [
   {
     method: "GET",
     pattern: "/api/v1/admin/change-requests",
-    roles: ["ADMIN", "MANAGER:CENTER"],
+    roles: ["ADMIN", "MANAGER:CENTER_OPS", "MANAGER:CENTER_CARE"],
     handle: ({ query }) => {
       const st = query.get("status");
       const kind = query.get("kind");
@@ -254,7 +271,7 @@ export const be08Endpoints: Endpoint[] = [
   {
     method: "POST",
     pattern: "/api/v1/admin/change-requests",
-    roles: ["MANAGER:CENTER"],
+    roles: ["MANAGER:CENTER_OPS"],
     handle: ({ auth, body }) => {
       const b = body as unknown as CreateChangeRequestPayload;
       if (b.submit && mockChangeRequests.some((r) => r.status === "PENDING" && r.target_key === b.target_key)) {
@@ -295,7 +312,7 @@ export const be08Endpoints: Endpoint[] = [
   {
     method: "GET",
     pattern: "/api/v1/admin/change-requests/{id}",
-    roles: ["ADMIN", "MANAGER:CENTER"],
+    roles: ["ADMIN", "MANAGER:CENTER_OPS", "MANAGER:CENTER_CARE"],
     handle: ({ params }) => {
       const item = mockChangeRequests.find((r) => r.id === params.id);
       if (!item) fail(404, "NOT_FOUND", "Không tìm thấy yêu cầu thay đổi.");
@@ -305,7 +322,7 @@ export const be08Endpoints: Endpoint[] = [
   {
     method: "PUT",
     pattern: "/api/v1/admin/change-requests/{id}",
-    roles: ["MANAGER:CENTER"],
+    roles: ["MANAGER:CENTER_OPS"],
     handle: ({ params, body }) => {
       const item = mockChangeRequests.find((r) => r.id === params.id);
       if (!item) fail(404, "NOT_FOUND", "Không tìm thấy yêu cầu thay đổi.");
@@ -321,7 +338,7 @@ export const be08Endpoints: Endpoint[] = [
   {
     method: "POST",
     pattern: "/api/v1/admin/change-requests/{id}/submit",
-    roles: ["MANAGER:CENTER"],
+    roles: ["MANAGER:CENTER_OPS"],
     handle: ({ params }) => {
       const item = mockChangeRequests.find((r) => r.id === params.id);
       if (!item) fail(404, "NOT_FOUND", "Không tìm thấy yêu cầu thay đổi.");
@@ -332,7 +349,7 @@ export const be08Endpoints: Endpoint[] = [
   {
     method: "POST",
     pattern: "/api/v1/admin/change-requests/{id}/cancel",
-    roles: ["MANAGER:CENTER"],
+    roles: ["MANAGER:CENTER_OPS", "MANAGER:CENTER_CARE"],
     handle: ({ params }) => {
       const item = mockChangeRequests.find((r) => r.id === params.id);
       if (!item) fail(404, "NOT_FOUND", "Không tìm thấy yêu cầu thay đổi.");
@@ -386,7 +403,7 @@ export const be08Endpoints: Endpoint[] = [
   {
     method: "PUT",
     pattern: "/api/v1/admin/routes/{route_id}/exit-suspend",
-    roles: ["MANAGER:CENTER"],
+    roles: ["MANAGER:CENTER_OPS"],
     handle: ({ params, body }) => {
       const route = mockMeta.routes.find((r) => r.id === params.route_id);
       if (!route) fail(404, "NOT_FOUND", "Không tìm thấy tuyến.");
@@ -398,7 +415,7 @@ export const be08Endpoints: Endpoint[] = [
   {
     method: "GET",
     pattern: "/api/v1/admin/audit-logs",
-    roles: ["ADMIN", "MANAGER:CENTER"],
+    roles: ["ADMIN", "MANAGER:CENTER_OPS", "MANAGER:CENTER_CARE"],
     handle: ({ query }) => {
       const ent = query.get("entity");
       const allowed = ent ? ent.split(",").map((x) => x.trim().toUpperCase()) : null;
@@ -409,7 +426,7 @@ export const be08Endpoints: Endpoint[] = [
   {
     method: "GET",
     pattern: "/api/v1/admin/complaints",
-    roles: ["MANAGER:CENTER", "ADMIN"],
+    roles: ["MANAGER:CENTER_CARE", "ADMIN"],
     handle: ({ query }) => {
       const st = query.get("status");
       const items = mockAdminComplaints.filter((c) => !st || c.status === st).map(summarizeComplaint);
@@ -419,7 +436,7 @@ export const be08Endpoints: Endpoint[] = [
   {
     method: "GET",
     pattern: "/api/v1/admin/complaints/{id}",
-    roles: ["MANAGER:CENTER", "ADMIN"],
+    roles: ["MANAGER:CENTER_CARE", "ADMIN"],
     handle: ({ params }) => {
       const c = mockAdminComplaints.find((x) => x.id === params.id);
       if (!c) fail(404, "NOT_FOUND", "Không tìm thấy khiếu nại.");
@@ -429,7 +446,7 @@ export const be08Endpoints: Endpoint[] = [
   {
     method: "POST",
     pattern: "/api/v1/admin/complaints/{id}/resolve",
-    roles: ["MANAGER:CENTER"],
+    roles: ["MANAGER:CENTER_CARE"],
     handle: ({ auth, params, body }) => {
       const c = mockAdminComplaints.find((x) => x.id === params.id);
       if (!c) fail(404, "NOT_FOUND", "Không tìm thấy khiếu nại.");

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { AdminMe } from "@ticketbus/api-client";
 import { createAdminApi, type TokenStore } from "../src/features/auth/api";
-import { derivePrimaryRole, getRoleMeta, type PrimaryRole } from "../src/features/auth/roles";
+import { derivePrimaryRole, getRoleMeta, type CenterScope, type PrimaryRole } from "../src/features/auth/roles";
 import { canAccessPath, resolveRoute } from "../src/features/auth/routing";
 import { INITIAL_SESSION, sessionReducer } from "../src/features/auth/session";
 import { createSingleFlight } from "../src/features/auth/singleFlight";
@@ -112,11 +112,11 @@ test("định tuyến: chuyển hướng, cấm, không tìm thấy, tham số",
 
 test("chọn vai trò chính theo quyền của phiên", () => {
   assert.equal(derivePrimaryRole([{ role: "IT", scope: null }]), "IT");
-  assert.equal(derivePrimaryRole([{ role: "MANAGER", scope: "CENTER" }]), "MANAGER_CENTER");
+  assert.equal(derivePrimaryRole([{ role: "MANAGER", scope: "CENTER_CARE" }]), "MANAGER_CENTER");
   assert.equal(derivePrimaryRole([{ role: "MANAGER", scope: "COMPANY" }]), "MANAGER_COMPANY");
   assert.equal(derivePrimaryRole([{ role: "CREW", scope: null }]), null);
-  for (const opt of MANAGER_ROLE_OPTIONS) assert.equal(choiceFromRoles([opt.grant]), opt.key);
-  assert.equal(managerRole("MANAGER_CENTER").needsSecondAdmin, true);
+  for (const opt of MANAGER_ROLE_OPTIONS) assert.equal(choiceFromRoles(opt.grants), opt.key);
+  assert.equal(managerRole("CENTER_OPS").needsSecondAdmin, true);
   assert.equal(managerRole("IT").needsCompany, true);
   assert.deepEqual(
     staffGrants(true, true).map((r) => r.role),
@@ -330,7 +330,7 @@ test("một client dùng suốt: OTP xong đăng nhập được, admin2 xác nh
     buildCreateRequest({
       fullName: "Bùi Thị X",
       phone: "0900000999",
-      roles: [managerRole("MANAGER_CENTER").grant],
+      roles: managerRole("CENTER_BOTH").grants,
     }),
   );
   assert.equal(created.status, "PENDING");
@@ -488,4 +488,18 @@ test("màn duyệt nêu rõ cách xuống sẽ được bật lại", () => {
   assert.equal(routeFieldLabel("fare_mode"), "Cách tính giá");
   assert.equal(routeFieldLabel("exit_methods"), "Cách xác nhận xuống");
   assert.equal(routeFieldText("fare_mode", "STOP_COUNT"), "Theo số trạm");
+});
+
+test("Trung tâm: mỗi phạm vi chỉ thấy menu và màn của mình, giữ cả hai thì gộp", () => {
+  const paths = (scopes: CenterScope[]) =>
+    getRoleMeta("MANAGER_CENTER", null, scopes).navItems.map((i) => i.path);
+  const ops = paths(["CENTER_OPS"]);
+  const care = paths(["CENTER_CARE"]);
+  assert.ok(ops.includes("/center/routes") && !ops.includes("/center/complaints"));
+  assert.ok(care.includes("/center/complaints") && !care.includes("/center/routes"));
+  assert.ok(["/center/dashboard", "/center/sos", "/center/reports"].every((p) => ops.includes(p) && care.includes(p)));
+  assert.deepEqual(new Set(paths(["CENTER_OPS", "CENTER_CARE"])), new Set([...ops, ...care]));
+  assert.equal(resolveRoute("MANAGER_CENTER", "/center/complaints", "/center/dashboard", ["CENTER_OPS"]).kind, "forbidden");
+  assert.equal(resolveRoute("MANAGER_CENTER", "/center/fares", "/center/dashboard", ["CENTER_CARE"]).kind, "forbidden");
+  assert.equal(resolveRoute("MANAGER_CENTER", "/center/sos", "/center/dashboard", ["CENTER_CARE"]).kind, "page");
 });

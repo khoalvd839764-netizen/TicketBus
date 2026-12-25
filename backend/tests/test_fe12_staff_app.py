@@ -137,7 +137,8 @@ def test_me_and_ticket_kinds_device_and_notes():
         url = f"/api/v1/staff/support-tickets/{t['id']}/notes"
         assert client.post(url, json={"note": "Thêm thông tin"}, headers=h2).status_code == 404
         noted = client.post(url, json={"note": "Thêm thông tin"}, headers=h1).json()
-        assert noted["description"].startswith("Màn hình liệt\n[Bổ sung ") and "Thêm thông tin" in noted["description"]
+        assert noted["description"] == "Màn hình liệt"
+        assert [(m["from_it"], m["body"]) for m in noted["messages"]] == [(False, "Thêm thông tin")]
 
 
 def test_trips_against_plan_and_pending_sync():

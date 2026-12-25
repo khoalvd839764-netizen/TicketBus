@@ -61,7 +61,9 @@ export function TimetablesPage() {
     });
   }
 
-  const items = ttRes.data?.items ?? [];
+  // Chỉ hiện lịch đang chạy và lịch đã lên, bỏ bản đã hết hiệu lực
+  const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Ho_Chi_Minh" });
+  const items = (ttRes.data?.items ?? []).filter((t) => !t.valid_to || t.valid_to >= today);
 
   return (
     <section className="tb-page" aria-labelledby="ab4-title">

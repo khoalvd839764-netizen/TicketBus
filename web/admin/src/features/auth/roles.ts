@@ -4,9 +4,19 @@ import { lowerFirst } from "../format";
 
 export type PrimaryRole = "ADMIN" | "MANAGER_CENTER" | "MANAGER_COMPANY" | "IT";
 
+export type CenterScope = "CENTER_OPS" | "CENTER_CARE";
+export const CENTER_SCOPES: CenterScope[] = ["CENTER_OPS", "CENTER_CARE"];
+const CENTER_SCOPE_LABELS: Record<CenterScope, string> = {
+  CENTER_OPS: "Khai thác",
+  CENTER_CARE: "Vé và khách hàng",
+};
+
+export const centerScopes = (roles: RoleGrant[]): CenterScope[] =>
+  CENTER_SCOPES.filter((s) => roles.some((r) => r.role === "MANAGER" && r.scope === s));
+
 export function derivePrimaryRole(roles: RoleGrant[]): PrimaryRole | null {
   if (roles.some((r) => r.role === "ADMIN")) return "ADMIN";
-  if (roles.some((r) => r.role === "MANAGER" && r.scope === "CENTER")) return "MANAGER_CENTER";
+  if (centerScopes(roles).length) return "MANAGER_CENTER";
   if (roles.some((r) => r.role === "MANAGER" && r.scope === "COMPANY")) return "MANAGER_COMPANY";
   if (roles.some((r) => r.role === "IT")) return "IT";
   return null;
@@ -22,7 +32,11 @@ export interface RoleMeta {
   navItems: NavItem[];
 }
 
-export function getRoleMeta(role: PrimaryRole, companyName: string | null): RoleMeta {
+export function getRoleMeta(
+  role: PrimaryRole,
+  companyName: string | null,
+  scopes: CenterScope[] = CENTER_SCOPES,
+): RoleMeta {
   const company = companyName ?? "Đơn vị của bạn";
   switch (role) {
     case "ADMIN":
@@ -49,23 +63,26 @@ export function getRoleMeta(role: PrimaryRole, companyName: string | null): Role
       return {
         theme: "center",
         roleTitle: "Quản lý Trung tâm",
-        scopeLabel: "Toàn hệ thống",
+        scopeLabel: scopes.map((s) => CENTER_SCOPE_LABELS[s]).join(" · "),
         defaultPath: "/center/dashboard",
         sessionGroupLabel: "Mọi đơn vị, chỉ xem",
-        navItems: [
+        navItems: ([
           { path: "/center/dashboard", label: "Tổng quan", icon: "chart" },
-          { path: "/center/routes", label: "Tuyến", icon: "shield" },
-          { path: "/center/fares", label: "Giá và chính sách", icon: "money" },
-          { path: "/center/timetables", label: "Lịch chạy", icon: "cal" },
-          { path: "/center/blocked", label: "Thẻ, chặn, nợ", icon: "nfc", also: ["/center/cards"] },
-          { path: "/center/concessions", label: "Hồ sơ ưu đãi", icon: "doc" },
-          { path: "/center/complaints", label: "Khiếu nại", icon: "bell" },
-          { path: "/center/review-flags", label: "Lượt nghi vấn", icon: "shield" },
+          { path: "/center/sos", label: "Báo động SOS", icon: "bell" },
+          { scope: "CENTER_OPS", path: "/center/routes", label: "Tuyến", icon: "shield" },
+          { scope: "CENTER_OPS", path: "/center/fares", label: "Giá và chính sách", icon: "money" },
+          { scope: "CENTER_OPS", path: "/center/payee-account", label: "Tài khoản nhận tiền", icon: "money" },
+          { scope: "CENTER_OPS", path: "/center/timetables", label: "Lịch chạy", icon: "cal" },
+          { scope: "CENTER_CARE", path: "/center/blocked", label: "Thẻ, chặn, nợ", icon: "nfc", also: ["/center/cards"] },
+          { scope: "CENTER_CARE", path: "/center/concessions", label: "Hồ sơ ưu đãi", icon: "doc" },
+          { scope: "CENTER_CARE", path: "/center/feedback", label: "Phản ánh dịch vụ", icon: "bell" },
+          { scope: "CENTER_CARE", path: "/center/complaints", label: "Khiếu nại", icon: "bell" },
+          { scope: "CENTER_CARE", path: "/center/review-flags", label: "Lượt nghi vấn", icon: "shield" },
           { path: "/center/reports", label: "Báo cáo", icon: "doc" },
-          { path: "/center/companies", label: "Đơn vị vận tải", icon: "shield" },
+          { scope: "CENTER_OPS", path: "/center/companies", label: "Đơn vị vận tải", icon: "shield" },
           { path: "/center/staff", label: "Nhân viên", icon: "users", group: "readonly" },
           { path: "/center/devices", label: "Thiết bị", icon: "phone", group: "readonly" },
-        ],
+        ] as Array<NavItem & { scope?: CenterScope }>).filter((i) => !i.scope || scopes.includes(i.scope)),
       };
     case "MANAGER_COMPANY":
       return {
@@ -76,15 +93,18 @@ export function getRoleMeta(role: PrimaryRole, companyName: string | null): Role
         sessionGroupLabel: "Nhân viên trong đơn vị",
         navItems: [
           { path: "/company/dashboard", label: "Tổng quan", icon: "chart" },
+          { path: "/company/sos", label: "Báo động SOS", icon: "bell" },
           { path: "/company/dispatch", label: "Điều độ", icon: "cal" },
           { path: "/company/schedule", label: "Phân ca tuần", icon: "cal" },
           { path: "/company/absences", label: "Đơn nghỉ", icon: "doc" },
           { path: "/company/payroll", label: "Lương & đơn giá", icon: "money" },
           { path: "/company/vehicles", label: "Danh sách xe", icon: "shield" },
           { path: "/company/support", label: "Hỗ trợ", icon: "bell" },
+          { path: "/company/feedback", label: "Phản ánh khách", icon: "bell" },
           { path: "/company/staff", label: "Nhân viên", icon: "users" },
           { path: "/company/devices", label: "Thiết bị", icon: "phone" },
           { path: "/company/shifts", label: "Đối soát ca", icon: "money" },
+          { path: "/company/bank-deposits", label: "Nộp ngân hàng", icon: "money" },
           { path: "/company/reports", label: "Báo cáo", icon: "chart" },
         ],
       };
@@ -99,6 +119,7 @@ export function getRoleMeta(role: PrimaryRole, companyName: string | null): Role
           { path: "/it/support", label: "Yêu cầu hỗ trợ", icon: "bell" },
           { path: "/it/staff", label: "Nhân viên", icon: "users", also: ["/it/sessions"] },
           { path: "/it/devices", label: "Thiết bị", icon: "phone" },
+          { path: "/it/audit-logs", label: "Nhật ký đơn vị", icon: "doc" },
         ],
       };
   }
@@ -106,7 +127,10 @@ export function getRoleMeta(role: PrimaryRole, companyName: string | null): Role
 
 function roleName(r: RoleGrant): string {
   if (r.role === "ADMIN") return "Admin";
-  if (r.role === "MANAGER") return r.scope === "CENTER" ? "Quản lý Trung tâm" : "Quản lý đơn vị";
+  if (r.role === "MANAGER") {
+    if (r.scope === "COMPANY" || !r.scope) return "Quản lý đơn vị";
+    return `Trung tâm (${CENTER_SCOPE_LABELS[r.scope]})`;
+  }
   if (r.role === "IT") return "IT đơn vị";
   if (r.role === "CREW") return "Nhân viên xe";
   if (r.role === "CASHIER") return "Thu ngân";
@@ -121,7 +145,7 @@ export function formatRoleGrants(roles: RoleGrant[]): string {
 export function formatRoleList(roles: RoleGrant[]): string {
   return roles
     .map(roleName)
-    .map((name, i) => (i && !/^(IT|Admin|Quản lý)/.test(name) ? lowerFirst(name) : name))
+    .map((name, i) => (i && !/^(IT|Admin|Quản lý|Trung tâm)/.test(name) ? lowerFirst(name) : name))
     .join(", ");
 }
 

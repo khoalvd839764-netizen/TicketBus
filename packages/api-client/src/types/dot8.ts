@@ -1,3 +1,4 @@
+import type { SupportMessage } from "./dot10";
 // --- Đợt 8: BE09 (lịch chạy, điều độ, nghỉ, lương, hỗ trợ, độ đông) & BE10 (đơn vị vận tải, hợp đồng, xe) ---
 
 export interface TimetableItem {
@@ -128,8 +129,45 @@ export interface SupportTicketItem {
   handled_by: string | null;
   handled_by_name: string | null;
   resolution: string | null;
+  /** Số mới đã che, chỉ có khi đang chờ Quản lý xác nhận. */
+  pending_phone?: string | null;
   created_at: string;
   resolved_at: string | null;
+  /** Chỉ trả cho IT ở chi tiết yêu cầu; null khi người gửi không thuộc nhóm IT quản lý. */
+  requester?: SupportRequester | null;
+  related_devices?: SupportDevice[];
+  messages?: SupportMessage[];
+}
+
+export interface SupportRequester {
+  user_id: string;
+  roles: string[];
+  phone_masked: string;
+  status: "ACTIVE" | "LOCKED" | "PENDING";
+  last_login_at: string | null;
+  last_login_device: string | null;
+}
+
+export interface SupportDevice {
+  id: string;
+  name: string | null;
+  kind: "POS" | "EXIT_READER" | "COUNTER";
+  status: "PENDING" | "ACTIVE" | "REJECTED" | "REVOKED";
+  pairing_code: string | null;
+}
+
+export interface SupportTicketAction {
+  action: "SEND_RESET_LINK" | "UNLOCK" | "APPROVE_DEVICE" | "REVOKE_DEVICE";
+  device_id?: string;
+  reason?: string;
+}
+
+export interface LoginHistoryItem {
+  at: string;
+  last_seen_at: string;
+  client: "pos" | "counter" | "staff" | "admin";
+  device_label: string | null;
+  active: boolean;
 }
 
 export interface CompanyReadiness {

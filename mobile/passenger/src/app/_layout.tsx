@@ -1,4 +1,4 @@
-import React, { useEffect } from "react";
+import React, { useCallback, useEffect } from "react";
 import { Stack, usePathname, useRouter } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { SystemBars } from "react-native-edge-to-edge";
@@ -6,6 +6,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { colors } from "@ticketbus/tokens";
 import { useTicketBusFonts } from "@ticketbus/ui-mobile";
 import { PassengerApiProvider, usePassengerApi } from "../lib/api";
+import { Opening } from "../features/common/Opening";
 import { ExitSync } from "../lib/ExitSync";
 
 SplashScreen.preventAutoHideAsync();
@@ -28,12 +29,14 @@ function SessionGuard() {
   return null;
 }
 
+function OpeningGate() {
+  const { hydrated } = usePassengerApi();
+  const hideSplash = useCallback(() => void SplashScreen.hideAsync(), []);
+  return <Opening ready={hydrated} onShown={hideSplash} />;
+}
+
 export default function RootLayout() {
   const fontsReady = useTicketBusFonts();
-
-  useEffect(() => {
-    if (fontsReady) SplashScreen.hideAsync();
-  }, [fontsReady]);
 
   if (!fontsReady) return null;
 
@@ -44,6 +47,7 @@ export default function RootLayout() {
         <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.xanhDongCo } }} />
         <SessionGuard />
         <ExitSync />
+        <OpeningGate />
       </PassengerApiProvider>
     </SafeAreaProvider>
   );

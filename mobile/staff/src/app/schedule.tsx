@@ -1,16 +1,16 @@
 import React, { useCallback, useEffect } from "react";
-import { AppState, Pressable, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
+import { AppState, Pressable, RefreshControl, StyleSheet, View } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
 import { colors } from "@ticketbus/tokens";
-import { Alert, Button, Icon, Txt } from "@ticketbus/ui-mobile";
+import { Alert, Icon, MessageView, StatusBadge, Txt } from "@ticketbus/ui-mobile";
 import { headerColor, StaffShell } from "../features/common/StaffShell";
-import { ListRow, Loading } from "../features/common/parts";
+import { Card, Columns, DateTile, ListRow, Loading, Message, Shortcuts, StaffScroll } from "../features/common/parts";
 import { useLoad } from "../features/common/useLoad";
 import { useNow } from "../features/common/useNow";
 import { ShiftHero } from "../features/schedule/ShiftHero";
 import { useStaffApi } from "../lib/staffApi";
 import { capitalize, placeLabel, roleLabel, shiftLine, shiftStatusBadge, todayView, toneFor, upcomingDays } from "../lib/staffLogic";
-import { dayMonth, longDay, vnDate, vnTime } from "../lib/vnTime";
+import { dayMonth, longDay, relativeTime, vnDate, vnTime, WEEKDAY_SHORT, weekdayIndex } from "../lib/vnTime";
 
 /** R2/R6/R7/R10/R12: ca hôm nay, đổi kiểu theo vai trò của ca. */
 export default function ScheduleScreen() {
@@ -35,11 +35,9 @@ export default function ScheduleScreen() {
   const roles = session?.roles ?? [];
   const tone = toneFor(roles, featured?.role);
 
-  const loadUnread = useCallback(async () => {
-    const res = await api.listStaffNotifications();
-    return res.items.filter((n) => !n.read_at).length;
-  }, [api]);
-  const unread = useLoad(loadUnread);
+  const loadNotes = useCallback(async () => (await api.listStaffNotifications()).items, [api]);
+  const notes = useLoad(loadNotes);
+  const fresh = (notes.data ?? []).filter((n) => !n.read_at);
 
   const loaded = Object.keys(weeks);
   // Người làm cả hai vai trò thì ghi rõ vai trò của ca đang xem (R10, R12)
@@ -49,33 +47,52 @@ export default function ScheduleScreen() {
     : loaded.length > 0
       ? "Hôm nay không có ca"
       : undefined;
+  // Lời chào dùng tên gọi (chữ cuối của họ tên)
+  const givenName = session?.full_name?.trim().split(/\s+/).pop();
+  const otherToday = view.today.filter((s) => s.id !== view.primary?.id);
+  const crewShift = view.primary?.role === "CREW" ? view.primary : null;
+  const shortcuts = [
+    { label: "Lịch tuần", icon: "cal" as const, onPress: () => router.push("/week") },
+    ...(crewShift
+      ? [{ label: "Chuyến trong ca", icon: "bus" as const, onPress: () => router.push({ pathname: "/trips", params: { assignment: crewShift.id } }) }]
+      : []),
+    { label: "Xin nghỉ", icon: "doc" as const, onPress: () => router.replace("/absences") },
+    { label: "Báo lỗi", icon: "phone" as const, onPress: () => router.push("/support") },
+  ];
+  const timeAndPlace = (s: (typeof shifts)[number]) => capitalize(`${vnTime(s.start_at)} đến ${vnTime(s.end_at)}, ${placeLabel(s)}`);
 
   return (
     <StaffShell
+      eyebrow={givenName ? `Chào ${givenName}` : undefined}
       title={longDay(vnDate(now))}
       subtitle={subtitle}
       tone={tone}
+      drum={false}
       headerRight={(t) => (
         <Pressable
-          hitSlop={10}
           style={styles.bell}
           accessibilityRole="button"
-          accessibilityLabel={unread.data ? `Thông báo, ${unread.data} mới` : "Thông báo"}
+          accessibilityLabel={fresh.length ? `Thông báo, ${fresh.length} mới` : "Thông báo"}
           onPress={() => router.push("/notifications")}
         >
           <Icon name="bell" size={24} color={headerColor(t)} />
-          {unread.data ? <View style={styles.dot} /> : null}
+          {fresh.length ? (
+            <View style={styles.count}>
+              <Txt weight="bold" size={11} color={colors.muc} leading={1.3} maxFontSizeMultiplier={1.2}>
+                {fresh.length > 9 ? "9+" : fresh.length}
+              </Txt>
+            </View>
+          ) : null}
         </Pressable>
       )}
     >
-      <ScrollView
-        contentContainerStyle={styles.body}
+      <StaffScroll
         refreshControl={
           <RefreshControl
             refreshing={shiftsLoading}
             onRefresh={() => {
               void refreshShifts();
-              void unread.reload();
+              void notes.reload();
             }}
           />
         }
@@ -105,72 +122,123 @@ export default function ScheduleScreen() {
           shiftsLoading ? (
             <Loading />
           ) : (
-            <Alert title="Chưa tải được lịch" />
+            <Message
+              icon={online ? "warn" : "off"}
+              title="Chưa tải được lịch"
+              actionLabel="Thử lại"
+              onAction={() => void refreshShifts()}
+            />
           )
         ) : (
-          <>
-            {view.today.map((s) => (
-              <ShiftHero key={s.id} shift={s} now={now} />
-            ))}
-            {view.today.length === 0 ? (
+          <Columns
+            left={
               <>
-                <Alert
-                  title="Hôm nay bạn không có ca"
-                  message={view.next ? "Ca kế tiếp ở bên dưới." : "Chưa thấy ca nào trong tuần này và tuần sau."}
-                />
-                {view.next ? (
-                  <>
-                    <Txt weight="bold" size={17} color={colors.muc}>
-                      Ca kế tiếp
-                    </Txt>
-                    <ShiftHero shift={view.next} now={now} />
-                  </>
-                ) : null}
+                {view.primary ? (
+                  <ShiftHero shift={view.primary} now={now} />
+                ) : (
+                  <Card>
+                    <MessageView
+                      icon="cal"
+                      title="Hôm nay bạn không có ca"
+                      message={view.next ? "Ca kế tiếp ở bên dưới." : "Chưa thấy ca nào trong tuần này và tuần sau."}
+                    />
+                  </Card>
+                )}
+                {!view.primary && view.next ? <ShiftHero shift={view.next} now={now} /> : null}
+                <Shortcuts items={shortcuts} tone={tone} />
               </>
-            ) : null}
+            }
+            right={
+              <>
+                {otherToday.length > 0 ? (
+                  <Card title="Ca khác hôm nay">
+                    {otherToday.map((s) => {
+                      const status = shiftStatusBadge(s, now);
+                      return (
+                        <ListRow
+                          key={s.id}
+                          onPress={
+                            s.role === "CREW"
+                              ? () => router.push({ pathname: "/trips", params: { assignment: s.id } })
+                              : undefined
+                          }
+                        >
+                          <View style={{ flex: 1, gap: 2 }}>
+                            <Txt weight="semibold" size={15}>
+                              {timeAndPlace(s)}
+                            </Txt>
+                            <Txt size={13} color={colors.chuPhu}>
+                              {roleLabel(s.role, s.duty)}
+                            </Txt>
+                          </View>
+                          <StatusBadge tone={status.tone} label={status.label} />
+                        </ListRow>
+                      );
+                    })}
+                  </Card>
+                ) : null}
 
-            <Txt weight="bold" size={17} color={colors.muc}>
-              Sắp tới
-            </Txt>
-            <View>
-              {upcomingDays(shifts, loaded, now).map((day) => (
-                <ListRow key={day.date}>
-                  <View style={{ flex: 1, gap: 2 }}>
-                    <Txt weight="semibold" size={16} color={colors.muc}>
-                      {longDay(day.date)}
-                    </Txt>
-                    <Txt size={14} color={colors.chuPhu}>
-                      {day.shifts === null
-                        ? "Chưa tải được lịch"
-                        : day.shifts.length === 0
-                          ? "Nghỉ"
-                          : day.shifts
-                              .map((s) => `${vnTime(s.start_at)} đến ${vnTime(s.end_at)}, ${placeLabel(s)}`)
-                              .map(capitalize)
-                              .join("\n")}
-                    </Txt>
-                  </View>
-                </ListRow>
-              ))}
-            </View>
-          </>
-        )}
+                {fresh.length > 0 ? (
+                  <Card title="Thông báo mới" actionLabel="Xem tất cả" onAction={() => router.push("/notifications")}>
+                    {fresh.slice(0, 2).map((n) => (
+                      <ListRow key={n.id} onPress={() => router.push("/notifications")}>
+                        <View style={{ flex: 1, gap: 2 }}>
+                          <Txt weight="semibold" size={15} numberOfLines={2}>
+                            {n.title}
+                          </Txt>
+                          <Txt size={13} color={colors.chuPhu}>
+                            {relativeTime(n.created_at)}
+                          </Txt>
+                        </View>
+                        <Icon name="chev" size={18} color={colors.chuPhu} />
+                      </ListRow>
+                    ))}
+                  </Card>
+                ) : null}
 
-        {view.primary?.role === "CREW" ? (
-          <Button
-            variant="outline"
-            label="Xem chuyến trong ca"
-            onPress={() => router.push({ pathname: "/trips", params: { assignment: view.primary!.id } })}
+                <Card title="Sắp tới" actionLabel="Cả tuần" onAction={() => router.push("/week")}>
+                  {upcomingDays(shifts, loaded, now).map((day) => (
+                    <ListRow key={day.date}>
+                      <DateTile
+                        top={WEEKDAY_SHORT[weekdayIndex(day.date)]}
+                        value={String(Number(day.date.slice(8)))}
+                        off={!day.shifts?.length}
+                      />
+                      <View style={{ flex: 1, gap: 2 }}>
+                        {day.shifts === null || day.shifts.length === 0 ? (
+                          <Txt weight="semibold" size={15} color={colors.chuPhu}>
+                            {day.shifts === null ? "Chưa tải được lịch" : "Nghỉ"}
+                          </Txt>
+                        ) : (
+                          day.shifts.map((s) => (
+                            <Txt key={s.id} weight="semibold" size={15}>
+                              {timeAndPlace(s)}
+                            </Txt>
+                          ))
+                        )}
+                      </View>
+                    </ListRow>
+                  ))}
+                </Card>
+              </>
+            }
           />
-        ) : null}
-        <Button variant={view.primary?.role === "CREW" ? "soft" : "outline"} label="Xem lịch cả tuần" onPress={() => router.push("/week")} />
-      </ScrollView>
+        )}
+      </StaffScroll>
     </StaffShell>
   );
 }
 
 const styles = StyleSheet.create({
-  body: { padding: 18, gap: 12, paddingBottom: 24 },
   bell: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
-  dot: { position: "absolute", top: 8, right: 8, width: 10, height: 10, borderRadius: 5, backgroundColor: colors.vangDong },
+  count: {
+    position: "absolute",
+    top: 4,
+    right: 2,
+    minWidth: 18,
+    paddingHorizontal: 4,
+    borderRadius: 9,
+    backgroundColor: colors.vangDong,
+    alignItems: "center",
+  },
 });

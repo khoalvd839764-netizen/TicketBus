@@ -3,7 +3,7 @@ import { ScrollView, StyleSheet, View } from "react-native";
 import { Redirect, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { colors } from "@ticketbus/tokens";
-import { Alert, Button, Logo, SessionCard, Txt } from "@ticketbus/ui-mobile";
+import { Alert, Backdrop, Button, Logo, SessionCard, Txt } from "@ticketbus/ui-mobile";
 import { useStaffApi } from "../lib/staffApi";
 import { accountRoleLabel, formatStaffError } from "../lib/staffLogic";
 
@@ -44,7 +44,9 @@ export default function ConfirmUnitScreen() {
   };
 
   return (
-    <ScrollView style={styles.root} contentContainerStyle={styles.grow}>
+    <View style={styles.root}>
+      <Backdrop />
+      <ScrollView contentContainerStyle={styles.grow}>
       <View style={[styles.brand, { paddingTop: Math.max(insets.top, 24) }]}>
         <Logo size={150} />
         <Txt weight="bold" size={24} color={colors.trangNga}>
@@ -125,16 +127,20 @@ export default function ConfirmUnitScreen() {
           </>
         )}
       </View>
-    </ScrollView>
+      </ScrollView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.xanhDongCo },
+  root: { flex: 1, backgroundColor: colors.xanhXeBuyt },
   grow: { flexGrow: 1 },
   brand: { alignItems: "center", gap: 8, paddingBottom: 22, paddingHorizontal: 18 },
   sheet: {
     flex: 1,
+    width: "100%",
+    maxWidth: 560,
+    alignSelf: "center",
     justifyContent: "space-between",
     gap: 20,
     backgroundColor: colors.trangNga,

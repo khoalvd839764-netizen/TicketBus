@@ -49,7 +49,7 @@ def _user(role: str, scope: str | None = None) -> uuid.UUID:
 
 
 def _center() -> DataScope:
-    return _session_scope(_user("MANAGER", "CENTER"), "MANAGER:CENTER")
+    return _session_scope(_user("MANAGER", "CENTER_OPS"), "MANAGER:CENTER_OPS")
 
 
 def _admin() -> DataScope:
@@ -256,7 +256,8 @@ def test_editing_a_draft_and_approving_bad_stored_data_are_also_checked(target_r
 @pytest.mark.parametrize("method", ["list_change_requests", "list_audit_logs", "list_admin_complaints"])
 def test_bad_cursor_is_422(method):
     for cursor in ("abc", "2026-12-23T00:00:00+07:00", "////"):
-        assert _code(method, cursor=cursor) == "VALIDATION_ERROR"
+        args = (_admin(),) if method == "list_change_requests" else ()
+        assert _code(method, *args, cursor=cursor) == "VALIDATION_ERROR"
 
 
 # ---------- 4. Đã có bản được lên lịch ----------
@@ -379,10 +380,10 @@ def test_admin_refund_approval_waits_for_wallet_before_reading_refundable():
 
 
 # ---------- 6. Dòng trùng giờ không mất ở ranh giới trang ----------
-def _all_pages(method: str, **filters) -> list[str]:
+def _all_pages(method: str, *args, **filters) -> list[str]:
     ids, cursor = [], None
     for _ in range(500):
-        page = _call(method, limit=2, cursor=cursor, **filters)
+        page = _call(method, *args, limit=2, cursor=cursor, **filters)
         ids += [x["id"] for x in page["items"]]
         cursor = page["next_cursor"]
         if not cursor:
@@ -410,7 +411,7 @@ def test_rows_with_the_same_timestamp_survive_paging(source):
         "change_requests": ("list_change_requests", {"status": "DRAFT"}),
         "complaints": ("list_admin_complaints", {"status": "REJECTED"}),
     }[source]
-    seen = _all_pages(method, **filters)
+    seen = _all_pages(method, *((_admin(),) if source == "change_requests" else ()), **filters)
     assert len(seen) == len(set(seen))
     assert {str(i) for i in ids} <= set(seen)
 

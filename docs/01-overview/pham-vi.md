@@ -6,7 +6,7 @@ Quyết định gốc: [đặc tả 8.9](../00-dac-ta-tong-quan.md). Quyền t�
 
 | Phần | Tính năng |
 |---|---|
-| **App Hành khách** | Đăng ký, đăng nhập; ví và nạp tiền; mã QR đi xe; vé ngày, tuần, tháng; thẻ NFC của mình và người thân, mã QR cho con; ưu đãi học sinh, sinh viên; xác nhận xuống xe để hoàn tiền; lịch sử, khiếu nại; tra cứu tuyến, giá, độ đông; tìm địa điểm và gợi ý tuyến |
+| **App Hành khách** | Đăng ký, đăng nhập; ví và nạp tiền; mã QR đi xe; vé ngày, tuần, tháng; thẻ NFC của mình và người thân, mã QR cho con; ưu đãi học sinh, sinh viên; xác nhận xuống xe để hoàn tiền; lịch sử, khiếu nại; tra cứu tuyến, giá, độ đông; tìm địa điểm, gợi ý tuyến và hướng dẫn đi theo bước |
 | **App Soát vé (POS)** | Mở, kết ca và chuyến; quét QR, thẻ NFC, CCCD; bán vé lẻ tiền mặt; kêu báo khi khách bấm xuống xe; **soát vé khi mất mạng rồi đồng bộ sau** |
 | **Đầu đọc cửa ra** | Khách quẹt khi xuống xe để được hoàn tiền trên tuyến tính giá theo số trạm |
 | **App Quầy** | Làm, đổi, trả, khóa thẻ; nạp tiền mặt; nhận hồ sơ ưu đãi; nhận bàn giao tiền ca |
@@ -34,5 +34,5 @@ Quyết định gốc: [đặc tả 8.9](../00-dac-ta-tong-quan.md). Quyền t�
 - Tích hợp Metro, dùng chung một vé cho xe buýt và Metro.
 - Tích hợp AI: đếm số người trên xe theo thời gian thực, dự báo đông khách, chatbot. Hiện độ đông chỉ là số ước tính theo tuyến, chuyến từ lượt quét vé, không gắn với cá nhân.
 - Tính lương chuẩn, gồm thuế, bảo hiểm, thưởng phạt. Hiện chỉ có lương tạm tính theo số chuyến hoặc số giờ.
-- Thanh toán thật (MoMo, VNPay), định danh thật (VNeID), gửi SMS thật.
+- Thanh toán tự xác nhận qua cổng (webhook; MoMo, VNPay, payOS): hiện chỉ có VietQR khách tự xác nhận ([đặc tả](../00-dac-ta-tong-quan.md), mục Nạp tiền). Định danh thật (VNeID), gửi SMS thật.
 - Thông báo đẩy lên điện thoại. Hiện thông báo chỉ hiện khi mở app.

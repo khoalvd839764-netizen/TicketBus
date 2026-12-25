@@ -58,12 +58,12 @@ def join_ways(ways):
     return blocks
 
 
-def order_blocks(blocks, first_stop, last_stop):
+def order_blocks(blocks, first_stop, last_stop, max_blocks=4):
     """Chọn thứ tự, chiều của các khối, và bỏ mẩu đường lạc, sao cho tổng khoảng nhảy nhỏ nhất.
 
     Bỏ một khối thì cộng chiều dài của nó vào chi phí, nên chỉ mẩu ngắn nằm sai chỗ mới bị bỏ.
     """
-    if len(blocks) > 4:
+    if len(blocks) > max_blocks:
         sys.exit(f"quá nhiều đoạn đứt: {len(blocks)}")
     length = [sum(dist(a, b) for a, b in zip(block, block[1:])) for block in blocks]
     best = None
@@ -99,13 +99,14 @@ def project(stop, line, cum):
     return km, off
 
 
-def build(rel, nodes):
+def arrange(rel, nodes, max_blocks=4):
+    """Trả (trạm đã xếp, đường chạy, số đo) của một chiều."""
     ways = [[(p["lat"], p["lon"]) for p in m["geometry"] if p]
             for m in rel["members"] if m["type"] == "way" and m.get("geometry")]
     members = [m for m in rel["members"] if m["type"] == "node" and m["role"].startswith("platform")]
     entry = next((m for m in members if m["role"] == "platform_entry_only"), members[0])
     exit_ = next((m for m in members if m["role"] == "platform_exit_only"), members[-1])
-    line = order_blocks(join_ways(ways), (entry["lat"], entry["lon"]), (exit_["lat"], exit_["lon"]))
+    line = order_blocks(join_ways(ways), (entry["lat"], entry["lon"]), (exit_["lat"], exit_["lon"]), max_blocks)
     cum = [0.0]
     for a, b in zip(line, line[1:]):
         cum.append(cum[-1] + dist(a, b))
@@ -134,12 +135,18 @@ def build(rel, nodes):
     jump = max(b["km"] - a["km"] for a, b in zip(stops, stops[1:]))
     ends = max(dist((stops[0]["lat"], stops[0]["lng"]), line[0]), dist((stops[-1]["lat"], stops[-1]["lng"]), line[-1]))
     off = max(r[1] for r in rows)
+    return stops, line, {"km": round(cum[-1], 1), "jump": round(jump, 2), "off": round(off, 3), "ends": round(ends, 2)}
+
+
+def build(rel, nodes):
+    stops, _, info = arrange(rel, nodes)
+    off, jump, ends = info["off"], info["jump"], info["ends"]
     errors = [text for bad, text in [
         (off > MAX_OFF_ROUTE_KM, f"trạm cách đường {off:.2f} km"),
         (jump > MAX_JUMP_KM, f"hai trạm liền nhau cách {jump:.1f} km"),
         (ends > MAX_END_KM, f"trạm đầu hoặc cuối cách đầu đường {ends:.2f} km"),
     ] if bad]
-    return stops, {"km": round(cum[-1], 1), "jump": round(jump, 2), "off": round(off, 3), "ends": round(ends, 2)}, errors
+    return stops, info, errors
 
 
 def main():

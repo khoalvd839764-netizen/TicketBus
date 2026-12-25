@@ -13,6 +13,7 @@
   "dependencies": {
     "@ticketbus/api-client": "*",
     "@ticketbus/tokens": "*",
+    "qrcode-generator": "^1.5.2",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"
   },

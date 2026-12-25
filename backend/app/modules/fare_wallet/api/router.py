@@ -59,6 +59,15 @@ def get_topup_order(
     return FareWalletService(db).get_topup_order(scope, order_id)
 
 
+@router.post("/topup/orders/{order_id}/confirm")
+def confirm_topup_order(
+    order_id: uuid.UUID,
+    scope: DataScope = Depends(require_roles("PASSENGER")),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    return FareWalletService(db).confirm_topup_order(scope, order_id)
+
+
 # ---------- BE07: Xem trước giá (công khai) ----------
 @router.get("/public/fare-preview")
 @public_endpoint

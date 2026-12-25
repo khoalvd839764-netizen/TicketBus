@@ -1,12 +1,15 @@
 from __future__ import annotations
 
 import uuid
+from datetime import datetime, timezone
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.core.audit import write_audit_log
+from app.core.config import get_settings
 from app.core.errors import ProblemException
 from app.core.rbac import (
     assert_company_access,
@@ -15,7 +18,8 @@ from app.core.rbac import (
     not_found,
     validate_role_combination,
 )
-from app.core.security import DataScope, RoleGrant, mask_phone
+from app.core.security import CENTER_SCOPES, DataScope, RoleGrant, mask_phone
+from app.modules.identity.application.be13_service import _policy_int
 from app.modules.identity.application.service import (
     IdentityService,
     assert_unit_staff,
@@ -37,6 +41,34 @@ def _decode_offset_cursor(cursor: str | None) -> int:
         return max(val, 0)
     except ValueError:
         return 0
+
+
+# Người trong đơn vị làm, hoặc Admin làm trên nhân viên đang thuộc đơn vị (từ sau lần cho nghỉ gần nhất)
+_UNIT_AUDIT = """
+    SELECT a.id, a.at, a.action, a.entity, a.reason, a.reference, actor.full_name AS actor_name,
+           COALESCE(target.full_name, d.name) AS target_name
+    FROM audit_logs a
+    LEFT JOIN users actor ON actor.id = a.actor_id
+    LEFT JOIN devices d ON a.entity = 'devices' AND d.id = a.entity_id
+    LEFT JOIN sessions se ON a.entity = 'sessions' AND se.id = a.entity_id
+    LEFT JOIN users target ON target.id = CASE a.entity WHEN 'users' THEN a.entity_id WHEN 'sessions' THEN se.user_id END
+    WHERE a.action IN (
+            'USER_CREATE', 'USER_UPDATE', 'USER_LOCK', 'USER_UNLOCK', 'USER_PASSWORD_RESET_LINK',
+            'USER_PHONE_CHANGE_REQUEST', 'USER_PHONE_CHANGE_CONFIRM', 'USER_PHONE_CHANGE_REJECT',
+            'USER_OFFBOARD', 'USER_JOIN_COMPANY', 'SESSION_REVOKE_REMOTE',
+            'DEVICE_APPROVE', 'DEVICE_APPROVE_EMERGENCY', 'DEVICE_REJECT', 'DEVICE_REVOKE')
+      AND (
+        d.company_id = :cid
+        OR (a.entity <> 'devices' AND actor.company_id = :cid)
+        OR (a.entity <> 'devices' AND actor.company_id IS NULL AND target.company_id = :cid
+            AND NOT EXISTS (SELECT 1 FROM user_roles r WHERE r.user_id = target.id
+                            AND r.role IN ('MANAGER', 'IT', 'ADMIN'))
+            AND a.at > COALESCE((SELECT max(o.at) FROM audit_logs o
+                                 WHERE o.action = 'USER_OFFBOARD' AND o.entity_id = target.id), '-infinity'))
+      )
+    ORDER BY a.at DESC, a.id
+    LIMIT :lim OFFSET :off
+"""
 
 
 class AdminExtraService:
@@ -122,6 +154,92 @@ class AdminExtraService:
             "full_name": user.full_name,
             "phone_masked": mask_phone(user.phone),
             "ekyc_verified": user.ekyc_verified,
+            **self._passenger_account(user),
+        }
+
+    def _passenger_account(self, user: UserEntity) -> dict[str, Any]:
+        row = (
+            self.db.execute(
+                text("SELECT birth_year, concession, concession_since, concession_until FROM users WHERE id = :id"),
+                {"id": user.id},
+            )
+            .mappings()
+            .one()
+        )
+        device = (
+            self.db.execute(
+                text(
+                    """
+                    SELECT name, enrolled_at, last_used_at FROM devices
+                    WHERE user_id = :id AND kind = 'PASSENGER_PHONE' AND status = 'ACTIVE'
+                    ORDER BY enrolled_at DESC
+                    LIMIT 1
+                    """
+                ),
+                {"id": user.id},
+            )
+            .mappings()
+            .first()
+        )
+        unread = self.db.execute(
+            text(
+                """
+                SELECT count(*) FROM notifications
+                WHERE user_id = :id AND read_at IS NULL AND COALESCE(data->>'audience', '') <> 'STAFF'
+                """
+            ),
+            {"id": user.id},
+        ).scalar_one()
+
+        kind = row["concession"] or "NONE"
+        until = row["concession_until"]
+        today = datetime.now(ZoneInfo(get_settings().business_timezone)).date()
+        concession = None
+        if kind != "NONE" and (until is None or until >= today):
+            school = None
+            if kind == "STUDENT":
+                school = (
+                    self.db.execute(
+                        text(
+                            """
+                            SELECT school, school_year FROM card_applications
+                            WHERE user_id = :id AND status = 'APPROVED'
+                            ORDER BY reviewed_at DESC
+                            LIMIT 1
+                            """
+                        ),
+                        {"id": user.id},
+                    )
+                    .mappings()
+                    .first()
+                )
+            concession = {
+                "kind": kind,
+                "since": row["concession_since"].isoformat() if row["concession_since"] else None,
+                "until": until.isoformat() if until else None,
+                "school": school["school"] if school else None,
+                "school_year": school["school_year"] if school else None,
+            }
+        return {
+            "status": user.status,
+            "created_at": user.created_at.isoformat(),
+            "birth_year": row["birth_year"],
+            "device": (
+                {
+                    "name": device["name"],
+                    "enrolled_at": device["enrolled_at"].isoformat(),
+                    "last_used_at": device["last_used_at"].isoformat() if device["last_used_at"] else None,
+                }
+                if device
+                else None
+            ),
+            "unread_notifications": unread,
+            "concession": concession,
+            "concession_rules": {
+                "student_percent": _policy_int(self.db, "STUDENT_PERCENT", 50),
+                "elderly_min_age": _policy_int(self.db, "ELDERLY_MIN_AGE", 60),
+                "elderly_fare": _policy_int(self.db, "ELDERLY_FARE", 0),
+            },
         }
 
     def get_admin_me(self, scope: DataScope) -> dict[str, Any]:
@@ -340,7 +458,7 @@ class AdminExtraService:
                     )
                 old = {(r.role, r.scope) for r in user.roles}
                 new = {(g.role, g.scope) for g in grants}
-                central = {("ADMIN", None), ("MANAGER", "CENTER")}
+                central = {("ADMIN", None), *(("MANAGER", s) for s in CENTER_SCOPES)}
                 if new & central:
                     fields["company_id"] = None
                 elif user.company_id is None:
@@ -383,6 +501,75 @@ class AdminExtraService:
         )
         return self._enrich_user(updated)
 
+    def login_history(
+        self, scope: DataScope, user_id: uuid.UUID, *, cursor: str | None = None, limit: int = 20
+    ) -> dict[str, Any]:
+        """Lịch sử đăng nhập của nhân viên xe, thu ngân cùng đơn vị. Không gồm App Hành khách (việc cá nhân)."""
+        user = self.repo.get_user_by_id(scope, user_id)
+        if not user:
+            raise not_found("Tài khoản")
+        assert_unit_staff(scope, user)
+        offset = _decode_offset_cursor(cursor)
+        rows = (
+            self.db.execute(
+                text(
+                    """
+                    SELECT s.created_at, s.last_seen_at, s.expires_at, s.revoked_at, s.client,
+                           COALESCE(d.name, s.device_label) AS device_label
+                    FROM sessions s
+                    LEFT JOIN devices d ON d.id = s.device_id
+                    WHERE s.user_id = :uid AND s.client IN ('pos', 'counter', 'staff', 'admin')
+                      -- Phiên từ trước lần cho nghỉ gần nhất thuộc đơn vị cũ
+                      AND s.created_at > COALESCE(
+                          (SELECT max(a.at) FROM audit_logs a
+                           WHERE a.action = 'USER_OFFBOARD' AND a.entity_id = :uid), '-infinity')
+                    ORDER BY s.created_at DESC, s.id
+                    LIMIT :lim OFFSET :off
+                    """
+                ),
+                {"uid": user.id, "lim": limit + 1, "off": offset},
+            )
+            .mappings()
+            .all()
+        )
+        now = datetime.now(timezone.utc)
+        return {
+            "items": [
+                {
+                    "at": r["created_at"].isoformat(),
+                    "last_seen_at": r["last_seen_at"].isoformat(),
+                    "client": r["client"],
+                    "device_label": r["device_label"],
+                    "active": r["revoked_at"] is None and r["expires_at"] > now,
+                }
+                for r in rows[:limit]
+            ],
+            "next_cursor": _encode_offset_cursor(offset + limit) if len(rows) > limit else None,
+        }
+
+    def unit_audit_log(self, scope: DataScope, *, cursor: str | None = None, limit: int = 50) -> dict[str, Any]:
+        """Nhật ký tài khoản, thiết bị, phiên của riêng đơn vị; không trả dữ liệu trước/sau."""
+        if scope.company_id is None:
+            raise not_found("Đơn vị")
+        offset = _decode_offset_cursor(cursor)
+        rows = self.db.execute(text(_UNIT_AUDIT), {"cid": scope.company_id, "lim": limit + 1, "off": offset}).mappings().all()
+        return {
+            "items": [
+                {
+                    "id": str(r["id"]),
+                    "at": r["at"].isoformat(),
+                    "action": r["action"],
+                    "entity": r["entity"],
+                    "actor_name": r["actor_name"],
+                    "target_name": r["target_name"],
+                    "reason": r["reason"],
+                    "reference": r["reference"],
+                }
+                for r in rows[:limit]
+            ],
+            "next_cursor": _encode_offset_cursor(offset + limit) if len(rows) > limit else None,
+        }
+
     def send_password_reset_link(self, scope: DataScope, user_id: uuid.UUID) -> dict[str, Any]:
         user = self.repo.get_user_by_id(scope, user_id)
         if not user:
@@ -400,10 +587,7 @@ class AdminExtraService:
         return {"status": "sent"}
 
     def reject_phone_change(self, scope: DataScope, user_id: uuid.UUID, reason: str) -> dict[str, Any]:
-        user = self.repo.get_user_by_id(scope, user_id)
-        if not user:
-            raise not_found("Tài khoản")
-        assert_unit_staff(scope, user)
+        user, _ = self.identity_svc._phone_change_target(scope, user_id, answering=True)
         if not user.pending_phone:
             raise ProblemException(
                 status=400,

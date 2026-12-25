@@ -1412,6 +1412,18 @@ class PosOpsRepository:
         )
         return [dict(r) for r in rows]
 
+    def active_company_manager_ids(self, company_id: uuid.UUID) -> set[uuid.UUID]:
+        rows = self.db.execute(
+            text(
+                """
+                SELECT u.id FROM users u JOIN user_roles r ON r.user_id = u.id
+                WHERE u.company_id = :cid AND u.status = 'ACTIVE' AND r.role = 'MANAGER' AND r.scope = 'COMPANY'
+                """
+            ),
+            {"cid": company_id},
+        )
+        return {r[0] for r in rows}
+
     def receive_shift_cash(
         self,
         shift_id: uuid.UUID,

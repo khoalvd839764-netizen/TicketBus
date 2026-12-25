@@ -1,10 +1,10 @@
 import React, { useCallback } from "react";
-import { ScrollView, StyleSheet, View } from "react-native";
+import { View } from "react-native";
 import { useLocalSearchParams } from "expo-router";
 import { colors } from "@ticketbus/tokens";
 import { Alert, StatusBadge, Txt } from "@ticketbus/ui-mobile";
 import { StaffShell } from "../features/common/StaffShell";
-import { Loading, Note } from "../features/common/parts";
+import { Card, ListRow, Loading, Message, Note, StaffScroll } from "../features/common/parts";
 import { useLoad } from "../features/common/useLoad";
 import { useStaffApi } from "../lib/staffApi";
 import { placeLabel, tripRows } from "../lib/staffLogic";
@@ -40,43 +40,39 @@ export default function TripsScreen() {
       showBack
       showTabs={false}
     >
-      <ScrollView contentContainerStyle={styles.body}>
-        {error ? <Alert tone="chan" title="Không tải được chuyến" message={error} /> : null}
+      <StaffScroll>
+        {error ? <Message icon="warn" title="Không tải được chuyến" message={error} /> : null}
         {pending ? (
           <Alert title="Đang chờ đồng bộ" message="Máy soát vé chưa gửi hết dữ liệu, có chuyến chưa hiện." />
         ) : null}
         {loading && !data ? (
           <Loading />
         ) : data && rows.length === 0 ? (
-          <Alert title="Chưa có chuyến nào" />
-        ) : (
-          rows.map((t) => (
-            <View key={t.key} style={[styles.row, t.running && styles.rowRunning]}>
-              <Txt weight="number" size={26} color={t.running ? colors.vangDong : colors.muc}>
-                {t.time}
-              </Txt>
-              <View style={{ flex: 1 }}>
-                <Txt size={16} color={t.running ? colors.trangNga : colors.muc}>
-                  {t.direction === "OUT" ? "Chiều đi" : "Chiều về"}
+          <Message icon="bus" title="Chưa có chuyến nào" message="Chuyến hiện ở đây sau khi máy soát vé gửi dữ liệu." />
+        ) : rows.length > 0 ? (
+          <Card>
+            {rows.map((t, i) => (
+              <ListRow key={t.key} first={i === 0}>
+                <Txt weight="number" size={26} color={t.running ? colors.xanhXeBuyt : colors.muc}>
+                  {t.time}
                 </Txt>
-                {!assignment ? (
-                  <Txt size={13} color={t.running ? colors.trangNga : colors.chuPhu}>
-                    Ngày {dayMonth(t.workDate)}
+                <View style={{ flex: 1 }}>
+                  <Txt weight={t.running ? "bold" : "regular"} size={16}>
+                    {t.direction === "OUT" ? "Chiều đi" : "Chiều về"}
                   </Txt>
-                ) : null}
-              </View>
-              {t.badge ? <StatusBadge tone={t.badge.tone} label={t.badge.label} /> : null}
-            </View>
-          ))
-        )}
+                  {!assignment ? (
+                    <Txt size={13} color={colors.chuPhu}>
+                      Ngày {dayMonth(t.workDate)}
+                    </Txt>
+                  ) : null}
+                </View>
+                {t.badge ? <StatusBadge tone={t.badge.tone} label={t.badge.label} /> : null}
+              </ListRow>
+            ))}
+          </Card>
+        ) : null}
         {data?.openShift ? <Note text="Ca đang chạy nên không xin nghỉ trên app được. Có việc gấp thì gọi điều hành." /> : null}
-      </ScrollView>
+      </StaffScroll>
     </StaffShell>
   );
 }
-
-const styles = StyleSheet.create({
-  body: { padding: 14, gap: 6, paddingBottom: 24 },
-  row: { flexDirection: "row", alignItems: "center", gap: 14, padding: 14, borderRadius: 16 },
-  rowRunning: { backgroundColor: colors.xanhDongCo },
-});

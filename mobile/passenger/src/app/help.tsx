@@ -4,9 +4,10 @@ import { colors } from "@ticketbus/tokens";
 import { Icon, Txt, type IconName } from "@ticketbus/ui-mobile";
 import { Header, ListRow, SheetScreen } from "../features/common/ui";
 
-const ITEMS: Array<{ icon: IconName; title: string; path: "/qr" | "/trips" | "/exit-confirm" | "/cards" | "/change-device" }> = [
+const ITEMS: Array<{ icon: IconName; title: string; path: "/qr" | "/trips" | "/feedback" | "/exit-confirm" | "/cards" | "/change-device" }> = [
   { icon: "qr", title: "Máy không đọc được mã QR", path: "/qr" },
   { icon: "money", title: "Bị trừ tiền sai", path: "/trips" },
+  { icon: "bus", title: "Phản ánh dịch vụ, để quên đồ", path: "/feedback" },
   { icon: "pin", title: "Quên xác nhận khi xuống xe", path: "/exit-confirm" },
   { icon: "nfc", title: "Mất thẻ NFC", path: "/cards" },
   { icon: "phone", title: "Đổi điện thoại", path: "/change-device" },

@@ -180,7 +180,7 @@ export default function TopupRoute() {
         <View style={styles.other}>
           <TextInput
             label="Số tiền muốn nạp (đồng)"
-            value={otherText}
+            value={otherText ? formatMoney(Number(otherText)).slice(0, -1) : ""}
             onChangeText={(v) => {
               setOtherText(v.replace(/\D/g, "").slice(0, 9));
               setError(undefined);

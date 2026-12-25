@@ -3,10 +3,14 @@ import { KeyboardAvoidingView, Pressable, StyleSheet, View } from "react-native"
 import { usePathname, useRouter } from "expo-router";
 import { SystemBars } from "react-native-edge-to-edge";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { colors } from "@ticketbus/tokens";
-import { BottomBar, Icon, Txt, type BottomBarItem } from "@ticketbus/ui-mobile";
+import { colors, radii } from "@ticketbus/tokens";
+import { Backdrop, BottomBar, FROSTED, Icon, Txt, type BottomBarItem } from "@ticketbus/ui-mobile";
 import { useStaffApi } from "../../lib/staffApi";
 import { toneFor, type Tone } from "../../lib/staffLogic";
+
+/** Máy tính bảng: nội dung không kéo giãn hết chiều ngang. */
+export const CONTENT_WIDTH = 960;
+const SHEET_WIDTH = 720;
 
 const TAB_ITEMS: BottomBarItem[] = [
   { key: "schedule", label: "Lịch", icon: "cal" },
@@ -69,6 +73,8 @@ function LightBar({ activeKey, onSelect }: { activeKey: string; onSelect: (key: 
 
 export interface StaffShellProps {
   title: string;
+  /** Dòng nhỏ trên tiêu đề (lời chào ở màn Lịch). */
+  eyebrow?: string;
   subtitle?: string;
   showBack?: boolean;
   onBack?: () => void;
@@ -76,6 +82,10 @@ export interface StaffShellProps {
   /** Phần nằm trên nền đầu trang, dưới tiêu đề (nhãn trạng thái, thẻ ca, thẻ tiền). */
   headerContent?: React.ReactNode;
   showTabs?: boolean;
+  /** Màn chi tiết và biểu mẫu: nội dung nằm trên một tấm kính bo góc. Mặc định là các thẻ rời trên nền. */
+  sheet?: boolean;
+  /** Tắt trống đồng của nền ở màn đã có thẻ trống riêng, để không hiện hai trống. */
+  drum?: boolean;
   /** Không truyền thì theo vai trò của tài khoản. */
   tone?: Tone;
   children: React.ReactNode;
@@ -87,12 +97,15 @@ export function headerColor(tone: Tone): string {
 
 export function StaffShell({
   title,
+  eyebrow,
   subtitle,
   showBack = false,
   onBack,
   headerRight,
   headerContent,
   showTabs = true,
+  sheet = false,
+  drum = true,
   tone: toneProp,
   children,
 }: StaffShellProps) {
@@ -114,12 +127,13 @@ export function StaffShell({
       style={[styles.root, tone === "light" && { backgroundColor: colors.khoiNen }]}
     >
       <SystemBars style={tone === "light" ? "dark" : "light"} />
+      {tone === "dark" ? <Backdrop drum={drum} /> : null}
       <View style={[styles.header, { paddingTop: Math.max(insets.top, 14) }]}>
         <View style={styles.headerRow}>
           <View style={styles.headerLeft}>
             {showBack ? (
               <Pressable
-                hitSlop={10}
+                style={styles.back}
                 accessibilityRole="button"
                 accessibilityLabel="Quay lại"
                 onPress={onBack ?? (() => router.back())}
@@ -128,7 +142,12 @@ export function StaffShell({
               </Pressable>
             ) : null}
             <View style={{ flex: 1, gap: 2 }}>
-              <Txt weight="bold" size={22} color={fg}>
+              {eyebrow ? (
+                <Txt weight="medium" size={15} color={fg}>
+                  {eyebrow}
+                </Txt>
+              ) : null}
+              <Txt weight="bold" size={eyebrow ? 26 : 22} color={fg} leading={1.3}>
                 {title}
               </Txt>
               {subtitle ? (
@@ -143,7 +162,13 @@ export function StaffShell({
         {headerContent}
       </View>
 
-      <View style={styles.sheet}>{children}</View>
+      <View
+        style={
+          sheet
+            ? [styles.sheet, tone === "dark" && { backgroundColor: FROSTED }, !showTabs && { paddingBottom: insets.bottom }]
+            : styles.content
+        }
+      >{children}</View>
 
       {showTabs ? (
         <View
@@ -158,8 +183,8 @@ export function StaffShell({
             <BottomBar items={TAB_ITEMS} activeKey={currentTab(pathname)} onSelect={select} />
           )}
         </View>
-      ) : (
-        <View style={{ height: insets.bottom, backgroundColor: colors.trangNga }} />
+      ) : sheet ? null : (
+        <View style={{ height: insets.bottom }} />
       )}
     </KeyboardAvoidingView>
   );
@@ -167,19 +192,24 @@ export function StaffShell({
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.xanhXeBuyt },
-  header: { paddingHorizontal: 18, paddingBottom: 16, gap: 12 },
+  header: { width: "100%", maxWidth: CONTENT_WIDTH, alignSelf: "center", paddingHorizontal: 18, paddingBottom: 14, gap: 12 },
   headerRow: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
     gap: 10,
   },
-  headerLeft: { flex: 1, flexDirection: "row", alignItems: "center", gap: 10 },
+  headerLeft: { flex: 1, flexDirection: "row", alignItems: "center", gap: 6 },
+  back: { width: 40, height: 44, marginLeft: -8, alignItems: "center", justifyContent: "center" },
+  content: { flex: 1 },
   sheet: {
     flex: 1,
+    width: "100%",
+    maxWidth: SHEET_WIDTH,
+    alignSelf: "center",
     backgroundColor: colors.trangNga,
-    borderTopLeftRadius: 30,
-    borderTopRightRadius: 30,
+    borderTopLeftRadius: radii.sheet,
+    borderTopRightRadius: radii.sheet,
     overflow: "hidden",
   },
   lightBar: { flexDirection: "row", height: 72 },

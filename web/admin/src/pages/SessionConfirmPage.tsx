@@ -2,7 +2,7 @@ import React from "react";
 import { Button, Icon } from "../components";
 import { AuthShell } from "../features/auth/AuthShell";
 import { useAuth } from "../features/auth/AuthContext";
-import { getRoleMeta } from "../features/auth/roles";
+import { centerScopes, getRoleMeta } from "../features/auth/roles";
 import { formatDateTime } from "../features/format";
 
 const CARD = {
@@ -22,7 +22,7 @@ export function SessionConfirmPage({
   const { adminMe, primaryRole, confirmSession, logout } = useAuth();
   if (!adminMe || !primaryRole) return null;
 
-  const meta = getRoleMeta(primaryRole, adminMe.company?.name ?? null);
+  const meta = getRoleMeta(primaryRole, adminMe.company?.name ?? null, centerScopes(adminMe.session.roles));
   const companyRole = CARD[primaryRole] === "light";
   const rows: Array<[string, string]> = [
     ["Người dùng", adminMe.session.full_name || adminMe.session.phone_masked],

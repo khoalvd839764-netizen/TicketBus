@@ -34,32 +34,36 @@ Nguồn: VnEconomy, Tuổi Trẻ, SGGP, Tiền Phong, Báo Văn Hóa (xem `docs/
 
 > Trong báo cáo viết "chưa được công bố áp dụng" thay vì khẳng định hệ thống thật không có các tính năng F1–F12.
 
-## 3. Tác nhân (8) và vai trò (6)
+## 3. Tác nhân (9) và vai trò (6)
 
 **Chủ hệ thống:** Trung tâm Quản lý Giao thông công cộng TP.HCM ("Trung tâm"). Nhiều **đơn vị vận tải** cùng dùng; mỗi tuyến tại một thời điểm do đúng một đơn vị khai thác (lý do: mục 8.17).
 
 | # | Tác nhân | Loại | Thuộc về | Giao diện |
 |---|---|---|---|---|
 | 1 | Khách hàng (hành khách) | Chính | — | App Hành khách (Android) |
-| 2 | Nhân viên xe (tài xế, tiếp viên) | Chính | Đơn vị vận tải | App Soát vé – POS (máy POS); App Nhân viên (điện thoại cá nhân) |
-| 3 | Thu ngân (quầy bến xe, trạm trung chuyển) | Chính | Đơn vị vận tải | App Quầy (máy tính bảng Android có NFC); App Nhân viên (điện thoại cá nhân) |
-| 4 | Quản lý (phạm vi đơn vị hoặc Trung tâm) | Chính | Đơn vị vận tải hoặc Trung tâm | Web Admin |
-| 5 | IT đơn vị | Chính | Đơn vị vận tải | Web Admin |
-| 6 | Admin | Chính | Trung tâm | Web Admin |
-| 7 | Cổng thanh toán (MoMo/VNPay, mock) | Hệ thống ngoài | — | — |
-| 8 | Dịch vụ định danh (VNeID/eKYC, mock) | Hệ thống ngoài | — | — |
+| 2 | Khách vãng lai (chưa đăng nhập) | Chính | — | App Hành khách, hoặc không cần app |
+| 3 | Nhân viên xe (tài xế, tiếp viên) | Chính | Đơn vị vận tải | App Soát vé – POS (máy POS); App Nhân viên (điện thoại cá nhân) |
+| 4 | Thu ngân (quầy bến xe, trạm trung chuyển) | Chính | Đơn vị vận tải | App Quầy (máy tính bảng Android có NFC); App Nhân viên (điện thoại cá nhân) |
+| 5 | Quản lý (phạm vi đơn vị hoặc Trung tâm) | Chính | Đơn vị vận tải hoặc Trung tâm | Web Admin |
+| 6 | IT đơn vị | Chính | Đơn vị vận tải | Web Admin |
+| 7 | Admin | Chính | Trung tâm | Web Admin |
+| 8 | Cổng thanh toán (giả lập; xem mục 4, Nạp tiền) | Hệ thống ngoài | — | — |
+| 9 | Dịch vụ định danh (VNeID/eKYC, mock) | Hệ thống ngoài | — | — |
 
-**Khách vãng lai** (chưa đăng nhập) là một dạng của Khách hàng, không phải vai trò: xem tuyến, trạm, giá, độ đông trên App Hành khách; đi xe bằng vé lẻ hoặc CCCD.
+**Khách vãng lai** là tác nhân nhưng không phải vai trò (trong UML, Khách hàng kế thừa Khách vãng lai): xem tuyến, trạm, giá, độ đông trên App Hành khách; đi xe bằng vé lẻ hoặc CCCD.
 
 POS chỉ làm soát vé (không bán thẻ, không nạp tiền) để không gây ùn cửa xe; ngoại lệ là **bán vé lẻ** (thu tiền mặt 1 lượt, in biên lai; xem mục 8.8) và lượt thủ công miễn vé.
 
-**Quản lý, một vai trò hai phạm vi** (trong UML: Quản lý là tổng quát hóa của Quản lý đơn vị và Quản lý Trung tâm):
+**Quản lý, một vai trò** phạm vi đơn vị hoặc Trung tâm (trong UML: Quản lý là tổng quát hóa của Quản lý đơn vị và Quản lý Trung tâm):
 - **Quản lý đơn vị:** danh sách xe, sinh ca, phân ca, duyệt đơn xin nghỉ, điều độ, xử lý lệch tiền, đơn giá lương; chỉ thấy tuyến, xe, nhân viên, ca của đơn vị mình. Mỗi đơn vị có ít nhất 2 người.
-- **Quản lý Trung tâm:** hồ sơ và hợp đồng đơn vị vận tải (mục 8.26), lịch chạy, ngưỡng phân ca, duyệt hồ sơ HSSV, Blacklist, nợ, khiếu nại, lượt nghi vấn; **soạn** thay đổi giá, chính sách, tuyến để Admin duyệt.
+- **Quản lý Trung tâm**, tách hẳn hai phạm vi, không có vai trò cha toàn quyền (chốt 2026-12-24; trong UML là tác nhân cha trừu tượng của hai phạm vi, giữ phần chung: SOS, tổng quan, báo cáo):
+  - **Khai thác:** hồ sơ và hợp đồng đơn vị vận tải (mục 8.26), lịch chạy, ngưỡng phân ca, tài khoản nhận tiền, tắt khẩn cấp cách xác nhận xuống; **soạn** thay đổi giá, chính sách, tuyến để Admin duyệt.
+  - **Vé và khách hàng:** duyệt hồ sơ HSSV, Blacklist, nợ, khiếu nại và hoàn tiền, lượt và máy nghi vấn; xem đủ số điện thoại khách khi xử lý, có nhật ký.
+  - Một người giữ được cả hai khi Trung tâm ít người. Lý do tách: người giữ hợp đồng với đơn vị vận tải không kết luận lượt nghi vấn của đơn vị đó.
 
 **IT đơn vị:** tài khoản nhân viên xe và thu ngân, thiết bị, yêu cầu hỗ trợ kỹ thuật của một đơn vị vận tải; không phân ca, không thấy số tiền (mục 8.22).
 
-**Admin:** chủ yếu xem báo cáo và duyệt, không thao tác vận hành hằng ngày. Việc cần Admin duyệt: bảng giá, chính sách (ưu đãi, trần, chuyển tuyến), tuyến và trạm, hồ sơ và hợp đồng đơn vị vận tải (gồm giao tuyến), hoàn tiền khiếu nại vượt ngưỡng ([change-approval](04-functions/change-approval.md)). Admin tạo và khóa tài khoản Quản lý, IT đơn vị, Admin; tạo Admin hoặc Quản lý Trung tâm cần Admin thứ hai xác nhận.
+**Admin:** chủ yếu xem báo cáo và duyệt, không thao tác vận hành hằng ngày. Việc cần Admin duyệt: bảng giá, chính sách (ưu đãi, trần, chuyển tuyến), tuyến và trạm, hồ sơ và hợp đồng đơn vị vận tải (gồm giao tuyến), hoàn tiền khiếu nại vượt ngưỡng ([change-approval](04-functions/change-approval.md)). Admin tạo và khóa tài khoản Quản lý, IT đơn vị, Admin; tạo Admin, hoặc thêm bất kỳ phạm vi Trung tâm nào, cần Admin thứ hai xác nhận.
 
 **Nhân viên nhiều vai trò:** chỉ được kiêm Nhân viên xe và Thu ngân, mỗi ca gắn một vai trò, chọn khi mở ca; không mở hai ca cùng lúc; tiền mặt đối soát theo ca. Quản lý, IT đơn vị và Admin không kiêm vai trò nhân viên nào khác, để không ai tự kiểm soát việc của mình. Quyền chi tiết: [03-rbac](03-rbac/README.md).
 
@@ -87,7 +91,9 @@ POS chỉ làm soát vé (không bán thẻ, không nạp tiền) để không g
 - **Theo dõi nạp tiền:** giao dịch nạp có trạng thái "Đang xử lý", "Thành công", "Thất bại" và mã giao dịch; cổng trả kết quả chậm thì app hỏi lại theo mã, không cho nạp lại cùng giao dịch (server idempotent theo mã giao dịch).
 - **Đánh giá chuyến (thuộc F11):** sau chuyến, khách chọn độ đông (Vắng / Vừa / Đông) và tùy chọn 1–5 sao; dùng làm dữ liệu bổ sung cho độ đông, không bắt buộc.
 - **Cache tuyến và trạm:** danh sách tuyến, trạm, bảng giá và lịch sử đã tải được lưu trên máy để xem khi mất mạng, ghi "cập nhật lúc …".
+- **SOS trên POS (chốt 2026-12-24):** nhân viên xe giữ nút để báo khẩn cấp hoặc sự cố cho Quản lý đơn vị: [sos-incident](04-functions/sos-incident.md).
 - **Tuần tính trần:** thứ Hai đến Chủ nhật (mục 5); trang chủ hiện tiến độ trần ngày/tuần.
+- **Trang chủ, đối tượng ưu tiên, tài khoản (chốt 2026-12-24):** bố cục ở [07-ui-ux](07-ui-ux/README.md) mục "App Hành khách: Trang chủ và phần thêm ngoài khung".
 
 **App Soát vé – POS (4):** Đăng nhập & Mở ca (xác nhận ca được phân công: tuyến, xe), Bắt đầu/Kết thúc chuyến · Màn hình quét (QR/NFC/CCCD, Xanh/Đỏ, trạng thái Online/Offline, dòng "Trạm kế" + nút "Đã đến", nút bán vé lẻ / lượt thủ công / thêm trẻ em) · Sơ đồ lộ trình (mục 8.15) · Hàng đợi đồng bộ & Kết ca (tiền mặt phải nộp).
 
@@ -97,7 +103,7 @@ POS chỉ làm soát vé (không bán thẻ, không nạp tiền) để không g
 
 **App Quầy – Android (4):** Ca làm việc (mở/kết ca) · Nhận bàn giao tiền ca · Bán thẻ & Nạp tiền (đọc mã thẻ bằng NFC của máy, gợi ý số tiền theo số dư tối thiểu, tra cứu khách có lý do ([03-rbac](03-rbac/README.md)), xem lượt theo chuyến khi khiếu nại, khóa thẻ mất, đổi thẻ lỗi, in phiếu hướng dẫn; không bán vé lẻ, không hoàn tiền tại chỗ) · Tiếp nhận hồ sơ ưu đãi (chụp giấy tờ bằng camera máy, gửi duyệt, gắn ưu đãi vào tài khoản).
 
-**Web Admin (9; hiện theo vai trò và phạm vi):** Dashboard (doanh thu, sản lượng theo tuyến và đơn vị, độ đông; trang chính của Admin) · Chờ duyệt (so sánh cũ/mới, duyệt hoặc từ chối) · Tuyến & bảng giá (nhóm giá, cách tính đồng giá / theo số trạm và bậc giá, ưu đãi, mốc tuổi và giá trẻ em/người cao tuổi, trần, chuyển tuyến, cách xác nhận xuống) · Thẻ NFC (phát hành, khóa, duyệt hồ sơ ưu đãi, Blacklist, nợ) · Nhân viên & phân ca (tài khoản, lịch chạy, sinh ca, phân ca tuần, điều độ hôm nay, thiết bị: POS cầm tay, đầu đọc cửa ra, máy quầy; mục 8.16) · Đối soát ca & Báo cáo · Yêu cầu hỗ trợ (của IT đơn vị, mục 8.22) · Đơn vị vận tải (hồ sơ, hợp đồng, tạm ngừng; của Quản lý Trung tâm, mục 8.26) · Xe (biển số, phù hiệu; của Quản lý đơn vị). Tạo tài khoản nhân viên và quản lý thiết bị nằm ở menu của IT đơn vị.
+**Web Admin (9; hiện theo vai trò và phạm vi):** Dashboard (doanh thu, sản lượng theo tuyến và đơn vị, độ đông; trang chính của Admin) · Chờ duyệt (so sánh cũ/mới, duyệt hoặc từ chối) · Tuyến & bảng giá (nhóm giá, cách tính đồng giá / theo số trạm và bậc giá, ưu đãi, mốc tuổi và giá trẻ em/người cao tuổi, trần, chuyển tuyến, cách xác nhận xuống) · Thẻ NFC (phát hành, khóa, duyệt hồ sơ ưu đãi, Blacklist, nợ) · Nhân viên & phân ca (tài khoản, lịch chạy, sinh ca, phân ca tuần, điều độ hôm nay, thiết bị: POS cầm tay, đầu đọc cửa ra, máy quầy; mục 8.16) · Đối soát ca & Báo cáo · Yêu cầu hỗ trợ (của IT đơn vị, mục 8.22) · Đơn vị vận tải (hồ sơ, hợp đồng, tạm ngừng; của Quản lý Trung tâm phạm vi Khai thác, mục 8.26) · Xe (biển số, phù hiệu; của Quản lý đơn vị). Tạo tài khoản nhân viên và quản lý thiết bị nằm ở menu của IT đơn vị.
 
 **Báo cáo Web Admin:** doanh thu và sản lượt (theo tuyến, đơn vị vận tải, ngày, loại vé, nhóm đối tượng; căn cứ trợ giá) · thất thu và nợ (nợ phát sinh/đã thu, thẻ khóa do nghi sao chép, lượt offline thành nợ) · đối soát ca (tiền mặt phải nộp so với thực nhận, ca POS và ca quầy) · tiền nạp và cọc thẻ từng đơn vị thu hộ · tỷ lệ lượt offline theo tuyến và điểm sóng yếu trên bản đồ (từ GPS của lượt quét).
 
@@ -105,7 +111,7 @@ POS chỉ làm soát vé (không bán thẻ, không nạp tiền) để không g
 
 Hệ thống gồm 5 phần: 4 app Android (App Hành khách, App Soát vé – POS, App Quầy, App Nhân viên) và 1 web (Web Admin). App Quầy đọc thẻ NFC trực tiếp, không cần thiết bị ngoại vi (xem mục 8.4, 8.6).
 
-**Luồng thẻ ưu đãi (2 người kiểm soát):** Quầy/App tiếp nhận → Quản lý Trung tâm duyệt → ưu đãi gắn vào tài khoản (chỉ HSSV; người cao tuổi xem mục 5).
+**Luồng thẻ ưu đãi (2 người kiểm soát):** Quầy/App tiếp nhận → Quản lý Trung tâm (Vé và khách hàng) duyệt → ưu đãi gắn vào tài khoản (chỉ HSSV; người cao tuổi xem mục 5).
 
 ## 5. Tính phí
 
@@ -113,7 +119,7 @@ Hệ thống gồm 5 phần: 4 app Android (App Hành khách, App Soát vé – 
 
 **Thẻ NFC:** chỉ phát hành khi khách yêu cầu, không phải cách mặc định cho nhóm nào (mục 8.21); bắt buộc đăng ký, có số điện thoại (người không có điện thoại dùng số người thân); không có thẻ ẩn danh. Thu tiền cọc khi phát hành (mặc định 20.000đ, cấu hình được). Không giới hạn số dư (thẻ đã đăng ký nên khóa và điều tra được khi bị clone). Trả thẻ tại quầy: thẻ còn nguyên thì hoàn cọc, cộng số dư theo sổ cái trừ nợ, trả bằng tiền mặt (không vượt quỹ tiền mặt hiện có của ca quầy và hạn mức hoàn tiền mặt tại quầy, mặc định 200.000đ, cấu hình được; phần vượt giữ trong ví để đi tiếp; muốn nhận tiền thì Trung tâm chi trả ngoài hệ thống); thẻ hỏng do khách thì không hoàn cọc. Báo mất: khóa thẻ, chuyển số dư sang thẻ mới. Thẻ tự hỏng (không do khách): đổi thẻ miễn phí, giữ cọc cũ, có audit log ([card-lifecycle](04-functions/card-lifecycle.md)). Luật dùng thẻ khi POS offline: `docs/00-architecture/online-offline.md` (Thẻ NFC).
 
-**Nạp tiền:** tối thiểu 10.000đ một lần (cấu hình được); qua cổng thanh toán (mock) trên App Hành khách hoặc tiền mặt tại quầy.
+**Nạp tiền:** tối thiểu 10.000đ một lần (cấu hình được); trên App Hành khách hoặc tiền mặt tại quầy. Nạp trên app, **tạm thời** (chốt 2026-12-24, chỉ bản dev và demo): app hiện mã VietQR của tài khoản nhận tiền (Quản lý Trung tâm phạm vi Khai thác nhập ở Web Admin, Admin duyệt mới có hiệu lực, áp dụng ngay), khách chuyển khoản rồi bấm "Tôi đã chuyển tiền" là ví cộng ngay, **không kiểm tiền về**. Vận hành thật: thay bằng cổng thanh toán có webhook đã kiểm chữ ký, đúng số tiền mới cộng ví (ứng viên: payOS). Chưa cấu hình tài khoản thì dùng cổng giả lập.
 
 **Đối tượng ưu đãi:**
 - Người cao tuổi (từ 60): lên xe bằng cách quét CCCD, không cần tài khoản hay thẻ ([age-verification](04-functions/age-verification.md)). Ai có tài khoản thì gắn được ưu đãi, không qua duyệt. Tại quầy, nhân viên xem CCCD gốc và quét QR CCCD, hệ thống tự áp ưu đãi theo năm sinh; trên app thì qua eKYC (mock).
@@ -141,7 +147,7 @@ Hệ thống gồm 5 phần: 4 app Android (App Hành khách, App Soát vé – 
 
 Bảng giá thêm `FareStopBands`, `TimeBands` (đều có ngày hiệu lực).
 
-**Giá trị mặc định** (mọi giá trị cấu hình ở mục này do Quản lý Trung tâm soạn, Admin duyệt, có ngày hiệu lực trong tương lai và audit log): bậc số trạm 1–5 / 6–15 / trên 15 (giá theo nhóm giá); chuyển tuyến trong 45 phút miễn chặng 2; giờ thấp điểm 9h–16h và sau 20h giảm 20%; HSSV giảm 50%; người cao tuổi từ 60 tuổi và trẻ dưới 6 tuổi miễn vé; trẻ từ 6 đến dưới 16 tuổi đồng giá 3.000đ (số minh họa); trần ngày = 3 lượt, trần tuần = 15 lượt (tuần từ thứ Hai đến Chủ nhật), quy ra tiền theo nhóm giá cao nhất khách đã đi trong kỳ, bật hoặc tắt riêng từng loại trần ([cách tính](04-functions/fare-calculation.md)); giá sau giảm % làm tròn xuống đến 1.000đ.
+**Giá trị mặc định** (mọi giá trị cấu hình ở mục này do Quản lý Trung tâm (Khai thác) soạn, Admin duyệt, có ngày hiệu lực trong tương lai và audit log): bậc số trạm 1–5 / 6–15 / trên 15 (giá theo nhóm giá); chuyển tuyến trong 45 phút miễn chặng 2; giờ thấp điểm 9h–16h và sau 20h giảm 20%; HSSV giảm 50%; người cao tuổi từ 60 tuổi và trẻ dưới 6 tuổi miễn vé; trẻ từ 6 đến dưới 16 tuổi đồng giá 3.000đ (số minh họa); trần ngày = 3 lượt, trần tuần = 15 lượt (tuần từ thứ Hai đến Chủ nhật), quy ra tiền theo nhóm giá cao nhất khách đã đi trong kỳ, bật hoặc tắt riêng từng loại trần ([cách tính](04-functions/fare-calculation.md)); giá sau giảm % làm tròn xuống đến 1.000đ.
 
 **Nơi tính:** luôn là server, đủ 6 bước (mô hình Account-Based Ticketing). Online: tính và trừ ngay. Offline: POS chỉ ghi nhận, server tính khi đồng bộ. POS chỉ biết giá vé lẻ niêm yết của tuyến (giá gốc nhóm giá; tuyến theo số trạm là giá bậc cao nhất).
 
@@ -200,7 +206,7 @@ Số dư ví là tổng các `WalletTransactions`, không cộng trừ trực ti
 8. **Vé lẻ giấy chỉ bán trên xe bằng POS; quầy chỉ bán thẻ NFC và nạp tiền.** Tiếp viên thu tiền mặt theo giá vé lẻ niêm yết của tuyến (tuyến theo số trạm: giá bậc cao nhất, không hoàn chênh vì biên lai không quẹt xuống được), POS ghi lượt đi ngay và in biên lai; biên lai không có QR, không soát lại được, nên vé photo vô dụng (thất thu do vé lẻ = 0). Bán được cả khi offline (là một sự kiện trong hàng đợi). Đánh đổi: chỉ tiền mặt; vé lẻ không được miễn chặng 2 khi chuyển tuyến (muốn thì dùng thẻ NFC hoặc app); POS cần máy in nhiệt. Rủi ro chuyển sang tiếp viên thu tiền không in vé: mỗi lượt bán nằm trong chuỗi băm sự kiện, kết ca đối soát tiền mặt với số lượt bán, khách có quyền đòi biên lai. Thay cho phương án cũ (quầy in vé QR tĩnh hạn 3 giờ) vì vé photo dùng được trên nhiều xe cùng offline.
 9. **Phạm vi code: toàn hệ thống (chốt lại 2026-12-22):** code F1–F12, mọi màn có trên Figma, gồm 4 app Android, đầu đọc cửa ra, Web Admin, và backend chạy thật cho tất cả. Danh sách làm, không làm, hướng phát triển: [pham-vi](01-overview/pham-vi.md). Thay cho phạm vi cũ chỉ F1–F5. Vẫn giả lập: cổng thanh toán, eKYC, gửi OTP, chạm thẻ NFC (có code đọc thẻ thật nhưng chưa có thiết bị để thử, mục 8.4), in biên lai và phiếu (hiện trên màn hình; chỗ nào ở mục 3, 4, 8.6, 8.8 nói in, máy in nhiệt, Bluetooth là mô tả khi triển khai thật, code không tích hợp máy in). Đánh đổi: khối lượng lớn cho một người, nên làm theo mốc, xong lõi soát vé (F1–F5 và vé lẻ) rồi mới mở rộng, để lúc nào cũng có bản demo được ([handoff-docs](../handoff-docs/README.md)).
 10. **Anti-passback theo chuyến:** cùng thẻ/QR quẹt lại trong cùng chuyến xe thì báo "Đã quẹt" (màu Vàng, không trừ tiền), không báo Đỏ; sang chuyến khác thì tính lượt mới. Chuyến do tiếp viên bấm "Bắt đầu chuyến (chiều đi/về)" khi xuất bến và "Kết thúc chuyến" ở trạm cuối; POS thấy GPS ở trạm cuối thì nhắc bấm; quên bấm thì tự mở chuyến mới sau 3 giờ. Chạy được khi offline. Theo cách làm của driver console ở các hệ thống vé điện tử (chọn ca/chuyến, kết thúc chuyến); GPS tự động hay sai ở đầu/cuối tuyến.
-11. **Khiếu nại trừ tiền sai:** khách chọn một hoặc nhiều lượt trong lịch sử trên app hoặc nhờ quầy gửi, trong 30 ngày; Quản lý Trung tâm xem `ScanLogs` và xử lý, vượt ngưỡng thì Admin duyệt ([change-approval](04-functions/change-approval.md)); chấp nhận thì ghi bút toán hoàn tiền, không sửa lượt gốc.
+11. **Khiếu nại trừ tiền sai:** khách chọn một hoặc nhiều lượt trong lịch sử trên app hoặc nhờ quầy gửi, trong 30 ngày; Quản lý Trung tâm (Vé và khách hàng) xem `ScanLogs` và xử lý, vượt ngưỡng thì Admin duyệt ([change-approval](04-functions/change-approval.md)); chấp nhận thì ghi bút toán hoàn tiền, không sửa lượt gốc.
 12. **Nợ:** sau đồng bộ bị ghi nợ thì server đưa thẻ/tài khoản vào Blacklist (lý do "nợ"), POS báo Đỏ mọi nơi; lần nạp sau tự trừ nợ trước, hết nợ thì gỡ Blacklist. App hiện số nợ và lý do.
 13. **Máy POS cầm tay kho chung + đầu đọc cửa ra cố định (2026-12-21):** máy cầm tay lấy từ kho mỗi ca, xe và tuyến lấy từ phân công khi mở ca, nên mở ca cần mạng; sau đó chạy offline như cũ. Xe chạy tuyến theo số trạm có thể lắp thêm đầu đọc ở cửa sau (từ 2026-12-22 là tùy chọn, mục 8.20) (đăng ký theo biển số, lấy điện từ xe), không đăng nhập, không ca, không bán vé; chỉ nhận quẹt xuống và không bao giờ chặn khách. Hai máy không liên lạc với nhau: server ghép lượt xuống với lượt lên chưa ghép gần nhất của cùng tài khoản trên cùng biển số. Đầu đọc biết tuyến nhờ tải lịch phân công của xe trong ngày; chưa có lịch vẫn ghi lượt, server tự xác định khi đồng bộ. Lý do: không có bước chọn vai trò hay ghép máy nên không thể nhầm cửa; đúng cách các hệ thống có quẹt xuống thường làm (đầu đọc gắn ở cửa). Không chọn: (a) chọn checkin/checkout khi đăng nhập — chọn nhầm là mất tiền, dễ gian lận; (b) đăng nhập 2 máy rồi server chia vai — lắp nhầm cửa thì khách lên không trả tiền; (c) tem QR dán ở cửa — thêm việc in và thay tem. Đánh đổi: tốn đầu đọc cho xe tuyến theo số trạm.
 14. **Giá theo bậc số trạm thay cho vùng (2026-12-21):** bậc theo số trạm đi qua, cấu hình theo nhóm giá. Lý do: chia vùng cứng làm khách đi ngắn qua ranh vùng bị tính như đi xa; người cấu hình không phải vẽ ranh vùng cho từng tuyến; khách dễ hiểu ("đi 5 trạm"). Server xác định trạm từ GPS của lượt quẹt (trạm gần nhất theo chiều chạy), `stop_seq` POS gửi chỉ để đối chiếu; lệch nhiều trạm thì đánh dấu nghi vấn. Rủi ro chấp nhận: khoảng cách giữa các trạm không đều (5 trạm nội thành ngắn hơn ngoại thành); thêm/bớt trạm làm đổi giá, nên sửa danh sách trạm phải qua phiên bản có ngày hiệu lực. Đã cân nhắc tính theo km chia bậc (công bằng hơn, nhưng khách khó tự nhẩm).
@@ -215,7 +221,7 @@ Số dư ví là tổng các `WalletTransactions`, không cộng trừ trực ti
 23. **6 module backend thay 4 (2026-12-22):** thay `auth_ekyc` bằng `identity`, `pos_sync_debt` bằng `pos_ops`; thêm `scheduling` (phân ca, lịch chạy, nghỉ, lương) và `reporting` (chỉ đọc); nợ và Blacklist chuyển sang `fare_wallet`. Lý do: quét vé gọi ví để trừ tiền, còn nạp tiền phải gỡ chặn, nên để nợ ở module quét vé thì hai module gọi vòng nhau; báo cáo cần ghép dữ liệu của mọi module. Mọi module giữ đủ 4 tầng cho đồng đều. Không chọn: (a) giữ 4 module và chỉ chuyển nợ — phân ca, đối soát, báo cáo vẫn dồn một chỗ; (b) microservices — quét và trừ tiền không còn chung một giao dịch database.
 24. **Phiên lưu ở server (2026-12-22):** JWT mang mã phiên, server kiểm phiên ở mỗi yêu cầu, để đăng xuất từ xa, khóa tài khoản và đổi mật khẩu có hiệu lực ngay. Không chọn JWT thuần: người bị khóa còn dùng được tới khi token hết hạn. Quy tắc: [08-security](08-security/README.md).
 25. **Không thêm Redis, Celery hay message broker (2026-12-22):** việc định kỳ chạy bằng bộ hẹn giờ trong backend, có khóa ở PostgreSQL để không chạy trùng; trạng thái hết hạn tính khi đọc. Đánh đổi: chỉ chạy được một tiến trình hẹn giờ; đủ cho quy mô demo.
-26. **Đơn vị vận tải do Trung tâm đưa vào, không tự đăng ký (2026-12-22):** Quản lý Trung tâm lập hồ sơ (giấy phép kinh doanh vận tải loại hình xe buýt, hợp đồng, tuyến), Admin duyệt; đủ người và xe thì đơn vị mới hoạt động; tạm ngừng và chấm dứt có điều kiện, dữ liệu cũ giữ nguyên. Lý do: ngoài đời tuyến được giao qua đấu thầu hoặc đặt hàng, có hợp đồng và thời hạn. Không chọn: (a) công ty tự đăng ký trên web — vẫn phải có người duyệt, thêm một trang công khai cần bảo vệ; (b) một mình Admin tạo — một người quyết việc giao tuyến. Chi tiết: [company-onboarding](04-functions/company-onboarding.md).
+26. **Đơn vị vận tải do Trung tâm đưa vào, không tự đăng ký (2026-12-22):** Quản lý Trung tâm (Khai thác) lập hồ sơ (giấy phép kinh doanh vận tải loại hình xe buýt, hợp đồng, tuyến), Admin duyệt; đủ người và xe thì đơn vị mới hoạt động; tạm ngừng và chấm dứt có điều kiện, dữ liệu cũ giữ nguyên. Lý do: ngoài đời tuyến được giao qua đấu thầu hoặc đặt hàng, có hợp đồng và thời hạn. Không chọn: (a) công ty tự đăng ký trên web — vẫn phải có người duyệt, thêm một trang công khai cần bảo vệ; (b) một mình Admin tạo — một người quyết việc giao tuyến. Chi tiết: [company-onboarding](04-functions/company-onboarding.md).
 27. **Tìm địa điểm bằng dữ liệu mở trong database của mình, tự tính tuyến (2026-12-24):** địa điểm lấy từ Overture Maps (quanh TP.HCM có 503.824 nơi, 102.938 nơi ăn uống), nạp vào PostgreSQL; tuyến, chỗ chuyển và giá do server tự tính. Lý do: không có thẻ thanh toán và ngân sách; demo không phụ thuộc Internet; nội dung khách tìm không gửi ra ngoài; dịch vụ ngoài không biết giá theo số trạm, tiền hoàn và miễn chặng 2. Không chọn: (a) Google Places — cần thẻ, và không được hiện kết quả trên bản đồ khác Google; (b) VietMap — không đăng ký được tài khoản; (c) chỉ dùng OSM — thiếu nhiều quán nhỏ. Đánh đổi: ít đầy đủ hơn Google Maps, gần như không biết nơi đã đóng cửa, số nhà và hẻm có thể thiếu nên cho khách chấm điểm trên bản đồ. Chi tiết: [journey-planning](04-functions/journey-planning.md).
 28. **Bấm xuống xe thì POS kêu ngay, tiền hoàn sau khi rời xe (2026-12-24):** một lần bấm làm hai việc: báo lên POS của đúng xe để nhân viên biết có khách xuống, và chờ đủ điều kiện mục 8.20 rồi mới hoàn. Khách bấm được từ khi còn trên xe. Không chọn: (a) hoàn ngay lúc bấm — khách bấm sớm, nhận tiền rồi đi tiếp; (b) WebSocket hoặc message broker — POS hỏi server 3 giây một lần là đủ, giữ quyết định 8.25. Đánh đổi: POS mất mạng thì không kêu. Chi tiết: [exit-confirm](04-functions/exit-confirm.md).
 

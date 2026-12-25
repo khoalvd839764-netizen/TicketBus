@@ -8,6 +8,7 @@ import {
   Modal,
   PageHeader,
   StateView,
+  MoneyInput,
 } from "../components";
 import { useAuth } from "../features/auth/AuthContext";
 import { useAsyncAction } from "../features/auth/useAsyncAction";
@@ -161,13 +162,12 @@ export function ComplaintDetailPage({ complaintId, onNavigate }: ComplaintDetail
           </div>
           <div style={{ display: "grid", gridTemplateColumns: "240px 1fr", gap: 16, marginBottom: 20 }}>
             <FormField id="ac3-amt" label="Số tiền hoàn">
-              <input
+              <MoneyInput
                 id="ac3-amt"
-                type="number"
                 className="tb-input"
                 value={refundAmount}
                 placeholder={String(c.total_refundable)}
-                onChange={(e) => setRefundAmount(e.target.value)}
+                onChange={setRefundAmount}
               />
             </FormField>
             <FormField id="ac3-reply" label="Trả lời khách">

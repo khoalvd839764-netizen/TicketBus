@@ -866,7 +866,7 @@ def run_company_jobs() -> None:
                         """
                         SELECT DISTINCT u.id FROM users u
                         JOIN user_roles ur ON ur.user_id = u.id
-                        WHERE u.status = 'ACTIVE' AND (ur.role = 'ADMIN' OR (ur.role = 'MANAGER' AND ur.scope = 'CENTER'))
+                        WHERE u.status = 'ACTIVE' AND (ur.role = 'ADMIN' OR (ur.role = 'MANAGER' AND ur.scope = 'CENTER_OPS'))
                         """
                     )
                 ).all()

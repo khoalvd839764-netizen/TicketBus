@@ -61,6 +61,8 @@ class Settings(BaseSettings):
     qr_max_skew_seconds: int = 90
     qr_refresh_seconds: int = 30
     force_close_recent_contact_minutes: int = 15
+    # Xe hỏng, việc khác chưa ai nhận quá hạn này thì Trung tâm mới báo; khẩn cấp báo ngay (sos-incident)
+    sos_escalate_seconds: int = 120
     vehicle_transfer_window_hours: int = 3  # tìm chuyến sự cố trước lượt chuyển xe
     online_late_grace_seconds: int = 5  # ngưỡng lượt ONLINE đến muộn -> ghi nợ thay vì từ chối
     card_clone_window_minutes: int = 10  # khoảng quẹt cùng thẻ trên 2 xe nghi sao chép

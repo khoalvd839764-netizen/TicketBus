@@ -8,6 +8,7 @@ import {
   PageHeader,
   StateView,
 } from "../components";
+import { passName, policyName, policyText } from "../features/policies";
 import { useAuth } from "../features/auth/AuthContext";
 import { useAsyncAction } from "../features/auth/useAsyncAction";
 import { errorText } from "../features/errors";
@@ -44,6 +45,15 @@ function buildComparisonRows(item: ChangeRequestItem): Array<{ label: string; be
     ];
   }
 
+  if (item.kind === "PAYEE") {
+    const labels = { bank_bin: "Mã ngân hàng (BIN)", account_number: "Số tài khoản", account_name: "Chủ tài khoản" };
+    return Object.entries(labels).map(([key, label]) => {
+      const before = String(b[key] ?? "—");
+      const after = String(a[key] ?? "—");
+      return { label, before, after, diff: before === after ? "Không đổi" : "Thay đổi" };
+    });
+  }
+
   if (item.kind === "FARE" && item.target_key.startsWith("fare_stop_bands:")) {
     const bBands = Array.isArray(b.bands) ? (b.bands as Array<{ from_stops: number; to_stops: number | null; fare: number }>) : [];
     const aBands = Array.isArray(a.bands) ? (a.bands as Array<{ from_stops: number; to_stops: number | null; fare: number }>) : [];
@@ -74,6 +84,21 @@ function buildComparisonRows(item: ChangeRequestItem): Array<{ label: string; be
     return rows;
   }
 
+  if (item.kind === "FARE" && item.target_key.startsWith("fare_group:new:")) {
+    const bands = Array.isArray(a.bands) ? (a.bands as Array<{ from_stops: number; to_stops: number | null; fare: number }>) : [];
+    const money = (v: unknown) => `${Number(v).toLocaleString("vi-VN")}đ`;
+    return [
+      { label: "Tên nhóm", before: "—", after: String(a.name), diff: "Nhóm mới" },
+      { label: "Giá vé lượt", before: "—", after: money(a.base_fare), diff: "Mới" },
+      ...bands.map((band) => ({
+        label: band.to_stops ? `${band.from_stops} đến ${band.to_stops} trạm` : `Từ ${band.from_stops} trạm trở lên`,
+        before: "—",
+        after: money(band.fare),
+        diff: "Mới",
+      })),
+    ];
+  }
+
   if (item.kind === "FARE" && item.target_key.startsWith("fare_group:")) {
     const oldVal = Number(b.base_fare ?? 0);
     const newVal = Number(a.base_fare ?? 0);
@@ -94,7 +119,7 @@ function buildComparisonRows(item: ChangeRequestItem): Array<{ label: string; be
     const d = newVal - oldVal;
     return [
       {
-        label: `Vé kỳ ${String(a.kind ?? b.kind ?? "")}`,
+        label: `Vé ${passName(String(a.kind ?? b.kind ?? ""))}`,
         before: `${oldVal.toLocaleString("vi-VN")}đ`,
         after: `${newVal.toLocaleString("vi-VN")}đ`,
         diff: d === 0 ? "Không đổi" : `${d > 0 ? "+" : ""}${d.toLocaleString("vi-VN")}đ`,
@@ -107,17 +132,17 @@ function buildComparisonRows(item: ChangeRequestItem): Array<{ label: string; be
       const bp = (b.policies ?? {}) as Record<string, string>;
       const ap = (a.policies ?? {}) as Record<string, string>;
       return Object.keys(ap).map((k) => ({
-        label: k,
-        before: String(bp[k] ?? "—"),
-        after: String(ap[k] ?? "—"),
+        label: policyName(k),
+        before: bp[k] == null ? "—" : policyText(k, String(bp[k])),
+        after: ap[k] == null ? "—" : policyText(k, String(ap[k])),
         diff: bp[k] === ap[k] ? "Không đổi" : "Cập nhật",
       }));
     }
     return [
       {
-        label: String(a.key ?? b.key ?? item.target_key),
-        before: String(b.value ?? "—"),
-        after: String(a.value ?? "—"),
+        label: policyName(String(a.key ?? b.key ?? item.target_key.replace(/^policy:/, ""))),
+        before: b.value == null ? "—" : policyText(String(a.key ?? b.key), String(b.value)),
+        after: a.value == null ? "—" : policyText(String(a.key ?? b.key), String(a.value)),
         diff: b.value === a.value ? "Không đổi" : "Cập nhật",
       },
     ];
@@ -319,7 +344,9 @@ export function ChangeRequestDetailPage({ requestId, onNavigate }: ChangeRequest
                 ? "Hoàn tiền vào ví hành khách ngay khi duyệt (trừ vào nợ trước nếu có)."
                 : item.kind === "COMPANY"
                   ? "Khung yêu cầu đơn vị vận tải (áp dụng ở BE10)."
-                  : "Không ảnh hưởng tuyến hiện hành."}
+                  : item.target_key.startsWith("fare_group:new:")
+                    ? "Chưa có tuyến nào. Sau khi duyệt, chuyển tuyến sang nhóm này ở màn Tuyến."
+                    : "Không ảnh hưởng tuyến hiện hành."}
             </p>
           )}
           {item.decision_no ? (

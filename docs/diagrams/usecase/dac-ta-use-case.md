@@ -42,7 +42,7 @@ Quy tắc chi tiết: [dynamic-qr](../../04-functions/dynamic-qr.md), [08-securi
 
 **Luồng chính**
 
-1. Khách chọn số tiền và cổng thanh toán.
+1. Khách chọn số tiền.
 2. Hệ thống tạo lệnh nạp, hiện "Đang xử lý" và mã giao dịch.
 3. Cổng thanh toán trả kết quả thành công.
 4. Hệ thống ghi giao dịch nạp vào sổ cái.
@@ -55,6 +55,8 @@ Quy tắc chi tiết: [dynamic-qr](../../04-functions/dynamic-qr.md), [08-securi
 - **3b. Thất bại:** báo thất bại, ví không đổi.
 - **3c. Cổng gọi lại hai lần:** chỉ cộng tiền một lần.
 - **4a. Đang nợ (UC55):** trừ nợ trước, phần còn lại vào ví; hết nợ thì tự gỡ chặn.
+
+Cổng thanh toán hiện là giả lập. Bản demo đã nhập tài khoản nhận tiền thì bước 3 là khách chuyển khoản theo mã VietQR rồi tự bấm xác nhận, không kiểm tiền về ([đặc tả mục 4](../../00-dac-ta-tong-quan.md), Nạp tiền).
 
 Quy tắc chi tiết: [đặc tả mục 4, 5](../../00-dac-ta-tong-quan.md)
 
@@ -330,14 +332,14 @@ Quy tắc chi tiết: [timetable-dispatch](../../04-functions/timetable-dispatch
 
 | | |
 |---|---|
-| **Tác nhân** | Quản lý Trung tâm |
+| **Tác nhân** | Trung tâm Khai thác |
 | **Mục tiêu** | Đưa đơn vị vận tải mới vào hệ thống, tạm ngừng hoặc chấm dứt |
 | **Điều kiện trước** | Đơn vị đã ký hợp đồng với Trung tâm (ngoài hệ thống) |
 | **Điều kiện sau** | Hồ sơ đơn vị chờ Admin duyệt; duyệt và đủ điều kiện thì đơn vị hoạt động |
 
 **Luồng chính**
 
-1. Quản lý Trung tâm chọn "Thêm đơn vị".
+1. Trung tâm Khai thác chọn "Thêm đơn vị".
 2. Nhập thông tin công ty, giấy phép, hợp đồng và các tuyến được giao.
 3. Hệ thống kiểm giấy phép có loại hình xe buýt và tuyến không trùng thời gian.
 4. Quản lý gửi duyệt; Admin duyệt bằng UC48.
@@ -358,7 +360,7 @@ Quy tắc chi tiết: [company-onboarding](../../04-functions/company-onboarding
 
 | | |
 |---|---|
-| **Tác nhân** | Quản lý Trung tâm |
+| **Tác nhân** | Trung tâm Vé, khách hàng |
 | **Mục tiêu** | Trả lời khiếu nại và hoàn tiền khi đúng |
 | **Điều kiện trước** | Có khiếu nại đang mở; người xử lý không phải chủ khiếu nại |
 | **Điều kiện sau** | Khiếu nại đã đóng; tiền hoàn (nếu có) vào ví bằng giao dịch mới |

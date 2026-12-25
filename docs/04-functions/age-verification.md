@@ -12,7 +12,7 @@ Quyết định: [đặc tả 8.21](../00-dac-ta-tong-quan.md). Mức giá từn
 | Từ 6 đến dưới 16, đi một mình | Mã QR in do phụ huynh tạo | `CHILD_QR` |
 
 ## Cấu hình
-Quản lý Trung tâm soạn, Admin duyệt ([change-approval](change-approval.md)), có ngày hiệu lực. Bảng trên và các số trong file này là giá trị mặc định.
+Quản lý Trung tâm (Khai thác) soạn, Admin duyệt ([change-approval](change-approval.md)), có ngày hiệu lực. Bảng trên và các số trong file này là giá trị mặc định.
 
 | Tham số | Mặc định |
 |---|---|
@@ -49,7 +49,7 @@ Sau khi QR phụ huynh Xanh, nhân viên xe bấm "Thêm trẻ em", chọn số 
 Mã cố định nên chụp lại dùng được. Giới hạn thiệt hại: tối đa 4 lượt mỗi ngày (chỉnh được), giá thấp, khóa được ngay.
 
 ## Chống khai khống
-Đơn vị vận tải được trả tiền theo lượt, nên server đánh dấu nghi vấn cho Quản lý Trung tâm khi:
+Đơn vị vận tải được trả tiền theo lượt, nên server đánh dấu nghi vấn cho Quản lý Trung tâm (Vé và khách hàng) khi:
 - Cùng mã băm CCCD hoặc cùng mã trẻ em xuất hiện trên hai xe gần như cùng lúc.
 - Tỷ lệ lượt thủ công cộng CCCD của một ca cao bất thường (`MANUAL_HIGH`):
   - Gắn cờ khi `tổng ≥ MANUAL_HIGH_MIN_SCANS` và `(thủ công + CCCD) / tổng > MANUAL_HIGH_PERCENT %` (đúng bằng ngưỡng thì không gắn).

@@ -7,6 +7,7 @@ from datetime import time
 from typing import Any, NamedTuple
 
 from app.core.errors import ProblemException
+from app.modules.fare_wallet.domain.vietqr import BANKS
 
 PASS_KINDS = ("DAY", "WEEK", "MONTH_ROUTE", "MONTH_ALL")
 EXIT_METHODS = {"APP", "READER"}
@@ -75,7 +76,11 @@ def parse_target(kind: str, target_key: str) -> Target:
     head, _, rest = target_key.partition(":")
     if kind == "COMPANY":
         return Target("company")
+    if kind == "PAYEE" and target_key == "payee:VIETQR":
+        return Target("payee")
     if kind == "FARE":
+        if head == "fare_group" and rest.startswith("new:") and rest[4:]:
+            return Target("fare_group_new", name=rest[4:])
         if head in ("fare_group", "fare_stop_bands"):
             return Target(head, parse_uuid(rest, "Nhóm giá trong target_key"))
         if head == "pass_price":
@@ -115,6 +120,8 @@ def item_keys(kind: str, target_key: str, after: dict[str, Any]) -> set[str]:
         return {target_key, f"route_ref:{after.get('network') or 'HCMC'}:{after.get('ref')}"}
     if t.type == "company":
         return {target_key}
+    if t.type == "fare_group_new":
+        return {target_key, f"fare_group_name:{str(after.get('name') or '').strip().casefold()}"}
     return {f"{t.type}:{t.name or ''}:{t.id or 'ALL'}"}
 
 
@@ -185,6 +192,12 @@ def validate_after(t: Target, after: dict[str, Any]) -> None:
         raise invalid("subsidized phải là true hoặc false.")
     if t.type == "fare_group":
         parse_int(after.get("base_fare"), "Giá vé (base_fare)")
+    elif t.type == "fare_group_new":
+        if len(_text(after.get("name"), "Tên nhóm giá").strip()) > 100:
+            raise invalid("Tên nhóm giá tối đa 100 ký tự.")
+        parse_int(after.get("base_fare"), "Giá vé (base_fare)")
+        if after.get("bands"):
+            _stop_bands(after)
     elif t.type == "fare_stop_bands":
         _stop_bands(after)
     elif t.type == "pass_price":
@@ -217,3 +230,17 @@ def validate_after(t: Target, after: dict[str, Any]) -> None:
             raise invalid("fare_mode phải là FLAT hoặc STOP_COUNT.")
         _exit_methods(after.get("exit_methods"), "exit_methods", allow_none=True)
         _exit_methods(after.get("exit_methods_suspended"), "exit_methods_suspended")
+
+
+def payee_account(after: dict[str, Any]) -> dict[str, str]:
+    """Chuẩn hóa và kiểm tài khoản nhận tiền; dùng cho cả yêu cầu thay đổi lẫn mã xem thử."""
+    bank_bin = str(after.get("bank_bin") or "").strip()
+    number = str(after.get("account_number") or "").strip()
+    name = str(after.get("account_name") or "").strip()
+    if bank_bin not in BANKS:
+        raise invalid("Chọn ngân hàng trong danh sách.")
+    if not (number.isascii() and number.isalnum() and 4 <= len(number) <= 19):
+        raise invalid("Số tài khoản gồm 4 đến 19 chữ số hoặc chữ cái không dấu, viết liền.")
+    if not name or len(name) > 100 or "\x00" in name:
+        raise invalid("Tên chủ tài khoản không được để trống.")
+    return {"bank_bin": bank_bin, "account_number": number, "account_name": name}

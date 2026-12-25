@@ -22,15 +22,16 @@ Nguồn chuẩn: [đặc tả mục 3](../00-dac-ta-tong-quan.md) (tác nhân, v
 
 | Người dùng | Dùng gì | Làm gì |
 |---|---|---|
-| **Quản lý Trung tâm** | Web Admin | Lập hồ sơ, hợp đồng đơn vị vận tải; soạn tuyến, giá, chính sách, lịch chạy; duyệt hồ sơ ưu đãi; xử lý khiếu nại, nợ, lượt nghi vấn |
+| **Quản lý Trung tâm, Khai thác** | Web Admin | Lập hồ sơ, hợp đồng đơn vị vận tải; soạn tuyến, giá, chính sách; lịch chạy |
+| **Quản lý Trung tâm, Vé và khách hàng** | Web Admin | Duyệt hồ sơ ưu đãi; xử lý khiếu nại, nợ, lượt nghi vấn |
 | **Admin** | Web Admin | Duyệt thay đổi giá, chính sách, tuyến, đơn vị vận tải mới; quản lý tài khoản quản lý và IT; xem báo cáo toàn hệ thống |
 
 ## Hệ thống ngoài (giả lập)
 
-- **Cổng thanh toán** (MoMo, VNPay): xử lý nạp tiền.
+- **Cổng thanh toán** (giả lập): xử lý nạp tiền. Bản demo nạp bằng mã VietQR, khách tự xác nhận; chưa nối cổng thật ([pham-vi](pham-vi.md)).
 - **Dịch vụ định danh** (VNeID, eKYC): xác thực danh tính khách hàng.
 
 ## Ghi chú
 
-- Hệ thống có 6 vai trò đăng nhập: Khách hàng, Nhân viên xe, Thu ngân, Quản lý, IT đơn vị, Admin. Quản lý đơn vị và Quản lý Trung tâm là một vai trò với hai phạm vi.
+- Hệ thống có 6 vai trò đăng nhập: Khách hàng, Nhân viên xe, Thu ngân, Quản lý, IT đơn vị, Admin. Quản lý đơn vị và Quản lý Trung tâm là một vai trò; Trung tâm lại tách hai phạm vi ([03-rbac](../03-rbac/README.md)).
 - Khách vãng lai không phải vai trò, vì không đăng nhập; trên xe thì nhân viên xe thao tác trên App Soát vé.

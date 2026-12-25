@@ -76,6 +76,10 @@ def _serialize_admin_device(row: dict[str, Any], repo: DeviceRepository) -> dict
         "requested_shift": req_shift,
         "approved_in_emergency": bool(row.get("approved_in_emergency", False)),
         "decision_note": row.get("decision_note"),
+        "last_contact_at": row["last_contact_at"].isoformat() if row.get("last_contact_at") else None,
+        "app_version": row.get("app_version"),
+        "battery_pct": row.get("battery_pct"),
+        "pending_count": row.get("pending_count"),
     }
 
 
@@ -768,6 +772,13 @@ class DeviceService:
             "next_cursor": _encode_offset_cursor(offset + limit) if len(rows) > limit else None,
             "counts": self.repo.count_devices(scope),
         }
+
+    def report_status(
+        self, scope: DataScope, *, app_version: str, battery_pct: int | None, pending_count: int
+    ) -> dict[str, str]:
+        """Máy POS tự báo; máy lấy từ phiên, không nhận từ thân yêu cầu."""
+        self.repo.save_status(scope.device_id, app_version, battery_pct, pending_count)
+        return {"status": "ok"}
 
     def approve_devices(
         self,

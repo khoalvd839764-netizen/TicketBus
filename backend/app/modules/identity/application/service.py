@@ -20,6 +20,7 @@ from app.core.rbac import (
     validate_role_combination,
 )
 from app.core.security import (
+    CENTER_SCOPES,
     CLIENT_ALLOWED_ROLES,
     DataScope,
     RoleGrant,
@@ -47,6 +48,9 @@ def assert_unit_staff(scope: DataScope, user: UserEntity) -> None:
     assert_company_access(scope, user.company_id, "Tài khoản")
     if not ({r.role for r in user.roles} <= {"CREW", "CASHIER", "PASSENGER"}):
         raise not_found("Tài khoản")
+
+
+PRIVILEGED_ROLES = {"MANAGER", "IT", "ADMIN"}
 
 
 def phone_exists() -> ProblemException:
@@ -491,9 +495,9 @@ class IdentityService:
                     detail="Quản lý đơn vị và IT phải thuộc một đơn vị vận tải; Admin và Quản lý Trung tâm thì không.",
                 )
             target_company_id = company_id
-            # Tạo ADMIN hoặc MANAGER+CENTER cần Admin thứ hai xác nhận
+            # Tạo ADMIN hoặc Quản lý Trung tâm (phạm vi nào cũng vậy) cần Admin thứ hai xác nhận
             needs_second_admin = any(
-                g.role == "ADMIN" or (g.role == "MANAGER" and g.scope == "CENTER") for g in grants
+                g.role == "ADMIN" or (g.role == "MANAGER" and g.scope in CENTER_SCOPES) for g in grants
             )
             status = "PENDING" if needs_second_admin else "ACTIVE"
         else:
@@ -664,11 +668,36 @@ class IdentityService:
         assert updated is not None
         return serialize_user(updated)
 
-    def request_phone_change(self, scope: DataScope, user_id: uuid.UUID, new_phone: str, reason: str) -> dict[str, Any]:
+    def _phone_change_target(
+        self, scope: DataScope, user_id: uuid.UUID, *, answering: bool = False
+    ) -> tuple[UserEntity, bool]:
+        """Admin đổi số của Quản lý, IT, Admin; IT và Quản lý đơn vị đổi số của nhân viên đơn vị.
+
+        Trả thêm True khi là tài khoản cấp quản lý.
+        """
         user = self.repo.get_user_by_id(scope, user_id)
         if not user:
             raise not_found("Tài khoản")
-        assert_unit_staff(scope, user)
+        if not scope.has_role("ADMIN"):
+            assert_unit_staff(scope, user)
+            return user, False
+        # Không tự đề nghị đổi số của mình; chủ tài khoản Admin được trả lời đề nghị do Admin khác lập,
+        # để chỉ có 2 Admin vẫn đổi được số mà vẫn cần hai người
+        if not (answering and any(r.role == "ADMIN" for r in user.roles)):
+            forbid_self_action(scope.user_id, user.id, "đổi số điện thoại")
+        if not ({r.role for r in user.roles} & PRIVILEGED_ROLES):
+            raise not_found("Tài khoản")
+        if user.status == "PENDING":
+            raise ProblemException(
+                status=409,
+                code="USER_NOT_ACTIVE",
+                title="Tài khoản đang chờ xác nhận",
+                detail="Xác nhận tài khoản trước rồi mới đổi số.",
+            )
+        return user, True
+
+    def request_phone_change(self, scope: DataScope, user_id: uuid.UUID, new_phone: str, reason: str) -> dict[str, Any]:
+        user, _ = self._phone_change_target(scope, user_id)
         if self.repo.get_user_by_phone(new_phone):
             raise phone_exists()
         self.repo.update_user_fields(
@@ -693,10 +722,15 @@ class IdentityService:
         return serialize_user(updated)
 
     def confirm_phone_change(self, scope: DataScope, user_id: uuid.UUID) -> dict[str, Any]:
-        user = self.repo.get_user_by_id(scope, user_id)
-        if not user:
-            raise not_found("Tài khoản")
-        assert_unit_staff(scope, user)
+        user, privileged = self._phone_change_target(scope, user_id, answering=True)
+        # Số do IT đề nghị lúc người này còn là nhân viên không được Admin xác nhận thay
+        if privileged and user.pending_phone and not self.repo.has_role(user.pending_phone_by, "ADMIN"):
+            raise ProblemException(
+                status=409,
+                code="PHONE_CHANGE_STALE",
+                title="Đề nghị không còn dùng được",
+                detail="Đề nghị đổi số này không do Admin lập; từ chối rồi đề nghị lại.",
+            )
         if not user.pending_phone:
             raise ProblemException(
                 status=400,
@@ -727,6 +761,9 @@ class IdentityService:
             before={"phone": mask_phone(old_phone)},
             after={"phone": mask_phone(user.pending_phone)},
         )
+        if privileged:
+            # Đăng nhập Web Admin dựa vào OTP gửi tới số: đổi số thì đăng xuất mọi phiên
+            self.repo.revoke_all_user_sessions(user.id, scope.user_id)
         updated = self.repo.get_user_by_id_raw(user.id)
         assert updated is not None
         return serialize_user(updated)
@@ -748,7 +785,10 @@ class IdentityService:
         self.repo.revoke_all_user_sessions(user.id, scope.user_id)
         self.repo.remove_staff_roles(user.id)
         self.repo.cancel_future_shift_assignments(user.id)
-        self.repo.update_user_fields(user.id, {"company_id": None})
+        self.repo.update_user_fields(
+            user.id,
+            {"company_id": None, "pending_phone": None, "pending_phone_by": None, "pending_phone_requested_at": None},
+        )
         write_audit_log(
             self.db,
             actor_id=scope.user_id,

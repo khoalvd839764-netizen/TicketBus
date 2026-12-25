@@ -1,8 +1,8 @@
-import React, { useMemo } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { WebView } from "react-native-webview";
 import { colors } from "@ticketbus/tokens";
-import { buildMapHtml, type MapMarkerData, type MapPolylineData } from "../../logic/mapHtml";
+import { buildMapHtml, type MapMarkerData, type MapPolylineData, type MapTourLeg } from "../../logic/mapHtml";
 import { LEAFLET_CSS, LEAFLET_JS } from "./leafletAssets";
 
 export type MapMarker = MapMarkerData;
@@ -13,7 +13,18 @@ interface RoutesMapProps {
   polylines?: MapPolyline[];
   userLocation?: { lat: number; lng: number } | null;
   pickEnabled?: boolean;
-  height?: number;
+  /** Hoạt ảnh người đi bộ, xe chạy theo từng chặng. */
+  tour?: MapTourLeg[];
+  /** null: chạy cả lộ trình; số: chỉ chặng đó. */
+  playLeg?: number | null;
+  /** Đứng chờ xe ở đầu chặng `playLeg` thay vì chạy. */
+  waiting?: boolean;
+  /** Vị trí GPS đang cập nhật; không dựng lại bản đồ mỗi lần đổi. */
+  live?: { lat: number; lng: number; accuracy: number; onRoute?: boolean } | null;
+  follow?: boolean;
+  onTourLeg?: (index: number) => void;
+  /** Bỏ trống thì cao 340; "fill" thì chiếm hết chỗ của khung cha. */
+  height?: number | "fill";
   onSelectRoute?: (routeId: string) => void;
   onPickPoint?: (point: { lat: number; lng: number }) => void;
 }
@@ -27,10 +38,19 @@ export function RoutesMap({
   polylines = [],
   userLocation,
   pickEnabled = false,
+  tour,
+  playLeg = null,
+  waiting = false,
+  live,
+  follow = false,
+  onTourLeg,
   height = 340,
   onSelectRoute,
   onPickPoint,
 }: RoutesMapProps) {
+  const web = useRef<WebView>(null);
+  /** Số lần bản đồ báo đã dựng xong. Đếm chứ không dùng cờ: đổi lộ trình là dựng lại, phải ra lệnh chạy lại. */
+  const [ready, setReady] = useState(0);
   const html = useMemo(() => {
     const centerLat = userLocation?.lat ?? markers[0]?.lat ?? polylines[0]?.points[0]?.[0] ?? 10.7725;
     const centerLng = userLocation?.lng ?? markers[0]?.lng ?? polylines[0]?.points[0]?.[1] ?? 106.698;
@@ -42,12 +62,24 @@ export function RoutesMap({
       leafletCss: LEAFLET_CSS,
       leafletJs: LEAFLET_JS,
       pickEnabled,
+      tour,
     });
-  }, [markers, polylines, userLocation, pickEnabled]);
+  }, [markers, polylines, userLocation, pickEnabled, tour]);
+
+  useEffect(() => {
+    if (ready) web.current?.injectJavaScript(`window.tbPlay && window.tbPlay(${playLeg}, ${waiting}); true;`);
+  }, [ready, playLeg, waiting]);
+
+  useEffect(() => {
+    if (ready && live) {
+      web.current?.injectJavaScript(`window.tbUser && window.tbUser(${live.lat}, ${live.lng}, ${live.accuracy}, ${follow}, ${!!live.onRoute}); true;`);
+    }
+  }, [ready, live, follow]);
 
   return (
-    <View style={[styles.wrap, { height }]}>
+    <View style={[styles.wrap, height === "fill" ? styles.fill : { height }]}>
       <WebView
+        ref={web}
         originWhitelist={["*"]}
         source={{ html }}
         style={styles.webview}
@@ -63,8 +95,11 @@ export function RoutesMap({
               routeId?: string;
               lat?: number;
               lng?: number;
+              index?: number;
             };
-            if (msg.type === "select_route" && msg.routeId && onSelectRoute) {
+            if (msg.type === "tour_ready") setReady((n) => n + 1);
+            else if (msg.type === "tour_leg" && typeof msg.index === "number") onTourLeg?.(msg.index);
+            else if (msg.type === "select_route" && msg.routeId && onSelectRoute) {
               onSelectRoute(msg.routeId);
             } else if (
               msg.type === "pick_point" &&
@@ -85,5 +120,6 @@ export function RoutesMap({
 
 const styles = StyleSheet.create({
   wrap: { width: "100%", backgroundColor: colors.trangNga },
+  fill: { flex: 1 },
   webview: { flex: 1, backgroundColor: colors.trangNga },
 });

@@ -15,6 +15,7 @@ import { useAsyncAction } from "../features/auth/useAsyncAction";
 import { errorText } from "../features/errors";
 import { ensureMaskedPhone, formatRecent, lowerFirst } from "../features/format";
 import { useResource } from "../features/list/useResource";
+import { LoginHistory } from "../features/staff/LoginHistory";
 
 export function CompanyStaffDetailPage({
   userId,
@@ -130,6 +131,8 @@ export function CompanyStaffDetailPage({
           </RolePermissionPanel>
         ) : null}
       </div>
+
+      <LoginHistory userId={user.id} />
 
       <div className="tb-bottom">
         {msg ? <AlertBanner tone={msg.tone}>{msg.text}</AlertBanner> : null}

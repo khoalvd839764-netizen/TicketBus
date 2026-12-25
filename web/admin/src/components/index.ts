@@ -8,6 +8,7 @@ export { FormField } from "./FormField";
 export { Icon, type IconName } from "./Icon";
 export { ListState, LoadError } from "./LoadState";
 export { Modal } from "./Modal";
+export { MoneyInput } from "./MoneyInput";
 export { CheckCard, RadioCards } from "./OptionCards";
 export { PageHeader } from "./PageHeader";
 export { RoutePlate } from "./RoutePlate";

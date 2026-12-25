@@ -1,10 +1,10 @@
 import React, { useCallback } from "react";
-import { ScrollView, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { useRouter } from "expo-router";
 import { colors } from "@ticketbus/tokens";
 import { Icon, StatusBadge, Txt, type IconName } from "@ticketbus/ui-mobile";
 import { headerColor, StaffShell } from "../features/common/StaffShell";
-import { ListRow } from "../features/common/parts";
+import { Card, Columns, InfoRow, ListRow, StaffScroll } from "../features/common/parts";
 import { useLoad } from "../features/common/useLoad";
 import { useStaffApi } from "../lib/staffApi";
 import { accountRoleLabel, toneFor, type BadgeKind } from "../lib/staffLogic";
@@ -54,6 +54,19 @@ export default function AccountScreen() {
     },
   ];
 
+  const menuRow = (r: (typeof rows)[number]) => (
+    <ListRow key={r.label} onPress={r.onPress}>
+      <View style={styles.iconBox}>
+        <Icon name={r.icon} size={20} color={colors.xanhXeBuyt} />
+      </View>
+      <Txt weight="semibold" size={15} style={{ flex: 1 }}>
+        {r.label}
+      </Txt>
+      {r.badge ? <StatusBadge tone={r.badge.tone} label={r.badge.label} /> : null}
+      <Icon name="chev" size={18} color={colors.chuPhu} />
+    </ListRow>
+  );
+
   return (
     <StaffShell
       title="Tài khoản"
@@ -66,33 +79,30 @@ export default function AccountScreen() {
             <Txt weight="bold" size={20} color={headerColor(tone)}>
               {session?.full_name || session?.username || "Nhân viên"}
             </Txt>
-            <Txt size={14} color={headerColor(tone)}>
-              {[accountRoleLabel(roles), session?.company_name].filter(Boolean).join(", ")}
-            </Txt>
           </View>
         </View>
       }
     >
-      <ScrollView contentContainerStyle={styles.body}>
-        {rows.map((r) => (
-          <ListRow key={r.label} onPress={r.onPress}>
-            <View style={styles.iconBox}>
-              <Icon name={r.icon} size={20} color={colors.xanhXeBuyt} />
-            </View>
-            <Txt weight="semibold" size={16} color={colors.muc} style={{ flex: 1 }}>
-              {r.label}
-            </Txt>
-            {r.badge ? <StatusBadge tone={r.badge.tone} label={r.badge.label} /> : null}
-            <Icon name="chev" size={18} color={colors.chuPhu} />
-          </ListRow>
-        ))}
-      </ScrollView>
+      <StaffScroll>
+        <Columns
+          left={
+            <>
+              <Card title="Thông tin">
+                <InfoRow label="Tài khoản" value={session?.username ?? "Chưa rõ"} />
+                <InfoRow label="Vai trò" value={accountRoleLabel(roles)} />
+                <InfoRow label="Đơn vị" value={session?.company_name ?? "Chưa tải được"} />
+              </Card>
+              <Card title="Công việc">{rows.slice(0, 2).map(menuRow)}</Card>
+            </>
+          }
+          right={<Card title="Bảo mật">{rows.slice(2).map(menuRow)}</Card>}
+        />
+      </StaffScroll>
     </StaffShell>
   );
 }
 
 const styles = StyleSheet.create({
-  body: { padding: 18 },
   person: { flexDirection: "row", alignItems: "center", gap: 14 },
   avatar: {
     width: 58,

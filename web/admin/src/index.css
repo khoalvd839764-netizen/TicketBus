@@ -2015,3 +2015,14 @@ textarea {
     grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
   }
 }
+
+/* SOS (docs/04-functions/sos-incident.md) */
+.tb-sos-banner { background: var(--mau-tu-choi); color: var(--mau-trang-nga); border-radius: 10px; padding: 12px 14px; font-weight: 600; }
+.tb-sos-details { display: grid; grid-template-columns: 96px 1fr; gap: 6px 12px; margin: 14px 0; }
+.tb-sos-details dt { opacity: 0.7; }
+.tb-sos-details dd { margin: 0; }
+.tb-sos-error { color: var(--mau-tu-choi); }
+#sos-note { display: block; width: 100%; box-sizing: border-box; margin: 6px 0 12px; padding: 10px; font: inherit; }
+.tb-sos-dock { position: fixed; right: 16px; bottom: 16px; z-index: 40; display: flex; flex-direction: column; gap: 10px; width: min(360px, calc(100vw - 32px)); max-height: 60vh; overflow: auto; }
+.tb-sos-card { display: flex; flex-direction: column; gap: 6px; background: var(--mau-trang-nga); color: var(--mau-muc); border: 2px solid var(--mau-tu-choi); border-radius: 12px; padding: 12px 14px; }
+.tb-sos-card div { display: flex; flex-wrap: wrap; gap: 8px; }

@@ -3,7 +3,7 @@
 - 7 sơ đồ: 1 tổng quát, 6 theo tác nhân; 58 use case. Đặc tả 15 use case chính: [dac-ta-use-case.md](dac-ta-use-case.md).
 - Mỗi sơ đồ có 3 bản: `.svg` để xem, `.png` để chèn Word, `.puml` để mở bằng PlantUML. Cả ba sinh từ [build_usecase.py](../../src/build_usecase.py), sửa ở đó rồi chạy lại.
 - Ký hiệu: «include» là bước luôn phải làm; «extend» là phần chỉ xảy ra khi có điều kiện; mũi tên tam giác rỗng là tác nhân con kế thừa tác nhân cha.
-- Nhân viên là tác nhân cha của Nhân viên xe và Thu ngân, chỉ dùng trong sơ đồ, không phải vai trò. Quản lý đơn vị và Quản lý Trung tâm là một vai trò với hai phạm vi ([03-rbac](../../03-rbac/README.md)).
+- Nhân viên là tác nhân cha của Nhân viên xe và Thu ngân, chỉ dùng trong sơ đồ, không phải vai trò. Quản lý đơn vị và Quản lý Trung tâm là một vai trò ([03-rbac](../../03-rbac/README.md)). Quản lý Trung tâm là tác nhân cha trừu tượng (báo cáo), hai tác nhân con là Trung tâm Khai thác và Trung tâm Vé, khách hàng; không có tài khoản mang vai trò cha.
 
 ### 0. Use Case tổng quát
 
@@ -80,12 +80,12 @@ Cột "Yêu cầu" trỏ tới mã ở [danh-sach-yeu-cau](../../02-requirements
 | UC39 | Quản lý nhân viên | IT đơn vị | FR33 |
 | UC40 | Quản lý thiết bị, phiên | IT đơn vị | FR34 |
 | UC41 | Xử lý yêu cầu hỗ trợ | IT đơn vị | FR35 |
-| UC42 | [Quản lý đơn vị vận tải](dac-ta-use-case.md#uc42-quản-lý-đơn-vị-vận-tải) | Quản lý Trung tâm | FR36 |
-| UC43 | Soạn thay đổi tuyến, giá, chính sách | Quản lý Trung tâm | FR37 |
-| UC44 | Đặt lịch chạy | Quản lý Trung tâm | FR38 |
-| UC45 | Duyệt hồ sơ ưu đãi | Quản lý Trung tâm | FR39 |
-| UC46 | [Xử lý khiếu nại](dac-ta-use-case.md#uc46-xử-lý-khiếu-nại) | Quản lý Trung tâm | FR40 |
-| UC47 | Xử lý thẻ chặn, nợ, lượt nghi vấn | Quản lý Trung tâm | FR41 |
+| UC42 | [Quản lý đơn vị vận tải](dac-ta-use-case.md#uc42-quản-lý-đơn-vị-vận-tải) | Trung tâm Khai thác | FR36 |
+| UC43 | Soạn thay đổi tuyến, giá, chính sách | Trung tâm Khai thác | FR37 |
+| UC44 | Đặt lịch chạy | Trung tâm Khai thác | FR38 |
+| UC45 | Duyệt hồ sơ ưu đãi | Trung tâm Vé, khách hàng | FR39 |
+| UC46 | [Xử lý khiếu nại](dac-ta-use-case.md#uc46-xử-lý-khiếu-nại) | Trung tâm Vé, khách hàng | FR40 |
+| UC47 | Xử lý thẻ chặn, nợ, lượt nghi vấn | Trung tâm Vé, khách hàng | FR41 |
 | UC48 | [Duyệt thay đổi](dac-ta-use-case.md#uc48-duyệt-thay-đổi) | Admin | FR42 |
 | UC49 | Quản lý tài khoản quản lý | Admin | FR43 |
 | UC50 | Xem nhật ký thay đổi | Admin | FR44 |

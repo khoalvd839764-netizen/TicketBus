@@ -36,6 +36,14 @@
             "enforceNavigationBarContrast": false
           }
         }
+      ],
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#06281C",
+          "image": "./assets/splash-trong.png",
+          "imageWidth": 100
+        }
       ]
     ]
   }

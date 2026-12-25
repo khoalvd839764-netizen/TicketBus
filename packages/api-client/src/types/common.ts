@@ -2,7 +2,7 @@
 
 export type ClientKind = "passenger" | "pos" | "counter" | "staff" | "admin";
 export type Role = "PASSENGER" | "CREW" | "CASHIER" | "MANAGER" | "IT" | "ADMIN";
-export type RoleScope = "COMPANY" | "CENTER";
+export type RoleScope = "COMPANY" | "CENTER_OPS" | "CENTER_CARE";
 export type Direction = "OUT" | "BACK";
 export type FareMode = "FLAT" | "STOP_COUNT";
 export type ExitMethod = "APP" | "READER";

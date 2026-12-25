@@ -1,10 +1,10 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { Alert, Modal, Pressable, StyleSheet, View } from "react-native";
+import { Alert, Pressable, StyleSheet, View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { PassKind, PassOption, PassengerPass, RouteSummary } from "@ticketbus/api-client";
 import { colors, radii } from "@ticketbus/tokens";
 import { Button, Icon, Txt } from "@ticketbus/ui-mobile";
+import { BottomPanel } from "../../features/common/BottomPanel";
 import { RoutePicker } from "../../features/common/RoutePicker";
 import { Header, InfoRow, Segmented, SheetScreen } from "../../features/common/ui";
 import { formatMoney } from "../../features/home/money";
@@ -79,7 +79,6 @@ function Note({ title, message }: { title: string; message: string }) {
 /** K3 · Mua vé ngày/tuần/tháng, K5 · Vé của tôi, K6 · Xác nhận hủy vé chưa dùng. */
 export default function PassesRoute() {
   const router = useRouter();
-  const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{ view?: string }>();
   const { api, session, passKeys } = usePassengerApi();
   const [view, setView] = useState<"buy" | "mine">(params.view === "mine" ? "mine" : "buy");
@@ -91,6 +90,7 @@ export default function PassesRoute() {
   const [routeId, setRouteId] = useState<string | null>(null);
   const [balance, setBalance] = useState<number | null>(null);
   const [asking, setAsking] = useState<PassengerPass | null>(null);
+  const closeAsking = useCallback(() => setAsking(null), []);
   const [cancelling, setCancelling] = useState(false);
 
   const load = useCallback(async () => {
@@ -179,19 +179,16 @@ export default function PassesRoute() {
             <Note title="Vé chưa dùng thì hủy được" message="Hoàn đủ tiền vào ví. Đã quẹt lần đầu thì không hoàn." />
           </View>
         </SheetScreen>
-        <Modal visible={!!asking} transparent animationType="fade" onRequestClose={() => setAsking(null)}>
-          <Pressable style={styles.dim} onPress={() => setAsking(null)} accessibilityLabel="Đóng" />
-          {asking ? (
-            <View style={[styles.confirm, { paddingBottom: insets.bottom + 16 }]}>
-              <Txt weight="bold" size={24}>
-                Hủy {KIND_LABEL[asking.kind].toLowerCase()}?
-              </Txt>
-              <Txt color={colors.chuPhu}>Hoàn {formatMoney(asking.price)} vào ví ngay. Vé này không dùng được nữa.</Txt>
-              <Button variant="danger" label="Hủy vé, hoàn vào ví" onPress={() => void cancel(asking)} />
-              <Button variant="soft" label="Giữ vé" onPress={() => setAsking(null)} />
-            </View>
-          ) : null}
-        </Modal>
+        {asking ? (
+          <BottomPanel onClose={closeAsking}>
+            <Txt weight="bold" size={24}>
+              Hủy {KIND_LABEL[asking.kind].toLowerCase()}?
+            </Txt>
+            <Txt color={colors.chuPhu}>Hoàn {formatMoney(asking.price)} vào ví ngay. Vé này không dùng được nữa.</Txt>
+            <Button variant="danger" label="Hủy vé, hoàn vào ví" onPress={() => void cancel(asking)} />
+            <Button variant="soft" label="Giữ vé" onPress={() => setAsking(null)} />
+          </BottomPanel>
+        ) : null}
       </>
     );
   }
@@ -233,18 +230,13 @@ export default function PassesRoute() {
         ))}
         {chosen?.requires_route ? (
           <RoutePicker
-            routes={
-              chosen.fare_group_id ? routes.filter((r) => !r.fare_group_id || r.fare_group_id === chosen.fare_group_id) : routes
-            }
+            routes={chosen.fare_group_id ? routes.filter((r) => !r.fare_group_id || r.fare_group_id === chosen.fare_group_id) : routes}
             value={routeId}
             onChange={setRouteId}
           />
         ) : null}
         {chosen ? (
-          <Note
-            title="Vé tính từ lần quẹt đầu tiên"
-            message={`Nhớ dùng lần đầu trong ${chosen.activate_days} ngày kể từ khi mua.`}
-          />
+          <Note title="Vé tính từ lần quẹt đầu tiên" message={`Nhớ dùng lần đầu trong ${chosen.activate_days} ngày kể từ khi mua.`} />
         ) : null}
       </View>
     </SheetScreen>
@@ -264,14 +256,11 @@ const styles = StyleSheet.create({
     borderRadius: radii.button,
   },
   passOn: { backgroundColor: colors.xanhDongCo, borderColor: colors.xanhDongCo },
-  note: { flexDirection: "row", gap: 14, padding: 16, borderRadius: radii.button, backgroundColor: colors.khoiNen },
-  dim: { flex: 1, backgroundColor: "rgba(6,40,28,0.6)" },
-  confirm: {
-    backgroundColor: colors.trangNga,
-    borderTopLeftRadius: radii.sheet,
-    borderTopRightRadius: radii.sheet,
-    paddingHorizontal: 22,
-    paddingTop: 22,
-    gap: 12,
+  note: {
+    flexDirection: "row",
+    gap: 14,
+    padding: 16,
+    borderRadius: radii.button,
+    backgroundColor: colors.khoiNen,
   },
 });

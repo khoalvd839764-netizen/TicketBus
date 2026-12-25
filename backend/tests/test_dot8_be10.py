@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_app_engine
 from app.core.errors import ProblemException
-from app.core.security import DataScope
+from app.core.security import DataScope, RoleGrant
 from app.modules.identity.application.be10_service import Be10Service
 from app.modules.pos_ops.application.service import PosOpsService
 from app.modules.pos_ops.domain.models import OpenShiftRequest
@@ -69,7 +69,7 @@ def _scope(uid: uuid.UUID, roles: set[str], company_id: uuid.UUID | None = None,
         user_id=uid,
         session_id=uuid.uuid4(),
         client="admin",
-        roles=frozenset(roles),
+        roles=tuple(RoleGrant(*r.split(":", 1)) for r in roles),
         company_id=company_id,
         global_access=global_access,
         device_id=device_id,
@@ -78,7 +78,7 @@ def _scope(uid: uuid.UUID, roles: set[str], company_id: uuid.UUID | None = None,
 
 def test_onboarding_auto_active_suspend_reopen_and_open_shift_blocked():
     with get_app_engine().begin() as conn:
-        center = _mk_user(conn, None, "MANAGER", "CENTER")
+        center = _mk_user(conn, None, "MANAGER", "CENTER_OPS")
         admin = _mk_user(conn, None, "ADMIN")
         rid = _mk_route(conn, "OB")
 
@@ -90,7 +90,7 @@ def test_onboarding_auto_active_suspend_reopen_and_open_shift_blocked():
     # 1. Center drafts & submits COMPANY onboarding CR -> Admin approves -> PENDING
     with Session(get_app_engine()) as db:
         cr = Be08Service(db).create_change_request(
-            _scope(center, {"MANAGER:CENTER"}, global_access=True),
+            _scope(center, {"MANAGER:CENTER_OPS"}, global_access=True),
             kind="COMPANY",
             target_key=f"company:new:{bc}",
             company_id=None,
@@ -173,7 +173,7 @@ def test_onboarding_auto_active_suspend_reopen_and_open_shift_blocked():
 
     # 4. Suspend immediately by Center Manager -> blocks new shift open, then Reopen via ChangeRequest
     with Session(get_app_engine()) as db:
-        susp = Be10Service(db).suspend_company(_scope(center, {"MANAGER:CENTER"}, global_access=True), cid, "Thu hoi giay phep")
+        susp = Be10Service(db).suspend_company(_scope(center, {"MANAGER:CENTER_OPS"}, global_access=True), cid, "Thu hoi giay phep")
         assert susp["status"] == "SUSPENDED"
         with pytest.raises(ProblemException) as ex_s:
             PosOpsService(db).open_pos_shift(
@@ -183,7 +183,7 @@ def test_onboarding_auto_active_suspend_reopen_and_open_shift_blocked():
         assert ex_s.value.status == 403
 
         cr_reopen = Be08Service(db).create_change_request(
-            _scope(center, {"MANAGER:CENTER"}, global_access=True),
+            _scope(center, {"MANAGER:CENTER_OPS"}, global_access=True),
             kind="COMPANY",
             target_key=f"company:{cid}:reopen",
             company_id=cid,
@@ -200,7 +200,7 @@ def test_onboarding_auto_active_suspend_reopen_and_open_shift_blocked():
 
 def test_route_transfer_contract_date_scoping_and_report_isolation_and_concurrent_overlap():
     with get_app_engine().begin() as conn:
-        center = _mk_user(conn, None, "MANAGER", "CENTER")
+        center = _mk_user(conn, None, "MANAGER", "CENTER_OPS")
         admin = _mk_user(conn, None, "ADMIN")
         rid = _mk_route(conn, "TR")
         # Company B runs route up to day+5; Company A takes over from day+6
@@ -358,7 +358,7 @@ def test_route_transfer_contract_date_scoping_and_report_isolation_and_concurren
     ov_e = (d_a_end + timedelta(days=30)).isoformat()
     with Session(get_app_engine()) as db:
         cr1 = Be08Service(db).create_change_request(
-            _scope(center, {"MANAGER:CENTER"}, global_access=True),
+            _scope(center, {"MANAGER:CENTER_OPS"}, global_access=True),
             kind="COMPANY",
             target_key=f"company:{comp_a}:contract",
             company_id=comp_a,
@@ -369,7 +369,7 @@ def test_route_transfer_contract_date_scoping_and_report_isolation_and_concurren
             submit=True,
         )
         cr2 = Be08Service(db).create_change_request(
-            _scope(center, {"MANAGER:CENTER"}, global_access=True),
+            _scope(center, {"MANAGER:CENTER_OPS"}, global_access=True),
             kind="COMPANY",
             target_key=f"company:{comp_b}:contract",
             company_id=comp_b,

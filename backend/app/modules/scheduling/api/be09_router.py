@@ -32,7 +32,7 @@ def list_timetables(
     day_type: str | None = Query(default=None),
     direction: str | None = Query(default=None),
     on_date: date | None = Query(default=None),
-    _scope: DataScope = Depends(require_roles("MANAGER:CENTER", "ADMIN", "MANAGER:COMPANY")),
+    _scope: DataScope = Depends(require_roles("MANAGER:CENTER_OPS", "ADMIN", "MANAGER:COMPANY")),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     return Be09Service(db).list_timetables(route_id=route_id, day_type=day_type, direction=direction, on_date=on_date)
@@ -41,7 +41,7 @@ def list_timetables(
 @router.post("/timetables", status_code=201)
 def create_timetable(
     body: CreateTimetableBody,
-    scope: DataScope = Depends(require_roles("MANAGER:CENTER")),
+    scope: DataScope = Depends(require_roles("MANAGER:CENTER_OPS")),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     return Be09Service(db).create_timetable(scope, body)
@@ -50,7 +50,7 @@ def create_timetable(
 @router.get("/timetables/{timetable_id}/trips")
 def list_timetable_trips(
     timetable_id: uuid.UUID,
-    _scope: DataScope = Depends(require_roles("MANAGER:CENTER", "ADMIN", "MANAGER:COMPANY")),
+    _scope: DataScope = Depends(require_roles("MANAGER:CENTER_OPS", "ADMIN", "MANAGER:COMPANY")),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     return Be09Service(db).list_timetable_trips(timetable_id)
@@ -59,7 +59,7 @@ def list_timetable_trips(
 @router.post("/timetables/{timetable_id}/generate-trips")
 def generate_timetable_trips(
     timetable_id: uuid.UUID,
-    scope: DataScope = Depends(require_roles("MANAGER:CENTER")),
+    scope: DataScope = Depends(require_roles("MANAGER:CENTER_OPS")),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     return Be09Service(db).regenerate_timetable_trips(scope, timetable_id)
@@ -100,7 +100,7 @@ def assign_shift(
 def dispatch_today(
     work_date: date | None = Query(default=None, alias="date"),
     company_id: uuid.UUID | None = Query(default=None),
-    scope: DataScope = Depends(require_roles("MANAGER:COMPANY", "MANAGER:CENTER", "ADMIN")),
+    scope: DataScope = Depends(require_roles("MANAGER:COMPANY", "MANAGER:CENTER_OPS", "ADMIN")),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     return Be09Service(db).dispatch_today(scope, work_date=work_date, company_id=company_id)
@@ -142,7 +142,7 @@ def list_absences(
     company_id: uuid.UUID | None = Query(default=None),
     cursor: str | None = Query(default=None),
     limit: int = Query(default=50, ge=1, le=100),
-    scope: DataScope = Depends(require_roles("MANAGER:COMPANY", "MANAGER:CENTER", "ADMIN")),
+    scope: DataScope = Depends(require_roles("MANAGER:COMPANY", "MANAGER:CENTER_OPS", "ADMIN")),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     return Be09Service(db).list_absences(scope, status=status, company_id=company_id, cursor=cursor, limit=limit)
@@ -162,7 +162,7 @@ def review_absence(
 @router.get("/pay-rates")
 def list_pay_rates(
     company_id: uuid.UUID | None = Query(default=None),
-    scope: DataScope = Depends(require_roles("MANAGER:COMPANY", "MANAGER:CENTER", "ADMIN")),
+    scope: DataScope = Depends(require_roles("MANAGER:COMPANY", "MANAGER:CENTER_OPS", "ADMIN")),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     return Be09Service(db).list_pay_rates(scope, company_id=company_id)
@@ -181,7 +181,7 @@ def create_pay_rate(
 def payroll_preview(
     month: str = Query(..., description="YYYY-MM"),
     company_id: uuid.UUID | None = Query(default=None),
-    scope: DataScope = Depends(require_roles("MANAGER:COMPANY", "MANAGER:CENTER", "ADMIN")),
+    scope: DataScope = Depends(require_roles("MANAGER:COMPANY", "MANAGER:CENTER_OPS", "ADMIN")),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     return Be09Service(db).payroll_preview(scope, month=month, company_id=company_id)
@@ -190,7 +190,7 @@ def payroll_preview(
 # ---------- Ops Settings ----------
 @router.get("/ops-settings")
 def get_ops_settings(
-    _scope: DataScope = Depends(require_roles("MANAGER:CENTER", "ADMIN", "MANAGER:COMPANY")),
+    _scope: DataScope = Depends(require_roles("MANAGER:CENTER_OPS", "ADMIN", "MANAGER:COMPANY")),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     return {"settings": Be09Service(db).get_ops_settings()}
@@ -199,7 +199,7 @@ def get_ops_settings(
 @router.put("/ops-settings")
 def update_ops_settings(
     body: UpdateOpsSettingsBody,
-    scope: DataScope = Depends(require_roles("MANAGER:CENTER", "ADMIN")),
+    scope: DataScope = Depends(require_roles("MANAGER:CENTER_OPS", "ADMIN")),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     return {"settings": Be09Service(db).update_ops_settings(scope, body.settings)}

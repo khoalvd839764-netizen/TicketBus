@@ -2,28 +2,32 @@
 title Quản lý Trung tâm và Admin (Web Admin)
 left to right direction
 actor "Quản lý Trung tâm" as A0
-actor "Admin" as A1
+actor "Trung tâm Khai thác" as A1
+actor "Trung tâm Vé, khách hàng" as A2
+actor "Admin" as A3
 rectangle "Hệ thống TicketBus" {
+  usecase "Xem, xuất báo cáo" as UC51
   usecase "Quản lý đơn vị vận tải" as UC42
   usecase "Soạn thay đổi tuyến, giá, chính sách" as UC43
-  usecase "Xử lý khiếu nại" as UC46
   usecase "Đặt lịch chạy" as UC44
   usecase "Duyệt hồ sơ ưu đãi" as UC45
+  usecase "Xử lý khiếu nại" as UC46
   usecase "Xử lý thẻ chặn, nợ, lượt nghi vấn" as UC47
-  usecase "Xem, xuất báo cáo" as UC51
   usecase "Duyệt thay đổi" as UC48
   usecase "Quản lý tài khoản quản lý" as UC49
   usecase "Xem nhật ký thay đổi" as UC50
 }
-A0 -- UC42
-A0 -- UC43
-A0 -- UC46
-A0 -- UC44
-A0 -- UC45
-A0 -- UC47
+A1 -- UC42
+A1 -- UC43
+A1 -- UC44
+A2 -- UC45
+A2 -- UC46
+A2 -- UC47
 A0 -- UC51
-A1 -- UC48
-A1 -- UC49
-A1 -- UC50
-A1 -- UC51
+A3 -- UC48
+A3 -- UC49
+A3 -- UC50
+A3 -- UC51
+A1 --|> A0
+A2 --|> A0
 @enduml

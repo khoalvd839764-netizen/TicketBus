@@ -32,7 +32,7 @@ export interface MockUser {
   last_login_at: string | null;
   last_login_device: string | null;
   week_hours: number | null;
-  pending_phone: { phone: string; by: string; at: string } | null;
+  pending_phone: { phone: string; by: string; by_id?: string; at: string } | null;
 }
 
 export interface MockSession {
@@ -74,6 +74,7 @@ export interface MockShift {
   device_last_seen: number;
   status: "OPEN" | "CLOSED" | "RECONCILED" | "DISCREPANCY";
   force_closed: boolean;
+  force_closed_by?: string;
   /** Nội bộ server: chỉ lộ sau khi người nhận gửi số đếm được. */
   expected_cash: number;
   ticket_count: number;
@@ -169,13 +170,14 @@ export function createState() {
   const role = (r: RoleGrant["role"], scope: RoleGrant["scope"] = null): RoleGrant[] => [{ role: r, scope }];
   const CREW = role("CREW");
   const PAX = role("PASSENGER");
+  const CENTER_BOTH = [...role("MANAGER", "CENTER_OPS"), ...role("MANAGER", "CENTER_CARE")];
 
   // Theo db/seed/seed_m1.py; khoa.samco, soatve.09 và ql.cho chỉ có ở bản giả lập.
   const users: MockUser[] = [
     user("user-admin1", "admin1", "Quản trị Hệ thống 1", "0900000001", null, role("ADMIN"), { created_by: null }),
     user("user-admin2", "admin2", "Quản trị Hệ thống 2", "0900000002", null, role("ADMIN")),
-    user("user-center", "ql.trungtam", "Quản lý Trung tâm", "0900000003", null, role("MANAGER", "CENTER")),
-    user("user-center-pending", "ql.cho", "Quản lý Trung tâm chờ xác nhận", "0900000004", null, role("MANAGER", "CENTER"), { status: "PENDING", last_login_at: null }),
+    user("user-center", "ql.trungtam", "Quản lý Trung tâm", "0900000003", null, CENTER_BOTH),
+    user("user-center-pending", "ql.cho", "Quản lý Trung tâm chờ xác nhận", "0900000004", null, CENTER_BOTH, { status: "PENDING", last_login_at: null }),
     user("user-samco-mgr1", "ql.samco1", "Quản lý SAMCO 1", "0900000101", "comp-samco", role("MANAGER", "COMPANY")),
     user("user-samco-mgr2", "ql.samco2", "Quản lý SAMCO 2", "0900000102", "comp-samco", role("MANAGER", "COMPANY")),
     user("user-samco-it", "it.samco", "IT SAMCO", "0900000103", "comp-samco", role("IT")),

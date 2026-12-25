@@ -16,8 +16,9 @@ from app.core.config import get_settings
 from app.core.errors import ProblemException
 from app.core.rbac import forbid_self_approval, not_found
 from app.core.security import DataScope
+from app.modules.fare_wallet.domain.vietqr import BANKS, build_vietqr
 from app.modules.reporting.application.change_notice import notify_approval, route_name_on
-from app.modules.reporting.domain.be08_targets import Target, invalid, item_keys, parse_target, parse_uuid, validate_after
+from app.modules.reporting.domain.be08_targets import Target, invalid, item_keys, parse_target, parse_uuid, validate_after, payee_account
 
 SENSITIVE_KEYS = {
     "password",
@@ -278,6 +279,8 @@ class Be08Service:
     def _snapshot_target(self, kind: str, target_key: str, on_date: date | None = None) -> dict[str, Any]:
         d = on_date or _today_vn()
         if kind == "FARE":
+            if target_key.startswith("fare_group:new:"):
+                return {}
             if target_key.startswith("fare_group:"):
                 fg_id = uuid.UUID(target_key.split(":", 1)[1])
                 row = self.db.execute(
@@ -448,6 +451,12 @@ class Be08Service:
         if kind == "COMPANY":
             return {"target_key": target_key, "deferred_to": "BE10"}
 
+        if kind == "PAYEE":
+            row = self.db.execute(
+                text("SELECT bank_bin, account_number, account_name FROM payee_accounts ORDER BY seq DESC LIMIT 1")
+            ).mappings().first()
+            return dict(row) if row else {}
+
         return {}
 
     def _validate_change_request(
@@ -468,6 +477,11 @@ class Be08Service:
                 detail="Yêu cầu hoàn tiền vượt ngưỡng chỉ được sinh từ luồng xử lý khiếu nại.",
             )
         target = parse_target(kind, target_key)
+        if kind == "PAYEE":
+            if effective_from is not None:
+                raise invalid("Tài khoản nhận tiền áp dụng ngay khi duyệt, không chọn ngày hiệu lực.")
+            payee_account(after)
+            return
         if kind in ("FARE", "POLICY", "ROUTE"):
             if effective_from is None or effective_from <= today:
                 raise ProblemException(
@@ -502,9 +516,22 @@ class Be08Service:
         if kind != "COMPANY":
             validate_after(target, after)
             self._check_references(target, after)
+            if target.type in ("route", "route_new") and after.get("fare_group_id"):
+                self._check_group_priced(parse_uuid(after["fare_group_id"], "fare_group_id"), effective_from)
         else:
             from app.modules.identity.application.be10_service import Be10Service
             Be10Service(self.db).validate_company_change(target_key, after)
+
+    def _check_group_priced(self, fg_id: uuid.UUID, on: date) -> None:
+        """Tuyến gán vào nhóm chưa có giá ở ngày hiệu lực thì không tính được tiền."""
+        if not self.db.execute(
+            text(
+                "SELECT 1 FROM fare_group_prices WHERE fare_group_id = :id"
+                " AND valid_from <= :d AND (valid_to IS NULL OR valid_to >= :d)"
+            ),
+            {"id": fg_id, "d": on},
+        ).first():
+            raise invalid(f"Nhóm giá được chọn chưa có giá vào ngày {on:%d/%m/%Y}.")
 
     def _check_references(self, t: Target, after: dict[str, Any]) -> None:
         """Mọi mã được nhắc tới phải có thật, để lúc Admin duyệt không còn nổ lỗi."""
@@ -515,6 +542,10 @@ class Be08Service:
         fg_sql = "SELECT 1 FROM fare_groups WHERE id = :id"
         if t.type in ("fare_group", "fare_stop_bands", "pass_price") and t.id and not exists(fg_sql, id=t.id):
             raise not_found("Nhóm giá")
+        if t.type == "fare_group_new" and exists(
+            "SELECT 1 FROM fare_groups WHERE lower(name) = lower(:n)", n=after["name"].strip()
+        ):
+            raise invalid(f"Đã có nhóm giá tên “{after['name'].strip()}”.")
         if t.type == "route" and not exists("SELECT 1 FROM routes WHERE id = :id", id=t.id):
             raise not_found("Tuyến xe")
         if t.type in ("route", "route_new"):
@@ -608,6 +639,8 @@ class Be08Service:
     # ---------- Affected routes helper (for AA3/AA9 comparison) ----------
     def _affected_routes(self, kind: str, target_key: str) -> list[dict[str, str]]:
         d = _today_vn()
+        if target_key.startswith("fare_group:new:"):
+            return []
         if kind == "FARE" and (target_key.startswith("fare_group:") or target_key.startswith("fare_stop_bands:")):
             fg_id = target_key.split(":", 1)[1]
             rows = self.db.execute(
@@ -673,11 +706,13 @@ class Be08Service:
                 LEFT JOIN LATERAL (
                     SELECT base_fare, valid_from, valid_to
                     FROM fare_group_prices
-                    WHERE fare_group_id = fg.id
-                      AND valid_from <= :d AND (valid_to IS NULL OR valid_to >= :d)
-                    ORDER BY valid_from DESC LIMIT 1
+                    WHERE fare_group_id = fg.id AND (valid_to IS NULL OR valid_to >= :d)
+                    -- Bản đang chạy; nhóm mới tạo chưa tới ngày thì lấy bản sắp áp dụng
+                    ORDER BY valid_from ASC LIMIT 1
                 ) p ON TRUE
-                ORDER BY fg.name ASC
+                -- Nhóm nhiều tuyến đang dùng đứng đầu, là nhóm Web Admin chọn sẵn
+                ORDER BY (SELECT count(DISTINCT rv.route_id) FROM route_versions rv
+                          WHERE rv.fare_group_id = fg.id AND (rv.valid_to IS NULL OR rv.valid_to >= :d)) DESC, fg.name ASC
                 """
             ),
             {"d": d},
@@ -821,8 +856,27 @@ class Be08Service:
         }
 
     # ---------- Change Requests CRUD & workflow ----------
+    @staticmethod
+    def _visible_kinds(scope: DataScope) -> list[str] | None:
+        """Loại yêu cầu người này được xem; None là tất cả. Hoàn tiền thuộc Vé và khách hàng."""
+        if scope.has_role("ADMIN"):
+            return None
+        kinds: list[str] = []
+        if scope.has_role("MANAGER", "CENTER_OPS"):
+            kinds += ["FARE", "POLICY", "ROUTE", "COMPANY", "PAYEE"]
+        if scope.has_role("MANAGER", "CENTER_CARE"):
+            kinds.append("REFUND")
+        return kinds
+
+    def assert_change_visible(self, scope: DataScope, cr_id: uuid.UUID) -> None:
+        kinds = self._visible_kinds(scope)
+        kind = self.db.execute(text("SELECT kind FROM change_requests WHERE id = :id"), {"id": cr_id}).scalar_one_or_none()
+        if kind is None or (kinds is not None and kind not in kinds):
+            raise not_found("Yêu cầu thay đổi")
+
     def list_change_requests(
         self,
+        scope: DataScope,
         *,
         status: str | None = None,
         kind: str | None = None,
@@ -831,6 +885,10 @@ class Be08Service:
     ) -> dict[str, Any]:
         clauses = ["1=1"]
         params: dict[str, Any] = {"lim": min(max(limit, 1), 100) + 1}
+        visible = self._visible_kinds(scope)
+        if visible is not None:
+            clauses.append("cr.kind = ANY(:visible)")
+            params["visible"] = visible
         if status:
             clauses.append("cr.status = :status")
             params["status"] = status
@@ -878,6 +936,27 @@ class Be08Service:
         if not row:
             raise not_found("Yêu cầu thay đổi")
         return self._serialize_cr(dict(row), include_affected=True)
+
+    # ---------- Tài khoản nhận tiền ----------
+    def get_payee_account(self) -> dict[str, Any]:
+        current = self._snapshot_target("PAYEE", "payee:VIETQR")
+        pending = self.db.execute(
+            text("SELECT id FROM change_requests WHERE kind = 'PAYEE' AND status = 'PENDING' LIMIT 1")
+        ).first()
+        return {
+            "current": {**current, "bank_name": BANKS.get(current["bank_bin"], "")} if current else None,
+            "pending_request_id": str(pending[0]) if pending else None,
+            "banks": [{"bin": k, "name": v} for k, v in BANKS.items()],
+        }
+
+    def preview_payee_qr(self, body: dict[str, Any]) -> dict[str, str]:
+        """Mã 10.000đ để quét bằng app ngân hàng, kiểm tên chủ tài khoản trước khi gửi duyệt."""
+        acc = payee_account(body)
+        return {
+            "qr_payload": build_vietqr(
+                bank_bin=acc["bank_bin"], account_number=acc["account_number"], amount=10_000, content="TBXEMTHU"
+            )
+        }
 
     def create_change_request(
         self,
@@ -1056,6 +1135,7 @@ class Be08Service:
         return self.get_change_request(cr_id)
 
     def cancel_change_request(self, scope: DataScope, cr_id: uuid.UUID) -> dict[str, Any]:
+        self.assert_change_visible(scope, cr_id)
         row = self.db.execute(
             text("SELECT * FROM change_requests WHERE id = :id FOR UPDATE"), {"id": cr_id}
         ).mappings().first()
@@ -1090,6 +1170,16 @@ class Be08Service:
         if kind == "COMPANY":
             from app.modules.identity.application.be10_service import Be10Service
             Be10Service(self.db).apply_company_change(tkey, after)
+            return None
+
+        if kind == "PAYEE":
+            self.db.execute(
+                text(
+                    "INSERT INTO payee_accounts (bank_bin, account_number, account_name, change_request_id) "
+                    "VALUES (:bank_bin, :account_number, :account_name, :cr)"
+                ),
+                {**payee_account(after), "cr": row["id"]},
+            )
             return None
 
         if kind == "REFUND":
@@ -1146,6 +1236,35 @@ class Be08Service:
         prev_day = eff - timedelta(days=1)
 
         if kind == "FARE":
+            if tkey.startswith("fare_group:new:"):
+                fg_id = uuid.uuid4()
+                self.db.execute(
+                    text("INSERT INTO fare_groups (id, name) VALUES (:id, :name)"),
+                    {"id": fg_id, "name": after["name"].strip()},
+                )
+                self.db.execute(
+                    text(
+                        "INSERT INTO fare_group_prices (id, fare_group_id, base_fare, valid_from, valid_to)"
+                        " VALUES (:id, :fg, :fare, :eff, NULL)"
+                    ),
+                    {"id": uuid.uuid4(), "fg": fg_id, "fare": int(after["base_fare"]), "eff": eff},
+                )
+                for b in after.get("bands") or []:
+                    self.db.execute(
+                        text(
+                            "INSERT INTO fare_stop_bands (id, fare_group_id, from_stops, to_stops, fare, valid_from, valid_to)"
+                            " VALUES (:id, :fg, :lo, :hi, :fare, :eff, NULL)"
+                        ),
+                        {
+                            "id": uuid.uuid4(),
+                            "fg": fg_id,
+                            "lo": int(b["from_stops"]),
+                            "hi": None if b.get("to_stops") is None else int(b["to_stops"]),
+                            "fare": int(b["fare"]),
+                            "eff": eff,
+                        },
+                    )
+                return
             if tkey.startswith("fare_group:"):
                 fg_id = uuid.UUID(tkey.split(":", 1)[1])
                 new_fare = int(after["base_fare"])
@@ -1388,7 +1507,16 @@ class Be08Service:
                 detail=f"Trạng thái hiện tại là {row_dict['status']}, không thể duyệt.",
             )
         today = _today_vn()
-        if row_dict["kind"] not in ("REFUND", "COMPANY"):
+        if row_dict["kind"] == "PAYEE":
+            self._lock_change_queue()
+            if _json_canonical(self._snapshot_target("PAYEE", row_dict["target_key"])) != _json_canonical(row_dict.get("before") or {}):
+                raise ProblemException(
+                    status=409,
+                    code="SOURCE_CHANGED",
+                    title="Dữ liệu gốc đã thay đổi",
+                    detail="Tài khoản nhận tiền đã đổi từ lúc soạn. Vui lòng soạn lại.",
+                )
+        if row_dict["kind"] not in ("REFUND", "COMPANY", "PAYEE"):
             eff = _parse_iso_date(row_dict.get("effective_from"))
             if eff is None or eff <= today:
                 raise ProblemException(

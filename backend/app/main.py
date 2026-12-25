@@ -20,11 +20,14 @@ from app.modules.identity.application.be10_service import run_company_jobs
 from app.modules.pos_ops.api.counter_router import router as counter_router
 from app.modules.pos_ops.api.exit_reader_router import router as exit_reader_router
 from app.modules.pos_ops.api.exit_signal_router import router as exit_signal_router
+from app.modules.pos_ops.api.deposit_router import router as deposit_router
+from app.modules.pos_ops.api.incident_router import router as incident_router
 from app.modules.pos_ops.api.router import router as pos_ops_router
 from app.modules.pos_ops.application.exit_signal_service import (
     run_exit_signal_cleanup_job,
     run_vehicle_positions_cleanup_job,
 )
+from app.modules.reporting.api.feedback_router import router as feedback_router
 from app.modules.reporting.api.router import router as reporting_router
 from app.modules.reporting.application.change_notice import run_change_jobs
 from app.modules.route_crowding.api.router import router as route_router
@@ -94,6 +97,9 @@ def create_app() -> FastAPI:
     app.include_router(pos_ops_router)
     app.include_router(exit_reader_router)
     app.include_router(exit_signal_router)
+    app.include_router(incident_router)
+    app.include_router(deposit_router)
+    app.include_router(feedback_router)
     app.include_router(reporting_router)
 
     # Mặc định từ chối: ứng dụng không khởi động nếu có endpoint thiếu khai báo quyền

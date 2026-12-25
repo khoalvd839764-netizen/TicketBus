@@ -1,24 +1,12 @@
-import React, { useState } from "react";
-import { Modal, Pressable, ScrollView, StyleSheet, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import React from "react";
+import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import type { Stop } from "@ticketbus/api-client";
 import { colors, radii } from "@ticketbus/tokens";
 import { Txt } from "@ticketbus/ui-mobile";
+import { BottomPanel } from "./BottomPanel";
 
-/** Ô chọn trạm theo tên: chạm để mở danh sách trạm của chiều. */
-export function StopPicker({
-  label,
-  stops,
-  value,
-  onChange,
-}: {
-  label: string;
-  stops: Stop[];
-  value: Stop | undefined;
-  onChange: (seq: number) => void;
-}) {
-  const insets = useSafeAreaInsets();
-  const [open, setOpen] = useState(false);
+/** Ô chọn trạm theo tên: chạm để mở StopSheet. */
+export function StopField({ label, value, disabled, onPress }: { label: string; value: Stop | undefined; disabled?: boolean; onPress: () => void }) {
   return (
     <View style={styles.wrap}>
       <Txt weight="medium" size={14} color={colors.chuPhu}>
@@ -26,8 +14,8 @@ export function StopPicker({
       </Txt>
       <Pressable
         style={styles.field}
-        onPress={() => setOpen(true)}
-        disabled={!stops.length}
+        onPress={onPress}
+        disabled={disabled}
         accessibilityRole="button"
         accessibilityLabel={`${label}: ${value?.name ?? "chưa chọn"}`}
       >
@@ -35,33 +23,51 @@ export function StopPicker({
           {value?.name ?? "Chưa có trạm"}
         </Txt>
       </Pressable>
-      <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
-        <Pressable style={styles.dim} onPress={() => setOpen(false)} accessibilityLabel="Đóng" />
-        <View style={[styles.panel, { paddingBottom: insets.bottom + 12 }]}>
-          <Txt weight="bold" size={18}>
-            {label}
-          </Txt>
-          <ScrollView>
-            {stops.map((s) => (
-              <Pressable
-                key={s.id}
-                style={styles.item}
-                onPress={() => {
-                  onChange(s.seq);
-                  setOpen(false);
-                }}
-                accessibilityRole="radio"
-                accessibilityState={{ checked: s.seq === value?.seq }}
-              >
-                <Txt weight={s.seq === value?.seq ? "bold" : "regular"} color={s.seq === value?.seq ? colors.xanhXeBuyt : colors.muc}>
-                  {s.name}
-                </Txt>
-              </Pressable>
-            ))}
-          </ScrollView>
-        </View>
-      </Modal>
     </View>
+  );
+}
+
+/** Danh sách trạm của chiều; đặt ngang hàng với SheetScreen. */
+export function StopSheet({
+  label,
+  stops,
+  value,
+  onChange,
+  onClose,
+}: {
+  label: string;
+  stops: Stop[];
+  value: Stop | undefined;
+  onChange: (seq: number) => void;
+  onClose: () => void;
+}) {
+  return (
+    <BottomPanel onClose={onClose}>
+      <Txt weight="bold" size={18}>
+        {label}
+      </Txt>
+      <ScrollView style={styles.list}>
+        {stops.map((s) => {
+          const on = s.seq === value?.seq;
+          return (
+            <Pressable
+              key={s.seq}
+              style={styles.item}
+              onPress={() => {
+                onChange(s.seq);
+                onClose();
+              }}
+              accessibilityRole="radio"
+              accessibilityState={{ checked: on }}
+            >
+              <Txt weight={on ? "bold" : "regular"} color={on ? colors.xanhXeBuyt : colors.muc}>
+                {s.name}
+              </Txt>
+            </Pressable>
+          );
+        })}
+      </ScrollView>
+    </BottomPanel>
   );
 }
 
@@ -75,14 +81,6 @@ const styles = StyleSheet.create({
     borderColor: colors.duongKe,
     borderRadius: radii.input,
   },
-  dim: { flex: 1, backgroundColor: "rgba(6,40,28,0.6)" },
-  panel: {
-    maxHeight: "70%",
-    gap: 8,
-    padding: 22,
-    backgroundColor: colors.trangNga,
-    borderTopLeftRadius: radii.sheet,
-    borderTopRightRadius: radii.sheet,
-  },
+  list: { flexShrink: 1 },
   item: { minHeight: 46, justifyContent: "center", borderBottomWidth: 1, borderBottomColor: colors.duongKe },
 });

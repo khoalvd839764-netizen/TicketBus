@@ -100,7 +100,7 @@ def env_data():
         base = int(suffix, 16) % 90000
         add_user("admin1", "ADMIN", None, None, f"098{base:05d}01")
         add_user("admin2", "ADMIN", None, None, f"098{base:05d}02")
-        add_user("center_mgr", "MANAGER", "CENTER", None, f"098{base:05d}03")
+        add_user("center_mgr", "MANAGER", "CENTER_OPS", None, f"098{base:05d}03")
         add_user("mgr_a", "MANAGER", "COMPANY", c_a, f"098{base:05d}04")
         add_user("it_a", "IT", None, c_a, f"098{base:05d}05")
         add_user("crew_a", "CREW", None, c_a, f"098{base:05d}06")
@@ -346,7 +346,7 @@ def test_admin_second_confirmation_and_phone_change(client: TestClient, env_data
             "username": f"cm_new_{s}",
             "password": "StrongPassword!1",
             "full_name": "New Center Manager",
-            "roles": [{"role": "MANAGER", "scope": "CENTER"}],
+            "roles": [{"role": "MANAGER", "scope": "CENTER_OPS"}],
         },
         headers=_hdr(admin1_tok),
     )
@@ -358,7 +358,7 @@ def test_admin_second_confirmation_and_phone_change(client: TestClient, env_data
             "phone": phone_cm,
             "username": f"cm_new_{s}",
             "full_name": "New Center Manager",
-            "roles": [{"role": "MANAGER", "scope": "CENTER"}],
+            "roles": [{"role": "MANAGER", "scope": "CENTER_OPS"}],
         },
         headers=_hdr(admin1_tok),
     )

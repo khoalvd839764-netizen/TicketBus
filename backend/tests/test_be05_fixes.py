@@ -34,7 +34,7 @@ def manager(p):
 
 
 def center():
-    return login("MANAGER", "CENTER")[0]
+    return login("MANAGER", "CENTER_CARE")[0]
 
 
 def get(path, headers):
@@ -216,7 +216,7 @@ def test_returned_or_replaced_card_cannot_be_unlocked():
 
 
 def test_cannot_lock_own_card_or_without_reason():
-    h, uid = login("MANAGER", "CENTER")
+    h, uid = login("MANAGER", "CENTER_CARE")
     c = card(uid)[0]
     assert set_card(c, "lock", h).json()["code"] == "SELF_ACTION_FORBIDDEN"
     other = center()

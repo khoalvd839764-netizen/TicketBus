@@ -117,6 +117,15 @@ export interface StaffAppAbsenceItem {
   affected_shifts: StaffShiftItem[];
 }
 
+/** Một lượt trao đổi giữa IT đơn vị và người gửi yêu cầu. */
+export interface SupportMessage {
+  id: string;
+  author_name: string | null;
+  from_it: boolean;
+  body: string;
+  created_at: string;
+}
+
 export interface StaffTicketItem {
   id: string;
   kind: "ACCOUNT" | "DEVICE" | "NETWORK" | "OTHER";
@@ -129,4 +138,5 @@ export interface StaffTicketItem {
   handled_by_name: string | null;
   created_at: string;
   resolved_at: string | null;
+  messages?: SupportMessage[];
 }

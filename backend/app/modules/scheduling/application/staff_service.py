@@ -15,6 +15,7 @@ from app.core.config import get_settings
 from app.core.errors import ProblemException
 from app.core.rbac import not_found
 from app.core.security import DataScope, mask_phone
+from app.modules.identity.application.ticket_messages import add_message, list_messages
 from app.modules.scheduling.application.payroll import count_trips_for_assignment, has_earned
 from app.modules.scheduling.domain.staff_models import (
     AddStaffTicketNoteRequest,
@@ -194,6 +195,25 @@ class StaffAppService:
             self.db.execute(
                 text("SELECT 1 FROM shifts WHERE user_id = :uid AND status = 'OPEN' LIMIT 1"),
                 {"uid": user_id},
+            ).scalar_one_or_none()
+            is not None
+        )
+
+    def _open_shift_within(self, user_id: uuid.UUID, from_date: date, to_date: date) -> bool:
+        """Ca đang mở có ngày làm nằm trong khoảng xin nghỉ (ca không phân công thì lấy ngày mở ca)."""
+        return (
+            self.db.execute(
+                text(
+                    """
+                    SELECT 1 FROM shifts s
+                    LEFT JOIN shift_assignments sa ON sa.id = s.shift_assignment_id
+                    WHERE s.user_id = :uid AND s.status = 'OPEN'
+                      AND COALESCE(sa.work_date, (s.opened_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date)
+                          BETWEEN :fd AND :td
+                    LIMIT 1
+                    """
+                ),
+                {"uid": user_id, "fd": from_date, "td": to_date},
             ).scalar_one_or_none()
             is not None
         )
@@ -642,13 +662,13 @@ class StaffAppService:
         )
         late = hours_before is not None and hours_before < notice_h
         blocked: tuple[int, str, str, str] | None = None
-        # Không cho xin nghỉ khi đang có ca OPEN
-        if self._has_open_shift(scope.user_id):
+        # Ca đang mở thì ngày đó không xin nghỉ qua app; ngày khác vẫn gửi được
+        if self._open_shift_within(scope.user_id, from_date, to_date):
             blocked = (
                 409,
                 "SHIFT_ALREADY_OPEN",
                 "Đang trong ca làm",
-                "Ca đang mở không thể xin nghỉ qua app; vui lòng liên hệ điều hành.",
+                "Ngày của ca đang mở không xin nghỉ qua app được; vui lòng liên hệ điều hành.",
             )
         # Chặn trùng ngày với đơn PENDING / APPROVED
         elif self.db.execute(
@@ -811,9 +831,11 @@ class StaffAppService:
             .mappings()
             .all()
         )
+        messages = list_messages(self.db, [r["id"] for r in rows])
         return [
             {
                 "id": str(r["id"]),
+                "messages": messages[r["id"]],
                 "kind": r["kind"],
                 "description": r["description"],
                 "during_shift": bool(r["during_shift"]),
@@ -919,20 +941,7 @@ class StaffAppService:
                 title="Yêu cầu đã xong",
                 detail="Yêu cầu đã xử lý xong; hãy mở lại hoặc gửi yêu cầu mới.",
             )
-        note = body.note.strip()
-        if len(note) < 3:
-            raise ProblemException(
-                status=422, code="VALIDATION_ERROR", title="Thiếu nội dung", detail="Nhập ít nhất 3 ký tự."
-            )
-        self._append_note(row, "Bổ sung", note)
-        write_audit_log(
-            self.db,
-            actor_id=scope.user_id,
-            action="SUPPORT_TICKET_NOTE",
-            entity="SUPPORT_TICKET",
-            entity_id=ticket_id,
-            reference=str(ticket_id),
-        )
+        add_message(self.db, ticket=row, author_id=scope.user_id, from_it=False, body=body.note)
         return self._ticket_items(scope.user_id, ticket_id)[0]
 
     def reopen_support_ticket(

@@ -237,8 +237,8 @@ export default function IssueCardScreen() {
                 {custom ? (
                   <TextInput
                     label="Số tiền nạp (đ)"
-                    value={topup ? String(topup) : ""}
-                    onChangeText={(v) => setTopup(parseVndInput(v.slice(0, 8)))}
+                    value={topup ? formatVnd(topup).slice(0, -1) : ""}
+                    onChangeText={(v) => setTopup(parseVndInput(v.replace(/\D/g, "").slice(0, 8)))}
                     keyboardType="number-pad"
                   />
                 ) : null}

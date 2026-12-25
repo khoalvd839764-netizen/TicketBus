@@ -27,13 +27,29 @@ export function managerPermissions(
       ],
       ["Tự cấp quyền quản lý", "Xem số tiền, lương, lượt khách", "Đặt hoặc xem mật khẩu"],
     ],
-    MANAGER_CENTER: [
+    CENTER_OPS: [
       "Toàn hệ thống",
       [
         "Lập hồ sơ đơn vị vận tải, soạn tuyến, giá, chính sách",
-        "Đặt lịch chạy, duyệt hồ sơ HSSV",
-        "Xử lý khiếu nại, nợ, lượt nghi vấn",
-        "Xem báo cáo toàn hệ thống",
+        "Đặt lịch chạy, nhập tài khoản nhận tiền",
+        "SOS, tổng quan, báo cáo",
+      ],
+      ["Xử lý khiếu nại, nợ, lượt nghi vấn", "Xem đủ số điện thoại khách", "Tự duyệt thay đổi mình soạn"],
+    ],
+    CENTER_CARE: [
+      "Toàn hệ thống",
+      [
+        "Xử lý khiếu nại, nợ, thẻ bị chặn, lượt nghi vấn",
+        "Duyệt hồ sơ HSSV",
+        "SOS, tổng quan, báo cáo",
+      ],
+      ["Soạn tuyến, giá, chính sách, lịch chạy", "Hoàn tiền vượt ngưỡng khi chưa duyệt"],
+    ],
+    CENTER_BOTH: [
+      "Toàn hệ thống",
+      [
+        "Mọi việc của Khai thác và của Vé và khách hàng",
+        "SOS, tổng quan, báo cáo",
       ],
       [
         "Tự duyệt thay đổi mình soạn",

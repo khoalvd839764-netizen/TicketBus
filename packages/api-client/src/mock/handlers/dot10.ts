@@ -205,7 +205,13 @@ export const dot10Endpoints: Endpoint[] = [
       const t = mockTickets.find((x) => x.id === params.id);
       if (!t) notFound("Yêu cầu hỗ trợ");
       if (t.status === "RESOLVED") fail(409, "INVALID_STATUS", "Yêu cầu đã xử lý xong.");
-      t.description = `${t.description}\n[Bổ sung] ${String(body.note ?? "")}`;
+      (t.messages ??= []).push({
+        id: `msg-${Date.now()}`,
+        author_name: null,
+        from_it: false,
+        body: String(body.note ?? ""),
+        created_at: new Date().toISOString(),
+      });
       return t;
     },
   },

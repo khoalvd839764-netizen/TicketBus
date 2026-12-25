@@ -34,11 +34,12 @@ from app.modules.fare_wallet.domain.fare_engine import (
     step_1_base_fare,
     step_4_concession,
 )
+from app.modules.fare_wallet.domain.vietqr import BANKS, build_vietqr
 from app.modules.fare_wallet.infrastructure.repository import FareWalletRepository
 
 logger = logging.getLogger(__name__)
 
-ALLOWED_GATEWAYS = {"MOMO", "VNPAY"}
+ALLOWED_GATEWAYS = {"MOMO", "VNPAY", "VIETQR"}
 # Sai số giờ cho phép của điện thoại khách khi xác nhận xuống (giây)
 EXIT_CLOCK_SKEW_S = 60
 EXIT_MEASURE_GAP_TOLERANCE_S = 5
@@ -135,7 +136,7 @@ class FareWalletService:
         return {
             "min_amount": self._get_min_topup(),
             "suggested_amounts": suggested or [20000, 50000, 100000, 200000],
-            "gateways": ["MOMO", "VNPAY"],
+            "gateways": ["VIETQR"] if self._vietqr_account() else ["MOMO", "VNPAY"],
         }
 
     def create_topup_order(
@@ -156,12 +157,12 @@ class FareWalletService:
                 detail="Bắt buộc gửi header Idempotency-Key khi tạo lệnh nạp tiền.",
             )
         gw = gateway.strip().upper()
-        if gw not in ALLOWED_GATEWAYS:
+        if gw not in ALLOWED_GATEWAYS or (gw == "VIETQR" and not self._vietqr_account()):
             raise ProblemException(
                 status=400,
                 code="INVALID_GATEWAY",
                 title="Cổng thanh toán không hợp lệ",
-                detail="Chỉ hỗ trợ MOMO hoặc VNPAY.",
+                detail="Cổng thanh toán này chưa được bật.",
             )
         min_amount = self._get_min_topup()
         if amount < min_amount:
@@ -197,7 +198,7 @@ class FareWalletService:
                     title="Mã Idempotency-Key đã dùng",
                     detail="Mã này đã được dùng cho một lệnh nạp có thông tin khác.",
                 )
-            return _serialize_order(existing), 200
+            return self._order_view(existing), 200
 
         code = f"TB-{secrets.token_hex(4).upper()}"
         try:
@@ -221,9 +222,48 @@ class FareWalletService:
                     title="Mã Idempotency-Key đã dùng",
                     detail="Mã này đã được dùng cho một lệnh nạp có thông tin khác.",
                 ) from exc
-            return _serialize_order(existing), 200
+            return self._order_view(existing), 200
 
-        return _serialize_order(order), 201
+        return self._order_view(order), 201
+
+    def _vietqr_account(self) -> dict[str, Any] | None:
+        """Khách tự xác nhận đã chuyển nên chỉ bật ở dev và demo, khi đã có tài khoản được duyệt."""
+        return self.repo.get_payee_account() if self.settings.mock_services else None
+
+    def _order_view(self, order: dict[str, Any]) -> dict[str, Any]:
+        """Lệnh VIETQR đang chờ thì kèm thông tin chuyển khoản."""
+        data = _serialize_order(order)
+        if order["gateway"] != "VIETQR" or order["status"] != "PENDING":
+            return data
+        account = self._vietqr_account()
+        if account:
+            content = order["code"].replace("-", "")  # nhiều ngân hàng bỏ dấu gạch trong nội dung
+            data["transfer"] = {
+                "qr_payload": build_vietqr(
+                    bank_bin=account["bank_bin"],
+                    account_number=account["account_number"],
+                    amount=int(order["amount"]),
+                    content=content,
+                ),
+                "bank_name": BANKS.get(account["bank_bin"], ""),
+                "account_number": account["account_number"],
+                "account_name": account["account_name"],
+                "content": content,
+            }
+        return data
+
+    def confirm_topup_order(self, scope: DataScope, order_id: uuid.UUID) -> dict[str, Any]:
+        """Tạm thời cho bản dev và demo: khách tự bấm đã chuyển, KHÔNG kiểm tiền về.
+
+        Vận hành thật thay bằng webhook đã kiểm chữ ký của cổng thanh toán.
+        """
+        order = self.repo.get_order_by_id_for_user(
+            order_id, scope.user_id, managed_key_prefix=self._managed_key_prefix(scope.user_id)
+        )
+        # Ngoài dev và demo thì coi như không có đường này
+        if not self.settings.mock_services or not order or order["gateway"] != "VIETQR":
+            raise not_found("Lệnh nạp tiền")
+        return self.settle_topup_order(order_id=order_id, status="SUCCEEDED", gateway_tx_id=f"SELF-{order['code']}")
 
     @staticmethod
     def _managed_key_prefix(manager_id: uuid.UUID) -> str:
@@ -306,7 +346,7 @@ class FareWalletService:
         if not order:
             raise not_found("Lệnh nạp tiền")
         # Ở bản dev và demo, cổng giả lập tự chuyển PENDING -> SUCCEEDED sau mock_gateway_settle_seconds
-        if self.settings.mock_services and order["status"] == "PENDING":
+        if self.settings.mock_services and order["status"] == "PENDING" and order["gateway"] != "VIETQR":
             age = (datetime.now(timezone.utc) - order["created_at"]).total_seconds()
             if age >= self.settings.mock_gateway_settle_seconds:
                 return self.settle_topup_order(
@@ -314,7 +354,7 @@ class FareWalletService:
                     status="SUCCEEDED",
                     gateway_tx_id=f"MOCK-{order['code']}",
                 )
-        return _serialize_order(order)
+        return self._order_view(order)
 
     def settle_due_orders(self, user_id: uuid.UUID) -> None:
         """Chỉ ở dev và demo: cổng giả lập chốt các lệnh PENDING quá hạn, kể cả khi khách đã thoát màn chờ."""
@@ -339,6 +379,18 @@ class FareWalletService:
             "debt_balance": int(wallet["debt_balance"]),
             "today_spent": today_spent,
         }
+
+    def daily_cap_limit(self, user_id: uuid.UUID) -> int | None:
+        """Số tiền tối đa của hôm nay, cho Trang chủ (khung H1).
+
+        Trần tính theo giá xét trần cao nhất đã đi trong ngày, nên chưa đi lượt nào thì chưa có số.
+        """
+        policy = _parse_policy_config(self.repo.get_policies_at(self.today_business_date()))
+        if not policy.cap_day_enabled:
+            return None
+        day_start, day_end, _, _ = self._period_bounds(datetime.now(timezone.utc))
+        _, max_fare = self.repo.get_cap_stats_in_range(user_id, day_start, day_end, before_ts=day_end)
+        return policy.cap_day_rides * max_fare if max_fare > 0 else None
 
     def list_wallet_transactions(
         self, scope: DataScope, *, cursor: str | None = None, limit: int = 20
@@ -599,6 +651,10 @@ class FareWalletService:
         local_time = now.astimezone(tz).time()
         off_peak_pct = self.repo.get_off_peak_percent_at(trip_date, local_time)
         concession = self.repo.get_user_concession_at(user_id, trip_date) if user_id else "NONE"
+        lines = [{"label": lbl, "amount": amt} for lbl, amt in result.lines]
+        if fare_mode == "STOP_COUNT" and stops_count is not None and lines:
+            # Đã chọn đoạn thì dòng đầu là giá của đoạn, không phải mức tối đa
+            lines[0]["label"] = f"Giá đi {stops_count} trạm"
         return {
             "route": {
                 "id": str(route_info["route_id"]),
@@ -617,7 +673,7 @@ class FareWalletService:
             "final_fare": result.fare_charged,
             "rule_applied": result.rule_applied,
             "exit_methods": exit_methods,
-            "lines": [{"label": lbl, "amount": amt} for lbl, amt in result.lines],
+            "lines": lines,
         }
 
     # ---------- BE07: Passes ----------

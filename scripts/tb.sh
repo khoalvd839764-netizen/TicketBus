@@ -18,6 +18,8 @@ Dùng: bash scripts/tb.sh <lệnh>
   backup            sao lưu database và ảnh (uploads) vào backups/
   restore <file>    khôi phục, thay toàn bộ dữ liệu hiện có (kèm ảnh nếu có)
   load-places [f]   lọc và nạp dữ liệu địa điểm Overture (parquet) vào bảng places
+  load-routes       nạp mọi tuyến buýt OSM ngoài 5 tuyến mẫu, giá mẫu đồng giá
+  load-timetables   nạp lịch chạy tham khảo (file tải riêng, xem db/seed/load_timetables.py)
   reset             XÓA hết dữ liệu và tạo lại; tự sao lưu trước
 TXT
 }
@@ -223,6 +225,20 @@ cmd_load_places() {
     "$py" data/etl/load_overture_places.py --parquet "$parquet" --release "$release"
 }
 
+cmd_load_routes() {
+  need_env
+  need_db
+  compose run --rm --no-deps -v "$PWD/db:/app/db:ro" -v "$PWD/data/processed:/app/data/processed:ro" \
+    migrate python seed/seed_osm_routes.py
+}
+
+cmd_load_timetables() {
+  need_env
+  need_db
+  compose run --rm --no-deps -v "$PWD/db:/app/db:ro" -v "$PWD/data/raw/toidi:/app/data/raw/toidi:ro" \
+    migrate python seed/load_timetables.py "$@"
+}
+
 cmd_reset() {
   need_env
   need_db
@@ -247,6 +263,8 @@ case "$action" in
   backup) need_env; cmd_backup ;;
   restore) need_env; cmd_restore "$@" ;;
   load-places) cmd_load_places "$@" ;;
+  load-routes) cmd_load_routes ;;
+  load-timetables) cmd_load_timetables "$@" ;;
   reset) cmd_reset ;;
   ""|help|-h|--help) usage ;;
   *) usage; die "không có lệnh: $action" ;;

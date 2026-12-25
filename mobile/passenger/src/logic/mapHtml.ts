@@ -6,6 +6,8 @@
  * Không phụ thuộc React Native để test được bằng node:test.
  */
 
+import { TOUR_CSS, TOUR_JS } from "./tourScript";
+
 export interface MapMarkerData {
   id: string;
   ref: string;
@@ -20,6 +22,13 @@ export interface MapPolylineData {
   color: string;
   dashed?: boolean;
   points: Array<[number, number]>;
+}
+
+/** Một chặng của hoạt ảnh lộ trình. */
+export interface MapTourLeg {
+  mode: "WALK" | "BUS";
+  label: string;
+  path: Array<[number, number]>;
 }
 
 export function escapeHtml(raw: string): string {
@@ -49,6 +58,7 @@ export function buildMapHtml(opts: {
   leafletCss: string;
   leafletJs: string;
   pickEnabled?: boolean;
+  tour?: MapTourLeg[];
 }): string {
   const safeMarkers = opts.markers.map((m) => ({
     ...m,
@@ -61,6 +71,7 @@ export function buildMapHtml(opts: {
     markers: safeMarkers,
     polylines: opts.polylines ?? [],
     pickEnabled: !!opts.pickEnabled,
+    tour: (opts.tour ?? []).map((l) => ({ ...l, label: escapeHtml(l.label) })),
   });
   const safeCss = opts.leafletCss.replace(/<\/style/gi, "<\\/style");
   const safeJs = opts.leafletJs.replace(/<\/script/gi, "<\\/script");
@@ -78,10 +89,10 @@ export function buildMapHtml(opts: {
   .pin-origin{background:#075B3C;color:#FFFDF7;border-color:#FFFDF7}
   .pin-dest{background:#B4322B;color:#FFFDF7;border-color:#FFFDF7}
   .pin-stop{background:#FFFDF7;color:#06281C;border-color:#075B3C;font-size:11px;padding:2px 6px}
-  .user-dot{width:14px;height:14px;border-radius:7px;background:#075B3C;border:3px solid #FFFDF7;box-shadow:0 0 0 4px rgba(7,91,60,.25)}
+  .user-dot{width:14px;height:14px;border-radius:50%;background:#075B3C;border:3px solid #FFFDF7;box-shadow:0 0 0 4px rgba(7,91,60,.25)}
   .attr{position:fixed;right:6px;bottom:6px;font-size:10px;color:#4D5F55;background:rgba(255,253,247,.88);padding:2px 6px;border-radius:6px;z-index:900}
   .fallback{position:absolute;inset:0;z-index:1}
-</style>
+${opts.tour?.length ? TOUR_CSS : ""}</style>
 </head>
 <body>
 <div id="map"><div class="grid"></div><div id="fallback" class="fallback"></div></div>
@@ -150,8 +161,8 @@ try {
     if (m.name) mk.bindTooltip(escapeText(m.name));
     mk.on("click", () => notify({ type: "select_route", routeId: m.id }));
   });
-  if (bounds.length > 1) map.fitBounds(bounds, { padding: [44, 60] });
-} catch(e) {
+  if (bounds.length > 1) map.fitBounds(bounds, { padding: [44, 60], animate: false }); // đang phóng dở thì Leaflet bỏ qua lệnh sau
+${opts.tour?.length ? TOUR_JS : ""}} catch(e) {
   renderFallback();
 }
 </script>

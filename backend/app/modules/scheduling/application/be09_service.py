@@ -1312,6 +1312,25 @@ class Be09Service:
     def create_pay_rate(self, scope: DataScope, body: CreatePayRateBody) -> dict[str, Any]:
         if not scope.company_id:
             raise ProblemException(status=403, code="FORBIDDEN", title="Không có quyền", detail="Chỉ Quản lý đơn vị đặt đơn giá.")
+        # Hai yêu cầu song song không được cùng tính là "lần đặt đầu tiên"
+        self.db.execute(
+            text("SELECT pg_advisory_xact_lock(hashtext(:k))"), {"k": f"pay_rate:{scope.company_id}:{body.duty}"}
+        )
+        # Đơn giá lùi ngày làm đổi lương tạm tính đã qua: chỉ lần đặt đầu tiên được lùi. CURRENT_DATE là ngày Việt Nam.
+        backdated = self.db.execute(
+            text(
+                "SELECT CAST(:vf AS date) < CURRENT_DATE AND EXISTS"
+                " (SELECT 1 FROM pay_rates WHERE company_id = :cid AND duty = :duty)"
+            ),
+            {"vf": body.valid_from, "cid": scope.company_id, "duty": body.duty},
+        ).scalar_one()
+        if backdated:
+            raise ProblemException(
+                status=422,
+                code="PAY_RATE_BACKDATED",
+                title="Ngày hiệu lực đã qua",
+                detail="Đơn giá mới chỉ có hiệu lực từ hôm nay trở đi; chỉ lần đặt đầu tiên được lùi ngày.",
+            )
         self.db.execute(
             text(
                 """

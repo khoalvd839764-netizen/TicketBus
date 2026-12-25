@@ -1704,7 +1704,7 @@ class PosOpsService:
             "low_balance": low_balance,
             "frequent_routes": frequent_routes,
             "today_spent": snap["today_spent"],
-            "daily_cap": None,
+            "daily_cap": self.fare_svc.daily_cap_limit(scope.user_id),
             "concession_label": concession_label,
         }
 
@@ -1824,7 +1824,7 @@ class PosOpsService:
             status == "DISCREPANCY"
             and row.get("resolved_by") is None
             and scope.has_role("MANAGER", "COMPANY")
-            and scope.user_id not in (row["user_id"], row.get("received_by"))
+            and scope.user_id not in (row["user_id"], row.get("received_by"), row.get("force_closed_by"))
         )
         return {
             **base,
@@ -1913,7 +1913,18 @@ class PosOpsService:
             )
         expected = int(shift.get("cash_collected") or 0)
         received = int(body.received_cash)
-        force_closed = shift.get("force_closed_by") is not None
+        closer = shift.get("force_closed_by")
+        force_closed = closer is not None
+        # Ca đóng cưỡng bức luôn thành ca lệch: người đóng nhận tiền thì vẫn còn Quản lý khác xử lý
+        if force_closed and closer != scope.user_id:
+            managers = self.repo.active_company_manager_ids(shift["company_id"]) - {shift["user_id"]}
+            if closer in managers and not managers - {closer, scope.user_id}:
+                raise ProblemException(
+                    status=409,
+                    code="NO_RESOLVER_LEFT",
+                    title="Không còn ai xử lý lệch",
+                    detail="Đơn vị chỉ có 2 Quản lý: thu ngân hoặc người đã đóng ca phải nhận tiền, để bạn xử lý lệch.",
+                )
         # Máy còn đứt chuỗi chưa xem xét thì số phải nộp chưa chắc đủ: không tự đối soát
         chain_open = self.repo.has_open_chain_flag(shift["device_id"])
         matched = received == expected and not force_closed and not chain_open
@@ -1977,12 +1988,12 @@ class PosOpsService:
                 title="Ca đã xử lý",
                 detail="Ca lệch này đã được xử lý trước đó.",
             )
-        if scope.user_id in (shift["user_id"], shift.get("received_by")):
+        if scope.user_id in (shift["user_id"], shift.get("received_by"), shift.get("force_closed_by")):
             raise ProblemException(
                 status=403,
                 code="SELF_RESOLVE_FORBIDDEN",
                 title="Không được tự xử lý lệch",
-                detail="Người nộp tiền và người nhận tiền không được tự xử lý lệch.",
+                detail="Người nộp tiền, người nhận tiền và người đóng ca cưỡng bức không được tự xử lý lệch.",
             )
         now_utc = datetime.now(timezone.utc)
         ok = self.repo.resolve_shift_discrepancy(

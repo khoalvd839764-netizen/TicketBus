@@ -22,6 +22,7 @@ const KIND_ICON: Record<string, IconName> = {
   CONCESSION_REVIEW: "ticket",
   FARE_CHANGE: "money",
   ROUTE_CHANGE: "bus",
+  FEEDBACK_REPLY: "bus",
 };
 
 /** N6 · Thông báo. */

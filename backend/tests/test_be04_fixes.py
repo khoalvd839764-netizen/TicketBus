@@ -1,6 +1,7 @@
 """Ca thử cho các lỗi đồng bộ offline (BE04) đã sửa sau đợt review."""
 from __future__ import annotations
 
+import re
 import base64
 import secrets
 import time
@@ -453,4 +454,5 @@ def test_late_cash_reopens_resolved_shift_and_notifies_manager():
     assert before["resolved_by"] == str(resolver) and before["resolution"] == "PAID_BACK"
     notes = q("select title, body from notifications where user_id=:u and kind='SHIFT_REOPENED'", u=mgr)
     assert len(notes) == 1
-    assert "14" not in notes[0][1] and "000" not in notes[0][1]
+    body = re.sub(r"CA-\w+", "", notes[0][1])  # mã ca ngẫu nhiên có thể chứa đúng các chữ số này
+    assert "14" not in body and "000" not in body

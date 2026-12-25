@@ -20,6 +20,7 @@ import { errorText } from "../features/errors";
 import { ensureMaskedPhone, formatRecent } from "../features/format";
 import { useResource } from "../features/list/useResource";
 import { buildCreateRequest, staffGrants } from "../features/staff/forms";
+import { LoginHistory } from "../features/staff/LoginHistory";
 import { staffPermissions } from "../features/staff/permissions";
 
 export function StaffFormPage({
@@ -314,6 +315,7 @@ function StaffForm({
 
       {user ? (
         <>
+          <LoginHistory userId={user.id} />
           <ConfirmModal
             open={dialog === "lock"}
             title="Khóa tài khoản nhân viên?"

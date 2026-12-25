@@ -1,9 +1,9 @@
-import type { PassengerHome, TopupOrder } from "../../types";
+import type { PassengerHome, PassengerProfile, TopupOrder } from "../../types";
 import { created, fail, iso, notFound, now, page, Reply, str, type Ctx, type Endpoint } from "../core";
 import { getRouteDetail, getRouteRef, listRouteSummaries } from "../routes";
 import { maskPhone, nextId, walletOf, type MockState } from "../state";
 import { createOtp, verifyOtp } from "./auth";
-import { mockManagedCards } from "./m2";
+import { mockConcession, mockManagedCards, unreadNotifications } from "./m2";
 
 const MIN_TOPUP = 10000;
 const PAX = ["PASSENGER"];
@@ -67,8 +67,9 @@ function home({ state, auth }: Ctx): PassengerHome {
     low_balance: short && !wallet.debt ? { route: short, required: getRouteDetail(short.id)!.listed_fare } : null,
     frequent_routes: frequent,
     today_spent: wallet.trips.filter((t) => t.boarded_at.startsWith(today)).reduce((n, t) => n + (t.fare_charged ?? 0), 0),
-    daily_cap: null,
-    concession_label: null,
+    // Đơn giản hóa: trần 3 lượt theo giá lượt cao nhất đã đi hôm nay
+    daily_cap: 3 * Math.max(0, ...wallet.trips.filter((t) => t.boarded_at.startsWith(today)).map((t) => t.fare_charged ?? 0)) || null,
+    concession_label: mockConcession(auth.user.id) ? "Học sinh, sinh viên" : null,
   };
 }
 
@@ -79,12 +80,23 @@ export const passengerEndpoints: Endpoint[] = [
     method: "GET",
     pattern: "/api/v1/passenger/me",
     roles: PAX,
-    handle: ({ auth }) => ({
-      user_id: auth.user.id,
-      full_name: auth.user.full_name,
-      phone_masked: maskPhone(auth.user.phone),
-      ekyc_verified: !["user-pax-noekyc"].includes(auth.user.id),
-    }),
+    handle: ({ state, auth }): PassengerProfile => {
+      const verified = auth.user.id !== "user-pax-noekyc";
+      const device = state.passengerDevices.get(auth.user.id);
+      return {
+        user_id: auth.user.id,
+        full_name: auth.user.full_name,
+        phone_masked: maskPhone(auth.user.phone),
+        ekyc_verified: verified,
+        status: "ACTIVE",
+        created_at: auth.user.created_at,
+        birth_year: verified ? 2006 : null,
+        device: device ? { name: "Điện thoại giả lập", enrolled_at: auth.user.created_at, last_used_at: iso() } : null,
+        unread_notifications: unreadNotifications(),
+        concession: mockConcession(auth.user.id),
+        concession_rules: { student_percent: 50, elderly_min_age: 60, elderly_fare: 0 },
+      };
+    },
   },
   { method: "GET", pattern: "/api/v1/passenger/home", roles: PAX, handle: home },
   { method: "POST", pattern: "/api/v1/passenger/devices/challenge", roles: PAX, handle: ({ state, body }) => deviceChallenge(state, body.public_key) },
@@ -165,6 +177,13 @@ export const passengerEndpoints: Endpoint[] = [
       if (!found || !mine) notFound("Lệnh nạp");
       return state.topupOutcome === "HOLD" ? found.order : settleTopup(state, params.order_id, state.topupOutcome);
     },
+  },
+  {
+    method: "POST",
+    pattern: "/api/v1/passenger/topup/orders/{order_id}/confirm",
+    roles: PAX,
+    // Bản giả lập không mở cổng VIETQR nên không có lệnh nào xác nhận được, giống server thật
+    handle: () => notFound("Lệnh nạp"),
   },
   { method: "GET", pattern: "/api/v1/passenger/wallet/transactions", roles: PAX, handle: ({ state, auth, query }) => page(walletOf(state, auth.user.id).txs, query) },
   { method: "GET", pattern: "/api/v1/passenger/trips", roles: PAX, handle: ({ state, auth, query }) => page(walletOf(state, auth.user.id).trips, query) },

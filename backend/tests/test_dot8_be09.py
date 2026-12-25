@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_app_engine
 from app.core.errors import ProblemException
-from app.core.security import DataScope, create_access_token
+from app.core.security import DataScope, create_access_token, RoleGrant
 from app.main import create_app
 from app.modules.identity.application.support_service import SupportTicketService
 from app.modules.route_crowding.application.service import RouteService
@@ -79,7 +79,7 @@ def _scope(uid: uuid.UUID, roles: set[str], company_id: uuid.UUID | None = None,
         user_id=uid,
         session_id=uuid.uuid4(),
         client="admin",
-        roles=frozenset(roles),
+        roles=tuple(RoleGrant(*r.split(":", 1)) for r in roles),
         company_id=company_id,
         global_access=global_access,
     )
@@ -98,7 +98,7 @@ def _mk_vehicle(conn, company_id: uuid.UUID, plate: str) -> None:
 def test_timetable_generate_shifts_idempotent_and_single_shift_per_trip():
     with get_app_engine().begin() as conn:
         cid = _mk_company(conn, "B09A")
-        center = _mk_user(conn, None, "MANAGER", "CENTER")
+        center = _mk_user(conn, None, "MANAGER", "CENTER_OPS")
         mgr = _mk_user(conn, cid, "MANAGER", "COMPANY")
         rid = _mk_route(conn, cid)
         _mk_vehicle(conn, cid, "51B-9001")
@@ -109,7 +109,7 @@ def test_timetable_generate_shifts_idempotent_and_single_shift_per_trip():
     with Session(get_app_engine()) as db:
         svc = Be09Service(db)
         tt_out = svc.create_timetable(
-            _scope(center, {"MANAGER:CENTER"}, global_access=True),
+            _scope(center, {"MANAGER:CENTER_OPS"}, global_access=True),
             CreateTimetableBody(
                 route_id=rid,
                 direction="OUT",

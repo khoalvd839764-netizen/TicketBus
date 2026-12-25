@@ -148,7 +148,7 @@ export default function TopupScreen() {
             {custom ? (
               <TextInput
                 label={`Số tiền mặt, tối thiểu ${formatVnd(minTopup)}`}
-                value={customRaw}
+                value={customRaw ? formatVnd(Number(customRaw)).slice(0, -1) : ""}
                 onChangeText={(v) => setCustomRaw(v.replace(/\D/g, "").slice(0, 8))}
                 keyboardType="number-pad"
               />

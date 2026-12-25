@@ -111,7 +111,7 @@ def record_vehicle_position(
 def hold_and_notify_review_flag(
     flag_id: uuid.UUID,
     body: HoldAndNotifyRequest,
-    scope: DataScope = Depends(require_roles("MANAGER:CENTER")),
+    scope: DataScope = Depends(require_roles("MANAGER:CENTER_CARE")),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     """AC8: Giữ khóa thẻ nghi vấn và gửi thông báo cho khách."""
@@ -170,7 +170,7 @@ def hold_and_notify_review_flag(
 def notify_shift_discrepancy(
     shift_id: uuid.UUID,
     body: NotifyDiscrepancyRequest,
-    scope: DataScope = Depends(require_roles("MANAGER:COMPANY", "MANAGER:CENTER")),
+    scope: DataScope = Depends(require_roles("MANAGER:COMPANY", "MANAGER:CENTER_OPS", "MANAGER:CENTER_CARE")),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     """Báo Quản lý khác khi có ca lệch tiền."""
@@ -198,7 +198,7 @@ def notify_shift_discrepancy(
             SELECT DISTINCT u.id FROM users u
             JOIN user_roles ur ON ur.user_id = u.id
             WHERE ur.role = 'MANAGER' AND u.status = 'ACTIVE' AND u.id <> :me
-              AND (ur.scope = 'CENTER' OR (ur.scope = 'COMPANY' AND u.company_id = :cid))
+              AND (ur.scope = 'CENTER_OPS' OR (ur.scope = 'COMPANY' AND u.company_id = :cid))
             """
         ),
         {"me": scope.user_id, "cid": shift["company_id"]},
@@ -230,7 +230,7 @@ def notify_shift_discrepancy(
 @router.get("/api/v1/admin/shifts/counts")
 def get_admin_shift_counts(
     date: str | None = Query(default=None),
-    scope: DataScope = Depends(require_roles("MANAGER:COMPANY", "MANAGER:CENTER")),
+    scope: DataScope = Depends(require_roles("MANAGER:COMPANY", "MANAGER:CENTER_OPS", "MANAGER:CENTER_CARE")),
     db: Session = Depends(get_db),
 ) -> dict[str, int]:
     return PosOpsService(db).get_admin_shift_counts(scope, work_date=date)
@@ -243,7 +243,7 @@ def list_admin_shifts(
     resolved: bool | None = Query(default=None),
     cursor: str | None = Query(default=None),
     limit: int = Query(default=20, ge=1, le=100),
-    scope: DataScope = Depends(require_roles("MANAGER:COMPANY", "MANAGER:CENTER")),
+    scope: DataScope = Depends(require_roles("MANAGER:COMPANY", "MANAGER:CENTER_OPS", "MANAGER:CENTER_CARE")),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     return PosOpsService(db).list_admin_shifts(
@@ -287,7 +287,7 @@ def list_blocked_items(
     q: str | None = Query(default=None),
     cursor: str | None = Query(default=None),
     limit: int = Query(default=20, ge=1, le=100),
-    scope: DataScope = Depends(require_roles("MANAGER:CENTER")),
+    scope: DataScope = Depends(require_roles("MANAGER:CENTER_CARE")),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     return PosOpsService(db).list_blocked_items(q=q, cursor=cursor, limit=limit)
@@ -298,7 +298,7 @@ def list_debt_accounts(
     q: str | None = Query(default=None),
     cursor: str | None = Query(default=None),
     limit: int = Query(default=20, ge=1, le=100),
-    scope: DataScope = Depends(require_roles("MANAGER:CENTER")),
+    scope: DataScope = Depends(require_roles("MANAGER:CENTER_CARE")),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     return PosOpsService(db).list_debt_accounts(q=q, cursor=cursor, limit=limit)
@@ -310,7 +310,7 @@ def list_admin_cards(
     status: str | None = Query(default=None),
     cursor: str | None = Query(default=None),
     limit: int = Query(default=20, ge=1, le=100),
-    scope: DataScope = Depends(require_roles("MANAGER:CENTER")),
+    scope: DataScope = Depends(require_roles("MANAGER:CENTER_CARE")),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     return PosOpsService(db).list_admin_cards(q=q, status=status, cursor=cursor, limit=limit)
@@ -319,7 +319,7 @@ def list_admin_cards(
 @router.get("/api/v1/admin/cards/{card_id}")
 def get_admin_card_detail(
     card_id: uuid.UUID,
-    scope: DataScope = Depends(require_roles("MANAGER:CENTER")),
+    scope: DataScope = Depends(require_roles("MANAGER:CENTER_CARE")),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     return PosOpsService(db).get_admin_card_detail(card_id)
@@ -329,7 +329,7 @@ def get_admin_card_detail(
 def lock_admin_card(
     card_id: uuid.UUID,
     body: CardStatusRequest,
-    scope: DataScope = Depends(require_roles("MANAGER:CENTER")),
+    scope: DataScope = Depends(require_roles("MANAGER:CENTER_CARE")),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     return PosOpsService(db).set_admin_card_status(scope, card_id, status="LOCKED", reason=body.reason)
@@ -339,7 +339,7 @@ def lock_admin_card(
 def unlock_admin_card(
     card_id: uuid.UUID,
     body: CardStatusRequest,
-    scope: DataScope = Depends(require_roles("MANAGER:CENTER")),
+    scope: DataScope = Depends(require_roles("MANAGER:CENTER_CARE")),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     return PosOpsService(db).set_admin_card_status(scope, card_id, status="ACTIVE", reason=body.reason)
@@ -350,7 +350,7 @@ def list_review_flags(
     status: str | None = Query(default=None),
     cursor: str | None = Query(default=None),
     limit: int = Query(default=20, ge=1, le=100),
-    scope: DataScope = Depends(require_roles("MANAGER:CENTER")),
+    scope: DataScope = Depends(require_roles("MANAGER:CENTER_CARE")),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     return PosOpsService(db).list_review_flags(status=status, cursor=cursor, limit=limit)
@@ -359,7 +359,7 @@ def list_review_flags(
 @router.get("/api/v1/admin/review-flags/{flag_id}")
 def get_review_flag_detail(
     flag_id: uuid.UUID,
-    scope: DataScope = Depends(require_roles("MANAGER:CENTER")),
+    scope: DataScope = Depends(require_roles("MANAGER:CENTER_CARE")),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     return PosOpsService(db).get_review_flag_detail(flag_id)
@@ -369,7 +369,7 @@ def get_review_flag_detail(
 def resolve_review_flag(
     flag_id: uuid.UUID,
     body: ResolveReviewFlagRequest,
-    scope: DataScope = Depends(require_roles("MANAGER:CENTER")),
+    scope: DataScope = Depends(require_roles("MANAGER:CENTER_CARE")),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     return PosOpsService(db).resolve_review_flag(scope, flag_id, body)

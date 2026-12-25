@@ -16,11 +16,8 @@ import {
 import { sessionInfo } from "./auth";
 import { getMockCompanyMeta } from "./dot8";
 
-const ALL = ["ADMIN", "MANAGER:CENTER", "MANAGER:COMPANY", "IT"];
-const CENTER = ["MANAGER:CENTER"];
 const COMPANY = ["MANAGER:COMPANY"];
-const MANAGERS = ["MANAGER:COMPANY", "MANAGER:CENTER"];
-const REPORT_ROLES = ["ADMIN", "MANAGER:CENTER", "MANAGER:COMPANY"];
+const MANAGERS = ["MANAGER:COMPANY", "MANAGER:CENTER_OPS", "MANAGER:CENTER_CARE"];
 const UNIT_ROLES = ["IT", "MANAGER:COMPANY"];
 const XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 
@@ -30,7 +27,7 @@ function omit<T extends object, K extends keyof T>(value: T, ...keys: K[]): Omit
   return copy;
 }
 
-const isGlobal = ({ auth }: Ctx) => auth.has("ADMIN", "MANAGER:CENTER");
+const isGlobal = ({ auth }: Ctx) => auth.has("ADMIN", "MANAGER:CENTER_OPS", "MANAGER:CENTER_CARE");
 /** Bản ghi của đơn vị khác coi như không tồn tại. */
 const inScope = (ctx: Ctx, companyId: string | null) => isGlobal(ctx) || companyId === ctx.auth.user.company_id;
 
@@ -40,7 +37,7 @@ const isStaff = (u: MockUser) => u.roles.some((r) => r.role === "CREW" || r.role
 function visibleUsers(ctx: Ctx): MockUser[] {
   return ctx.state.users.filter((u) => {
     if (ctx.auth.has("ADMIN")) return isManagement(u);
-    if (ctx.auth.has("MANAGER:CENTER")) return isStaff(u) || isManagement(u);
+    if (ctx.auth.has("MANAGER:CENTER_OPS", "MANAGER:CENTER_CARE")) return isStaff(u) || isManagement(u);
     return isStaff(u) && u.company_id === ctx.auth.user.company_id;
   });
 }
@@ -104,7 +101,7 @@ function createUser({ state, body, auth }: Ctx) {
     if (inCompany && !company) fail(400, "COMPANY_REQUIRED", "Phải chọn đơn vị vận tải.");
     if (!inCompany && company) fail(400, "COMPANY_NOT_ALLOWED", "Vai trò này không thuộc đơn vị nào.");
     if (company && !COMPANY_NAMES[company]) notFound("Đơn vị");
-    if (roles.some((r) => r.role === "ADMIN" || r.scope === "CENTER")) status = "PENDING";
+    if (roles.some((r) => r.role === "ADMIN" || r.scope === "CENTER_OPS" || r.scope === "CENTER_CARE")) status = "PENDING";
   }
   const phone = str(body.phone);
   const existing = state.users.find((u) => u.phone === phone);
@@ -191,7 +188,7 @@ function approveDevices(ctx: Ctx) {
   return {
     results: items.map(({ device_id, name }) => {
       const d = scopedDevices(ctx).find((x) => x.id === device_id);
-      const error_code = !d ? "NOT_FOUND" : d.status !== "PENDING" ? "DEVICE_NOT_PENDING" : null;
+      const error_code = !d ? "NOT_FOUND" : d.status !== "PENDING" && (emergency || d.status !== "REJECTED") ? "DEVICE_NOT_PENDING" : null;
       if (d && !error_code) {
         Object.assign(d, { status: "ACTIVE", name, pairing_code: null, approved_in_emergency: emergency, decision_note: note });
       }
@@ -282,7 +279,7 @@ function serializeShift(ctx: Ctx, s: MockShift): AdminShift {
     resolution: s.resolved?.resolution ?? null,
     discrepancy_reason: s.resolved?.discrepancy_reason ?? null,
     resolved_by_name: s.resolved?.resolved_by_name ?? null,
-    can_resolve: s.status === "DISCREPANCY" && !s.resolved && ctx.auth.has("MANAGER:COMPANY") && ![by, s.user_id].includes(ctx.auth.user.id),
+    can_resolve: s.status === "DISCREPANCY" && !s.resolved && ctx.auth.has("MANAGER:COMPANY") && ![by, s.user_id, s.force_closed_by].includes(ctx.auth.user.id),
   };
   return settled;
 }
@@ -319,8 +316,8 @@ function resolveShift(ctx: Ctx) {
   const s = findShift(ctx);
   if (s.status !== "DISCREPANCY") fail(409, "SHIFT_NOT_DISCREPANCY", "Ca không lệch tiền.");
   if (s.resolved) fail(409, "ALREADY_RESOLVED", "Ca đã được xử lý.");
-  if ([s.received!.by, s.user_id].includes(ctx.auth.user.id)) {
-    fail(403, "SELF_RESOLVE_FORBIDDEN", "Người nộp hoặc người nhận tiền không tự xử lý lệch.");
+  if ([s.received!.by, s.user_id, s.force_closed_by].includes(ctx.auth.user.id)) {
+    fail(403, "SELF_RESOLVE_FORBIDDEN", "Người nộp, người nhận tiền hoặc người đóng ca cưỡng bức không tự xử lý lệch.");
   }
   const reason = requireReason(ctx.body.reason);
   s.resolved = { resolution: ctx.body.resolution as SettledShift["resolution"], discrepancy_reason: reason, resolved_by_name: ctx.auth.user.full_name };
@@ -334,7 +331,7 @@ function forceClose(ctx: Ctx) {
   if (now() - s.device_last_seen < 15 * 60_000 && !ctx.body.confirm_recent_contact) {
     fail(409, "DEVICE_RECENTLY_SEEN", "Máy vừa liên lạc server, xác nhận trước khi đóng ca.");
   }
-  Object.assign(s, { status: "CLOSED", closed_at: iso(), force_closed: true });
+  Object.assign(s, { status: "CLOSED", closed_at: iso(), force_closed: true, force_closed_by: ctx.auth.user.id });
   const device = ctx.state.devices.find((d) => d.name === s.device_name && d.company_id === s.company_id);
   if (device) device.status = "REVOKED";
   return serializeShift(ctx, s);
@@ -471,7 +468,7 @@ function report(ctx: Ctx) {
 }
 
 function dashboard(ctx: Ctx) {
-  const center = ctx.auth.has("MANAGER:CENTER", "ADMIN");
+  const center = ctx.auth.has("MANAGER:CENTER_OPS", "MANAGER:CENTER_CARE", "ADMIN");
   const list = units(ctx, center ? "company" : "route");
   const shifts = scopedShifts(ctx);
   // Doanh thu chỉ là số mẫu, không cộng tiền mặt của ca chưa đối soát.
@@ -504,16 +501,28 @@ function dashboard(ctx: Ctx) {
   };
 }
 
+/** Admin chỉ đổi số của Quản lý, IT, Admin khác; IT và Quản lý đơn vị chỉ của nhân viên. */
+function phoneChangeGuard(ctx: Parameters<Endpoint["handle"]>[0], user: ReturnType<typeof findUser>, answering = false): void {
+  const privileged = user.roles.some((r) => r.role === "MANAGER" || r.role === "IT" || r.role === "ADMIN");
+  if (!ctx.auth.roles.some((r) => r.role === "ADMIN")) {
+    if (privileged) notFound("Tài khoản");
+    return;
+  }
+  if (user.id === ctx.auth.user.id && !(answering && user.roles.some((r) => r.role === "ADMIN")))
+    fail(403, "SELF_ACTION_FORBIDDEN", "Không tự đổi số của mình.");
+  if (!privileged) notFound("Tài khoản");
+}
+
 const get = (pattern: string, roles: string[], handle: Endpoint["handle"]): Endpoint => ({ method: "GET", pattern: `/api/v1/admin${pattern}`, roles, handle });
 const post = (pattern: string, roles: string[], handle: Endpoint["handle"]): Endpoint => ({ method: "POST", pattern: `/api/v1/admin${pattern}`, roles, handle });
 
 export const adminEndpoints: Endpoint[] = [
-  get("/me", ALL, ({ state, auth }) => ({
+  get("/me", ["ADMIN", "MANAGER:CENTER_OPS", "MANAGER:CENTER_CARE", "MANAGER:COMPANY", "IT"], ({ state, auth }) => ({
     session: sessionInfo(auth.user, state.sessions.get(auth.sessionId)!, auth.roles),
     company: companyRef(auth.user.company_id),
     staff_count: auth.user.company_id ? state.users.filter((u) => isStaff(u) && u.company_id === auth.user.company_id).length : null,
   })),
-  get("/companies", ALL, ({ state, auth }) => ({
+  get("/companies", ["ADMIN", "MANAGER:CENTER_OPS", "MANAGER:CENTER_CARE", "MANAGER:COMPANY", "IT"], ({ state, auth }) => ({
     items: (Object.keys(COMPANY_NAMES) as CompanyId[]).map((id) => {
       const meta = getMockCompanyMeta(id);
       return {
@@ -535,14 +544,14 @@ export const adminEndpoints: Endpoint[] = [
     state.sessions.get(auth.sessionId)!.revoked = true;
     return { status: "ok" };
   }),
-  get("/users", ALL, (ctx) => {
+  get("/users", ["ADMIN", "MANAGER:CENTER_OPS", "MANAGER:CENTER_CARE", "MANAGER:COMPANY", "IT"], (ctx) => {
     const status = ctx.query.get("status");
     const found = visibleUsers(ctx).filter(
       (u) => (!status || u.status === status) && matches(ctx.query.get("q"), u.full_name, u.username, u.phone),
     );
     return page(found.map(serializeUser), ctx.query);
   }),
-  get("/users/{user_id}", ALL, (ctx) => serializeUser(findUser(ctx))),
+  get("/users/{user_id}", ["ADMIN", "MANAGER:CENTER_OPS", "MANAGER:CENTER_CARE", "MANAGER:COMPANY", "IT"], (ctx) => serializeUser(findUser(ctx))),
   post("/users", ["ADMIN", "IT"], createUser),
   { method: "PATCH", pattern: "/api/v1/admin/users/{user_id}", roles: ["ADMIN", "IT"], handle: (ctx) => {
     const user = findUser(ctx);
@@ -583,27 +592,38 @@ export const adminEndpoints: Endpoint[] = [
     user.status = "ACTIVE";
     return serializeUser(user);
   }),
+  get("/users/{user_id}/login-history", UNIT_ROLES, (ctx) => {
+    const user = findUser(ctx);
+    const items = [...ctx.state.sessions.values()]
+      .filter((s) => s.user_id === user.id && s.client !== "passenger")
+      .map((s) => ({ at: s.created_at, last_seen_at: s.created_at, client: s.client, device_label: s.device_label, active: !s.revoked }));
+    return { items, next_cursor: null };
+  }),
   post("/users/{user_id}/password-reset-link", ["ADMIN", "IT"], (ctx) => {
     findUser(ctx);
     return { status: "ok" };
   }),
-  post("/users/{user_id}/phone-change", ["IT"], (ctx) => {
+  post("/users/{user_id}/phone-change", ["IT", "ADMIN"], (ctx) => {
     const user = findUser(ctx);
+    phoneChangeGuard(ctx, user);
     requireReason(ctx.body.reason);
     const phone = str(ctx.body.new_phone);
     if (ctx.state.users.some((u) => u.phone === phone)) fail(409, "PHONE_EXISTS", "Số điện thoại đã được đăng ký.");
-    user.pending_phone = { phone, by: ctx.auth.user.full_name ?? "", at: iso() };
+    user.pending_phone = { phone, by: ctx.auth.user.full_name ?? "", by_id: ctx.auth.user.id, at: iso() };
     return serializeUser(user);
   }),
-  post("/users/{user_id}/confirm-phone-change", COMPANY, (ctx) => {
+  post("/users/{user_id}/confirm-phone-change", ["MANAGER:COMPANY", "ADMIN"], (ctx) => {
     const user = findUser(ctx);
+    phoneChangeGuard(ctx, user, true);
+    if (user.pending_phone?.by_id === ctx.auth.user.id) fail(403, "SELF_APPROVAL_FORBIDDEN", "Người xác nhận phải khác người đề nghị.");
     if (!user.pending_phone) fail(400, "NO_PENDING_PHONE", "Không có số chờ xác nhận.");
     user.phone = user.pending_phone.phone;
     user.pending_phone = null;
     return serializeUser(user);
   }),
-  post("/users/{user_id}/reject-phone-change", COMPANY, (ctx) => {
+  post("/users/{user_id}/reject-phone-change", ["MANAGER:COMPANY", "ADMIN"], (ctx) => {
     const user = findUser(ctx);
+    phoneChangeGuard(ctx, user, true);
     if (!user.pending_phone) fail(400, "NO_PENDING_PHONE", "Không có số chờ xác nhận.");
     user.pending_phone = null;
     return serializeUser(user);
@@ -642,7 +662,7 @@ export const adminEndpoints: Endpoint[] = [
     Object.assign(d, { status: "REVOKED", decision_note: reason });
     return serializeDevice(d);
   }),
-  get("/assignments", MANAGERS, listAssignments),
+  get("/assignments", ["MANAGER:COMPANY", "MANAGER:CENTER_OPS"], listAssignments),
   post("/assignments", COMPANY, createAssignment),
   post("/assignments/{assignment_id}/cancel", COMPANY, (ctx) => {
     const a = scopedAssignments(ctx).find((x) => x.id === ctx.params.assignment_id) ?? notFound("Ca phân");
@@ -650,44 +670,44 @@ export const adminEndpoints: Endpoint[] = [
     a.status = "CANCELLED";
     return a;
   }),
-  get("/shifts/counts", MANAGERS, (ctx) => {
+  get("/shifts/counts", ["MANAGER:COMPANY", "MANAGER:CENTER_OPS", "MANAGER:CENTER_CARE"], (ctx) => {
     const shifts = scopedShifts(ctx).filter(onDate(ctx));
     const count = (status: MockShift["status"]) => shifts.filter((s) => s.status === status).length;
     return { open: count("OPEN"), awaiting_cash: count("CLOSED"), discrepancy: count("DISCREPANCY"), reconciled: count("RECONCILED") };
   }),
-  get("/shifts", MANAGERS, listShifts),
+  get("/shifts", ["MANAGER:COMPANY", "MANAGER:CENTER_OPS", "MANAGER:CENTER_CARE"], listShifts),
   post("/shifts/{shift_id}/receive-cash", COMPANY, receiveCash),
   post("/shifts/{shift_id}/resolve", COMPANY, resolveShift),
   post("/shifts/{shift_id}/force-close", COMPANY, forceClose),
-  get("/blocked-items", CENTER, (ctx) =>
+  get("/blocked-items", ["MANAGER:CENTER_CARE"], (ctx) =>
     page(blockedItems(ctx.state).filter((b) => matches(ctx.query.get("q"), b.search)).map(({ search: _s, ...b }) => b), ctx.query),
   ),
-  get("/debt-accounts", CENTER, debtAccounts),
-  get("/cards", CENTER, (ctx) => {
+  get("/debt-accounts", ["MANAGER:CENTER_CARE"], debtAccounts),
+  get("/cards", ["MANAGER:CENTER_CARE"], (ctx) => {
     const status = ctx.query.get("status");
     const found = ctx.state.cards.filter(
       (c) => (!status || c.status === status) && matches(ctx.query.get("q"), c.uid_suffix, c.owner_phone, c.manager_phone),
     );
     return page(found.map(listCard), ctx.query);
   }),
-  get("/cards/{card_id}", CENTER, (ctx) => cardDetail(ctx.state, findCard(ctx))),
-  post("/cards/{card_id}/lock", CENTER, (ctx) => setCard(ctx, "LOCKED")),
-  post("/cards/{card_id}/unlock", CENTER, (ctx) => setCard(ctx, "ACTIVE")),
-  get("/review-flags", CENTER, (ctx) => {
+  get("/cards/{card_id}", ["MANAGER:CENTER_CARE"], (ctx) => cardDetail(ctx.state, findCard(ctx))),
+  post("/cards/{card_id}/lock", ["MANAGER:CENTER_CARE"], (ctx) => setCard(ctx, "LOCKED")),
+  post("/cards/{card_id}/unlock", ["MANAGER:CENTER_CARE"], (ctx) => setCard(ctx, "ACTIVE")),
+  get("/review-flags", ["MANAGER:CENTER_CARE"], (ctx) => {
     const status = ctx.query.get("status");
     return page(ctx.state.reviewFlags.filter((f) => !status || f.status === status).map(flagSummary), ctx.query);
   }),
-  get("/review-flags/{flag_id}", CENTER, findFlag),
-  post("/review-flags/{flag_id}/resolve", CENTER, (ctx) => {
+  get("/review-flags/{flag_id}", ["MANAGER:CENTER_CARE"], findFlag),
+  post("/review-flags/{flag_id}/resolve", ["MANAGER:CENTER_CARE"], (ctx) => {
     const flag = findFlag(ctx);
     if (flag.status !== "OPEN") fail(409, "ALREADY_RESOLVED", "Lượt nghi vấn đã xử lý.");
     flag.conclusion = requireReason(ctx.body.conclusion);
     flag.status = ctx.body.status === "DISMISSED" ? "DISMISSED" : "CONFIRMED";
     return flagSummary(flag);
   }),
-  get("/dashboard", REPORT_ROLES, dashboard),
-  get("/reports/{kind}", REPORT_ROLES, report),
-  get("/reports/{kind}/export", REPORT_ROLES, (ctx) => {
+  get("/dashboard", ["ADMIN", "MANAGER:CENTER_OPS", "MANAGER:CENTER_CARE", "MANAGER:COMPANY"], dashboard),
+  get("/reports/{kind}", ["ADMIN", "MANAGER:CENTER_OPS", "MANAGER:CENTER_CARE", "MANAGER:COMPANY"], report),
+  get("/reports/{kind}/export", ["ADMIN", "MANAGER:CENTER_OPS", "MANAGER:CENTER_CARE", "MANAGER:COMPANY"], (ctx) => {
     report(ctx);
     // Nội dung giả, chỉ đúng content-type.
     return new Reply(`PK mock ${ctx.params.kind}`, 200, XLSX);

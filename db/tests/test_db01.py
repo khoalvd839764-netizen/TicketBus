@@ -90,7 +90,7 @@ def test_seed_counts_and_idempotency(env_urls):
         assert conn.execute(text("SELECT count(*) FROM route_stops")).scalar_one() == 585
         assert conn.execute(text("SELECT count(*) FROM transport_companies WHERE status='ACTIVE'")).scalar_one() == 2
         assert conn.execute(text("SELECT count(*) FROM user_roles WHERE role='ADMIN'")).scalar_one() == 2
-        assert conn.execute(text("SELECT count(*) FROM user_roles WHERE role='MANAGER' AND scope='CENTER'")).scalar_one() == 1
+        assert conn.execute(text("SELECT count(*) FROM user_roles WHERE role='MANAGER' AND scope='CENTER_OPS'")).scalar_one() == 1
         assert conn.execute(text("SELECT count(*) FROM user_roles WHERE role='MANAGER' AND scope='COMPANY'")).scalar_one() == 4
         assert conn.execute(text("SELECT count(*) FROM fare_group_prices")).scalar_one() == 2
         assert conn.execute(text("SELECT count(*) FROM physical_cards WHERE status='LOCKED'")).scalar_one() == 1

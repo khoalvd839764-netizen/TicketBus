@@ -151,7 +151,7 @@ def test_current_date_follows_business_timezone(monkeypatch) -> None:
 
 
 # ---------- 2. PATCH không được leo quyền ----------
-@pytest.mark.parametrize("new_role", [{"role": "ADMIN", "scope": None}, {"role": "MANAGER", "scope": "CENTER"}])
+@pytest.mark.parametrize("new_role", [{"role": "ADMIN", "scope": None}, {"role": "MANAGER", "scope": "CENTER_OPS"}])
 def test_patch_promotion_needs_second_admin(client, new_role) -> None:
     company = _create_company(f"P-{uuid.uuid4().hex[:6]}")
     a1, a1_tok = _admin(client)
@@ -184,7 +184,7 @@ def test_patch_promotion_needs_second_admin(client, new_role) -> None:
 def test_patch_company_rules_and_min_admins(client) -> None:
     _, a1_tok = _admin(client)
     a2, _ = _admin(client)
-    center, _, _ = _create_user_with_role(role="MANAGER", scope="CENTER")
+    center, _, _ = _create_user_with_role(role="MANAGER", scope="CENTER_OPS")
     for role in ({"role": "IT", "scope": None}, {"role": "MANAGER", "scope": "COMPANY"}):
         res = client.patch(f"/api/v1/admin/users/{center}", headers=_h(a1_tok), json={"roles": [role]})
         assert res.status_code == 400, res.text
@@ -202,7 +202,7 @@ def test_patch_company_rules_and_min_admins(client) -> None:
         _sql("UPDATE users SET status = 'LOCKED' WHERE id = ANY(:ids)", ids=[o for o in others if str(o) != me])
         locked += [o for o in others if str(o) != me]
         res = client.patch(
-            f"/api/v1/admin/users/{a2}", headers=_h(a1_tok), json={"roles": [{"role": "MANAGER", "scope": "CENTER"}]}
+            f"/api/v1/admin/users/{a2}", headers=_h(a1_tok), json={"roles": [{"role": "MANAGER", "scope": "CENTER_OPS"}]}
         )
         assert res.status_code == 409, res.text
         assert res.json()["code"] == "MIN_ACTIVE_ADMINS"

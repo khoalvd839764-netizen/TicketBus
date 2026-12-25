@@ -2,6 +2,7 @@ import { created, fail, type Endpoint } from "../core";
 import { getRouteDetail } from "../routes";
 import { walletOf } from "../state";
 import type {
+  PassengerProfile,
   ActiveTrip,
   ChildPass,
   ConcessionApplication,
@@ -81,6 +82,14 @@ const mockNotifications: PassengerNotification[] = [
   },
 ];
 
+export const unreadNotifications = () => mockNotifications.filter((n) => !n.read_at).length;
+
+/** Tài khoản giả lập `user-pax-ok` đã được duyệt HSSV; tài khoản khác chưa có ưu đãi. */
+export const mockConcession = (userId: string): PassengerProfile["concession"] =>
+  userId === "user-pax-ok"
+    ? { kind: "STUDENT", since: "2026-10-05T08:00:00+07:00", until: "2027-09-30", school: "Đại học Bách khoa TP.HCM", school_year: "2026-2027" }
+    : null;
+
 const mockStaffNotifications: PassengerNotification[] = [
   {
     id: "notif-staff-1",
@@ -143,7 +152,7 @@ export const m2Endpoints: Endpoint[] = [
   {
     method: "POST",
     pattern: "/api/v1/admin/users/{user_id}/reveal-phone",
-    roles: ["ADMIN", "MANAGER:CENTER", "MANAGER:COMPANY", "IT"],
+    roles: ["ADMIN", "MANAGER:CENTER_CARE", "MANAGER:COMPANY", "IT"],
     handle: ({ body }) => {
       const b = (body ?? {}) as { reason?: string };
       if (!b.reason || !b.reason.trim()) fail(422, "VALIDATION_ERROR", "Cần nhập lý do xem số điện thoại.");
@@ -153,7 +162,7 @@ export const m2Endpoints: Endpoint[] = [
   {
     method: "POST",
     pattern: "/api/v1/admin/review-flags/{flag_id}/hold-and-notify",
-    roles: ["MANAGER:CENTER"],
+    roles: ["MANAGER:CENTER_CARE"],
     handle: ({ body }) => {
       const b = (body ?? {}) as { note?: string };
       if (!b.note || !b.note.trim()) fail(422, "VALIDATION_ERROR", "Cần nhập ghi chú thông báo.");
@@ -163,7 +172,7 @@ export const m2Endpoints: Endpoint[] = [
   {
     method: "POST",
     pattern: "/api/v1/admin/shifts/{shift_id}/notify-discrepancy",
-    roles: ["MANAGER:COMPANY", "MANAGER:CENTER"],
+    roles: ["MANAGER:COMPANY", "MANAGER:CENTER_OPS", "MANAGER:CENTER_CARE"],
     handle: ({ body }) => {
       const b = (body ?? {}) as { note?: string };
       if (!b.note || !b.note.trim()) fail(422, "VALIDATION_ERROR", "Cần nhập nội dung thông báo.");
@@ -342,7 +351,7 @@ export const m2Endpoints: Endpoint[] = [
   {
     method: "GET",
     pattern: "/api/v1/admin/reports/phone-only-exits",
-    roles: ["MANAGER:CENTER", "ADMIN"],
+    roles: ["MANAGER:CENTER_OPS", "MANAGER:CENTER_CARE", "ADMIN"],
     handle: ({ query }) => {
       const today = new Date().toISOString().slice(0, 10);
       const body: PhoneOnlyExitReport = {

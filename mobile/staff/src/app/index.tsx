@@ -3,7 +3,7 @@ import { KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, View } from "r
 import { Redirect, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { colors } from "@ticketbus/tokens";
-import { Alert, Button, Logo, TextInput, Txt } from "@ticketbus/ui-mobile";
+import { Alert, Backdrop, Button, Logo, TextInput, Txt } from "@ticketbus/ui-mobile";
 import { useStaffApi } from "../lib/staffApi";
 import { formatStaffError } from "../lib/staffLogic";
 
@@ -50,6 +50,7 @@ export default function StaffLoginScreen() {
 
   return (
     <KeyboardAvoidingView style={styles.root} behavior="padding">
+      <Backdrop />
       <ScrollView contentContainerStyle={styles.grow} keyboardShouldPersistTaps="handled">
         <View style={[styles.brand, { paddingTop: Math.max(insets.top, 28) }]}>
           <Logo size={170} />
@@ -97,11 +98,14 @@ export default function StaffLoginScreen() {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.xanhDongCo },
+  root: { flex: 1, backgroundColor: colors.xanhXeBuyt },
   grow: { flexGrow: 1 },
   brand: { alignItems: "center", gap: 10, paddingBottom: 28, paddingHorizontal: 18 },
   sheet: {
     flex: 1,
+    width: "100%",
+    maxWidth: 560,
+    alignSelf: "center",
     justifyContent: "space-between",
     backgroundColor: colors.trangNga,
     borderTopLeftRadius: 32,

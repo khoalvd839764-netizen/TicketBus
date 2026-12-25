@@ -26,6 +26,24 @@ export interface PassengerProfile {
   full_name: string | null;
   phone_masked: string;
   ekyc_verified: boolean;
+  status: "PENDING" | "ACTIVE" | "LOCKED" | "DELETED";
+  /** Ngày kích hoạt tài khoản. */
+  created_at: string;
+  birth_year: number | null;
+  /** Điện thoại đang đăng ký tạo mã QR; null khi chưa đăng ký. */
+  device: { name: string | null; enrolled_at: string; last_used_at: string | null } | null;
+  unread_notifications: number;
+  /** Ưu đãi đang còn hiệu lực; null = không có. */
+  concession: {
+    kind: "STUDENT" | "ELDERLY";
+    /** null với ưu đãi có từ trước khi hệ thống lưu ngày. */
+    since: string | null;
+    /** null = không thời hạn (người cao tuổi). */
+    until: string | null;
+    school: string | null;
+    school_year: string | null;
+  } | null;
+  concession_rules: { student_percent: number; elderly_min_age: number; elderly_fare: number };
 }
 
 export interface PassengerHome {
@@ -41,7 +59,7 @@ export interface PassengerHome {
   frequent_routes: RouteRef[];
   /** Tiền vé đã trừ hôm nay. */
   today_spent: number;
-  /** Trần giá ngày; null khi chưa tính trần (mốc 1). */
+  /** Trần giá hôm nay; null khi trần tắt hoặc hôm nay chưa đi lượt nào tính vào trần. */
   daily_cap: number | null;
   /** Ưu đãi đang áp (H2); null = không có. */
   concession_label: string | null;
@@ -63,7 +81,7 @@ export interface PassengerDevice {
   qr_refresh_seconds: number;
 }
 
-export type Gateway = "MOMO" | "VNPAY";
+export type Gateway = "MOMO" | "VNPAY" | "VIETQR";
 
 export interface TopupOptions {
   min_amount: number;
@@ -78,6 +96,15 @@ export interface CreateTopupOrderRequest {
   card_id?: string;
 }
 
+/** Thông tin chuyển khoản, chỉ có ở lệnh VIETQR đang chờ. */
+export interface TopupTransfer {
+  qr_payload: string;
+  bank_name: string;
+  account_number: string;
+  account_name: string;
+  content: string;
+}
+
 export interface TopupOrder {
   id: string;
   code: string;
@@ -86,6 +113,7 @@ export interface TopupOrder {
   status: "PENDING" | "SUCCEEDED" | "FAILED";
   created_at: string;
   settled_at: string | null;
+  transfer?: TopupTransfer;
 }
 
 /** Mốc 1; mốc 2–3 thêm loại khác, nên màn phải có cách hiện cho loại lạ. */

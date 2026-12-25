@@ -53,7 +53,8 @@ test("C2 tre em: COMPANION bi chan khi no, CHILD_QR van len va ghi no", async ()
 test("C4 moi endpoint tu choi vai tro khong co trong bang", async () => {
   const server = L.createMockServer();
   const names = ["admin1", "ql.trungtam", "ql.samco1", "it.samco"];
-  const roles = ["ADMIN", "MANAGER:CENTER", "MANAGER:COMPANY", "IT"];
+  // Mỗi người đăng nhập một nhóm khóa vai trò; tài khoản Trung tâm mẫu giữ cả hai phạm vi
+  const roles = [["ADMIN"], ["MANAGER:CENTER_OPS", "MANAGER:CENTER_CARE"], ["MANAGER:COMPANY"], ["IT"]];
   const bearers: string[] = [];
   for (const name of names) {
     let token = "";
@@ -62,7 +63,7 @@ test("C4 moi endpoint tu choi vai tro khong co trong bang", async () => {
   }
   for (const route of L.MOCK_ROUTES.filter((r: any) => r.pattern.startsWith("/api/v1/admin/") && r.roles.length)) {
     for (const [i, role] of roles.entries()) {
-      if (route.roles.includes(role)) continue;
+      if (role.some((key) => route.roles.includes(key))) continue;
       const res = await server.fetch(`http://mock.local${route.pattern.replace(/\{\w+\}/g, "x")}`, {
         method: route.method,
         headers: { Authorization: `Bearer ${bearers[i]}` },

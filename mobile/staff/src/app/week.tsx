@@ -1,9 +1,9 @@
 import React, { useEffect, useState } from "react";
-import { RefreshControl, ScrollView, StyleSheet, View } from "react-native";
+import { RefreshControl, StyleSheet, View } from "react-native";
 import { colors } from "@ticketbus/tokens";
 import { Alert, StatusBadge, Txt } from "@ticketbus/ui-mobile";
 import { StaffShell } from "../features/common/StaffShell";
-import { Loading, Pager } from "../features/common/parts";
+import { Card, DateTile, ListRow, Loading, Message, Pager, StaffScroll } from "../features/common/parts";
 import { useNow } from "../features/common/useNow";
 import { useStaffApi } from "../lib/staffApi";
 import { capitalize, dutyLabel, isWorkingShift, placeLabel, shiftStatusBadge, toneFor } from "../lib/staffLogic";
@@ -27,16 +27,22 @@ export default function WeekScreen() {
   const tone = mixed ? "dark" : toneFor(session?.roles ?? [], items[0]?.role);
 
   return (
-    <StaffShell title={weekTitle(weekStart)} tone={tone} showBack>
-      <ScrollView
-        contentContainerStyle={styles.body}
+    <StaffShell
+      title="Lịch tuần"
+      subtitle={cache ? `${weekTitle(weekStart)}, ${items.filter(isWorkingShift).length} ca` : weekTitle(weekStart)}
+      tone={tone}
+      showBack
+    >
+      <StaffScroll
         refreshControl={<RefreshControl refreshing={shiftsLoading} onRefresh={() => void loadWeek(weekStart)} />}
       >
-        <Pager
-          label={weekStart === weekStartOf(today) ? "Tuần này" : weekTitle(weekStart)}
-          onPrev={() => setWeekStart(addDays(weekStart, -7))}
-          onNext={() => setWeekStart(addDays(weekStart, 7))}
-        />
+        <Card>
+          <Pager
+            label={weekStart === weekStartOf(today) ? "Tuần này" : weekTitle(weekStart)}
+            onPrev={() => setWeekStart(addDays(weekStart, -7))}
+            onNext={() => setWeekStart(addDays(weekStart, 7))}
+          />
+        </Card>
         {!online && cache ? (
           <Alert title="Đang mất mạng, xem lịch đã lưu" message={`Cập nhật lúc ${vnTime(cache.updatedAt)} ngày ${dayMonth(cache.updatedAt)}.`} />
         ) : null}
@@ -46,80 +52,71 @@ export default function WeekScreen() {
           shiftsLoading ? (
             <Loading />
           ) : (
-            <Alert title="Chưa tải được lịch tuần này" message="Kết nối mạng rồi kéo xuống để tải lại." />
+            <Message icon="off" title="Chưa tải được lịch tuần này" message="Kết nối mạng rồi kéo xuống để tải lại." />
           )
         ) : (
-          WEEKDAY_SHORT.map((label, i) => {
-            const date = addDays(weekStart, i);
-            const isToday = date === today;
-            const ofDay = items.filter((s) => s.work_date === date);
-            return (
-              <View key={date} style={[styles.row, isToday && styles.rowToday]}>
-                <View style={styles.dateBox}>
-                  <Txt size={13} color={isToday ? colors.vangDong : colors.chuPhu}>
-                    {label}
-                  </Txt>
-                  <Txt weight="number" size={24} color={isToday ? colors.vangDong : colors.muc}>
-                    {Number(date.slice(8))}
-                  </Txt>
-                </View>
-                <View style={{ flex: 1, gap: 8 }}>
-                  {ofDay.length === 0 ? (
-                    <Txt weight="semibold" size={16} color={isToday ? colors.trangNga : colors.chuPhu}>
-                      Nghỉ
-                    </Txt>
-                  ) : (
-                    ofDay.map((s) => {
-                      const status = shiftStatusBadge(s, now);
-                      const done = isWorkingShift(s) && status.label === "Đã xong";
-                      const detail = [
-                        capitalize(placeLabel(s)),
-                        mixed && s.role === "CREW" ? dutyLabel(s.duty) : null,
-                        done ? "đã xong" : isToday ? "hôm nay" : null,
-                      ]
-                        .filter(Boolean)
-                        .join(", ");
-                      return (
-                        <View key={s.id} style={styles.shift}>
-                          <View style={{ flex: 1, gap: 2 }}>
-                            <Txt weight="semibold" size={16} color={isToday ? colors.trangNga : colors.muc}>
-                              {vnTime(s.start_at)} đến {vnTime(s.end_at)}
-                            </Txt>
-                            <Txt size={14} color={isToday ? colors.trangNga : colors.chuPhu}>
-                              {detail}
-                            </Txt>
+          <Card>
+            {WEEKDAY_SHORT.map((label, i) => {
+              const date = addDays(weekStart, i);
+              const isToday = date === today;
+              const ofDay = items.filter((s) => s.work_date === date);
+              return (
+                <ListRow key={date} first={i === 0}>
+                  <DateTile top={label} value={String(Number(date.slice(8)))} off={!ofDay.some(isWorkingShift)} />
+                  <View style={{ flex: 1, gap: 8 }}>
+                    {ofDay.length === 0 ? (
+                      <Txt weight="semibold" size={15} color={colors.chuPhu}>
+                        {isToday ? "Hôm nay: nghỉ" : "Nghỉ"}
+                      </Txt>
+                    ) : (
+                      ofDay.map((s) => {
+                        const status = shiftStatusBadge(s, now);
+                        const done = isWorkingShift(s) && status.label === "Đã xong";
+                        const detail = [
+                          capitalize(placeLabel(s)),
+                          mixed && s.role === "CREW" ? dutyLabel(s.duty) : null,
+                          done ? "đã xong" : isToday ? "hôm nay" : null,
+                        ]
+                          .filter(Boolean)
+                          .join(", ");
+                        return (
+                          <View key={s.id} style={styles.shift}>
+                            <View style={{ flex: 1, gap: 2 }}>
+                              <Txt weight={isToday ? "bold" : "semibold"} size={16}>
+                                {vnTime(s.start_at)} đến {vnTime(s.end_at)}
+                              </Txt>
+                              <Txt size={14} color={isToday ? colors.xanhXeBuyt : colors.chuPhu}>
+                                {detail}
+                              </Txt>
+                            </View>
+                            <View style={styles.badges}>
+                              {!isWorkingShift(s) || s.status === "DRAFT" ? (
+                                <StatusBadge tone={status.tone} label={status.label} />
+                              ) : null}
+                              {s.is_new ? <StatusBadge tone="cho" label="Mới" /> : null}
+                              {mixed ? (
+                                <StatusBadge
+                                  tone={s.role === "CASHIER" ? "tot" : "trungTinh"}
+                                  label={s.role === "CASHIER" ? "Thu ngân" : "Trên xe"}
+                                />
+                              ) : null}
+                            </View>
                           </View>
-                          <View style={styles.badges}>
-                            {!isWorkingShift(s) || s.status === "DRAFT" ? (
-                              <StatusBadge tone={status.tone} label={status.label} />
-                            ) : null}
-                            {s.is_new ? <StatusBadge tone="cho" label="Mới" /> : null}
-                            {mixed ? (
-                              <StatusBadge
-                                tone={s.role === "CASHIER" ? "tot" : "trungTinh"}
-                                label={s.role === "CASHIER" ? "Thu ngân" : "Trên xe"}
-                              />
-                            ) : null}
-                          </View>
-                        </View>
-                      );
-                    })
-                  )}
-                </View>
-              </View>
-            );
-          })
+                        );
+                      })
+                    )}
+                  </View>
+                </ListRow>
+              );
+            })}
+          </Card>
         )}
-      </ScrollView>
+      </StaffScroll>
     </StaffShell>
   );
 }
 
 const styles = StyleSheet.create({
-  body: { padding: 14, gap: 4, paddingBottom: 24 },
-  row: { flexDirection: "row", alignItems: "center", gap: 14, padding: 10, borderRadius: 18 },
-  rowToday: { backgroundColor: colors.xanhDongCo },
-  dateBox: { minWidth: 40, alignItems: "center" },
   shift: { flexDirection: "row", alignItems: "center", gap: 8 },
   badges: { gap: 4, alignItems: "flex-end" },
 });

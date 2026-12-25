@@ -10,6 +10,7 @@ import {
   type BadgeTone,
   type Column,
 } from "../components";
+import { policyName } from "../features/policies";
 import { useAuth } from "../features/auth/AuthContext";
 import { formatDayTime } from "../features/format";
 import { PAGE_SIZE, usePagedList } from "../features/list/usePagedList";
@@ -24,6 +25,7 @@ const KIND_LABEL: Record<ChangeKind, string> = {
   ROUTE: "Tuyến xe",
   COMPANY: "Đơn vị vận tải",
   REFUND: "Hoàn tiền",
+  PAYEE: "Tài khoản nhận tiền",
 };
 
 const STATUS_META: Record<ChangeStatus, { label: string; tone: BadgeTone }> = {
@@ -42,17 +44,18 @@ const TABS: Array<{ value: string; label: string }> = [
 ];
 
 export function summarizeChangeTitle(r: ChangeRequestItem): string {
+  if (r.kind === "PAYEE") return "Đổi tài khoản nhận tiền";
   if (r.kind === "REFUND") {
     const amt = Number((r.after as { refund_amount?: number } | null)?.refund_amount ?? 0);
     return `Hoàn tiền khiếu nại ${amt > 0 ? `${amt.toLocaleString("vi-VN")}đ` : ""}`.trim();
   }
   if (r.kind === "FARE") {
     const name = String((r.after as { name?: string } | null)?.name ?? (r.before as { name?: string } | null)?.name ?? r.target_key);
-    return `Đổi giá: ${name}`;
+    return r.target_key.startsWith("fare_group:new:") ? `Thêm nhóm giá: ${name}` : `Đổi giá: ${name}`;
   }
   if (r.kind === "POLICY") {
     const key = String((r.after as { key?: string } | null)?.key ?? r.target_key.replace(/^policy:/, ""));
-    return `Chính sách ${key}`;
+    return `Chính sách: ${policyName(key)}`;
   }
   if (r.kind === "ROUTE") {
     const ref = String((r.after as { ref?: string } | null)?.ref ?? (r.before as { ref?: string } | null)?.ref ?? r.target_key);

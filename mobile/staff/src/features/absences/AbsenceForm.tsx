@@ -86,8 +86,16 @@ export function AbsenceForm({ onSent }: { onSent: (item: StaffAppAbsenceItem) =>
           ))}
         </View>
         <View style={styles.dates}>
-          <DateField label="Từ ngày" value={fromDate} min={today} onChange={setFromDate} />
-          <DateField label="Đến ngày" value={toDate} min={today} onChange={setToDate} />
+          <DateField
+            label="Từ ngày"
+            value={fromDate}
+            min={today}
+            onChange={(v) => {
+              setFromDate(v);
+              if (v > toDate) setToDate(v);
+            }}
+          />
+          <DateField label="Đến ngày" value={toDate} min={fromDate} onChange={setToDate} />
         </View>
         {badRange ? <Alert tone="chan" title={badRange} /> : null}
         <TextInput label="Lý do" value={reason} onChangeText={setReason} multiline maxLength={500} />

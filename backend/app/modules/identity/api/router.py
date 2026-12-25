@@ -96,7 +96,7 @@ class PasswordResetConfirmBody(BaseModel):
 
 class RoleInput(BaseModel):
     role: Literal["PASSENGER", "CREW", "CASHIER", "MANAGER", "IT", "ADMIN"]
-    scope: Literal["COMPANY", "CENTER"] | None = None
+    scope: Literal["COMPANY", "CENTER_OPS", "CENTER_CARE"] | None = None
 
 
 class CreateUserBody(BaseModel):
@@ -343,7 +343,7 @@ def password_reset_confirm(body: PasswordResetConfirmBody, db: Session = Depends
 # ---------- Admin Me & Companies ----------
 @router.get("/admin/me")
 def admin_me(
-    scope: DataScope = Depends(require_roles("ADMIN", "MANAGER:CENTER", "MANAGER:COMPANY", "IT")),
+    scope: DataScope = Depends(require_roles("ADMIN", "MANAGER:CENTER_OPS", "MANAGER:CENTER_CARE", "MANAGER:COMPANY", "IT")),
     db: Session = Depends(get_db),
 ):
     return AdminExtraService(db).get_admin_me(scope)
@@ -351,7 +351,7 @@ def admin_me(
 
 @router.get("/admin/companies")
 def list_companies(
-    scope: DataScope = Depends(require_roles("ADMIN", "MANAGER:CENTER", "MANAGER:COMPANY", "IT")),
+    scope: DataScope = Depends(require_roles("ADMIN", "MANAGER:CENTER_OPS", "MANAGER:CENTER_CARE", "MANAGER:COMPANY", "IT")),
     db: Session = Depends(get_db),
 ):
     from app.modules.identity.application.be10_service import Be10Service
@@ -374,7 +374,7 @@ def list_users(
     status: Literal["PENDING", "ACTIVE", "LOCKED", "DELETED"] | None = Query(default=None),
     cursor: str | None = Query(default=None),
     limit: int = Query(default=50, ge=1, le=200),
-    scope: DataScope = Depends(require_roles("ADMIN", "MANAGER:CENTER", "MANAGER:COMPANY", "IT")),
+    scope: DataScope = Depends(require_roles("ADMIN", "MANAGER:CENTER_OPS", "MANAGER:CENTER_CARE", "MANAGER:COMPANY", "IT")),
     db: Session = Depends(get_db),
 ):
     return AdminExtraService(db).list_users_enriched(
@@ -385,7 +385,7 @@ def list_users(
 @router.get("/admin/users/{user_id}")
 def get_user(
     user_id: uuid.UUID,
-    scope: DataScope = Depends(require_roles("ADMIN", "MANAGER:CENTER", "MANAGER:COMPANY", "IT")),
+    scope: DataScope = Depends(require_roles("ADMIN", "MANAGER:CENTER_OPS", "MANAGER:CENTER_CARE", "MANAGER:COMPANY", "IT")),
     db: Session = Depends(get_db),
 ):
     return AdminExtraService(db).get_user_enriched(scope, user_id)
@@ -452,6 +452,27 @@ def unlock_user(
     return IdentityService(db).unlock_user(scope, user_id, body.reason)
 
 
+@router.get("/admin/users/{user_id}/login-history")
+def get_login_history(
+    user_id: uuid.UUID,
+    cursor: str | None = Query(default=None),
+    limit: int = Query(default=20, ge=1, le=100),
+    scope: DataScope = Depends(require_roles("IT", "MANAGER:COMPANY")),
+    db: Session = Depends(get_db),
+):
+    return AdminExtraService(db).login_history(scope, user_id, cursor=cursor, limit=limit)
+
+
+@router.get("/admin/unit-audit-logs")
+def list_unit_audit_logs(
+    cursor: str | None = Query(default=None),
+    limit: int = Query(default=50, ge=1, le=100),
+    scope: DataScope = Depends(require_roles("IT")),
+    db: Session = Depends(get_db),
+):
+    return AdminExtraService(db).unit_audit_log(scope, cursor=cursor, limit=limit)
+
+
 @router.post("/admin/users/{user_id}/password-reset-link")
 def send_password_reset_link(
     user_id: uuid.UUID,
@@ -465,7 +486,7 @@ def send_password_reset_link(
 def request_phone_change(
     user_id: uuid.UUID,
     body: PhoneChangeBody,
-    scope: DataScope = Depends(require_roles("IT")),
+    scope: DataScope = Depends(require_roles("IT", "ADMIN")),
     db: Session = Depends(get_db),
 ):
     return IdentityService(db).request_phone_change(scope, user_id, body.new_phone, body.reason)
@@ -474,7 +495,7 @@ def request_phone_change(
 @router.post("/admin/users/{user_id}/confirm-phone-change")
 def confirm_phone_change(
     user_id: uuid.UUID,
-    scope: DataScope = Depends(require_roles("MANAGER:COMPANY")),
+    scope: DataScope = Depends(require_roles("MANAGER:COMPANY", "ADMIN")),
     db: Session = Depends(get_db),
 ):
     return IdentityService(db).confirm_phone_change(scope, user_id)
@@ -484,7 +505,7 @@ def confirm_phone_change(
 def reject_phone_change(
     user_id: uuid.UUID,
     body: ReasonBody,
-    scope: DataScope = Depends(require_roles("MANAGER:COMPANY")),
+    scope: DataScope = Depends(require_roles("MANAGER:COMPANY", "ADMIN")),
     db: Session = Depends(get_db),
 ):
     return AdminExtraService(db).reject_phone_change(scope, user_id, body.reason)
@@ -530,6 +551,23 @@ def revoke_session(
     return IdentityService(db).revoke_session_remote(scope, session_id, body.reason)
 
 
+class DeviceStatusBody(BaseModel):
+    app_version: str = Field(min_length=1, max_length=40)
+    battery_pct: int | None = Field(default=None, ge=0, le=100)
+    pending_count: int = Field(ge=0, le=1_000_000)
+
+
+@router.post("/pos/device-status")
+def report_pos_device_status(
+    body: DeviceStatusBody,
+    scope: DataScope = Depends(require_roles("CREW")),
+    db: Session = Depends(get_db),
+):
+    return DeviceService(db).report_status(
+        scope, app_version=body.app_version, battery_pct=body.battery_pct, pending_count=body.pending_count
+    )
+
+
 # ---------- Devices ----------
 @router.get("/admin/devices")
 def list_admin_devices(
@@ -537,7 +575,7 @@ def list_admin_devices(
     kind: Literal["PASSENGER_PHONE", "POS", "EXIT_READER", "COUNTER", "STAFF_PHONE"] | None = Query(default=None),
     cursor: str | None = Query(default=None),
     limit: int = Query(default=50, ge=1, le=200),
-    scope: DataScope = Depends(require_roles("IT", "MANAGER:COMPANY", "MANAGER:CENTER")),
+    scope: DataScope = Depends(require_roles("IT", "MANAGER:COMPANY", "MANAGER:CENTER_OPS", "MANAGER:CENTER_CARE")),
     db: Session = Depends(get_db),
 ):
     return DeviceService(db).list_admin_devices(
@@ -583,7 +621,7 @@ def revoke_admin_device(
 def reveal_admin_user_phone(
     user_id: uuid.UUID,
     body: ReasonBody,
-    scope: DataScope = Depends(require_roles("MANAGER:CENTER")),
+    scope: DataScope = Depends(require_roles("MANAGER:CENTER_CARE")),
     db: Session = Depends(get_db),
 ):
     return IdentityService(db).reveal_user_phone(scope, user_id, body.reason)
@@ -645,7 +683,7 @@ def download_passenger_application_document(
 def list_admin_concession_applications(
     status: str | None = Query(default=None),
     limit: int = Query(default=20, ge=1, le=100),
-    _scope: DataScope = Depends(require_roles("MANAGER:CENTER", "ADMIN")),
+    _scope: DataScope = Depends(require_roles("MANAGER:CENTER_CARE", "ADMIN")),
     db: Session = Depends(get_db),
 ):
     from app.modules.identity.application.be13_service import Be13Service
@@ -655,7 +693,7 @@ def list_admin_concession_applications(
 @router.get("/admin/concession-applications/{app_id}/document")
 def download_admin_application_document(
     app_id: uuid.UUID,
-    scope: DataScope = Depends(require_roles("MANAGER:CENTER", "ADMIN")),
+    scope: DataScope = Depends(require_roles("MANAGER:CENTER_CARE", "ADMIN")),
     db: Session = Depends(get_db),
 ):
     from fastapi.responses import Response
@@ -668,7 +706,7 @@ def download_admin_application_document(
 def review_admin_concession_application(
     app_id: uuid.UUID,
     body: ConcessionReviewBody,
-    scope: DataScope = Depends(require_roles("MANAGER:CENTER")),
+    scope: DataScope = Depends(require_roles("MANAGER:CENTER_CARE")),
     db: Session = Depends(get_db),
 ):
     from app.modules.identity.application.be13_service import Be13Service

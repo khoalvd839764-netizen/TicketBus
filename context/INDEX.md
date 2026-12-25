@@ -18,6 +18,8 @@
 | Logo, icon, màu, hình dùng khi code | `docs/07-ui-ux/README.md` mục "Tài nguyên đã xuất từ Figma" |
 | Chi tiết từng chức năng | `docs/04-functions/` |
 | Tìm địa điểm, gợi ý tuyến; khách bấm xuống thì POS kêu (mốc 4) | `docs/04-functions/journey-planning.md`, `docs/04-functions/exit-confirm.md`, `docs/06-api/moc-4.md` |
+| Nút SOS trên POS, cảnh báo trên Web Admin | `docs/04-functions/sos-incident.md` |
+| Phản ánh dịch vụ của khách (thái độ, bỏ trạm, để quên đồ) | `docs/04-functions/service-feedback.md` |
 | Bảng, quan hệ, từ điển dữ liệu, SQLite trên POS | `docs/05-database/`, ERD ở `docs/diagrams/erd/erd.md` |
 | Endpoint, hợp đồng dữ liệu | `docs/06-api/` |
 | **Ảnh và số đo từng khung Figma, xếp theo gói** | `docs/07-ui-ux/figma/README.md` |
@@ -34,6 +36,8 @@
 | **Nhận việc, thứ tự làm, đợt nào tiếp theo** | `context/handoffs/2026-12-22-timeline-cong-viec.md` |
 | Yêu cầu (FR, NFR) nào do gói nào làm, kiểm ở đâu | `handoff-docs/do-phu.md` |
 | Việc đang làm, ai làm tới đâu | `context/PACKAGES.md`, `context/handoffs/README.md` |
+| Đề xuất bổ sung App Nhân viên (chưa chốt) | `context/plan-app-nhan-vien.md` |
+| Đề xuất nâng cấp theo tác nhân, gồm IT đơn vị | `context/plan-nang-cap-tac-nhan.md` |
 | Kỹ năng theo lĩnh vực | `skills/README.md` |
 
 Quan hệ giữa đặc tả và `docs/0x-*`: đặc tả là bản tóm tắt đã chốt; các mục số chứa chi tiết và link về đặc tả, không chép lại. Đổi quyết định đã chốt thì sửa đặc tả trước.
@@ -47,6 +51,7 @@ Quan hệ giữa đặc tả và `docs/0x-*`: đặc tả là bản tóm tắt �
 | Sao lưu / khôi phục (gồm cả ảnh) | `bash scripts/tb.sh backup`, `bash scripts/tb.sh restore backups/<file>.dump` |
 | Xem mã OTP ở bản demo | `bash scripts/tb.sh otp` |
 | Tải địa điểm Overture (cần `duckdb`), rồi nạp vào database | `python3 data/etl/fetch_overture_places.py`, `bash scripts/tb.sh load-places` |
+| Dựng, nạp mọi tuyến OSM ngoài 5 tuyến mẫu | `python3 data/etl/build_more_routes.py`, `bash scripts/tb.sh load-routes` |
 | Dựng lại đường tuyến từ OSM | `python3 data/etl/build_route_shapes.py` |
 | Build APK cài độc lập qua LAN | Xem mục "Build APK cài độc lập" ở `docs/09-deployment/docker.md` |
 | Xem mọi lệnh Docker của dự án | `bash scripts/tb.sh help` |

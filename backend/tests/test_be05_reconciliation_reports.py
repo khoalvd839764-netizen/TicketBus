@@ -85,7 +85,7 @@ def _create_route(company_id: uuid.UUID, base_fare: int = 7000) -> uuid.UUID:
 
 
 def _create_center_manager(client: TestClient, full_name: str = "Center Mgr") -> tuple[uuid.UUID, dict[str, str]]:
-    uid, username, _ = H._create_user(role="MANAGER", scope="CENTER", company_id=None, full_name=full_name)
+    uid, username, _ = H._create_user(role="MANAGER", scope="CENTER_CARE", company_id=None, full_name=full_name)
     return uid, {"Authorization": f"Bearer {H._login_admin(client, username)}"}
 
 
@@ -372,6 +372,7 @@ def test_force_closed_shift_always_discrepancy_and_company_isolation():
         client, company_id=comp_a, route_id=route_a, cash_tickets=2, force_close=True, plate="51B-503.01"
     )
     _, mgr_a2 = _create_company_manager(client, comp_a, "Mgr A2")
+    _create_company_manager(client, comp_a, "Mgr A3")  # còn người xử lý lệch
     _, mgr_b = _create_company_manager(client, comp_b, "Mgr B")
 
     # Đơn vị B không thấy dữ liệu đơn vị A (404)
@@ -691,3 +692,56 @@ def test_card_clone_gps_impossible_vs_plausible_transfer():
         far_flag = conn.execute(text("SELECT count(*) FROM review_flags WHERE kind = 'CARD_TWO_BUSES' AND target_id = :id"), {"id": card_far_id}).scalar_one()
     assert near_status == "ACTIVE" and near_flag >= 1
     assert far_status == "LOCKED" and far_flag >= 1
+
+
+def test_force_closer_cannot_resolve_own_shift():
+    client = TestClient(app)
+    comp_id = H._create_company("BE05 Force Closer Co")
+    route_id = _create_route(comp_id, base_fare=7000)
+    shift = _setup_cash_closed_shift(
+        client, company_id=comp_id, route_id=route_id, cash_tickets=2, force_close=True, plate="51B-504.01"
+    )
+    _, receiver = _create_company_manager(client, comp_id, "Receiver")
+    _, resolver = _create_company_manager(client, comp_id, "Resolver")
+    base = f"/api/v1/admin/shifts/{shift['shift_id']}"
+    r = client.post(f"{base}/receive-cash", headers=receiver, json={"received_cash": shift["expected_cash"]})
+    assert r.status_code == 200 and r.json()["status"] == "DISCREPANCY", r.text
+
+    def _can_resolve(headers):
+        items = client.get("/api/v1/admin/shifts?status=DISCREPANCY", headers=headers).json()["items"]
+        return next(i for i in items if i["id"] == str(shift["shift_id"]))["can_resolve"]
+
+    assert _can_resolve(shift["mgr_headers"]) is False
+    assert _can_resolve(resolver) is True
+    body = {"resolution": "MISCOUNT", "reason": "Đã đếm lại"}
+    r = client.post(f"{base}/resolve", headers=shift["mgr_headers"], json=body)
+    assert r.status_code == 403 and r.json()["code"] == "SELF_RESOLVE_FORBIDDEN"
+    assert client.post(f"{base}/resolve", headers=resolver, json=body).status_code == 200
+
+
+def test_receive_refused_when_nobody_left_to_resolve():
+    """Đơn vị 2 Quản lý: người kia nhận tiền thì không còn ai xử lý lệch."""
+    client = TestClient(app)
+    comp_id = H._create_company("BE05 Two Managers Co")
+    route_id = _create_route(comp_id, base_fare=7000)
+    shift = _setup_cash_closed_shift(
+        client, company_id=comp_id, route_id=route_id, cash_tickets=1, force_close=True, plate="51B-505.01"
+    )
+    with get_app_engine().connect() as conn:
+        managers = conn.execute(
+            text(
+                "SELECT count(*) FROM users u JOIN user_roles r ON r.user_id = u.id "
+                "WHERE u.company_id = :c AND r.role = 'MANAGER' AND u.status = 'ACTIVE'"
+            ),
+            {"c": comp_id},
+        ).scalar_one()
+    assert managers == 1
+    _, other = _create_company_manager(client, comp_id, "Other")
+    base = f"/api/v1/admin/shifts/{shift['shift_id']}"
+    cash = {"received_cash": shift["expected_cash"]}
+    r = client.post(f"{base}/receive-cash", headers=other, json=cash)
+    assert r.status_code == 409 and r.json()["code"] == "NO_RESOLVER_LEFT", r.text
+    assert str(shift["expected_cash"]) not in r.text
+    assert client.post(f"{base}/receive-cash", headers=shift["mgr_headers"], json=cash).status_code == 200
+    r = client.post(f"{base}/resolve", headers=other, json={"resolution": "MISCOUNT", "reason": "Đã đếm lại"})
+    assert r.status_code == 200, r.text

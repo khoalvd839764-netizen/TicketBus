@@ -497,7 +497,7 @@ def test_manual_ratio_detail_hides_counts_until_cash_received(monkeypatch):
     with _policies(monkeypatch, **RATIO):
         _fill(ctx, cash=13, manual=7)
         assert _close(ctx).status_code == 200
-    _, center, _ = H._create_user(role="MANAGER", scope="CENTER")
+    _, center, _ = H._create_user(role="MANAGER", scope="CENTER_CARE")
     flag = _one("SELECT id FROM review_flags WHERE target_id=CAST(:s AS uuid)", s=ctx["shift_id"])
     hdr = {"Authorization": f"Bearer {H._login_admin(client, center)}"}
 

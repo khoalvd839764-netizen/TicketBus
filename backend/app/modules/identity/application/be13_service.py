@@ -143,6 +143,8 @@ class Be13Service:
                             birth_year = :by,
                             ekyc_verified = TRUE,
                             concession = :concession,
+                            concession_since = CASE WHEN :elderly THEN now() ELSE concession_since END,
+                            concession_until = CASE WHEN :elderly THEN NULL ELSE concession_until END,
                             full_name = COALESCE(:fn, full_name)
                         WHERE id = :uid
                         """
@@ -151,6 +153,8 @@ class Be13Service:
                         "h": cccd_hash,
                         "by": birth_year,
                         "concession": new_concession,
+                        # Chỉ ghi ngày khi vừa chuyển sang người cao tuổi; làm lại eKYC không đổi ngày
+                        "elderly": new_concession == "ELDERLY" and current_concession != "ELDERLY",
                         "fn": (full_name.strip() if full_name else None),
                         "uid": scope.user_id,
                     },
@@ -388,7 +392,7 @@ class Be13Service:
                 text(
                     """
                     UPDATE users
-                    SET concession = 'STUDENT', concession_until = :until
+                    SET concession = 'STUDENT', concession_until = :until, concession_since = now()
                     WHERE id = :uid AND concession IS DISTINCT FROM 'ELDERLY'
                     """
                 ),

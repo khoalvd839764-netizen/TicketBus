@@ -15,7 +15,7 @@ const TX: Record<string, { title: string; icon: TxIcon }> = {
   DEBT_REPAY: { title: "Trả nợ", icon: "check" },
 };
 
-export const gatewayName = (g: string) => (g === "MOMO" ? "MoMo" : g === "VNPAY" ? "VNPay" : g);
+export const gatewayName = (g: string) => (g === "MOMO" ? "MoMo" : g === "VNPAY" ? "VNPay" : g === "VIETQR" ? "Chuyển khoản VietQR" : g);
 
 export function describeTx(tx: WalletTransaction) {
   const meta = TX[tx.type] ?? { title: "Giao dịch khác", icon: "money" as TxIcon };

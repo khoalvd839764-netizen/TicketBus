@@ -3,7 +3,7 @@ import { StyleSheet, View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import type { TopupOrder } from "@ticketbus/api-client";
 import { colors } from "@ticketbus/tokens";
-import { Button, GlassPanel, Txt } from "@ticketbus/ui-mobile";
+import { Button, GlassPanel, QrCode, Txt } from "@ticketbus/ui-mobile";
 import { Header, InfoRow, LoadingView, MessageView, SheetScreen } from "../../features/common/ui";
 import { formatMoney } from "../../features/home/money";
 import { gatewayName } from "../../logic/history";
@@ -23,6 +23,8 @@ export default function TopupOrderRoute() {
   const [missing, setMissing] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout>>();
   const alive = useRef(true);
+  const [confirming, setConfirming] = useState(false);
+  const [confirmError, setConfirmError] = useState<string>();
 
   const poll = useCallback(
     async (wait: number) => {
@@ -60,6 +62,21 @@ export default function TopupOrderRoute() {
     };
   }, [poll]);
 
+  const confirm = async () => {
+    setConfirming(true);
+    setConfirmError(undefined);
+    try {
+      const res = await api.confirmTopupOrder(orderId);
+      if (!alive.current) return;
+      clearTimeout(timer.current);
+      setOrder(res);
+    } catch (err) {
+      if (alive.current) setConfirmError(formatApiError(err).message);
+    } finally {
+      if (alive.current) setConfirming(false);
+    }
+  };
+
   if (!session) return null;
 
   const goHome = () => {
@@ -74,7 +91,7 @@ export default function TopupOrderRoute() {
           <MessageView icon="warn" title="Không tìm thấy giao dịch này" />
         ) : (
           <>
-            <LoadingView message={trouble ?? "Đang hỏi kết quả…"} />
+            <LoadingView message={trouble ?? "Đang hỏi kết quả…"} slowMessage="Cổng thanh toán chưa trả kết quả, app vẫn đang hỏi." />
           </>
         )}
       </SheetScreen>
@@ -82,11 +99,51 @@ export default function TopupOrderRoute() {
   }
 
   const name = gatewayName(order.gateway);
+  const transfer = order.status === "PENDING" ? order.transfer : undefined;
+  const isTransfer = order.gateway === "VIETQR";
   const view = {
     PENDING: { title: "Đang xử lý", inGlass: `Đang chờ ${name} xác nhận`, text: "Không cần nạp lại. Bạn có thể thoát màn này, số dư tự cập nhật khi có kết quả." },
-    SUCCEEDED: { title: "Nạp thành công", inGlass: `${name} đã xác nhận`, text: cardId ? "Tiền đã vào ví của người thân. Nếu đang nợ, nợ được trừ trước." : "Tiền đã vào ví. Nếu đang nợ, nợ được trừ trước." },
+    SUCCEEDED: { title: "Nạp thành công", inGlass: isTransfer ? "Bạn đã xác nhận chuyển khoản" : `${name} đã xác nhận`, text: cardId ? "Tiền đã vào ví của người thân. Nếu đang nợ, nợ được trừ trước." : "Tiền đã vào ví. Nếu đang nợ, nợ được trừ trước." },
     FAILED: { title: "Nạp không thành công", inGlass: `${name} báo thất bại`, text: "Ví không được cộng tiền. Bạn có thể nạp lại." },
   }[order.status];
+
+  if (transfer) {
+    return (
+      <SheetScreen
+        header={<Header title="Chuyển khoản" />}
+        footer={
+          <>
+            <Button label="Tôi đã chuyển tiền" onPress={() => void confirm()} loading={confirming} />
+            <Button label="Về trang chủ" variant="outline" onPress={goHome} />
+          </>
+        }
+      >
+        <Txt weight="number" size={36} color={colors.xanhXeBuyt} align="center">
+          {formatMoney(order.amount)}
+        </Txt>
+        <View style={styles.qr}>
+          <QrCode value={transfer.qr_payload} size={220} accessibilityLabel="Mã VietQR để chuyển khoản" />
+        </View>
+        <Txt size={14} color={colors.chuPhu} align="center">
+          Quét mã bằng app ngân hàng, hoặc chuyển tay theo thông tin dưới đây.
+        </Txt>
+        <View style={styles.rows}>
+          {transfer.bank_name ? <InfoRow label="Ngân hàng" value={transfer.bank_name} /> : null}
+          <InfoRow label="Số tài khoản" value={transfer.account_number} />
+          {transfer.account_name ? <InfoRow label="Chủ tài khoản" value={transfer.account_name} /> : null}
+          <InfoRow label="Nội dung" value={transfer.content} />
+        </View>
+        <Txt size={14} color={colors.chuPhu} style={styles.trouble}>
+          Bản thử nghiệm: ví được cộng ngay khi bạn bấm xác nhận, chưa kiểm tra tiền về.
+        </Txt>
+        {confirmError ? (
+          <Txt weight="medium" size={14} color={colors.tuChoi} style={styles.trouble} accessibilityLiveRegion="polite">
+            {confirmError}
+          </Txt>
+        ) : null}
+      </SheetScreen>
+    );
+  }
 
   return (
     <SheetScreen
@@ -140,5 +197,6 @@ const styles = StyleSheet.create({
   top: { paddingHorizontal: 14, paddingBottom: 14 },
   glass: { minHeight: 300, justifyContent: "center", gap: 6 },
   trouble: { marginTop: 10 },
+  qr: { alignItems: "center", paddingVertical: 12 },
   rows: { marginTop: 14 },
 });

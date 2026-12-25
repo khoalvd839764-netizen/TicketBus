@@ -1,10 +1,10 @@
 import React, { useCallback } from "react";
-import { ScrollView, StyleSheet, View } from "react-native";
+import { StyleSheet } from "react-native";
 import { useLocalSearchParams } from "expo-router";
 import { colors } from "@ticketbus/tokens";
 import { Alert, GlassPanel, StatusBadge, Txt } from "@ticketbus/ui-mobile";
 import { StaffShell } from "../features/common/StaffShell";
-import { ListRow, Loading } from "../features/common/parts";
+import { Card, ListRow, Loading, Message, StaffScroll } from "../features/common/parts";
 import { useLoad } from "../features/common/useLoad";
 import { useStaffApi } from "../lib/staffApi";
 import {
@@ -51,9 +51,11 @@ export default function PayrollShiftScreen() {
       tone={toneFor(session?.roles ?? [], line?.role)}
       showBack
       showTabs={false}
-      headerContent={
-        line ? (
-          <GlassPanel style={styles.hero} radius={36}>
+      drum={false}
+    >
+      <StaffScroll>
+        {line ? (
+          <GlassPanel drum style={styles.hero} radius={48}>
             <Txt weight="number" size={44} color={colors.vangDong} numberOfLines={1} adjustsFontSizeToFit>
               {payrollAmountText(line)}
             </Txt>
@@ -61,33 +63,31 @@ export default function PayrollShiftScreen() {
               {line.sync_pending && line.trips_count === 0 ? payrollDetail(line, false).text : payrollFormula(line)}
             </Txt>
           </GlassPanel>
-        ) : null
-      }
-    >
-      <ScrollView contentContainerStyle={styles.body}>
-        {error ? <Alert tone="chan" title="Không tải được ca" message={error} /> : null}
+        ) : null}
+        {error ? <Message icon="warn" title="Không tải được ca" message={error} /> : null}
         {loading && !data ? <Loading /> : null}
-        {data && !line ? <Alert title="Không tìm thấy ca này trong bảng tạm tính" /> : null}
+        {data && !line ? <Message icon="money" title="Không tìm thấy ca này trong bảng tạm tính" /> : null}
         {line?.sync_pending ? (
           <Alert title="Đang chờ đồng bộ" message="Máy soát vé chưa gửi hết dữ liệu, có chuyến chưa hiện." />
         ) : null}
-        <View>
-          {rows.map((r) => (
-            <ListRow key={r.key}>
-              <Txt size={16} color={colors.muc} style={{ flex: 1 }}>
-                {r.label}
-              </Txt>
-              {r.badge ? <StatusBadge tone={r.badge.tone} label={r.badge.label} /> : null}
-            </ListRow>
-          ))}
-        </View>
+        {rows.length > 0 ? (
+          <Card title={line?.role === "CASHIER" ? "Giờ làm ở quầy" : "Từng chuyến"}>
+            {rows.map((r) => (
+              <ListRow key={r.key}>
+                <Txt size={16} color={colors.muc} style={{ flex: 1 }}>
+                  {r.label}
+                </Txt>
+                {r.badge ? <StatusBadge tone={r.badge.tone} label={r.badge.label} /> : null}
+              </ListRow>
+            ))}
+          </Card>
+        ) : null}
         <Alert title={PAYROLL_DISCLAIMER} />
-      </ScrollView>
+      </StaffScroll>
     </StaffShell>
   );
 }
 
 const styles = StyleSheet.create({
-  body: { padding: 18, gap: 12, paddingBottom: 24 },
-  hero: { padding: 22, gap: 6 },
+  hero: { padding: 24, gap: 6 },
 });

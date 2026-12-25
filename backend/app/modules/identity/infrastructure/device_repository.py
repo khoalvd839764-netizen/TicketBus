@@ -448,6 +448,17 @@ class DeviceRepository:
         )
         return dict(row) if row else None
 
+    def save_status(
+        self, device_id: uuid.UUID | None, app_version: str, battery_pct: int | None, pending_count: int
+    ) -> None:
+        self.db.execute(
+            text(
+                "UPDATE devices SET status_reported_at = now(), app_version = :v, battery_pct = :b,"
+                " pending_count = :p WHERE id = :id"
+            ),
+            {"id": device_id, "v": app_version, "b": battery_pct, "p": pending_count},
+        )
+
     def touch_device_used(self, device_id: uuid.UUID) -> None:
         self.db.execute(
             text("UPDATE devices SET last_used_at = now() WHERE id = :id"),
@@ -521,7 +532,11 @@ class DeviceRepository:
                                (SELECT u2.full_name FROM sessions s2 JOIN users u2 ON u2.id = s2.user_id
                                 WHERE s2.device_id = d.id ORDER BY s2.last_seen_at DESC LIMIT 1),
                                u.full_name
-                           ) AS last_user_name
+                           ) AS last_user_name,
+                           -- GREATEST bỏ qua NULL: máy chưa liên lạc lần nào thì rỗng
+                           GREATEST(d.last_used_at, d.status_reported_at,
+                                    (SELECT max(s3.last_seen_at) FROM sessions s3 WHERE s3.device_id = d.id)
+                           ) AS last_contact_at
                     FROM devices d
                     LEFT JOIN transport_companies tc ON tc.id = d.company_id
                     LEFT JOIN users u ON u.id = d.enrolled_by_user_id

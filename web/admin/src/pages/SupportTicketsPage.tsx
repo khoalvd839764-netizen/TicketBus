@@ -1,10 +1,19 @@
 import React, { useCallback, useState } from "react";
-import type { Page, SupportTicketItem } from "@ticketbus/api-client";
-import { AlertBanner, Badge, Button, FormField, PageHeader, StateView } from "../components";
+import type { SupportTicketItem } from "@ticketbus/api-client";
+import { AlertBanner, Badge, Button, FormField, ListState, PageHeader } from "../components";
 import { useAuth } from "../features/auth/AuthContext";
 import { useAsyncAction } from "../features/auth/useAsyncAction";
 import { errorText } from "../features/errors";
-import { useResource } from "../features/list/useResource";
+import { PAGE_SIZE, usePagedList } from "../features/list/usePagedList";
+import { TicketThread } from "../features/support/TicketThread";
+import { TicketActions } from "../features/support/TicketActions";
+
+const KIND_LABELS: Record<SupportTicketItem["kind"], string> = {
+  ACCOUNT: "Tài khoản",
+  DEVICE: "Máy",
+  NETWORK: "Mạng",
+  OTHER: "Khác",
+};
 
 export function SupportTicketsPage({ mode }: { mode: "it" | "company" }) {
   const { api } = useAuth();
@@ -18,8 +27,11 @@ export function SupportTicketsPage({ mode }: { mode: "it" | "company" }) {
   const [newPhone, setNewPhone] = useState("");
   const [msg, setMsg] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
 
-  const res = useResource<Page<SupportTicketItem>>(
-    useCallback(() => api.listAdminSupportTickets({ status: statusFilter || undefined }), [api, statusFilter]),
+  const res = usePagedList<SupportTicketItem>(
+    useCallback(
+      (cursor) => api.listAdminSupportTickets({ status: statusFilter || undefined, limit: PAGE_SIZE, cursor }),
+      [api, statusFilter],
+    ),
   );
 
   async function onCreate(e: React.FormEvent) {
@@ -49,7 +61,7 @@ export function SupportTicketsPage({ mode }: { mode: "it" | "company" }) {
           new_phone: newPhone.trim() || undefined,
         });
         setMsg({ tone: "ok", text: "Đã cập nhật yêu cầu hỗ trợ." });
-        setActiveId(null);
+        setActiveId(nextStatus === "IN_PROGRESS" ? id : null);
         setResolution("");
         setNewPhone("");
         await res.reload();
@@ -59,7 +71,8 @@ export function SupportTicketsPage({ mode }: { mode: "it" | "company" }) {
     });
   }
 
-  const items = res.data?.items ?? [];
+  const items = res.items;
+  const active = items.find((t) => t.id === activeId);
 
   return (
     <section className="tb-page" aria-labelledby="st-title">
@@ -109,9 +122,20 @@ export function SupportTicketsPage({ mode }: { mode: "it" | "company" }) {
         </form>
       ) : null}
 
-      {activeId ? (
+      {active && mode === "company" && active.status !== "WAITING_MANAGER" ? (
         <div className="tb-card" style={{ marginBottom: 20, padding: 20 }}>
-          <h3 style={{ marginTop: 0 }}>Xử lý yêu cầu (AF2)</h3>
+          <TicketThread ticket={active} onSent={res.reload} />
+          <Button variant="secondary" onClick={() => setActiveId(null)}>
+            Đóng
+          </Button>
+        </div>
+      ) : null}
+
+      {activeId && (mode === "it" || active?.status === "WAITING_MANAGER") ? (
+        <div className="tb-card" style={{ marginBottom: 20, padding: 20 }}>
+          <h3 style={{ marginTop: 0 }}>Xử lý yêu cầu</h3>
+          {active && mode === "it" ? <TicketActions key={`${active.id}-${active.status}`} ticket={active} /> : null}
+          {active ? <TicketThread ticket={active} onSent={res.reload} /> : null}
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
             <FormField id="st-res" label="Cách xử lý (bắt buộc khi hoàn tất)">
               <input id="st-res" className="tb-input" value={resolution} onChange={(e) => setResolution(e.target.value)} placeholder="Ghi rõ thao tác đã làm..." />
@@ -124,7 +148,7 @@ export function SupportTicketsPage({ mode }: { mode: "it" | "company" }) {
           </div>
           <div style={{ display: "flex", gap: 8, marginTop: 12 }}>
             {mode === "it" ? (
-              <Button variant="secondary" disabled={busy} onClick={() => void onUpdate(activeId, "WAITING_MANAGER")}>
+              <Button variant="secondary" disabled={busy || !newPhone.trim()} onClick={() => void onUpdate(activeId, "WAITING_MANAGER")}>
                 Chuyển Quản lý xác nhận đổi SĐT
               </Button>
             ) : null}
@@ -138,13 +162,7 @@ export function SupportTicketsPage({ mode }: { mode: "it" | "company" }) {
         </div>
       ) : null}
 
-      {res.loading && !res.data ? (
-        <StateView kind="loading" />
-      ) : res.error ? (
-        <StateView kind="error" message={errorText(res.error, "Không tải được yêu cầu hỗ trợ.")} />
-      ) : items.length === 0 ? (
-        <StateView kind="empty" message="Chưa có yêu cầu hỗ trợ nào." />
-      ) : (
+      <ListState list={res} emptyTitle="Chưa có yêu cầu hỗ trợ nào">
         <table className="tb-table">
           <thead>
             <tr>
@@ -163,8 +181,20 @@ export function SupportTicketsPage({ mode }: { mode: "it" | "company" }) {
                   <strong>{t.user_name ?? t.user_id}</strong>{" "}
                   {t.during_shift ? <Badge tone="xau">Trong ca</Badge> : null}
                 </td>
-                <td>{t.kind}</td>
-                <td>{t.description}</td>
+                <td>
+                  {KIND_LABELS[t.kind]}
+                  {t.device_name ? <div className="tb-muted">{t.device_name}</div> : null}
+                </td>
+                <td>
+                  {t.description}
+                  {t.pending_phone ? <div>Số mới chờ xác nhận: {t.pending_phone}</div> : null}
+                  {t.messages?.length ? (
+                    <div className="tb-muted">
+                      {t.messages[t.messages.length - 1].from_it ? "Đang chờ người gửi trả lời" : "Người gửi đã trả lời"}:{" "}
+                      {t.messages[t.messages.length - 1].body}
+                    </div>
+                  ) : null}
+                </td>
                 <td>
                   <Badge tone={t.status === "RESOLVED" ? "tot" : t.status === "WAITING_MANAGER" ? "cho" : "trung-tinh"}>
                     {t.status === "OPEN"
@@ -185,9 +215,16 @@ export function SupportTicketsPage({ mode }: { mode: "it" | "company" }) {
                           Nhận
                         </Button>
                       ) : null}
-                      <Button variant="primary" disabled={busy} onClick={() => setActiveId(t.id)}>
-                        Xử lý
-                      </Button>
+                      {mode === "company" && t.status !== "WAITING_MANAGER" && t.messages?.length ? (
+                        <Button variant="secondary" onClick={() => setActiveId(t.id)}>
+                          Trao đổi
+                        </Button>
+                      ) : null}
+                      {mode === "it" || t.status === "WAITING_MANAGER" ? (
+                        <Button variant="primary" disabled={busy} onClick={() => setActiveId(t.id)}>
+                          {mode === "it" ? "Xử lý" : "Xác nhận"}
+                        </Button>
+                      ) : null}
                     </div>
                   ) : (
                     <span className="tb-muted">Hoàn tất</span>
@@ -197,7 +234,7 @@ export function SupportTicketsPage({ mode }: { mode: "it" | "company" }) {
             ))}
           </tbody>
         </table>
-      )}
+      </ListState>
     </section>
   );
 }

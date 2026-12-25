@@ -24,9 +24,9 @@ Quy ước chung: [README.md](README.md). Trường request, response: kiểu Ty
 | GET | `/api/v1/passenger/cards` | `PASSENGER` | N2 | — |
 | POST | `/api/v1/passenger/cards/{card_id}/report-lost/otp` | `PASSENGER` | N2 | `NOT_FOUND`, `CARD_NOT_ACTIVE`, `RATE_LIMITED` |
 | POST | `/api/v1/passenger/cards/{card_id}/report-lost` | `PASSENGER` | N2 | `NOT_FOUND`, `CARD_NOT_ACTIVE`, `OTP_INVALID`, `OTP_USED`, `OTP_EXPIRED`, `OTP_WRONG`, `OTP_MAX_ATTEMPTS` |
-| POST | `/api/v1/admin/users/{user_id}/reveal-phone` | `MANAGER:CENTER` (Thu ngân xem ở App Quầy) | AA6, AF5, AD5, AC7 | `NOT_FOUND`, `VALIDATION_ERROR` |
-| POST | `/api/v1/admin/review-flags/{flag_id}/hold-and-notify` | `MANAGER:CENTER` | AC8 | `NOT_FOUND`, `ALREADY_RESOLVED`, `VALIDATION_ERROR` |
-| POST | `/api/v1/admin/shifts/{shift_id}/notify-discrepancy` | `MANAGER:COMPANY`, `MANAGER:CENTER` | AC2, AC3 | `NOT_FOUND`, `SHIFT_NOT_DISCREPANCY`, `VALIDATION_ERROR` |
+| POST | `/api/v1/admin/users/{user_id}/reveal-phone` | `MANAGER:CENTER_CARE` (Thu ngân xem ở App Quầy) | AA6, AF5, AD5, AC7 | `NOT_FOUND`, `VALIDATION_ERROR` |
+| POST | `/api/v1/admin/review-flags/{flag_id}/hold-and-notify` | `MANAGER:CENTER_CARE` | AC8 | `NOT_FOUND`, `ALREADY_RESOLVED`, `VALIDATION_ERROR` |
+| POST | `/api/v1/admin/shifts/{shift_id}/notify-discrepancy` | `MANAGER:COMPANY`, `MANAGER:CENTER_OPS`, `MANAGER:CENTER_CARE` | AC2, AC3 | `NOT_FOUND`, `SHIFT_NOT_DISCREPANCY`, `VALIDATION_ERROR` |
 
 - `GET /api/v1/passenger/cards`: trả `{ owned: PassengerCard[], managed: PassengerCard[] }`.
 - `POST .../report-lost`: thân `{ otp_challenge_id, code, reason? }`; khóa thẻ (`status = LOCKED`), thêm `Blacklist` (`LOST`), tăng phiên bản danh sách chặn.
@@ -50,7 +50,7 @@ Quy ước chung: [README.md](README.md). Trường request, response: kiểu Ty
 | POST | `/api/v1/passenger/exit-confirm` | `PASSENGER` | H4, H5, H6, J5–J7 | `EXIT_METHOD_DISABLED`, `NO_OPEN_BOARDING`, `GPS_ACCURACY_LOW`, `EXIT_STOP_NOT_FOUND`, `LEFT_STOP_EARLY`, `MOCK_LOCATION_DETECTED`, `VEHICLE_NEAR`, `EXIT_NOT_ON_ROUTE`, `ALREADY_EXITED`, `MEASURE_TIME_INVALID`, `MEASURE_TOO_CLOSE`, `DEVICE_REQUIRED`, `EXIT_ID_CONFLICT`, `EXIT_SIGNATURE_INVALID`, `EXIT_REQUEST_EXPIRED`, `VALIDATION_ERROR` |
 | POST | `/api/v1/passenger/trips/{scan_id}/rating` | `PASSENGER` | H5, L2 | `NOT_FOUND`, `VALIDATION_ERROR` |
 | POST | `/api/v1/pos/vehicle-positions` | `CREW` | POS (`FE08`) | `TRIP_NOT_FOUND`, `VALIDATION_ERROR` |
-| GET | `/api/v1/admin/reports/phone-only-exits` | `MANAGER:CENTER`, `ADMIN` | Báo cáo | `VALIDATION_ERROR` |
+| GET | `/api/v1/admin/reports/phone-only-exits` | `MANAGER:CENTER_OPS`, `MANAGER:CENTER_CARE`, `ADMIN` | Báo cáo | `VALIDATION_ERROR` |
 
 Quy tắc chính:
 - `GET /api/v1/passenger/public/fare-preview?route_id=&direction=OUT&from_seq=1&to_seq=10`: trả giá gốc bậc cao nhất, giá theo số trạm, giá sau giảm thấp điểm, giá sau ưu đãi (nếu đã đăng nhập), dòng chi tiết từng bước, và `exit_methods`.
@@ -97,9 +97,9 @@ Quy tắc chính:
 | POST | `/api/v1/staff/notifications/{id}/read` | `CREW`, `CASHIER` (phiên `staff`) | App Nhân viên | `FORBIDDEN`, `NOT_FOUND` |
 | GET | `/api/v1/passenger/complaints` | `PASSENGER` | L3, N7 | — |
 | POST | `/api/v1/passenger/complaints` | `PASSENGER` | L3 | `VALIDATION_ERROR`, `NOT_FOUND` |
-| GET | `/api/v1/admin/concession-applications` | `MANAGER:CENTER`, `ADMIN` | FE09 | — |
-| GET | `/api/v1/admin/concession-applications/{id}/document` | `MANAGER:CENTER`, `ADMIN` | FE09 | `NOT_FOUND` |
-| POST | `/api/v1/admin/concession-applications/{id}/review` | `MANAGER:CENTER` | FE09 | `NOT_FOUND`, `SELF_REVIEW_FORBIDDEN`, `VALIDATION_ERROR` |
+| GET | `/api/v1/admin/concession-applications` | `MANAGER:CENTER_CARE`, `ADMIN` | FE09 | — |
+| GET | `/api/v1/admin/concession-applications/{id}/document` | `MANAGER:CENTER_CARE`, `ADMIN` | FE09 | `NOT_FOUND` |
+| POST | `/api/v1/admin/concession-applications/{id}/review` | `MANAGER:CENTER_CARE` | FE09 | `NOT_FOUND`, `SELF_REVIEW_FORBIDDEN`, `VALIDATION_ERROR` |
 
 Quy tắc chính:
 - `POST /api/v1/passenger/ekyc/verify`: thân `{ cccd_number, birth_year, full_name? }` (giả lập sau khi app quét 2 mặt CCCD + chụp khuôn mặt; **không upload/lưu ảnh CCCD hay khuôn mặt**). `cccd_number` đúng 12 chữ số. Server băm giống POS (HMAC-SHA256 với `cccd_hash_key`), kiểm duy nhất `users.cccd_hash`, cập nhật `birth_year`, `ekyc_verified = true`, và nếu `trip_year - birth_year >= ELDERLY_MIN_AGE` thì tự động gắn `concession = ELDERLY`.
@@ -120,26 +120,27 @@ Hợp đồng khung để FE09, FE10, BE08–BE10 dùng chung:
 ### Duyệt thay đổi & Khiếu nại (`BE08`)
 | Phương thức | Đường dẫn | Vai trò | Màn dùng | Mã lỗi |
 | --- | --- | --- | --- | --- |
-| GET | `/api/v1/admin/change-requests` | `MANAGER:CENTER`, `ADMIN` | AA2, AB1–AB3, AB10, AB26, AB27 | — |
-| GET | `/api/v1/admin/change-requests/meta` | `MANAGER:CENTER`, `ADMIN` | AB1–AB3, AB10, AB26, AB27 | — |
-| POST | `/api/v1/admin/change-requests` | `MANAGER:CENTER` | AB2, AB3, AB10, AB26, AB27 | `VALIDATION_ERROR`, `DECISION_NO_REQUIRED`, `EFFECTIVE_DATE_INVALID`, `WEEK_CAP_MONDAY_ONLY`, `PENDING_CHANGE_EXISTS`, `SCHEDULED_CHANGE_EXISTS`, `NOT_FOUND` |
-| PUT | `/api/v1/admin/change-requests/{id}` | `MANAGER:CENTER` (chỉ `DRAFT`, người soạn) | AB2, AB3, AB10, AB26, AB27 | `NOT_FOUND`, `INVALID_STATUS`, `FORBIDDEN`, `VALIDATION_ERROR` |
-| POST | `/api/v1/admin/change-requests/{id}/submit` | `MANAGER:CENTER` (chỉ `DRAFT`, người soạn) | AB2, AB3, AB10, AB26, AB27 | `NOT_FOUND`, `INVALID_STATUS`, `PENDING_CHANGE_EXISTS`, `EFFECTIVE_DATE_INVALID`, `WEEK_CAP_MONDAY_ONLY`, `DECISION_NO_REQUIRED`, `VALIDATION_ERROR`, `SCHEDULED_CHANGE_EXISTS` |
-| POST | `/api/v1/admin/change-requests/{id}/cancel` | `MANAGER:CENTER` (chỉ `DRAFT`/`PENDING`, người soạn) | AB2, AB3, AB10, AB26, AB27 | `NOT_FOUND`, `INVALID_STATUS`, `FORBIDDEN` |
-| GET | `/api/v1/admin/change-requests/{id}` | `MANAGER:CENTER`, `ADMIN` | AA3, AA9, AA10 | `NOT_FOUND` |
+| GET | `/api/v1/admin/change-requests` | `MANAGER:CENTER_OPS`, `MANAGER:CENTER_CARE`, `ADMIN` | AA2, AB1–AB3, AB10, AB26, AB27 | — |
+| GET | `/api/v1/admin/change-requests/meta` | `MANAGER:CENTER_OPS`, `ADMIN` | AB1–AB3, AB10, AB26, AB27 | — |
+| POST | `/api/v1/admin/change-requests` | `MANAGER:CENTER_OPS` | AB2, AB3, AB10, AB26, AB27 | `VALIDATION_ERROR`, `DECISION_NO_REQUIRED`, `EFFECTIVE_DATE_INVALID`, `WEEK_CAP_MONDAY_ONLY`, `PENDING_CHANGE_EXISTS`, `SCHEDULED_CHANGE_EXISTS`, `NOT_FOUND` |
+| PUT | `/api/v1/admin/change-requests/{id}` | `MANAGER:CENTER_OPS` (chỉ `DRAFT`, người soạn) | AB2, AB3, AB10, AB26, AB27 | `NOT_FOUND`, `INVALID_STATUS`, `FORBIDDEN`, `VALIDATION_ERROR` |
+| POST | `/api/v1/admin/change-requests/{id}/submit` | `MANAGER:CENTER_OPS` (chỉ `DRAFT`, người soạn) | AB2, AB3, AB10, AB26, AB27 | `NOT_FOUND`, `INVALID_STATUS`, `PENDING_CHANGE_EXISTS`, `EFFECTIVE_DATE_INVALID`, `WEEK_CAP_MONDAY_ONLY`, `DECISION_NO_REQUIRED`, `VALIDATION_ERROR`, `SCHEDULED_CHANGE_EXISTS` |
+| POST | `/api/v1/admin/change-requests/{id}/cancel` | `MANAGER:CENTER_OPS`, `MANAGER:CENTER_CARE` (chỉ `DRAFT`/`PENDING`, người soạn) | AB2, AB3, AB10, AB26, AB27 | `NOT_FOUND`, `INVALID_STATUS`, `FORBIDDEN` |
+| GET | `/api/v1/admin/change-requests/{id}` | `MANAGER:CENTER_OPS`, `MANAGER:CENTER_CARE`, `ADMIN` | AA3, AA9, AA10 | `NOT_FOUND` |
 | POST | `/api/v1/admin/change-requests/{id}/approve` | `ADMIN` (`reviewed_by != created_by`) | AA3, AA9, AA10 | `NOT_FOUND`, `SELF_APPROVAL_FORBIDDEN`, `INVALID_STATUS`, `EFFECTIVE_DATE_EXPIRED`, `SOURCE_CHANGED`, `SCHEDULED_CHANGE_EXISTS`, `VALIDATION_ERROR`, `CONCURRENT_MODIFICATION` |
 | POST | `/api/v1/admin/change-requests/{id}/reject` | `ADMIN` (bắt buộc `reject_reason`) | AA3, AA9, AA10 | `NOT_FOUND`, `SELF_APPROVAL_FORBIDDEN`, `INVALID_STATUS`, `VALIDATION_ERROR` |
-| GET | `/api/v1/admin/audit-logs` | `ADMIN`, `MANAGER:CENTER` | AA8, AA15–AA17 | — |
-| GET | `/api/v1/admin/complaints` | `MANAGER:CENTER`, `ADMIN` | AC9, AC15, AC16 | — |
-| GET | `/api/v1/admin/complaints/{id}` | `MANAGER:CENTER`, `ADMIN` | AC3, AC15, AC16 | `NOT_FOUND` |
-| POST | `/api/v1/admin/complaints/{id}/resolve` | `MANAGER:CENTER` | AC3 | `NOT_FOUND`, `INVALID_STATUS`, `REFUND_EXCEEDS_REMAINING`, `SELF_ACTION_FORBIDDEN`, `VALIDATION_ERROR` |
-| PUT | `/api/v1/admin/routes/{route_id}/exit-suspend` | `MANAGER:CENTER` | AB10 | `NOT_FOUND`, `VALIDATION_ERROR` |
+| GET | `/api/v1/admin/audit-logs` | `ADMIN`, `MANAGER:CENTER_OPS`, `MANAGER:CENTER_CARE` | AA8, AA15–AA17 | — |
+| GET | `/api/v1/admin/complaints` | `MANAGER:CENTER_CARE`, `ADMIN` | AC9, AC15, AC16 | — |
+| GET | `/api/v1/admin/complaints/{id}` | `MANAGER:CENTER_CARE`, `ADMIN` | AC3, AC15, AC16 | `NOT_FOUND` |
+| POST | `/api/v1/admin/complaints/{id}/resolve` | `MANAGER:CENTER_CARE` | AC3 | `NOT_FOUND`, `INVALID_STATUS`, `REFUND_EXCEEDS_REMAINING`, `SELF_ACTION_FORBIDDEN`, `VALIDATION_ERROR` |
+| PUT | `/api/v1/admin/routes/{route_id}/exit-suspend` | `MANAGER:CENTER_OPS` | AB10 | `NOT_FOUND`, `VALIDATION_ERROR` |
 
 Quy tắc `BE08`:
-- `GET /api/v1/admin/change-requests/meta`: trả danh sách hiện hành của `fare_groups` (kèm giá, bậc số trạm), `pass_prices`, `time_bands`, `fare_policies`, `routes` (kèm phiên bản hiện hành, `exit_methods_suspended`, `subsidized`), và danh sách bản `PENDING` sắp hiệu lực.
+- `GET /api/v1/admin/change-requests/meta`: trả danh sách hiện hành của `fare_groups` (kèm giá, bậc số trạm; nhóm chưa tới ngày hiệu lực trả giá sắp áp dụng với `valid_from` trong tương lai), `pass_prices`, `time_bands`, `fare_policies`, `routes` (kèm phiên bản hiện hành, `exit_methods_suspended`, `subsidized`), và danh sách bản `PENDING` sắp hiệu lực.
 - `POST /api/v1/admin/change-requests`: thân `{ kind, submit?: boolean, target_key, company_id?, after, reason, decision_no?, effective_from? }`.
   - Server tự chụp `before` từ database tại thời điểm soạn (không tin client gửi `before`).
   - `kind`: `FARE`, `POLICY`, `ROUTE`, `COMPANY` (chỉ dựng khung, duyệt chưa áp thay đổi đơn vị — thuộc BE10), `REFUND` (chỉ sinh từ luồng khiếu nại vượt ngưỡng).
+  - Thêm nhóm giá: `FARE`, `target_key = fare_group:new:<mã tạm>`, `after = { name, base_fare, bands?: [{ from_stops, to_stops, fare }], subsidized }`. `ROUTE` gán vào nhóm chưa có giá tại `effective_from`: `422 VALIDATION_ERROR`.
   - `FARE` với `target_key` thuộc nhóm giá/tuyến có `subsidized = true` bắt buộc `decision_no` khác rỗng.
   - `POLICY` có `CAP_WEEK_RIDES` hoặc `CAP_WEEK_ENABLED`: `effective_from` bắt buộc là thứ Hai (`weekday == 0`).
   - `effective_from` của `FARE`/`POLICY`/`ROUTE` phải là ngày tương lai (`> today` theo `Asia/Ho_Chi_Minh`).
@@ -158,34 +159,46 @@ Quy tắc `BE08`:
     - Nếu vượt ngưỡng: **chưa ghi sổ cái**, đặt `WAITING_ADMIN`, tạo `ChangeRequests` (`kind = 'REFUND'`, `status = 'PENDING'`, `complaint_id`). Admin duyệt mới ghi sổ cái.
 - `GET /api/v1/admin/audit-logs`: lọc theo `entity`, `actor_id`, `from`, `to`, phân trang cursor/limit (cursor là chuỗi mờ, sai dạng trả `422`; áp cho cả danh sách yêu cầu thay đổi và khiếu nại); tự động che các trường nhạy cảm (`password`, `password_hash`, `token`, `secret`, `hmac_key`, `otp`, `code_hash`, `private_key`, `cccd_number`).
 
+### Tài khoản nhận tiền nạp ví
+| Phương thức | Đường dẫn | Vai trò | Màn | Mã lỗi |
+|---|---|---|---|---|
+| GET | `/api/v1/admin/payee-account` | `MANAGER:CENTER_OPS`, `ADMIN` | Tài khoản nhận tiền | — |
+| POST | `/api/v1/admin/payee-account/preview` | `MANAGER:CENTER_OPS`, `ADMIN` | Tài khoản nhận tiền | `VALIDATION_ERROR` |
+
+- `GET` trả `{current, pending_request_id, banks[{bin, name}]}`; `current` là `null` khi chưa có tài khoản.
+- `preview` nhận `{bank_bin, account_number, account_name}`, trả `{qr_payload}` (10.000đ, nội dung `TBXEMTHU`).
+- Đổi tài khoản: yêu cầu thay đổi `kind=PAYEE`, `target_key=payee:VIETQR`, `after` như thân `preview`, không có `effective_from`.
+
 ### Lịch chạy, điều độ, nghỉ, lương, hỗ trợ & độ đông (`BE09`, `FE10`)
 
 | Phương thức | Đường dẫn | Vai trò | Màn dùng | Mã lỗi |
 | --- | --- | --- | --- | --- |
-| GET | `/api/v1/admin/timetables` | `MANAGER:CENTER`, `ADMIN`, `MANAGER:COMPANY` | AB4, AB11, AB12, AD9 | — |
-| POST | `/api/v1/admin/timetables` | `MANAGER:CENTER` | AB4, AB11, AB12 | `VALIDATION_ERROR`, `NOT_FOUND` |
-| GET | `/api/v1/admin/timetables/{id}/trips` | `MANAGER:CENTER`, `ADMIN`, `MANAGER:COMPANY` | AB4, AD9 | `NOT_FOUND` |
-| POST | `/api/v1/admin/timetables/{id}/generate-trips` | `MANAGER:CENTER` | AB4 | `NOT_FOUND`, `VALIDATION_ERROR` |
+| GET | `/api/v1/admin/timetables` | `MANAGER:CENTER_OPS`, `ADMIN`, `MANAGER:COMPANY` | AB4, AB11, AB12, AD9 | — |
+| POST | `/api/v1/admin/timetables` | `MANAGER:CENTER_OPS` | AB4, AB11, AB12 | `VALIDATION_ERROR`, `NOT_FOUND` |
+| GET | `/api/v1/admin/timetables/{id}/trips` | `MANAGER:CENTER_OPS`, `ADMIN`, `MANAGER:COMPANY` | AB4, AD9 | `NOT_FOUND` |
+| POST | `/api/v1/admin/timetables/{id}/generate-trips` | `MANAGER:CENTER_OPS` | AB4 | `NOT_FOUND`, `VALIDATION_ERROR` |
 | POST | `/api/v1/admin/assignments/generate-shifts` | `MANAGER:COMPANY` | AD9 | `NOT_FOUND`, `CONTRACT_ROUTE_FORBIDDEN`, `VALIDATION_ERROR` |
 | POST | `/api/v1/admin/assignments/{id}/trips` | `MANAGER:COMPANY` | AD9 | `NOT_FOUND`, `SHIFT_ALREADY_OPEN`, `VALIDATION_ERROR` |
 | PUT | `/api/v1/admin/assignments/{id}/assign` | `MANAGER:COMPANY` | AD2, AD9 | `NOT_FOUND`, `SHIFT_ALREADY_OPEN`, `SHIFT_OVERLAP`, `INVALID_ROLE`, `STAFF_ON_LEAVE`, `VEHICLE_BADGE_EXPIRED`, `CONTRACT_ROUTE_FORBIDDEN`, `SOFT_CONSTRAINT_WARNING` |
-| GET | `/api/v1/admin/dispatch/today` | `MANAGER:COMPANY`, `MANAGER:CENTER`, `ADMIN` | AD1, AB6, AB13, AB17 | — |
+| GET | `/api/v1/admin/dispatch/today` | `MANAGER:COMPANY`, `MANAGER:CENTER_OPS`, `ADMIN` | AD1, AB6, AB13, AB17 | — |
 | POST | `/api/v1/admin/dispatch/{id}/mark-absent` | `MANAGER:COMPANY` | AD1 | `NOT_FOUND`, `SHIFT_ALREADY_OPEN` |
 | GET | `/api/v1/admin/dispatch/{id}/replacements` | `MANAGER:COMPANY` | AD1 | `NOT_FOUND` |
 | POST | `/api/v1/admin/dispatch/{id}/replace` | `MANAGER:COMPANY` | AD1 | `NOT_FOUND`, `SHIFT_ALREADY_OPEN`, `SHIFT_OVERLAP`, `INVALID_ROLE`, `STAFF_ON_LEAVE`, `SOFT_CONSTRAINT_WARNING` |
-| GET | `/api/v1/admin/absences` | `MANAGER:COMPANY`, `MANAGER:CENTER`, `ADMIN` | AD3 | — |
+| GET | `/api/v1/admin/absences` | `MANAGER:COMPANY`, `MANAGER:CENTER_OPS`, `ADMIN` | AD3 | — |
 | POST | `/api/v1/admin/absences/{id}/review` | `MANAGER:COMPANY` | AD3 | `NOT_FOUND`, `INVALID_STATUS`, `VALIDATION_ERROR` |
-| GET | `/api/v1/admin/pay-rates` | `MANAGER:COMPANY`, `MANAGER:CENTER`, `ADMIN` | AD4, AD10 | — |
-| POST | `/api/v1/admin/pay-rates` | `MANAGER:COMPANY` | AD10 | `VALIDATION_ERROR` |
-| GET | `/api/v1/admin/payroll/preview` | `MANAGER:COMPANY`, `MANAGER:CENTER`, `ADMIN` | AD4, AD10 | `VALIDATION_ERROR` |
-| GET | `/api/v1/admin/ops-settings` | `MANAGER:CENTER`, `ADMIN`, `MANAGER:COMPANY` | AB3 | — |
-| PUT | `/api/v1/admin/ops-settings` | `MANAGER:CENTER`, `ADMIN` | AB3 | `VALIDATION_ERROR` |
-| GET | `/api/v1/admin/support-tickets` | `IT`, `MANAGER:COMPANY`, `MANAGER:CENTER`, `ADMIN` | AF1, AF7, AE5, AE9 | — |
+| GET | `/api/v1/admin/pay-rates` | `MANAGER:COMPANY`, `MANAGER:CENTER_OPS`, `ADMIN` | AD4, AD10 | — |
+| POST | `/api/v1/admin/pay-rates` | `MANAGER:COMPANY` | AD10 | `VALIDATION_ERROR`, `PAY_RATE_BACKDATED` |
+| GET | `/api/v1/admin/payroll/preview` | `MANAGER:COMPANY`, `MANAGER:CENTER_OPS`, `ADMIN` | AD4, AD10 | `VALIDATION_ERROR` |
+| GET | `/api/v1/admin/ops-settings` | `MANAGER:CENTER_OPS`, `ADMIN`, `MANAGER:COMPANY` | AB3 | — |
+| PUT | `/api/v1/admin/ops-settings` | `MANAGER:CENTER_OPS`, `ADMIN` | AB3 | `VALIDATION_ERROR` |
+| GET | `/api/v1/admin/support-tickets` | `IT`, `MANAGER:COMPANY`, `ADMIN` | AF1, AF7, AE5, AE9 | — |
 | POST | `/api/v1/admin/support-tickets` | `MANAGER:COMPANY` | AE5 | `VALIDATION_ERROR` |
-| GET | `/api/v1/admin/support-tickets/{id}` | `IT`, `MANAGER:COMPANY`, `MANAGER:CENTER`, `ADMIN` | AF2 | `NOT_FOUND` |
+| GET | `/api/v1/admin/support-tickets/{id}` | `IT`, `MANAGER:COMPANY`, `ADMIN` | AF2 | `NOT_FOUND` |
 | POST | `/api/v1/admin/support-tickets/{id}/update` | `IT`, `MANAGER:COMPANY` | AF2 | `NOT_FOUND`, `INVALID_STATUS`, `FORBIDDEN`, `VALIDATION_ERROR` |
-| GET | `/api/v1/admin/reports/schedule-adherence` | `ADMIN`, `MANAGER:CENTER`, `MANAGER:COMPANY` | AA11, AC11, AE10 | — |
-| GET | `/api/v1/admin/reports/offline-sync` | `ADMIN`, `MANAGER:CENTER`, `MANAGER:COMPANY` | AA14, AC14, AE13 | — |
+| POST | `/api/v1/admin/support-tickets/{id}/actions` | `IT` | AF2 | `NOT_FOUND`, `INVALID_STATUS`, `USER_NOT_LOCKED`, `DEVICE_NOT_PENDING`, `ENROLLMENT_EXPIRED`, `DEVICE_ALREADY_REVOKED`, `REASON_REQUIRED` |
+| GET | `/api/v1/admin/users/{user_id}/login-history` | `IT`, `MANAGER:COMPANY` | AF5, AD5 | `NOT_FOUND` |
+| GET | `/api/v1/admin/reports/schedule-adherence` | `ADMIN`, `MANAGER:CENTER_OPS`, `MANAGER:CENTER_CARE`, `MANAGER:COMPANY` | AA11, AC11, AE10 | — |
+| GET | `/api/v1/admin/reports/offline-sync` | `ADMIN`, `MANAGER:CENTER_OPS`, `MANAGER:CENTER_CARE`, `MANAGER:COMPANY` | AA14, AC14, AE13 | — |
 
 Quy tắc `BE09`:
 - `POST /api/v1/admin/assignments/generate-shifts`: thân `{ route_id, work_date, num_vehicles, vehicle_plates?, shift_hours? }`. Chia toàn bộ `PlannedTrips` của tuyến theo `day_type` của `work_date` thành `num_vehicles` ca; mỗi chuyến dự kiến thuộc đúng 1 ca trong ngày; chạy lại không nhân đôi (nếu đã sinh ca chưa mở cùng tuyến/ngày thì trả danh sách hiện có với `idempotent: true`).
@@ -199,11 +212,11 @@ Theo [company-onboarding](../04-functions/company-onboarding.md): **không có**
 
 | Phương thức | Đường dẫn | Vai trò | Màn dùng | Mã lỗi |
 | --- | --- | --- | --- | --- |
-| GET | `/api/v1/admin/companies` | `ADMIN`, `MANAGER:CENTER` | AB21 | — |
-| GET | `/api/v1/admin/companies/{id}` | `ADMIN`, `MANAGER:CENTER`, `MANAGER:COMPANY` (đơn vị mình) | AB24, AA20 | `NOT_FOUND`, `FORBIDDEN` |
-| POST | `/api/v1/admin/companies/{id}/suspend` | `MANAGER:CENTER` | AB25 | `NOT_FOUND`, `INVALID_STATUS`, `VALIDATION_ERROR` |
-| GET | `/api/v1/admin/companies/{id}/contracts` | `ADMIN`, `MANAGER:CENTER`, `MANAGER:COMPANY` (đơn vị mình) | AB24 | `NOT_FOUND`, `FORBIDDEN` |
-| GET | `/api/v1/admin/vehicles` | `MANAGER:COMPANY`, `MANAGER:CENTER`, `ADMIN`, `IT` (đơn vị mình) | AD13, AB6–AB20 | — |
+| GET | `/api/v1/admin/companies` | `ADMIN`, `MANAGER:CENTER_OPS`, `MANAGER:CENTER_CARE` | AB21 | — |
+| GET | `/api/v1/admin/companies/{id}` | `ADMIN`, `MANAGER:CENTER_OPS`, `MANAGER:COMPANY` (đơn vị mình) | AB24, AA20 | `NOT_FOUND`, `FORBIDDEN` |
+| POST | `/api/v1/admin/companies/{id}/suspend` | `MANAGER:CENTER_OPS` | AB25 | `NOT_FOUND`, `INVALID_STATUS`, `VALIDATION_ERROR` |
+| GET | `/api/v1/admin/companies/{id}/contracts` | `ADMIN`, `MANAGER:CENTER_OPS`, `MANAGER:COMPANY` (đơn vị mình) | AB24 | `NOT_FOUND`, `FORBIDDEN` |
+| GET | `/api/v1/admin/vehicles` | `MANAGER:COMPANY`, `MANAGER:CENTER_OPS`, `ADMIN`, `IT` (đơn vị mình) | AD13, AB6–AB20 | — |
 | POST | `/api/v1/admin/vehicles` | `MANAGER:COMPANY` | AD14, AD15 | `PLATE_ALREADY_EXISTS`, `VALIDATION_ERROR` |
 | PATCH | `/api/v1/admin/vehicles/{id}` | `MANAGER:COMPANY` | AD14, AD16 | `NOT_FOUND`, `FORBIDDEN`, `VALIDATION_ERROR` |
 
@@ -249,7 +262,7 @@ Mọi endpoint nghiệp vụ quầy (trừ `auth/login`, `shifts/open`, `reports
 | POST | `/api/v1/counter/concession-applications` | `CASHIER` (gọi lại BE13 `submit_application`) | V6 | `SELF_ACTION_FORBIDDEN`, `NOT_FOUND`, `APPLICATION_PENDING`, `VALIDATION_ERROR` |
 | POST | `/api/v1/counter/elderly/verify-cccd` | `CASHIER` (băm HMAC `cccd_hash_key`, kiểm `ELDERLY_MIN_AGE`, chặn trùng CCCD) | W1, V6 | `SELF_ACTION_FORBIDDEN`, `NOT_FOUND`, `CCCD_ALREADY_USED`, `AGE_NOT_ELIGIBLE` |
 | POST | `/api/v1/counter/complaints` | `CASHIER` (kiểm lượt thuộc khách, 30 ngày, không trùng khiếu nại đang mở) | V7 | `SELF_ACTION_FORBIDDEN`, `NOT_FOUND`, `VALIDATION_ERROR` |
-| GET | `/api/v1/admin/reports/counter-collections` | `ADMIN`, `MANAGER:CENTER`, `MANAGER:COMPANY` | AA11, AC11, AE10 | — |
+| GET | `/api/v1/admin/reports/counter-collections` | `ADMIN`, `MANAGER:CENTER_OPS`, `MANAGER:CENTER_CARE`, `MANAGER:COMPANY` | AA11, AC11, AE10 | — |
 
 Quy tắc App Quầy:
 - **Gửi lại** (nạp tiền, phát, làm lại, đổi, trả thẻ, nhận bàn giao): cùng `Idempotency-Key` và cùng nội dung trả đúng mọi trường của lần đầu, thêm `idempotent = true`; khóa đã dùng cho người, thao tác hoặc nội dung khác trả `409 IDEMPOTENCY_KEY_REUSED`. Kết quả lần đầu lưu ở `audit_logs` (`action = COUNTER_IDEMPOTENCY`). `report-lost` gửi lại với cùng mã OTP đã khóa đúng thẻ đó thì trả lại kết quả.
@@ -323,3 +336,36 @@ Phản hồi App Nhân viên:
 - Chờ đồng bộ: ca xe đã hết giờ mà ca POS của xe còn `OPEN`.
 - `absences/preview?from_date=&to_date=&kind=`: chỉ đọc, trả `affected_shifts`, `urgent`, `notice_hours`, `hours_until_first_shift`, `blocked_code` (`SHIFT_ALREADY_OPEN` | `ABSENCE_OVERLAP` | `NOTICE_TOO_SHORT` | null), `blocked_message`. Gửi, rút, liệt kê đơn đều trả đủ đơn kèm `affected_shifts`.
 - Yêu cầu hỗ trợ: `kind` `ACCOUNT` | `DEVICE` | `NETWORK` | `OTHER`; `device_id` tùy chọn, chỉ nhận máy người gửi đã mở ca. `notes` `{note}` và lý do mở lại được nối vào `description` (tối đa 4000 ký tự).
+
+## Phản ánh dịch vụ
+
+Quy tắc: [service-feedback](../04-functions/service-feedback.md).
+
+| Phương thức | Đường dẫn | Vai trò | Màn dùng | Mã lỗi |
+|---|---|---|---|---|
+| GET | `/api/v1/passenger/feedback` | `PASSENGER` | App: Phản ánh dịch vụ | — |
+| POST | `/api/v1/passenger/feedback` | `PASSENGER` | App: Phản ánh dịch vụ | `VALIDATION_ERROR`, `NOT_FOUND`, `FEEDBACK_LIMIT` |
+| GET | `/api/v1/admin/feedback` | `MANAGER:COMPANY`, `MANAGER:CENTER_CARE` | Web: Phản ánh khách | — |
+| POST | `/api/v1/admin/feedback/{id}/reply` | `MANAGER:COMPANY` | Web: Phản ánh khách | `NOT_FOUND`, `INVALID_STATUS`, `SELF_ACTION_FORBIDDEN`, `VALIDATION_ERROR` |
+
+## Nộp ngân hàng
+
+Quy tắc: [shift-reconciliation](../04-functions/shift-reconciliation.md) mục "Nộp ngân hàng".
+
+| Phương thức | Đường dẫn | Vai trò | Màn dùng | Mã lỗi |
+|---|---|---|---|---|
+| GET | `/api/v1/admin/bank-deposits` | `MANAGER:COMPANY` | Web: Nộp ngân hàng | — |
+| GET | `/api/v1/admin/bank-deposits/eligible-shifts` | `MANAGER:COMPANY` | Web: Nộp ngân hàng | — |
+| POST | `/api/v1/admin/bank-deposits` | `MANAGER:COMPANY` | Web: Nộp ngân hàng | `NOT_FOUND`, `SHIFT_NOT_DEPOSITABLE`, `REASON_REQUIRED`, `VALIDATION_ERROR` |
+| POST | `/api/v1/admin/bank-deposits/{id}/void` | `MANAGER:COMPANY` | Web: Nộp ngân hàng | `NOT_FOUND`, `SELF_APPROVAL_FORBIDDEN`, `ALREADY_VOIDED`, `REASON_REQUIRED` |
+| GET | `/api/v1/admin/bank-deposits/{id}/proof` | `MANAGER:COMPANY` | Web: Nộp ngân hàng | `NOT_FOUND` |
+
+## Trao đổi trong yêu cầu, tình trạng máy, nhật ký đơn vị
+
+| Phương thức | Đường dẫn | Vai trò | Màn dùng | Mã lỗi |
+|---|---|---|---|---|
+| POST | `/api/v1/admin/support-tickets/{id}/messages` | `IT`, `MANAGER:COMPANY` | Web: Yêu cầu hỗ trợ | `NOT_FOUND`, `FORBIDDEN`, `INVALID_STATUS`, `VALIDATION_ERROR` |
+| POST | `/api/v1/pos/device-status` | `CREW` | POS (tự gửi) | — |
+| GET | `/api/v1/admin/unit-audit-logs` | `IT` | Web: Nhật ký đơn vị | `NOT_FOUND` |
+
+Người gửi trên App Nhân viên trả lời bằng `POST /api/v1/staff/support-tickets/{id}/notes`; trao đổi nằm ở `messages` của yêu cầu.

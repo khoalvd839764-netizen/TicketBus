@@ -349,6 +349,16 @@ class FareWalletRepository:
             {"cid": card_id, "uid": manager_id},
         ).scalar_one_or_none()
 
+    def get_payee_account(self) -> dict[str, Any] | None:
+        row = (
+            self.db.execute(
+                text("SELECT bank_bin, account_number, account_name FROM payee_accounts ORDER BY seq DESC LIMIT 1")
+            )
+            .mappings()
+            .first()
+        )
+        return dict(row) if row else None
+
     def get_order_by_id_for_user(
         self, order_id: uuid.UUID, user_id: uuid.UUID, *, managed_key_prefix: str
     ) -> dict[str, Any] | None:
@@ -445,6 +455,7 @@ class FareWalletRepository:
                     """
                     SELECT id, code FROM payment_orders
                     WHERE wallet_id = :wid AND status = 'PENDING' AND created_at <= :before
+                      AND gateway <> 'VIETQR'
                     ORDER BY id
                     FOR UPDATE
                     """

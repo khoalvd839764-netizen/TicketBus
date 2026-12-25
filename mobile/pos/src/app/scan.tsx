@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { colors } from "@ticketbus/tokens";
 import { Icon, Txt } from "@ticketbus/ui-mobile";
 import { DevTools } from "../features/common/DevTools";
+import { SosButton } from "../features/common/SosButton";
 import { goRoot, useBack, useLock } from "../features/common/ui";
 import { EndTripSheet } from "../features/scan/EndTripSheet";
 import { ExitSignalStrip } from "../features/scan/ExitSignalStrip";
@@ -199,6 +200,9 @@ export default function ScanRoute() {
               </Txt>
             </Pressable>
           </View>
+          <View style={styles.sosRow}>
+            <SosButton />
+          </View>
           <View style={styles.stopRow}>
             <Pressable style={styles.flex} onPress={() => router.push("/stops")} accessibilityRole="button" accessibilityLabel="Sơ đồ lộ trình">
               <Txt size={14} color={colors.trangNga}>
@@ -334,6 +338,7 @@ const styles = StyleSheet.create({
   titleRow: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 36 },
   menu: { width: 26 },
   pill: { minWidth: 80, minHeight: 32, borderRadius: 16, alignItems: "center", justifyContent: "center", paddingHorizontal: 12 },
+  sosRow: { alignItems: "flex-end" },
   stopRow: { flexDirection: "row", alignItems: "center", gap: 12 },
   stopName: { flexDirection: "row", alignItems: "center", gap: 10 },
   arrive: { minWidth: 108, minHeight: 52, borderRadius: 16, backgroundColor: colors.trangNga, alignItems: "center", justifyContent: "center", paddingHorizontal: 12 },

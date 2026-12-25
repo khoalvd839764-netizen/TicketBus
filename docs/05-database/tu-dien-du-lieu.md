@@ -2,7 +2,7 @@
 
 Sinh từ [ERD](../diagrams/erd/erd.md) bằng `python3 docs/src/build_tu_dien.py`; không sửa tay. Sai kiểu, khóa, ghi chú thì sửa ERD; sai ý nghĩa thì sửa trong script.
 
-56 bảng, 520 cột. PK: khóa chính (nhiều cột PK là khóa ghép). FK: khóa ngoại. UK: không trùng. Cột "Trống": có được để trống không.
+63 bảng, 588 cột. PK: khóa chính (nhiều cột PK là khóa ghép). FK: khóa ngoại. UK: không trùng. Cột "Trống": có được để trống không.
 
 ## Đơn vị, người, thiết bị (`identity`)
 
@@ -41,6 +41,7 @@ Mọi người dùng: khách, nhân viên, quản lý.
 | `birth_year` | integer |  | có | Năm sinh, để tính ưu đãi |
 | `concession` | text |  | không | NONE, ELDERLY, STUDENT |
 | `concession_until` | date |  | có | HSSV: 30/9 |
+| `concession_since` | timestamptz |  | có | ngày kích hoạt ưu đãi; rỗng: chưa ghi nhận |
 | `ekyc_verified` | boolean |  | không | Đã xác thực danh tính (giả lập) |
 | `status` | text |  | không | Trạng thái. PENDING (chờ Admin thứ hai), ACTIVE, LOCKED, DELETED (ẩn danh) |
 | `created_by` | uuid | FK → `Users` | có | Người tạo hoặc soạn |
@@ -54,7 +55,7 @@ Vai trò của từng người.
 |---|---|---|---|---|
 | `user_id` | uuid | PK, FK → `Users` | không | Người dùng |
 | `role` | text | PK | không | PASSENGER, CREW, CASHIER, MANAGER, IT, ADMIN |
-| `scope` | text |  | có | COMPANY, CENTER, chỉ MANAGER |
+| `scope` | text |  | có | COMPANY, CENTER_OPS, CENTER_CARE, chỉ MANAGER; duy nhất theo (user_id, role, scope) |
 
 ### `Devices`
 Điện thoại khách, POS, đầu đọc cửa ra, máy quầy, điện thoại nhân viên.
@@ -88,6 +89,10 @@ Vai trò của từng người.
 | `enrollment_expires_at` | timestamptz |  | có | hạn 24 giờ của yêu cầu duyệt máy |
 | `enrollment_claimed_at` | timestamptz |  | có | đánh dấu claim đã cấp token một lần |
 | `approved_in_emergency` | boolean |  | không | true khi Quản lý đơn vị duyệt khẩn cấp |
+| `status_reported_at` | timestamptz |  | có | Lúc máy báo tình trạng gần nhất. lúc POS báo tình trạng |
+| `app_version` | text |  | có | Phiên bản app |
+| `battery_pct` | integer |  | có | Phần trăm pin |
+| `pending_count` | integer |  | có | Số lượt chưa đồng bộ. lượt chưa đồng bộ |
 
 ### `DeviceChallenges`
 Nonce chứng minh khóa thiết bị, dùng một lần.
@@ -329,7 +334,7 @@ Lệnh nạp qua cổng thanh toán giả lập.
 | `id` | uuid | PK | không | Khóa chính |
 | `code` | text | UK | không | mã giao dịch hiện cho khách |
 | `wallet_id` | uuid | FK → `Wallets` | không | Ví |
-| `gateway` | text |  | không | MOMO, VNPAY |
+| `gateway` | text |  | không | MOMO, VNPAY, VIETQR |
 | `amount` | integer |  | không | Số tiền nạp, đồng |
 | `status` | text |  | không | Trạng thái. PENDING, SUCCEEDED, FAILED |
 | `idempotency_key` | text |  | có | Mã chống ghi trùng khi gửi lại. không trùng trong một ví |
@@ -337,6 +342,18 @@ Lệnh nạp qua cổng thanh toán giả lập.
 | `failure_reason` | text |  | có | Lý do thất bại |
 | `created_at` | timestamptz |  | không | Lúc tạo |
 | `settled_at` | timestamptz |  | có | Lúc cổng trả kết quả |
+
+### `PayeeAccounts`
+Tài khoản nhận tiền nạp ví, chỉ thêm.
+
+| Cột | Kiểu | Khóa | Trống | Ý nghĩa, giá trị |
+|---|---|---|---|---|
+| `seq` | bigint | PK | không | dòng mới nhất là tài khoản đang dùng |
+| `bank_bin` | text |  | không | mã ngân hàng NAPAS |
+| `account_number` | text |  | không | Số tài khoản |
+| `account_name` | text |  | không | Tên chủ tài khoản |
+| `change_request_id` | uuid | FK → `ChangeRequests` | không | yêu cầu đã được duyệt |
+| `created_at` | timestamptz |  | không | Lúc tạo |
 
 ### `PhysicalCards`
 Thẻ NFC, chỉ là mã định danh.
@@ -791,6 +808,99 @@ Dấu hiệu nghi vấn cần xem.
 | `created_at` | timestamptz |  | không | Lúc tạo |
 | `reviewed_at` | timestamptz |  | có | Lúc duyệt hoặc từ chối |
 
+### `Incidents`
+Báo động SOS từ POS.
+
+| Cột | Kiểu | Khóa | Trống | Ý nghĩa, giá trị |
+|---|---|---|---|---|
+| `id` | uuid | PK | không | Khóa chính. tạo trên POS, gửi lại không trùng |
+| `company_id` | uuid | FK → `TransportCompanies` | không | Đơn vị của xe |
+| `shift_id` | uuid | FK → `Shifts` | không | Ca đang mở lúc bấm |
+| `trip_id` | uuid |  | có | Chuyến. không khóa ngoại: chuyến có thể chưa đồng bộ |
+| `user_id` | uuid | FK → `Users` | không | Người dùng. người bấm |
+| `device_id` | uuid | FK → `Devices` | không | Máy POS đã bấm |
+| `route_id` | uuid | FK → `Routes` | không | Tuyến đang chạy |
+| `vehicle_plate` | text |  | không | Biển số xe |
+| `kind` | text |  | không | Loại. UNSPECIFIED, ASSAULT, MEDICAL, FIRE, ACCIDENT, BREAKDOWN, OTHER |
+| `lat` | double precision |  | có | Vĩ độ biết gần nhất |
+| `lng` | double precision |  | có | Kinh độ biết gần nhất |
+| `pressed_at` | timestamptz |  | không | giờ máy đã bù lệch |
+| `received_at` | timestamptz |  | không | Lúc server nhận |
+| `status` | text |  | không | Trạng thái. NEW, ACKNOWLEDGED, RESOLVED |
+| `false_alarm` | boolean |  | không | Người bấm báo bấm nhầm. người bấm báo bấm nhầm |
+| `acked_by` | uuid | FK → `Users` | có | Quản lý đã nhận |
+| `acked_at` | timestamptz |  | có | Lúc nhận |
+| `resolved_by` | uuid | FK → `Users` | có | Quản lý đã đóng |
+| `resolved_at` | timestamptz |  | có | Lúc đóng |
+| `resolution_note` | text |  | có | bắt buộc khi đóng |
+
+### `ServiceFeedback`
+Phản ánh dịch vụ của khách.
+
+| Cột | Kiểu | Khóa | Trống | Ý nghĩa, giá trị |
+|---|---|---|---|---|
+| `id` | uuid | PK | không | Khóa chính |
+| `number` | integer | UK | không | Số hiển thị cho khách |
+| `user_id` | uuid | FK → `Users` | không | Người dùng. khách gửi |
+| `company_id` | uuid | FK → `TransportCompanies` | không | Đơn vị vận tải. đơn vị khai thác tuyến vào ngày xảy ra |
+| `route_id` | uuid | FK → `Routes` | không | Tuyến |
+| `kind` | text |  | không | Loại. ATTITUDE, SKIPPED_STOP, LOST_ITEM, OTHER |
+| `vehicle_plate` | text |  | có | Biển số xe, chụp lại lúc ghi |
+| `occurred_at` | timestamptz |  | không | Lúc xảy ra sự việc |
+| `description` | text |  | không | Mô tả của người gửi |
+| `status` | text |  | không | Trạng thái. OPEN, ANSWERED |
+| `reply` | text |  | có | Câu trả lời, ghi một lần |
+| `replied_by` | uuid | FK → `Users` | có | Quản lý đơn vị đã trả lời |
+| `replied_at` | timestamptz |  | có | Lúc trả lời |
+| `created_at` | timestamptz |  | không | Lúc tạo |
+
+### `BankDeposits`
+Lần nộp tiền ca vào ngân hàng; chỉ thêm.
+
+| Cột | Kiểu | Khóa | Trống | Ý nghĩa, giá trị |
+|---|---|---|---|---|
+| `id` | uuid | PK | không | Khóa chính |
+| `company_id` | uuid | FK → `TransportCompanies` | không | Đơn vị vận tải |
+| `amount` | integer |  | không | Số đã nộp. số đã nộp |
+| `expected_amount` | integer |  | không | tổng tiền các ca lúc ghi |
+| `deposited_on` | date |  | không | Ngày nộp ở ngân hàng |
+| `proof_key` | text |  | không | tệp ảnh chứng từ |
+| `note` | text |  | có | bắt buộc khi số lệch |
+| `recorded_by` | uuid | FK → `Users` | không | Quản lý đơn vị đã ghi |
+| `created_at` | timestamptz |  | không | Lúc tạo |
+
+### `BankDepositShifts`
+Ca nằm trong một lần nộp.
+
+| Cột | Kiểu | Khóa | Trống | Ý nghĩa, giá trị |
+|---|---|---|---|---|
+| `deposit_id` | uuid | PK, FK → `BankDeposits` | không | Lần nộp |
+| `shift_id` | uuid | PK, FK → `Shifts` | không | Ca. một ca chỉ ở một phiếu còn hiệu lực |
+| `amount` | integer |  | không | Tiền thực nhận của ca |
+| `released` | boolean |  | không | Phiếu đã hủy, ca được trả lại. phiếu đã hủy, ca được ghi lại |
+
+### `BankDepositVoids`
+Phiếu nộp đã hủy; chỉ thêm.
+
+| Cột | Kiểu | Khóa | Trống | Ý nghĩa, giá trị |
+|---|---|---|---|---|
+| `deposit_id` | uuid | PK, FK → `BankDeposits` | không | Phiếu bị hủy |
+| `voided_by` | uuid | FK → `Users` | không | Quản lý đã hủy. khác người ghi phiếu |
+| `reason` | text |  | không | Lý do hủy |
+| `created_at` | timestamptz |  | không | Lúc tạo |
+
+### `SupportTicketMessages`
+Trao đổi trong yêu cầu hỗ trợ; chỉ thêm.
+
+| Cột | Kiểu | Khóa | Trống | Ý nghĩa, giá trị |
+|---|---|---|---|---|
+| `id` | uuid | PK | không | Khóa chính |
+| `ticket_id` | uuid | FK → `SupportTickets` | không | Yêu cầu hỗ trợ |
+| `author_id` | uuid | FK → `Users` | không | Người viết |
+| `from_it` | boolean |  | không | IT hỏi; ngược lại là người gửi |
+| `body` | text |  | không | Nội dung |
+| `created_at` | timestamptz |  | không | Lúc tạo |
+
 ### `Complaints`
 Khiếu nại trừ tiền sai.
 
@@ -827,7 +937,7 @@ Thay đổi chờ Admin duyệt.
 | Cột | Kiểu | Khóa | Trống | Ý nghĩa, giá trị |
 |---|---|---|---|---|
 | `id` | uuid | PK | không | Khóa chính |
-| `kind` | text |  | không | Loại. FARE, POLICY, ROUTE, REFUND, COMPANY |
+| `kind` | text |  | không | Loại. FARE, POLICY, ROUTE, REFUND, COMPANY, PAYEE |
 | `complaint_id` | uuid | FK → `Complaints` | có | Khiếu nại. chỉ REFUND |
 | `company_id` | uuid | FK → `TransportCompanies` | có | Đơn vị vận tải. chỉ COMPANY |
 | `target_key` | text |  | không | mục bị sửa, để không gửi hai yêu cầu chồng nhau |

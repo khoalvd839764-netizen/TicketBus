@@ -36,7 +36,7 @@ class UpdateVehicleBody(BaseModel):
 @router.get("/companies/{company_id}")
 def get_company_detail(
     company_id: uuid.UUID,
-    scope: DataScope = Depends(require_roles("ADMIN", "MANAGER:CENTER", "MANAGER:COMPANY")),
+    scope: DataScope = Depends(require_roles("ADMIN", "MANAGER:CENTER_OPS", "MANAGER:COMPANY")),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     return Be10Service(db).get_company_detail(scope, company_id)
@@ -46,7 +46,7 @@ def get_company_detail(
 def suspend_company(
     company_id: uuid.UUID,
     body: SuspendCompanyBody,
-    scope: DataScope = Depends(require_roles("MANAGER:CENTER")),
+    scope: DataScope = Depends(require_roles("MANAGER:CENTER_OPS")),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     return Be10Service(db).suspend_company(scope, company_id, body.reason)
@@ -55,7 +55,7 @@ def suspend_company(
 @router.get("/companies/{company_id}/contracts")
 def list_company_contracts(
     company_id: uuid.UUID,
-    scope: DataScope = Depends(require_roles("ADMIN", "MANAGER:CENTER", "MANAGER:COMPANY")),
+    scope: DataScope = Depends(require_roles("ADMIN", "MANAGER:CENTER_OPS", "MANAGER:COMPANY")),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     return Be10Service(db).list_company_contracts(scope, company_id)
@@ -65,7 +65,7 @@ def list_company_contracts(
 def list_vehicles(
     company_id: uuid.UUID | None = Query(default=None),
     status: str | None = Query(default=None),
-    scope: DataScope = Depends(require_roles("MANAGER:COMPANY", "MANAGER:CENTER", "ADMIN", "IT")),
+    scope: DataScope = Depends(require_roles("MANAGER:COMPANY", "MANAGER:CENTER_OPS", "ADMIN", "IT")),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     return Be10Service(db).list_vehicles(scope, company_id=company_id, status=status)

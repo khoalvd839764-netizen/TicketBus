@@ -1,12 +1,18 @@
 import type { CreateUserRequest, RoleGrant } from "@ticketbus/api-client";
 
-export type ManagerChoice = "MANAGER_COMPANY" | "IT" | "MANAGER_CENTER" | "ADMIN";
+export type ManagerChoice =
+  | "MANAGER_COMPANY"
+  | "IT"
+  | "CENTER_OPS"
+  | "CENTER_CARE"
+  | "CENTER_BOTH"
+  | "ADMIN";
 
 export interface ManagerRoleOption {
   key: ManagerChoice;
   title: string;
   desc: string;
-  grant: RoleGrant;
+  grants: RoleGrant[];
   needsCompany: boolean;
   needsSecondAdmin: boolean;
 }
@@ -16,7 +22,7 @@ export const MANAGER_ROLE_OPTIONS: ManagerRoleOption[] = [
     key: "MANAGER_COMPANY",
     title: "Quản lý đơn vị",
     desc: "Phân ca, điều độ, đối soát tiền, lương của một đơn vị vận tải.",
-    grant: { role: "MANAGER", scope: "COMPANY" },
+    grants: [{ role: "MANAGER", scope: "COMPANY" }],
     needsCompany: true,
     needsSecondAdmin: false,
   },
@@ -24,15 +30,34 @@ export const MANAGER_ROLE_OPTIONS: ManagerRoleOption[] = [
     key: "IT",
     title: "IT đơn vị",
     desc: "Tài khoản nhân viên, thiết bị, yêu cầu hỗ trợ của một đơn vị vận tải.",
-    grant: { role: "IT", scope: null },
+    grants: [{ role: "IT", scope: null }],
     needsCompany: true,
     needsSecondAdmin: false,
   },
   {
-    key: "MANAGER_CENTER",
-    title: "Quản lý Trung tâm",
-    desc: "Tuyến, giá, lịch chạy, hồ sơ ưu đãi, khiếu nại của toàn hệ thống.",
-    grant: { role: "MANAGER", scope: "CENTER" },
+    key: "CENTER_OPS",
+    title: "Trung tâm, Khai thác",
+    desc: "Đơn vị vận tải, tuyến, giá, lịch chạy, tài khoản nhận tiền.",
+    grants: [{ role: "MANAGER", scope: "CENTER_OPS" }],
+    needsCompany: false,
+    needsSecondAdmin: true,
+  },
+  {
+    key: "CENTER_CARE",
+    title: "Trung tâm, Vé và khách hàng",
+    desc: "Khiếu nại, hoàn tiền, nợ, thẻ, hồ sơ ưu đãi, lượt nghi vấn.",
+    grants: [{ role: "MANAGER", scope: "CENTER_CARE" }],
+    needsCompany: false,
+    needsSecondAdmin: true,
+  },
+  {
+    key: "CENTER_BOTH",
+    title: "Trung tâm, cả hai phạm vi",
+    desc: "Dùng khi Trung tâm ít người.",
+    grants: [
+      { role: "MANAGER", scope: "CENTER_OPS" },
+      { role: "MANAGER", scope: "CENTER_CARE" },
+    ],
     needsCompany: false,
     needsSecondAdmin: true,
   },
@@ -40,7 +65,7 @@ export const MANAGER_ROLE_OPTIONS: ManagerRoleOption[] = [
     key: "ADMIN",
     title: "Admin",
     desc: "Duyệt thay đổi, xem báo cáo, quản lý tài khoản cấp quản lý.",
-    grant: { role: "ADMIN", scope: null },
+    grants: [{ role: "ADMIN", scope: null }],
     needsCompany: false,
     needsSecondAdmin: true,
   },
@@ -51,7 +76,11 @@ export const managerRole = (choice: ManagerChoice) =>
 
 export function choiceFromRoles(roles: RoleGrant[]): ManagerChoice {
   if (roles.some((r) => r.role === "ADMIN")) return "ADMIN";
-  if (roles.some((r) => r.role === "MANAGER" && r.scope === "CENTER")) return "MANAGER_CENTER";
+  const ops = roles.some((r) => r.scope === "CENTER_OPS");
+  const care = roles.some((r) => r.scope === "CENTER_CARE");
+  if (ops && care) return "CENTER_BOTH";
+  if (ops) return "CENTER_OPS";
+  if (care) return "CENTER_CARE";
   if (roles.some((r) => r.role === "IT")) return "IT";
   return "MANAGER_COMPANY";
 }

@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_app_engine
 from app.core.errors import ProblemException
-from app.core.security import DataScope, hash_password
+from app.core.security import DataScope, hash_password, RoleGrant
 from app.modules.identity.application.be10_service import Be10Service, run_company_jobs
 from app.modules.scheduling.application.be09_service import Be09Service, run_absence_expiry_job
 from app.modules.scheduling.application.staff_service import StaffAppService
@@ -27,7 +27,7 @@ def _scope(uid: uuid.UUID, roles: set[str], *, company_id: uuid.UUID | None = No
         user_id=uid,
         session_id=uuid.uuid4(),
         client="admin",
-        roles=frozenset(roles),
+        roles=tuple(RoleGrant(*r.split(":", 1)) for r in roles),
         company_id=company_id,
         global_access=global_access,
     )
@@ -253,14 +253,14 @@ def test_b15_b16_no_fake_plates_no_overlap_alternate_dir_and_unassigned_reported
     d = date.today() + timedelta(days=(7 - date.today().weekday()) % 7 + 7)
     with get_app_engine().begin() as conn:
         cid = _mk_company(conn, "B16")
-        center = _mk_user(conn, None, "MANAGER", "CENTER")
+        center = _mk_user(conn, None, "MANAGER", "CENTER_OPS")
         mgr = _mk_user(conn, cid, "MANAGER", "COMPANY")
         rid = _mk_route_with_contract(conn, cid, f"B16{uuid.uuid4().hex[:4]}", date(2025, 1, 1), date(2029, 12, 31))
 
     with Session(get_app_engine()) as db:
         svc = Be09Service(db)
         svc.create_timetable(
-            _scope(center, {"MANAGER:CENTER"}, global_access=True),
+            _scope(center, {"MANAGER:CENTER_OPS"}, global_access=True),
             CreateTimetableBody(
                 route_id=rid,
                 direction="OUT",
@@ -271,7 +271,7 @@ def test_b15_b16_no_fake_plates_no_overlap_alternate_dir_and_unassigned_reported
             ),
         )
         svc.create_timetable(
-            _scope(center, {"MANAGER:CENTER"}, global_access=True),
+            _scope(center, {"MANAGER:CENTER_OPS"}, global_access=True),
             CreateTimetableBody(
                 route_id=rid,
                 direction="BACK",

@@ -77,7 +77,7 @@ export default function ChangePasswordScreen() {
   };
 
   return (
-    <StaffShell title="Đổi mật khẩu" showBack={!doneMsg} showTabs={false}>
+    <StaffShell title="Đổi mật khẩu" showBack={!doneMsg} showTabs={false} sheet>
       <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
         <Alert title="Mật khẩu này dùng chung cho máy POS và máy quầy. Không ai ngoài bạn biết, kể cả IT." />
         {error ? <Alert tone="chan" title="Không đổi được" message={error} /> : null}

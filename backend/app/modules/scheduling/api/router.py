@@ -20,7 +20,7 @@ def list_admin_assignments(
     week_start: date | None = Query(default=None),
     cursor: str | None = Query(default=None),
     limit: int = Query(default=50, ge=1, le=100),
-    scope: DataScope = Depends(require_roles("MANAGER:COMPANY", "MANAGER:CENTER")),
+    scope: DataScope = Depends(require_roles("MANAGER:COMPANY", "MANAGER:CENTER_OPS")),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     return SchedulingService(db).list_admin_assignments(scope, week_start=week_start, cursor=cursor, limit=limit)

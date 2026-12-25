@@ -74,3 +74,11 @@ test("khóa chính sách ở màn Giá và chính sách đều có trong từ đ
   assert.ok(used.length >= 5);
   assert.deepEqual(used.filter((k) => !known.has(k)), []);
 });
+
+test("mọi tham số chính sách trong từ điển dữ liệu đều có tên tiếng Việt", () => {
+  const dict = read(path.resolve(process.cwd(), "../../docs/05-database/tu-dien-du-lieu.md"));
+  const keys = dict.match(/\| `key` \| text \|.*\| TRANSFER_MINUTES.*\|/)[0].match(/\b[A-Z]+(?:_[A-Z]+)+\b/g);
+  const names = read(path.join(src, "features/policies.ts"));
+  assert.ok(keys.length >= 40);
+  assert.deepEqual(keys.filter((k) => !new RegExp(`^\\s*${k}:`, "m").test(names)), []);
+});

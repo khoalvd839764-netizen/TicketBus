@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, View, type ScrollView } from "react-native";
 import { useRouter } from "expo-router";
 import * as Location from "expo-location";
 import type {
@@ -11,10 +11,12 @@ import type {
 } from "@ticketbus/api-client";
 import { colors, radii } from "@ticketbus/tokens";
 import { Button, RouteBadge, StatusBadge, TextInput, Txt } from "@ticketbus/ui-mobile";
-import { Header, SheetScreen } from "../../features/common/ui";
+import { Header, LoadingView, SheetScreen } from "../../features/common/ui";
 import { formatMoney } from "../../features/home/money";
+import { tourOf } from "../../features/routes/tour";
 import { RoutesMap, type MapMarker, type MapPolyline } from "../../features/routes/RoutesMap";
 import { formatApiError, usePassengerApi } from "../../lib/api";
+import { setGuidePlan } from "../../lib/guidePlan";
 import { ensureLocationReady, measureFix } from "../../lib/location";
 import { exitTitle, MeasureError } from "../../logic/exit";
 import { createLatest, EMPTY_FIELD, formatDistance, pickInField, placeQuery, typeInField, type PickedPlace } from "../../logic/journey";
@@ -198,6 +200,28 @@ export default function JourneyRoute() {
 
   const selected = options?.[selectedIdx] ?? null;
 
+  const tour = useMemo(() => (selected ? tourOf(selected.legs) : undefined), [selected]);
+  const [tourLeg, setTourLeg] = useState(-1);
+  const scroll = useRef<ScrollView>(null);
+  /** Chặng khách chạm để xem riêng; null = chạy cả lộ trình. */
+  const [onlyLeg, setOnlyLeg] = useState<number | null>(null);
+  useEffect(() => {
+    setTourLeg(-1);
+    setOnlyLeg(null);
+  }, [selected]);
+
+  const showLeg = (i: number) => {
+    setOnlyLeg((v) => (v === i ? null : i));
+    // Bản đồ nằm phía trên danh sách chặng
+    scroll.current?.scrollTo({ y: 0, animated: true });
+  };
+
+  const startGuide = () => {
+    if (!selected || !dest) return;
+    setGuidePlan({ option: selected, destName: dest.name });
+    router.push("/routes/guide");
+  };
+
   const markers: MapMarker[] = useMemo(() => {
     const list: MapMarker[] = [];
     if (origin) list.push({ id: "origin", ref: "Đi", name: origin.name, lat: origin.point.lat, lng: origin.point.lng, kind: "ORIGIN" });
@@ -238,7 +262,7 @@ export default function JourneyRoute() {
   }, [selected]);
 
   return (
-    <SheetScreen header={<Header title="Tìm đường đi" onBack={() => router.back()} />}>
+    <SheetScreen scrollRef={scroll} header={<Header title="Tìm đường đi" onBack={() => router.back()} />}>
       {/* SheetScreen đã cuộn sẵn; lồng thêm ScrollView chỉ tranh thao tác kéo với bản đồ */}
       <View style={styles.content}>
         <View style={styles.form}>
@@ -314,6 +338,9 @@ export default function JourneyRoute() {
           <RoutesMap
             markers={markers}
             polylines={polylines}
+            tour={tour}
+            playLeg={onlyLeg}
+            onTourLeg={setTourLeg}
             userLocation={userLoc}
             pickEnabled={pickMode !== null}
             height={220}
@@ -326,7 +353,7 @@ export default function JourneyRoute() {
           ) : null}
         </View>
 
-        {journeyLoading ? <Txt size={14} color={colors.chuPhu}>Đang tìm phương án…</Txt> : null}
+        {journeyLoading ? <LoadingView message="Đang tìm tuyến phù hợp" slowMessage="Mạng đang chậm, vẫn đang tìm." /> : null}
 
         {journeyError ? (
           <View style={styles.card}>
@@ -389,14 +416,31 @@ export default function JourneyRoute() {
 
             {selected ? (
               <View style={styles.card}>
+                <Button label="Bắt đầu đi" onPress={startGuide} />
+                <Txt size={13} color={colors.chuPhu}>Bật GPS và hướng dẫn từng bước: đi bộ tới trạm nào, lên xe nào, khi nào xuống.</Txt>
                 <Txt weight="bold" size={16}>Chi tiết chặng</Txt>
+                <Txt size={13} color={colors.chuPhu}>Chạm một chặng để xem riêng chặng đó trên bản đồ, chạm lại để xem cả lộ trình.</Txt>
                 {selected.legs.map((leg, i) =>
                   leg.mode === "WALK" ? (
-                    <View key={i} style={styles.legRow}>
+                    <Pressable
+                      key={i}
+                      style={[styles.legRow, i === (onlyLeg ?? tourLeg) && styles.legOn]}
+                      onPress={() => showLeg(i)}
+                      accessibilityRole="button"
+                      accessibilityHint="Xem riêng chặng này trên bản đồ"
+                      accessibilityState={{ selected: onlyLeg === i }}
+                    >
                       <Txt size={14}>Đi bộ {formatDistance(leg.distance_m)} (~{leg.duration_min} phút)</Txt>
-                    </View>
+                    </Pressable>
                   ) : (
-                    <View key={i} style={styles.legRow}>
+                    <Pressable
+                      key={i}
+                      style={[styles.legRow, i === (onlyLeg ?? tourLeg) && styles.legOn]}
+                      onPress={() => showLeg(i)}
+                      accessibilityRole="button"
+                      accessibilityHint="Xem riêng chặng này trên bản đồ"
+                      accessibilityState={{ selected: onlyLeg === i }}
+                    >
                       <Txt weight="bold" size={14}>
                         Tuyến {leg.route.ref} · {leg.stops_count} trạm (~{leg.duration_min} phút, chờ ~{leg.wait_min} phút)
                       </Txt>
@@ -408,7 +452,23 @@ export default function JourneyRoute() {
                           ? "Miễn phí chuyển tuyến (0đ ước tính)"
                           : `Cần có khi lên ${formatMoney(leg.fare.on_board)} · ước tính ${formatMoney(leg.fare.expected)}`}
                       </Txt>
-                    </View>
+                      <Button
+                        compact
+                        variant="outline"
+                        label={`Xem đường tuyến ${leg.route.ref}`}
+                        onPress={() =>
+                          router.push({
+                            pathname: "/routes/[routeId]",
+                            params: {
+                              routeId: leg.route.id,
+                              direction: leg.direction,
+                              from: String(leg.from_stop.seq),
+                              to: String(leg.to_stop.seq),
+                            },
+                          })
+                        }
+                      />
+                    </Pressable>
                   ),
                 )}
                 <Txt size={11} color={colors.chuPhu}>
@@ -450,5 +510,6 @@ const styles = StyleSheet.create({
   list: { gap: 10 },
   rowBetween: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 8 },
   badgeRow: { flexDirection: "row", flexWrap: "wrap", gap: 6, alignItems: "center" },
+  legOn: { borderLeftWidth: 4, borderLeftColor: colors.vangDong, paddingLeft: 10 },
   legRow: { paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: colors.duongKe, gap: 2 },
 });
