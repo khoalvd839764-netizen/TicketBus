@@ -2,7 +2,7 @@
 # Tạo APK của 4 app và danh sách cho nút "Tải app Android" ở màn đăng nhập Web Admin.
 #   bash scripts/apk.sh build <địa chỉ máy chủ> [app...]   build bản release rồi đưa vào downloads/
 #   bash scripts/apk.sh collect [app...]                   chỉ gom bản release đã build sẵn
-#   bash scripts/apk.sh upload <bucket>                    đưa downloads/ lên S3 cho máy chủ AWS
+#   bash scripts/apk.sh upload                             đưa lên GitHub Release "apk"; lần Deploy sau sẽ chuyển lên AWS
 # app: passenger pos counter staff (mặc định cả bốn)
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
@@ -17,8 +17,10 @@ case "$action" in
     ;;
   collect) ;;
   upload)
-    [ -n "${1:-}" ] || die "thiếu tên bucket."
-    aws s3 sync --delete --exclude .gitkeep downloads/ "s3://$1/downloads/"
+    [ -s downloads/apps.json ] || die "chưa có APK, chạy build trước."
+    gh release view apk > /dev/null 2>&1 ||
+      gh release create apk --latest=false --title "APK bản demo" --notes "File cho nút Tải app Android ở Web Admin. Do scripts/apk.sh đưa lên."
+    gh release upload apk --clobber downloads/apps.json downloads/*.apk
     exit 0
     ;;
   *) sed -n '2,6s/^# \{0,1\}//p' "$0"; exit 1 ;;

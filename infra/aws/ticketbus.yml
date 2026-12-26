@@ -188,7 +188,7 @@ Resources:
                 Resource: [!GetAtt BackendRepo.Arn, !GetAtt DbRepo.Arn, !GetAtt WebRepo.Arn]
               - Effect: Allow
                 Action: s3:PutObject
-                Resource: !Sub "${Bucket.Arn}/releases/*"
+                Resource: [!Sub "${Bucket.Arn}/releases/*", !Sub "${Bucket.Arn}/downloads/*"]
               - Effect: Allow
                 Action: ssm:SendCommand
                 Resource:

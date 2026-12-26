@@ -44,7 +44,7 @@ Chi phí khoảng 8 USD/tháng (IP, ổ đĩa, lưu trữ), trừ vào credit; h
 5. Vào máy (EC2 > Connect > SSM Session Manager), chép `scripts/aws/bootstrap.sh` lên, chạy `sudo bash bootstrap.sh ap-southeast-2 151154229361 <BucketName>`.
 6. GitHub > Settings > Secrets and variables > Actions > Variables: `AWS_DEPLOY_ROLE` (= `DeployRoleArn`), `AWS_BUCKET`, `AWS_INSTANCE_ID`, `SITE_URL` (`https://<tên miền>`).
 7. Actions > Deploy > Run workflow trên `main`, tích ô nạp dữ liệu mẫu.
-8. APK: `bash scripts/apk.sh build https://<tên miền>`, `bash scripts/apk.sh upload <BucketName>` (cần AWS CLI trên máy build), rồi chạy lại Deploy để máy chủ kéo file về.
+8. APK: `bash scripts/apk.sh build https://<tên miền>`, `bash scripts/apk.sh upload` (đưa lên GitHub Release `apk`), rồi chạy Deploy.
 
 ## CI, CD
 - `ci.yml`: mỗi pull request và mỗi lần đẩy lên `main`. Ruff mới chặn lỗi nặng, còn khoảng 350 lỗi kiểu viết có sẵn.

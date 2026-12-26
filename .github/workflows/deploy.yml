@@ -70,6 +70,18 @@ jobs:
             docker-compose.yml docker-compose.aws.yml gateway db/init scripts
           aws s3 cp --only-show-errors release.tar.gz "s3://$BUCKET/releases/$GITHUB_SHA.tar.gz"
 
+      - name: Chuyển APK từ GitHub Release lên S3
+        env:
+          BUCKET: ${{ vars.AWS_BUCKET }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view apk > /dev/null 2>&1; then
+            gh release download apk --dir apk
+            aws s3 cp --recursive --only-show-errors apk "s3://$BUCKET/downloads/"
+          else
+            echo "Chưa có release apk, bỏ qua"
+          fi
+
       - name: Deploy trên EC2
         env:
           INSTANCE: ${{ vars.AWS_INSTANCE_ID }}
