@@ -51,6 +51,7 @@ class Settings(BaseSettings):
     # OTP
     otp_ttl_seconds: int = 300
     otp_max_attempts: int = 5
+    dev_otp_token: str = ""
 
     # Nạp tiền & cổng giả lập (BE02)
     topup_suggested_amounts: str = "20000,50000,100000,200000"

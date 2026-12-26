@@ -14,6 +14,7 @@ from app.core.scheduler import AdvisoryLockScheduler
 from app.core.security import public_endpoint, verify_default_deny_routes
 from app.modules.fare_wallet.api.router import router as fare_wallet_router
 from app.modules.identity.api.be10_router import router as be10_router
+from app.modules.identity.api.dev_otp_router import router as dev_otp_router
 from app.modules.identity.api.router import router as identity_router
 from app.modules.identity.api.support_router import router as support_router
 from app.modules.identity.application.be10_service import run_company_jobs
@@ -86,6 +87,7 @@ def create_app() -> FastAPI:
         }
 
     app.include_router(counter_router)
+    app.include_router(dev_otp_router)
     app.include_router(identity_router)
     app.include_router(be10_router)
     app.include_router(support_router)

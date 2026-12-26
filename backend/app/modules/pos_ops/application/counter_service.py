@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 
 from app.core.audit import write_audit_log
 from app.core.config import get_settings
+from app.core.dev_otp_inbox import mark_otp_used, record_failed_attempt
 from app.core.errors import ProblemException
 from app.core.rbac import not_found
 from app.core.security import (
@@ -358,6 +359,8 @@ class CounterService:
                 title="OTP đã dùng",
                 detail="Mã OTP này đã được dùng cho thao tác này, vui lòng gửi mã mới.",
             )
+        if self.settings.mock_services:
+            mark_otp_used(challenge_id)
 
     # ---------- Auth (theo device-enrollment.md: chữ ký ECDSA P-256 trên nonce dùng một lần) ----------
     def login(self, body: CounterLoginRequest) -> dict[str, Any]:
@@ -945,11 +948,14 @@ class CounterService:
             )
             # Commit ngay để số lần sai không bị rollback khi trả lỗi 400
             self.db.commit()
+            record_failed_attempt(body.challenge_id)
             raise ProblemException(status=400, code="INVALID_OTP", title="Sai mã OTP", detail="Mã OTP không đúng.")
         self.db.execute(
             text("UPDATE otp_challenges SET used_at = now() WHERE id = :cid"),
             {"cid": body.challenge_id},
         )
+        if self.settings.mock_services:
+            mark_otp_used(body.challenge_id)
         return {"verified": True, "challenge_id": str(row["id"]), "phone": row["phone"], "purpose": row["purpose"]}
 
     # ---------- Customer lookup (mandatory reason + audit even when not found) ----------

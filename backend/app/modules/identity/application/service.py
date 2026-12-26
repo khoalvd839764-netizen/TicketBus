@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.core.audit import write_audit_log
 from app.core.config import get_settings
+from app.core.dev_otp_inbox import mark_otp_used, record_failed_attempt, record_otp
 from app.core.errors import ProblemException
 from app.core.rbac import (
     assert_company_access,
@@ -158,6 +159,14 @@ class IdentityService:
             "challenge_id": str(challenge_id),
             "expires_in": self.settings.otp_ttl_seconds,
         }
+        if self.settings.mock_services:
+            record_otp(
+                challenge_id=challenge_id,
+                phone=phone,
+                purpose=purpose,
+                code=code,
+                expires_at=expires_at,
+            )
         if self.settings.is_dev:
             resp["dev_otp"] = code
         elif self.settings.mock_services:
@@ -199,6 +208,7 @@ class IdentityService:
             self.repo.increment_otp_attempts(challenge_id)
             # Lưu ngay: lỗi ném ra bên dưới làm giao dịch bị hủy, số lần thử sẽ mất
             self.db.commit()
+            record_failed_attempt(challenge_id)
             raise ProblemException(
                 status=400,
                 code="OTP_WRONG",
@@ -206,6 +216,8 @@ class IdentityService:
                 detail="Mã OTP không chính xác.",
             )
         self.repo.mark_otp_used(challenge_id)
+        if self.settings.mock_services:
+            mark_otp_used(challenge_id)
         return ch
 
     # ---------------- Auth ----------------
