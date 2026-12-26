@@ -8,10 +8,6 @@ on:
         description: Nạp dữ liệu mẫu (lần đầu, hoặc trước buổi demo để có ca hôm nay)
         type: boolean
         default: false
-      bo_qua_ci:
-        description: GẤP, deploy luôn dù CI chưa xanh (tự chịu rủi ro code lỗi)
-        type: boolean
-        default: false
 
 permissions:
   contents: read
@@ -33,7 +29,6 @@ jobs:
     timeout-minutes: 40
     steps:
       - name: Commit này đã qua CI chưa
-        if: ${{ !inputs.bo_qua_ci }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
