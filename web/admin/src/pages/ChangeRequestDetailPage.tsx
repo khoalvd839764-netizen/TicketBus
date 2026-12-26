@@ -343,7 +343,7 @@ export function ChangeRequestDetailPage({ requestId, onNavigate }: ChangeRequest
               {item.kind === "REFUND"
                 ? "Hoàn tiền vào ví hành khách ngay khi duyệt (trừ vào nợ trước nếu có)."
                 : item.kind === "COMPANY"
-                  ? "Khung yêu cầu đơn vị vận tải (áp dụng ở BE10)."
+                  ? "Yêu cầu hồ sơ / hợp đồng / chuyển giao tuyến đơn vị vận tải."
                   : item.target_key.startsWith("fare_group:new:")
                     ? "Chưa có tuyến nào. Sau khi duyệt, chuyển tuyến sang nhóm này ở màn Tuyến."
                     : "Không ảnh hưởng tuyến hiện hành."}

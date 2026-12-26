@@ -1,3 +1,4 @@
+import Constants from "expo-constants";
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Platform } from "react-native";
 import {
@@ -111,6 +112,7 @@ export function PassengerApiProvider({ children }: { children: React.ReactNode }
         baseUrl,
         mode,
         client: "passenger",
+        appVersion: Constants.expoConfig?.version,
         getTokens: () => tokensRef.current,
         onTokensUpdated: (res) => {
           tokensRef.current = { access_token: res.access_token, refresh_token: res.refresh_token };

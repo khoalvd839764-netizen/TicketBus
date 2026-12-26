@@ -6,7 +6,8 @@ import { SystemBars } from "react-native-edge-to-edge";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import { ScrollView, StyleSheet, View } from "react-native";
 import { colors } from "@ticketbus/tokens";
-import { Button, Txt, useTicketBusFonts } from "@ticketbus/ui-mobile";
+import Constants from "expo-constants";
+import { Button, ForceUpdateGate, Txt, useTicketBusFonts } from "@ticketbus/ui-mobile";
 import { goRoot } from "../features/common/ui";
 import { DEVICE_KIND_KEY } from "../features/exit-reader/keys";
 import { ExitSignalStrip } from "../features/scan/ExitSignalStrip";
@@ -70,6 +71,26 @@ function BootGate({ children }: { children: React.ReactNode }) {
   );
 }
 
+/** POS: không khóa cập nhật giữa ca đang mở, khi còn hàng đợi chưa gửi, hoặc trên đầu đọc cửa ra. */
+function PosUpdateGate() {
+  const { api, shift, queue } = usePosApi();
+  const path = usePathname();
+  const [deviceKind, setDeviceKind] = useState<string | null | undefined>(undefined);
+  useEffect(() => {
+    void SecureStore.getItemAsync(DEVICE_KIND_KEY).then(setDeviceKind);
+  }, [path]);
+  const ver = Constants.expoConfig?.version ?? "0.2.0";
+  return (
+    <ForceUpdateGate
+      app="pos"
+      currentVersion={ver}
+      baseUrl={api.baseUrl}
+      // Đầu đọc cửa ra chạy không có ca; chưa đọc xong loại máy thì cũng hoãn
+      defer={Boolean(shift) || queue.pending > 0 || deviceKind === undefined || deviceKind === "EXIT_READER"}
+    />
+  );
+}
+
 export default function PosRootLayout() {
   const fontsReady = useTicketBusFonts();
 
@@ -89,6 +110,7 @@ export default function PosRootLayout() {
           </Stack>
           <SessionGate />
           <ExitSignalOverlay />
+          <PosUpdateGate />
         </BootGate>
       </PosApiProvider>
     </SafeAreaProvider>

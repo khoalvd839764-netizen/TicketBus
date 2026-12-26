@@ -9,7 +9,7 @@ import { Button, TextInput, Txt } from "@ticketbus/ui-mobile";
 import { DocumentCamera, discardPhoto, photoBase64, type DocumentPhoto } from "../features/common/DocumentCamera";
 import { Backdrop, Header, LoadingView, useKeyboardHeight } from "../features/common/ui";
 import { Glass, GlassTabs, useSlideIn } from "../features/priority/glass";
-import { concessionBenefit, concessionName, dateLabel, daysLeft, type ConcessionKind } from "../logic/account";
+import { concessionBenefit, concessionExpiryNotice, concessionName, dateLabel, daysLeft, type ConcessionKind } from "../logic/account";
 import { schoolYearFor } from "../logic/forms";
 import { formatApiError, usePassengerApi, useSingleAction } from "../lib/api";
 
@@ -36,6 +36,7 @@ function GlassRow({ label, value }: { label: string; value: string }) {
 /** Thẻ ưu đãi đã xác nhận: ngày kích hoạt, hạn, mức giảm. */
 function Granted({ me, concession }: { me: PassengerProfile; concession: NonNullable<PassengerProfile["concession"]> }) {
   const { kind, since, until, school, school_year } = concession;
+  const expiry = concessionExpiryNotice(until, Date.now());
   return (
     <Glass style={styles.card}>
       <Txt weight="bold" size={17} color={colors.vangDong}>
@@ -46,6 +47,11 @@ function Granted({ me, concession }: { me: PassengerProfile; concession: NonNull
       <GlassRow label="Mức ưu đãi" value={concessionBenefit(kind, me.concession_rules)} />
       {school ? <GlassRow label="Trường" value={school} /> : null}
       {school_year ? <GlassRow label="Năm học" value={school_year} /> : null}
+      {expiry ? (
+        <Txt weight="semibold" size={14} color={colors.vangDong}>
+          {expiry}
+        </Txt>
+      ) : null}
     </Glass>
   );
 }
@@ -207,7 +213,13 @@ export default function ConcessionRoute() {
           ) : null}
 
           {me && tab === "ELDERLY" && !granted ? (
-            me.birth_year ? (
+            me.ekyc_status === "PENDING_REVIEW" ? (
+              <Glass style={styles.card}>
+                <Txt size={15} color={colors.trangNga}>
+                  Hồ sơ danh tính đang chờ Trung tâm duyệt. Ưu đãi chỉ áp dụng sau khi được duyệt.
+                </Txt>
+              </Glass>
+            ) : me.ekyc_verified && me.birth_year ? (
               <Glass style={styles.card}>
                 <Txt size={15} color={colors.trangNga}>
                   Danh tính đã xác thực, năm sinh {me.birth_year}. Ưu đãi áp dụng từ {me.concession_rules.elderly_min_age} tuổi.
@@ -221,8 +233,8 @@ export default function ConcessionRoute() {
                   </Txt>
                   {[
                     "1. Xác thực danh tính bằng CCCD.",
-                    "2. Hệ thống tính tuổi theo năm sinh và áp ưu đãi ngay, không cần chờ duyệt.",
-                    "3. Ưu đãi áp cho mã QR và thẻ NFC của tài khoản.",
+                    "2. Trung tâm đối chiếu ảnh CCCD và duyệt hồ sơ.",
+                    "3. Duyệt xong, ưu đãi áp cho mã QR và thẻ NFC của tài khoản.",
                   ].map((line) => (
                     <Txt key={line} size={15} color={colors.trangNga}>
                       {line}

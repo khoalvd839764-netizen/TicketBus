@@ -384,7 +384,10 @@ export const dot9Endpoints: Endpoint[] = [
     method: "POST",
     pattern: "/api/v1/counter/cards/{id}/report-lost",
     roles: ["CASHIER"],
-    handle: ({ params }) => ({ card_id: params.id, status: "LOCKED", locked_at: new Date().toISOString() }),
+    handle: ({ params, body }) => {
+      if (!body.otp_challenge_id && !/^\d{12}$/.test(String(body.cccd_number ?? ""))) fail(422, "VALIDATION_ERROR", "Cần mã OTP hoặc số CCCD 12 số.");
+      return { card_id: params.id, status: "LOCKED", locked_at: new Date().toISOString() };
+    },
   },
   {
     method: "POST",

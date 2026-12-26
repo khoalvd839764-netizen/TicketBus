@@ -105,6 +105,11 @@ export function WalletList({ bottomSpace = 0 }: { bottomSpace?: number }) {
               <Txt size={13} color={colors.chuPhu}>
                 {view.note}
               </Txt>
+              {view.balanceAfter ? (
+                <Txt size={12} color={colors.chuPhu}>
+                  {view.balanceAfter}
+                </Txt>
+              ) : null}
             </View>
             <Txt weight="number" size={22} color={TONES[view.tone]}>
               {view.amount}
@@ -167,6 +172,6 @@ const styles = StyleSheet.create({
   txRow: { alignItems: "center", paddingVertical: 12 },
   tripRow: { alignItems: "flex-start", paddingVertical: 12 },
   mid: { flex: 1 },
-  badge: { minWidth: 54, height: 36 },
+  badge: { minWidth: 54, minHeight: 36 },
   more: { paddingVertical: 16, gap: 8 },
 });

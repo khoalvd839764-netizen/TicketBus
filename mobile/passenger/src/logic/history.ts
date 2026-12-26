@@ -22,13 +22,19 @@ export function describeTx(tx: WalletTransaction) {
   const time = timeOf(tx.created_at);
   let note = time;
   if (tx.type === "DEBT_REPAY") note = `Tự trừ khi nạp, ${time}`;
-  else if (tx.scan) note = `Tuyến ${tx.scan.route.ref}, ${timeOf(tx.scan.scanned_at)}${tx.type === "DEBT" ? ", xe mất mạng" : ""}`;
-  else if (tx.gateway) note = `${gatewayName(tx.gateway)}, ${time}`;
+  else if (tx.scan) {
+    const shortRef = tx.scan.id ? ` #${tx.scan.id.slice(0, 8)}` : "";
+    const routeLabel = tx.scan.route?.ref ? `Tuyến ${tx.scan.route.ref}` : "Chuyến đi";
+    note = `${routeLabel}${shortRef}, ${timeOf(tx.scan.scanned_at)}${tx.type === "DEBT" ? ", xe mất mạng" : ""}`;
+  } else if (tx.gateway) note = `${gatewayName(tx.gateway)}, ${time}`;
+
+  const balanceAfter =
+    typeof tx.balance_after === "number" ? `Số dư sau: ${formatMoney(tx.balance_after)}` : null;
 
   // DEBT là số nợ phát sinh, không trừ số dư nên không ghi dấu trừ
   const amount = tx.type === "DEBT" ? formatMoney(Math.abs(tx.amount)) : `${tx.amount > 0 ? "+" : ""}${formatMoney(tx.amount)}`;
   const tone: Tone = tx.type === "DEBT" ? "bad" : tx.amount > 0 ? "good" : "normal";
-  return { title: meta.title, icon: meta.icon, note, amount, tone };
+  return { title: meta.title, icon: meta.icon, note, balanceAfter, amount, tone };
 }
 
 const FREE_REASONS: Record<string, string> = {

@@ -59,7 +59,7 @@ function StaffForm({
   const { api, adminMe } = useAuth();
   const { busy, run } = useAsyncAction();
 
-  const [fullName, setFullName] = useState("");
+  const [fullName, setFullName] = useState(user?.full_name ?? "");
   const [phone, setPhone] = useState("");
   const [crew, setCrew] = useState(user ? user.roles.some((r) => r.role === "CREW") : true);
   const [cashier, setCashier] = useState(
@@ -96,8 +96,8 @@ function StaffForm({
     }
     if (user) {
       await act(
-        () => api.updateAdminUser(user.id, { roles }),
-        "Đã lưu vai trò nhân viên.",
+        () => api.updateAdminUser(user.id, { full_name: fullName.trim(), roles }),
+        "Đã lưu thông tin nhân viên.",
         "Không lưu được nhân viên.",
       );
       return;
@@ -145,17 +145,17 @@ function StaffForm({
       <form onSubmit={handleSubmit}>
         <div className="tb-split">
           <div>
-            {!user ? (
-              <div className="tb-form-row">
-                <FormField id="staff-name" label="Họ tên">
-                  <input
-                    id="staff-name"
-                    className="tb-input"
-                    value={fullName}
-                    onChange={(e) => setFullName(e.target.value)}
-                    required
-                  />
-                </FormField>
+            <div className="tb-form-row">
+              <FormField id="staff-name" label="Họ tên">
+                <input
+                  id="staff-name"
+                  className="tb-input"
+                  value={fullName}
+                  onChange={(e) => setFullName(e.target.value)}
+                  required
+                />
+              </FormField>
+              {!user ? (
                 <FormField id="staff-phone" label="Số điện thoại">
                   <input
                     id="staff-phone"
@@ -170,8 +170,8 @@ function StaffForm({
                     required
                   />
                 </FormField>
-              </div>
-            ) : null}
+              ) : null}
+            </div>
 
             <fieldset className="tb-fieldset">
               <legend className="tb-sr-only">Vai trò</legend>

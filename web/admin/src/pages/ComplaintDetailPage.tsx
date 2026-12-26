@@ -7,6 +7,7 @@ import {
   FormField,
   Modal,
   PageHeader,
+  RevealPhoneButton,
   StateView,
   MoneyInput,
 } from "../components";
@@ -90,6 +91,7 @@ export function ComplaintDetailPage({ complaintId, onNavigate }: ComplaintDetail
         <Badge tone={c.status === "ACCEPTED" ? "tot" : c.status === "WAITING_ADMIN" ? "cho" : c.status === "REJECTED" ? "xau" : "trung-tinh"}>
           {c.status === "OPEN" ? "Mới" : c.status === "WAITING_ADMIN" ? "Chờ Admin duyệt" : c.status === "ACCEPTED" ? "Đã hoàn tiền" : "Từ chối"}
         </Badge>
+        <RevealPhoneButton userId={c.user_id} maskedPhone={c.user_phone_masked} />
         <Button variant="secondary" onClick={() => onNavigate("/center/complaints")}>
           Quay lại
         </Button>

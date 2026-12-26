@@ -98,13 +98,13 @@ export default function CloseShiftScreen() {
             {formatVnd(shift?.cash_collected ?? 0)}
           </Txt>
         </GlassPanel>
-        <Row label="Tiền đầu ca" value={formatVnd(shift?.opening_cash ?? 0)} />
+        <Row label="(+) Tiền đầu ca" value={`+${formatVnd(shift?.opening_cash ?? 0)}`} />
         {b ? (
           <>
-            <Row label="Khách nạp tiền" value={formatVnd(b.cash_topup)} />
-            <Row label="Cọc thẻ thu" value={formatVnd(b.card_deposit)} />
-            <Row label="Cọc và số dư trả khách" value={formatVnd(b.refunds)} />
-            <Row label={`Nhận bàn giao, ${b.handover_count} ca`} value={formatVnd(b.handover_received)} />
+            <Row label="(+) Khách nạp tiền" value={`+${formatVnd(b.cash_topup)}`} />
+            <Row label="(+) Cọc thẻ thu" value={`+${formatVnd(b.card_deposit)}`} />
+            <Row label="(-) Cọc và số dư trả khách" value={`-${formatVnd(b.refunds)}`} />
+            <Row label={`(+) Nhận bàn giao, ${b.handover_count} ca`} value={`+${formatVnd(b.handover_received)}`} />
           </>
         ) : null}
       </ScrollView>

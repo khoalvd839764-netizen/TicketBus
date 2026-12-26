@@ -9,6 +9,8 @@ import { createSingleFlight } from "../src/features/auth/singleFlight";
 import { errorText, friendlyErrorMessage } from "../src/features/errors";
 import {
   addDaysIso,
+  datesBetween,
+  daysUntil,
   ensureMaskedPhone,
   formatCountdown,
   formatPairing,
@@ -34,7 +36,9 @@ import {
   reportHeading,
   unresolvedFirst,
 } from "../src/features/views";
-import { assignmentsOn, buildAssignment, cellText } from "../src/features/schedule/week";
+import { assignmentsOn, buildAssignment, cellText, partnerOf } from "../src/features/schedule/week";
+import { toCsv } from "../src/features/csv";
+import { canReceiveRoute, transferError } from "../src/features/companies";
 import {
   buildCreateRequest,
   buildReason,
@@ -502,4 +506,30 @@ test("Trung tâm: mỗi phạm vi chỉ thấy menu và màn của mình, giữ 
   assert.equal(resolveRoute("MANAGER_CENTER", "/center/complaints", "/center/dashboard", ["CENTER_OPS"]).kind, "forbidden");
   assert.equal(resolveRoute("MANAGER_CENTER", "/center/fares", "/center/dashboard", ["CENTER_CARE"]).kind, "forbidden");
   assert.equal(resolveRoute("MANAGER_CENTER", "/center/sos", "/center/dashboard", ["CENTER_CARE"]).kind, "page");
+});
+
+test("CSV chặn công thức và giữ dấu nháy kép", () => {
+  assert.equal(toCsv([["=1+1", "+84", "-2", "@a", 'x "y"', "a=b"]]), `\uFEFF"'=1+1","'+84","'-2","'@a","x ""y""","a=b"`);
+});
+
+test("chuyển giao tuyến bắt chọn, không lùi ngày", () => {
+  const ok = { routeId: "r", toCompanyId: "c", handoverDate: "2026-12-26", endsOn: "2027-12-26" };
+  assert.equal(transferError(ok, "2026-12-26"), null);
+  assert.ok(transferError({ ...ok, routeId: "" }, "2026-12-26"));
+  assert.ok(transferError({ ...ok, handoverDate: "2026-12-25" }, "2026-12-26"));
+  assert.ok(transferError({ ...ok, endsOn: "2026-12-25" }, "2026-12-26"));
+  assert.ok(transferError({ ...ok, endsOn: "" }, "2026-12-26"));
+  assert.equal(canReceiveRoute("SUSPENDED"), false);
+  assert.equal(canReceiveRoute("TERMINATED"), false);
+  assert.equal(canReceiveRoute("PENDING"), true);
+});
+
+test("đơn nghỉ nhiều ngày, hạn phù hiệu và người giữ máy POS", () => {
+  assert.deepEqual(datesBetween("2026-12-30", "2027-01-02", 14), ["2026-12-30", "2026-12-31", "2027-01-01", "2027-01-02"]);
+  assert.equal(datesBetween("2026-12-01", "2027-01-30", 14).length, 14);
+  assert.equal(daysUntil("2026-12-26", "2026-12-26"), 0);
+  assert.equal(daysUntil("2027-01-05", "2026-12-26"), 10);
+  assert.deepEqual(partnerOf("ATTENDANT", true), { duty: "DRIVER", posHolder: false });
+  assert.deepEqual(partnerOf("DRIVER", false), { duty: "ATTENDANT", posHolder: true });
+  assert.deepEqual(partnerOf("ATTENDANT", false), { duty: "DRIVER", posHolder: true });
 });

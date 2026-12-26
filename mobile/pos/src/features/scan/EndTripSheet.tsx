@@ -8,6 +8,7 @@ import { Button, Icon, Txt } from "@ticketbus/ui-mobile";
 export function EndTripSheet({
   direction,
   count,
+  breakdown,
   nextTrip,
   busy,
   onEnd,
@@ -15,6 +16,7 @@ export function EndTripSheet({
 }: {
   direction: string;
   count: number;
+  breakdown?: { qrNfc: number; free: number; child: number; cash: number } | null;
   nextTrip: string | null;
   busy: boolean;
   onEnd: (incident: boolean) => void;
@@ -36,6 +38,14 @@ export function EndTripSheet({
               ? `Đã ghi ${count} lượt. Khách sang xe khác không phải trả tiền lại, và vẫn được hoàn chênh khi xuống.`
               : `Đã ghi ${count} lượt. Sau khi kết thúc, khách quẹt lại sẽ tính là lượt mới.`}
           </Txt>
+          {breakdown ? (
+            <View style={styles.info}>
+              <Txt size={14} color={colors.muc} style={styles.flex}>
+                QR/Thẻ: {breakdown.qrNfc} · CCCD/thủ công: {breakdown.free} · Trẻ em/đi kèm: {breakdown.child} · Vé lẻ tiền mặt:{" "}
+                {breakdown.cash}
+              </Txt>
+            </View>
+          ) : null}
           {info ? (
             <View style={styles.info}>
               <Icon name="clock" size={20} color={colors.xanhXeBuyt} />

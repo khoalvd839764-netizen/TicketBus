@@ -38,10 +38,26 @@ export default function OtpRoute() {
     } catch {
       // Chưa đăng ký được máy: màn Mã QR sẽ thử lại và báo lỗi
     }
+    let askEkycOnboarding = false;
+    if (!needsChange) {
+      try {
+        const profile = await api.getPassengerMe();
+        if (!profile.ekyc_verified && !profile.full_name) {
+          askEkycOnboarding = true;
+        }
+      } catch {
+        // Không chặn đăng nhập nếu không tải được hồ sơ
+      }
+    }
     // Bỏ G1, G2 khỏi chồng màn để nút Back không quay lại
+    const routes = needsChange
+      ? [{ name: "home" }, { name: "change-device" }]
+      : askEkycOnboarding
+        ? [{ name: "home" }, { name: "ekyc", params: { onboarding: "1" } }]
+        : [{ name: "home" }];
     navigation.reset({
-      index: needsChange ? 1 : 0,
-      routes: needsChange ? [{ name: "home" }, { name: "change-device" }] : [{ name: "home" }],
+      index: routes.length - 1,
+      routes,
     } as never);
     setPendingOtp(null);
   });

@@ -1,15 +1,21 @@
 import React, { useCallback, useState } from "react";
 import type { AdminCard, BlockedItem, DebtAccount, DebtPage } from "@ticketbus/api-client";
 import {
+  AlertBanner,
   Badge,
   Button,
   DataTable,
+  FormField,
   ListState,
+  Modal,
   PageHeader,
+  RevealPhoneButton,
   Tabs,
   type Column,
 } from "../components";
 import { useAuth } from "../features/auth/AuthContext";
+import { useAsyncAction } from "../features/auth/useAsyncAction";
+import { errorText } from "../features/errors";
 import { formatDayTime, formatMoney, formatNumber, formatVnDate } from "../features/format";
 import type { PageResult } from "../features/list/pagedList";
 import { PAGE_SIZE, useDebounced, usePagedList } from "../features/list/usePagedList";
@@ -42,8 +48,12 @@ function cardStatus(c: AdminCard) {
 
 export function BlockedItemsPage({ onNavigate }: BlockedItemsPageProps) {
   const { api } = useAuth();
+  const { busy, run } = useAsyncAction();
   const [tab, setTab] = useState<Tab>("blocked");
   const [q, setQ] = useState("");
+  const [selectedUser, setSelectedUser] = useState<BlockedItem | null>(null);
+  const [unblockReason, setUnblockReason] = useState("");
+  const [msg, setMsg] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
   const search = useDebounced(q.trim());
 
   const list = usePagedList<unknown>(
@@ -67,7 +77,6 @@ export function BlockedItemsPage({ onNavigate }: BlockedItemsPageProps) {
   const renderTable = () => {
     if (tab === "blocked") {
       const rows = list.items as BlockedItem[];
-      const anyCard = rows.some((r) => r.target_type === "CARD");
       const cols: Column<BlockedItem>[] = [
         { key: "label", header: "Tài khoản, thẻ", width: 220, render: (r) => <strong>{r.label}</strong> },
         { key: "reason", header: "Lý do", width: 280, render: (r) => BLOCK_REASON[r.reason] ?? r.reason },
@@ -93,22 +102,27 @@ export function BlockedItemsPage({ onNavigate }: BlockedItemsPageProps) {
             </Badge>
           ),
         },
-        ...(anyCard
-          ? [
-              {
-                key: "act",
-                header: "",
-                width: 124,
-                align: "right" as const,
-                render: (r: BlockedItem) =>
-                  r.target_type === "CARD" ? (
-                    view(r.target_id)
-                  ) : (
-                    <span className="tb-muted tb-nowrap">Chưa có chi tiết</span>
-                  ),
-              },
-            ]
-          : []),
+        {
+          key: "act",
+          header: "",
+          width: 124,
+          align: "right" as const,
+          render: (r: BlockedItem) =>
+            r.target_type === "CARD" ? (
+              view(r.target_id)
+            ) : r.target_type !== "USER" ? null : (
+              <Button
+                size="table"
+                variant="secondary"
+                onClick={() => {
+                  setSelectedUser(r);
+                  setUnblockReason("");
+                }}
+              >
+                Chi tiết
+              </Button>
+            ),
+        },
       ];
       return <DataTable className="tb-table--r68" columns={cols} rows={rows} caption="Danh sách đang chặn" />;
     }
@@ -147,6 +161,11 @@ export function BlockedItemsPage({ onNavigate }: BlockedItemsPageProps) {
   return (
     <section className="tb-page" aria-labelledby="blocked-title">
       <PageHeader id="blocked-title" title="Thẻ, chặn, nợ" subtitle={subtitle} />
+      {msg ? (
+        <div style={{ marginBottom: 14 }}>
+          <AlertBanner tone={msg.tone}>{msg.text}</AlertBanner>
+        </div>
+      ) : null}
 
       <div className="tb-filter-row tb-filter-row--end">
         <Tabs label="Nhóm tra cứu" items={TABS} value={tab} onChange={setTab} />
@@ -176,6 +195,78 @@ export function BlockedItemsPage({ onNavigate }: BlockedItemsPageProps) {
       >
         {renderTable()}
       </ListState>
+
+      {selectedUser ? (
+        <Modal
+          title={`Chi tiết tài khoản bị chặn: ${selectedUser.label}`}
+          busy={busy}
+          onClose={() => {
+            if (!busy) setSelectedUser(null);
+          }}
+        >
+          <div style={{ display: "grid", gap: 8, marginBottom: 14 }}>
+            <div>
+              <strong>Lý do chặn:</strong> {BLOCK_REASON[selectedUser.reason] ?? selectedUser.reason}
+            </div>
+            <div>
+              <strong>Số nợ hiện tại:</strong>{" "}
+              <span className={selectedUser.debt > 0 ? "tb-text-danger" : ""}>
+                {formatMoney(selectedUser.debt)}
+              </span>
+            </div>
+            <div>
+              <strong>Chặn từ lúc:</strong> {formatDayTime(selectedUser.blocked_at)}
+            </div>
+            <div style={{ marginTop: 4 }}>
+              <RevealPhoneButton userId={selectedUser.target_id} maskedPhone={selectedUser.label} />
+            </div>
+          </div>
+
+          {selectedUser.debt > 0 ? (
+            <AlertBanner tone="error">
+              Tài khoản đang còn nợ {formatMoney(selectedUser.debt)}. Khách hàng cần nạp tiền để hệ
+              thống tự động trừ nợ và gỡ chặn.
+            </AlertBanner>
+          ) : (
+            <FormField id="unblock-user-reason" label="Lý do mở khóa tài khoản *">
+              <textarea
+                id="unblock-user-reason"
+                className="tb-input"
+                rows={3}
+                value={unblockReason}
+                onChange={(e) => setUnblockReason(e.target.value)}
+                placeholder="Nhập lý do mở khóa (tối thiểu 5 ký tự)..."
+              />
+            </FormField>
+          )}
+
+          <div className="tb-action-bar" style={{ marginTop: 14, justifyContent: "flex-end" }}>
+            <Button variant="secondary" disabled={busy} onClick={() => setSelectedUser(null)}>
+              Đóng
+            </Button>
+            {selectedUser.debt <= 0 ? (
+              <Button
+                variant="primary"
+                disabled={busy || unblockReason.trim().length < 5}
+                onClick={() => {
+                  void run(async () => {
+                    try {
+                      await api.unblockAdminUser(selectedUser.target_id, unblockReason.trim());
+                      setMsg({ tone: "ok", text: `Đã mở khóa tài khoản ${selectedUser.label}.` });
+                      setSelectedUser(null);
+                      await list.reload();
+                    } catch (err) {
+                      setMsg({ tone: "error", text: errorText(err, "Không thể mở khóa tài khoản.") });
+                    }
+                  });
+                }}
+              >
+                Mở khóa tài khoản
+              </Button>
+            ) : null}
+          </div>
+        </Modal>
+      ) : null}
     </section>
   );
 }

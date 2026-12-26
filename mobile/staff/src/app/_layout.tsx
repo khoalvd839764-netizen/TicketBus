@@ -4,7 +4,8 @@ import * as SplashScreen from "expo-splash-screen";
 import { SystemBars } from "react-native-edge-to-edge";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { colors } from "@ticketbus/tokens";
-import { useTicketBusFonts } from "@ticketbus/ui-mobile";
+import Constants from "expo-constants";
+import { ForceUpdateGate, useTicketBusFonts } from "@ticketbus/ui-mobile";
 import { StaffApiProvider, useStaffApi } from "../lib/staffApi";
 
 SplashScreen.preventAutoHideAsync();
@@ -33,6 +34,12 @@ function StaffSessionGate() {
   return null;
 }
 
+function StaffUpdateGate() {
+  const { api } = useStaffApi();
+  const ver = Constants.expoConfig?.version ?? "0.2.0";
+  return <ForceUpdateGate app="staff" currentVersion={ver} baseUrl={api.baseUrl} />;
+}
+
 export default function StaffRootLayout() {
   const fontsReady = useTicketBusFonts();
 
@@ -53,6 +60,7 @@ export default function StaffRootLayout() {
           ))}
         </Stack>
         <StaffSessionGate />
+        <StaffUpdateGate />
       </StaffApiProvider>
     </SafeAreaProvider>
   );

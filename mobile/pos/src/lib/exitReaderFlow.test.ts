@@ -189,14 +189,15 @@ test("mất mạng, 401 và máy bị thu hồi: vẫn giữ lượt; 401 không
   assert.equal(exitErrorKind(new ApiError({ type: "", title: "", status: 403, detail: "", code: "DEVICE_NOT_ACTIVE" })), "revoked");
 });
 
-test("không biết trạm thì không hứa hoàn và được quẹt lại", async () => {
+test("không biết trạm thì không hứa hoàn và vẫn chống quẹt lặp offline (BUG-054)", async () => {
   const store = await makeStore();
   const offline = deps(store, { online: false }).d;
   const none = { stop_seq: null, lat: null, lng: null };
   assert.equal((await handleExitTap(offline, input(none, "k"))).view.kind, "NO_STOP");
-  assert.equal((await handleExitTap(offline, input({}, "k"))).view.kind, "LATER");
+  // BUG-054: vẫn ghi exit_reader_recent kể cả khi stop_seq=null để chống quẹt lặp offline
+  assert.equal((await handleExitTap(offline, input({}, "k"))).view.kind, "YELLOW");
   assert.ok((await store.pending())[0].stop_seq === null);
-  // Server trả Xám thì cũng được quẹt lại
+  // Server trả Xám thì được forget và quẹt lại
   const gray = deps(store, { send: async () => green({ result: "GRAY", reason: "NO_BOARDING" }) }).d;
   const first = await handleExitTap(gray, input({}, "g"));
   await first.background;

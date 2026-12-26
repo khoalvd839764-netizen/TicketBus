@@ -58,6 +58,6 @@ export const incidentEndpoints: Endpoint[] = [
     pattern: "/api/v1/admin/incidents/{id}/resolve",
     roles: MANAGERS,
     handle: ({ params, body }) =>
-      Object.assign(found(params.id), { status: "RESOLVED", resolved_by_name: "Quản lý giả lập", resolved_at: new Date().toISOString(), resolution_note: String(body.note ?? "") }),
+      Object.assign(found(params.id), { status: "RESOLVED", resolved_by_name: "Quản lý giả lập", resolved_at: new Date().toISOString(), resolution_note: String(body.note ?? ""), ...(body.false_alarm ? { false_alarm: true } : {}) }),
   },
 ];

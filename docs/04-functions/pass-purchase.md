@@ -9,12 +9,12 @@ Nguồn chuẩn: [đặc tả mục 5](../00-dac-ta-tong-quan.md), [fare-calcula
 - **Hủy vé:** `user_id`, `pass_id`.
 
 ## Đầu ra
-- **Mua vé:** dòng `Passes` (`purchased_at`, `activated_at = null`, `activate_before = purchased_at + PASS_ACTIVATE_DAYS`, mặc định 30 ngày từ cấu hình, `price` chụp từ `PassPrices` đang hiệu lực), dòng `PassRoutes` (nếu có), bút toán `PASS_PURCHASE` (âm) trong `WalletTransactions`.
+- **Mua vé:** dòng `Passes` (`purchased_at`, `activated_at = null`, `activate_before = purchased_at + PASS_ACTIVATE_DAYS`, mặc định 30 ngày từ cấu hình, `price` là số đã trừ, tính từ `PassPrices` đang hiệu lực và ưu đãi HSSV), dòng `PassRoutes` (nếu có), bút toán `PASS_PURCHASE` (âm) trong `WalletTransactions`.
 - **Hủy vé:** cập nhật `Passes.cancelled_at = now()`, bút toán `PASS_REFUND` (dương, 100% giá đã mua) trong `WalletTransactions`.
 
 ## Luồng chính
 ### 1. Mua vé kỳ
-1. Server đọc giá hiện hành từ `PassPrices` và `PASS_ACTIVATE_DAYS` từ `FarePolicies` (không tin giá từ client).
+1. Server đọc giá hiện hành từ `PassPrices` và `PASS_ACTIVATE_DAYS` từ `FarePolicies` (không tin giá từ client). HSSV còn hạn ưu đãi vào ngày mua được giảm `STUDENT_PERCENT` (như vé lượt, mặc định 50%), làm tròn xuống 1.000đ (chốt 2026-12-26).
 2. Kiểm tra phạm vi hợp lệ (`MONTH_ROUTE` phải có `fare_group_id` và tuyến thuộc nhóm).
 3. Trong một giao dịch database: kiểm tra `idempotency_key`, tính số dư ví từ tổng `WalletTransactions`, xác nhận đủ tiền và tài khoản không nợ.
 4. Trừ tiền bằng bút toán `PASS_PURCHASE` (giá trị âm) và tạo bản ghi `Passes` (`activated_at = null`).

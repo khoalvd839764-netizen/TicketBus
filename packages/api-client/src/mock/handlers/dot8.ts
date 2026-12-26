@@ -628,6 +628,7 @@ export const dot8Endpoints: Endpoint[] = [
     handle: ({ params, body }) => {
       const v = mockVehicles.find((x) => x.id === params.id);
       if (!v) notFound("Xe");
+      if (body.status === "INACTIVE" && !String(body.reason ?? "").trim()) fail(422, "VALIDATION_ERROR", "Cần nhập lý do ngừng dùng xe.");
       if (body.seats != null) v.seats = Number(body.seats);
       if (body.badge_no != null) v.badge_no = String(body.badge_no);
       if (body.badge_expires_on != null) v.badge_expires_on = String(body.badge_expires_on);

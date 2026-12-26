@@ -1,4 +1,5 @@
 export * from "./types";
+export { parseCccdQr, type ParsedCccd } from "./cccd";
 export {
   ApiError,
   createApiClient,

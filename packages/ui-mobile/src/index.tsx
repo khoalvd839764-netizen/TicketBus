@@ -11,3 +11,4 @@ export * from "./QrCode";
 export * from "./motion";
 export * from "./Wiper";
 export * from "./surfaces";
+export * from "./ForceUpdateGate";

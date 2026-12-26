@@ -117,7 +117,13 @@ class UpdateUserBody(BaseModel):
 class EkycVerifyBody(BaseModel):
     cccd_number: str = Field(pattern=r"^[0-9]{12}$")
     birth_year: int
+    birth_date: date | None = None
     full_name: str | None = Field(default=None, max_length=200)
+    hometown: str | None = Field(default=None, max_length=300)
+    qr_verified: bool = False
+    cccd_front_base64: str | None = Field(default=None, max_length=8_000_000)
+    cccd_back_base64: str | None = Field(default=None, max_length=8_000_000)
+    selfie_base64: str | None = Field(default=None, max_length=8_000_000)
 
 
 class ConcessionApplicationBody(BaseModel):
@@ -125,6 +131,7 @@ class ConcessionApplicationBody(BaseModel):
     school_year: str = Field(min_length=1, max_length=20)
     # Chặn sớm chuỗi quá lớn; dung lượng ảnh thật kiểm sau khi giải mã
     document_base64: str = Field(min_length=1, max_length=8_000_000)
+    cccd_document_base64: str | None = Field(default=None, max_length=8_000_000)
 
 
 class ConcessionReviewBody(BaseModel):
@@ -639,8 +646,58 @@ def verify_passenger_ekyc(
         scope,
         cccd_number=body.cccd_number,
         birth_year=body.birth_year,
+        birth_date=body.birth_date,
         full_name=body.full_name,
+        hometown=body.hometown,
+        qr_verified=body.qr_verified,
+        cccd_front_base64=body.cccd_front_base64,
+        cccd_back_base64=body.cccd_back_base64,
+        selfie_base64=body.selfie_base64,
     )
+
+
+@router.get("/admin/ekyc-profiles")
+def list_admin_ekyc_profiles(
+    status: str | None = Query(default=None),
+    scope: DataScope = Depends(require_roles("MANAGER:CENTER_CARE")),
+    db: Session = Depends(get_db),
+):
+    from app.modules.identity.application.be13_service import Be13Service
+    return Be13Service(db).list_admin_ekyc_profiles(status=status)
+
+
+@router.post("/admin/ekyc-profiles/{user_id}/approve")
+def approve_admin_ekyc(
+    user_id: uuid.UUID,
+    scope: DataScope = Depends(require_roles("MANAGER:CENTER_CARE")),
+    db: Session = Depends(get_db),
+):
+    from app.modules.identity.application.be13_service import Be13Service
+    return Be13Service(db).approve_ekyc(scope, user_id)
+
+
+@router.post("/admin/ekyc-profiles/{user_id}/revoke")
+def revoke_admin_ekyc(
+    user_id: uuid.UUID,
+    body: ReasonBody,
+    scope: DataScope = Depends(require_roles("MANAGER:CENTER_CARE")),
+    db: Session = Depends(get_db),
+):
+    from app.modules.identity.application.be13_service import Be13Service
+    return Be13Service(db).revoke_ekyc(scope, user_id, body.reason)
+
+
+@router.get("/admin/ekyc-profiles/{user_id}/images/{side}")
+def view_admin_ekyc_image(
+    user_id: uuid.UUID,
+    side: Literal["front", "back"],
+    scope: DataScope = Depends(require_roles("MANAGER:CENTER_CARE")),
+    db: Session = Depends(get_db),
+):
+    from fastapi.responses import Response
+    from app.modules.identity.application.be13_service import Be13Service
+    data, media = Be13Service(db).get_ekyc_image(scope, user_id, side)
+    return Response(content=data, media_type=media, headers={"Cache-Control": "no-store"})
 
 
 @router.get("/passenger/concession-applications")
@@ -664,6 +721,7 @@ def submit_passenger_concession_application(
         school=body.school,
         school_year=body.school_year,
         document_base64=body.document_base64,
+        cccd_document_base64=body.cccd_document_base64,
     )
 
 
@@ -700,6 +758,18 @@ def download_admin_application_document(
     from app.modules.identity.application.be13_service import Be13Service
     data, media = Be13Service(db).get_application_document(scope, app_id, is_admin=True)
     return Response(content=data, media_type=media)
+
+
+@router.get("/admin/concession-applications/{app_id}/cccd-document")
+def download_admin_application_cccd(
+    app_id: uuid.UUID,
+    scope: DataScope = Depends(require_roles("MANAGER:CENTER_CARE")),
+    db: Session = Depends(get_db),
+):
+    from fastapi.responses import Response
+    from app.modules.identity.application.be13_service import Be13Service
+    data, media = Be13Service(db).get_application_cccd_document(scope, app_id)
+    return Response(content=data, media_type=media, headers={"Cache-Control": "no-store"})
 
 
 @router.post("/admin/concession-applications/{app_id}/review")

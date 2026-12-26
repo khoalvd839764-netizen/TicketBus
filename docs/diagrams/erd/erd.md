@@ -388,6 +388,15 @@ erDiagram
         date concession_until "HSSV: 30/9"
         timestamptz concession_since "ngày kích hoạt ưu đãi; rỗng: chưa ghi nhận"
         bool ekyc_verified
+        string ekyc_status "NONE | AUTO_APPROVED | PENDING_REVIEW | APPROVED | REVOKED"
+        string ekyc_revoked_reason "giữ tới khi được duyệt lại"
+        uuid ekyc_reviewed_by FK
+        timestamptz ekyc_reviewed_at
+        date birth_date
+        string hometown
+        string cccd_front_image_url "tên tệp, chỉ tải qua API"
+        string cccd_back_image_url
+        string cccd_selfie_image_url
         string status "PENDING (chờ Admin thứ hai) | ACTIVE | LOCKED | DELETED (ẩn danh)"
         uuid created_by FK
         uuid approved_by FK "khác created_by"
@@ -745,6 +754,7 @@ erDiagram
         string school
         string school_year
         string document_url
+        string cccd_document_url "ảnh CCCD kèm hồ sơ"
         uuid received_by FK "quầy, có thể rỗng"
         uuid reviewed_by FK "khác người tiếp nhận"
         string status "SUBMITTED | APPROVED | REJECTED"

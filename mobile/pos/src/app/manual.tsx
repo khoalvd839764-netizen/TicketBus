@@ -12,6 +12,7 @@ export default function ManualRoute() {
   const router = useRouter();
   const { session, log, ref, submit, show } = usePosApi();
   const [reason, setReason] = useState<ManualReason>("UNDER_AGE");
+  const [selectedNote, setSelectedNote] = useState<string | undefined>(undefined);
   const [busy, run] = useLock();
   useBack(() => {
     if (!busy) router.back();
@@ -21,16 +22,23 @@ export default function ManualRoute() {
   if (!session) return null;
   if (!log?.trip) return <Redirect href="/" />;
   const infant = ref.data?.policy?.INFANT_MAX_AGE;
-  const reasons: Array<[ManualReason, string]> = [
+  const reasons: Array<[ManualReason, string, string?]> = [
     ["UNDER_AGE", infant ? `Trẻ dưới ${infant} tuổi` : "Trẻ nhỏ được miễn vé"],
     ["ELDERLY_VNEID", "Người cao tuổi, đã xem VNeID"],
     ["CCCD_UNREADABLE", "CCCD bị mờ, đã xem thẻ thật"],
+    ["OTHER", "Người khuyết tật không có giấy tờ", "Người khuyết tật không có giấy tờ"],
     ["VEHICLE_TRANSFER", "Khách chuyển xe do sự cố"],
   ];
   const save = () =>
     run(async () => {
       try {
-        show({ outcome: await submit({ method: "MANUAL_FREE", manual_reason: reason }) });
+        show({
+          outcome: await submit({
+            method: "MANUAL_FREE",
+            manual_reason: reason,
+            ...(selectedNote ? { note: selectedNote } : {}),
+          }),
+        });
         router.back();
       } catch (err) {
         Dialog.alert("Chưa ghi được lượt", formatPosError(err));
@@ -52,13 +60,16 @@ export default function ManualRoute() {
         <Txt size={15} color={colors.chuPhu}>
           Chọn lý do
         </Txt>
-        {reasons.map(([key, label]) => {
-          const on = key === reason;
+        {reasons.map(([key, label, note]) => {
+          const on = key === reason && (note ?? undefined) === selectedNote;
           return (
             <Pressable
-              key={key}
+              key={label}
               style={[styles.option, on && styles.optionOn]}
-              onPress={() => setReason(key)}
+              onPress={() => {
+                setReason(key);
+                setSelectedNote(note);
+              }}
               accessibilityRole="radio"
               accessibilityState={{ selected: on }}
             >

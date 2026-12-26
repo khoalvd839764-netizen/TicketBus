@@ -13,13 +13,14 @@ import { ResultView } from "../features/scan/ResultView";
 import { Viewfinder } from "../features/scan/Viewfinder";
 import { plannedTrips } from "../features/trip/schedule";
 import { formatPosError, usePosApi } from "../lib/api";
+import { tripBreakdown } from "../lib/shiftLog";
 import { createScanGate } from "../lib/codes";
 import { createNfcReader } from "../lib/nfc";
 import { formatTime } from "../lib/format";
 import { methodName } from "../lib/outcome";
 import { directionName, stopView } from "../lib/stops";
 
-const RESULT_MS = 1800;
+const RESULT_MS = 1200;
 const UNDO_MS = 5000;
 const STOP_LOCK_MS = 2000;
 /** offline-sync: hàng đợi quá 4 giờ thì cảnh báo. */
@@ -305,6 +306,7 @@ export default function ScanRoute() {
         <EndTripSheet
           direction={directionName(trip.direction)}
           count={trip.count}
+          breakdown={tripBreakdown(log)}
           nextTrip={plan ? `Chuyến kế: ${formatTime(plan.at)}, ${directionName(plan.direction)}` : null}
           busy={ending}
           onEnd={(incident) => void finishTrip(incident)}

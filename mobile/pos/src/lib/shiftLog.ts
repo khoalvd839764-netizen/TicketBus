@@ -10,6 +10,8 @@ export interface TripLog {
   /** Tiếp viên đã chỉnh trạm bằng tay. */
   adjusted: boolean;
   count: number;
+  /** Số lượt của chuyến theo cách lên; thiếu ở sổ của bản cũ. */
+  counts?: Partial<Record<ScanMethod, number>>;
   /** Chủ thể đã lên trong chuyến (băm) -> giờ quét, dùng khi mất mạng. */
   subjects: Record<string, number>;
 }
@@ -51,7 +53,10 @@ export function startTrip(log: ShiftLog, trip: { id: string; direction: Directio
 export const endTrip = (log: ShiftLog): ShiftLog => ({ ...log, trip: null, sale: null });
 
 function add(log: ShiftLog, c: Counted, sign: 1 | -1): ShiftLog {
-  const trip = log.trip && log.trip.id === c.tripId ? { ...log.trip, count: log.trip.count + sign } : log.trip;
+  const trip =
+    log.trip && log.trip.id === c.tripId
+      ? { ...log.trip, count: log.trip.count + sign, counts: { ...log.trip.counts, [c.method]: (log.trip.counts?.[c.method] ?? 0) + sign } }
+      : log.trip;
   return { ...log, trip, cash: log.cash + sign * c.cash, counts: { ...log.counts, [c.method]: (log.counts[c.method] ?? 0) + sign } };
 }
 
@@ -83,4 +88,17 @@ export function summaryRows(counts: ShiftLog["counts"], trips: number): Array<[s
     ["Lượt thủ công", n("MANUAL_FREE")],
     ["Số chuyến", trips],
   ];
+}
+
+/** Phân loại lượt của chuyến đang chạy; null khi máy không có đủ số (cộng lại không khớp tổng). */
+export function tripBreakdown(log: ShiftLog): { qrNfc: number; free: number; child: number; cash: number } | null {
+  if (!log.complete || !log.trip) return null;
+  const n = (m: ScanMethod) => log.trip?.counts?.[m] ?? 0;
+  const out = {
+    qrNfc: n("QR") + n("NFC"),
+    free: n("CCCD") + n("MANUAL_FREE"),
+    child: n("CHILD_QR") + n("COMPANION"),
+    cash: n("CASH"),
+  };
+  return out.qrNfc + out.free + out.child + out.cash === log.trip.count ? out : null;
 }

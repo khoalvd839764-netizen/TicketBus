@@ -88,11 +88,9 @@ export function SupportTicketsPage({ mode }: { mode: "it" | "company" }) {
           <option value="WAITING_MANAGER">Chờ quản lý xác nhận</option>
           <option value="RESOLVED">Đã xong</option>
         </select>
-        {mode === "company" ? (
-          <Button variant="primary" onClick={() => setShowNew((v) => !v)}>
-            {showNew ? "Đóng" : "Gửi yêu cầu hỗ trợ"}
-          </Button>
-        ) : null}
+        <Button variant="primary" onClick={() => setShowNew((v) => !v)}>
+          {showNew ? "Đóng" : mode === "it" ? "Ghi nhận sự cố / Ticket" : "Gửi yêu cầu hỗ trợ"}
+        </Button>
       </PageHeader>
 
       {msg ? (
@@ -101,7 +99,7 @@ export function SupportTicketsPage({ mode }: { mode: "it" | "company" }) {
         </div>
       ) : null}
 
-      {showNew && mode === "company" ? (
+      {showNew ? (
         <form onSubmit={(e) => void onCreate(e)} className="tb-card" style={{ marginBottom: 20, padding: 20 }}>
           <div style={{ display: "grid", gridTemplateColumns: "0.8fr 2fr auto", gap: 12, alignItems: "end" }}>
             <FormField id="st-kind" label="Loại">

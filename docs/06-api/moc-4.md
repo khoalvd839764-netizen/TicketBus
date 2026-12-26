@@ -54,10 +54,10 @@ Hành vi: [sos-incident](../04-functions/sos-incident.md).
 | POST | `/api/v1/pos/incidents` | `CREW` | `{id, shift_id, trip_id?, kind?, lat?, lng?, pressed_at}`; trùng `id` trả bản đã có |
 | POST | `/api/v1/pos/incidents/{id}` | `CREW` | `{kind?, false_alarm?}`; chỉ người bấm, khi chưa đóng (`INCIDENT_RESOLVED`) |
 | GET | `/api/v1/pos/incidents/{id}` | `CREW` | trạng thái, tên người nhận |
-| GET | `/api/v1/admin/incidents` | `MANAGER` (đơn vị, Trung tâm) | báo động chưa đóng; `escalated` = Trung tâm phải báo (chưa ai nhận, và là khẩn cấp hoặc đã quá hạn) |
-| GET | `/api/v1/admin/incidents/history` | `MANAGER` | cả báo động đã đóng; `from`, `to` (ngày giờ Việt Nam), `kind`, `cursor`, `limit` |
+| GET | `/api/v1/admin/incidents` | `MANAGER` (đơn vị, Trung tâm), `ADMIN` chỉ xem | báo động chưa đóng; `escalated` = Trung tâm phải báo (chưa ai nhận, và là khẩn cấp hoặc đã quá hạn) |
+| GET | `/api/v1/admin/incidents/history` | `MANAGER`, `ADMIN` chỉ xem | cả báo động đã đóng; `from`, `to` (ngày giờ Việt Nam), `kind`, `cursor`, `limit` |
 | POST | `/api/v1/admin/incidents/{id}/ack` | `MANAGER` | nhận lần hai trả người đã nhận |
-| POST | `/api/v1/admin/incidents/{id}/resolve` | `MANAGER` | `{note}` bắt buộc |
+| POST | `/api/v1/admin/incidents/{id}/resolve` | `MANAGER` | `{note, false_alarm?}`; `note` bắt buộc |
 
 Trả về `Incident`: `id, kind, status, false_alarm, pressed_at, received_at, route_ref, vehicle_plate, user_name, lat, lng, acked_at, acked_by_name, resolved_at, resolution_note, resolved_by_name, company_name, escalated`. Báo động của đơn vị khác trả `NOT_FOUND`.
 

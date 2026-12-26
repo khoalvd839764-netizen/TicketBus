@@ -12,7 +12,7 @@ Nguồn chuẩn: [../00-dac-ta-tong-quan.md – mục 2, 6, 8](../00-dac-ta-tong
 - QR động: khóa riêng trong Android Keystore, server cấp chứng chỉ khi đăng ký; POS xác thực bằng khóa công khai (ECDSA), QR kèm timestamp, đổi mỗi 30–60 giây.
 - HMAC-SHA256 cho chuỗi băm sự kiện POS (gói đồng bộ); khóa riêng từng máy, server cấp khi máy được duyệt, máy giữ trong `expo-secure-store`, server lưu dạng mã hóa.
 - Thẻ NFC chỉ là mã định danh, không có dữ liệu ký trên chip. Demo dùng nút giả lập ([đặc tả 8.4](../00-dac-ta-tong-quan.md)); triển khai thật dùng MIFARE DESFire EV3 (xác thực AES) để chống sao chép (xem `docs/00-architecture/online-offline.md`, Thẻ NFC).
-- CCCD: chỉ lưu mã băm số CCCD + năm sinh. POS nhận khóa băm riêng `cccd_hash_key` cùng lúc với `hmac_key` khi máy `ACTIVE` (giữ trong `expo-secure-store`, không lưu SQLite) để chống dò ngược dãy 12 số.
+- CCCD: số chỉ lưu dạng mã băm, không lưu số thô. eKYC trên app và hồ sơ HSSV còn lưu ngày sinh, quê quán và ảnh CCCD để đối chiếu; ảnh chỉ tải qua API kiểm quyền `CENTER_CARE`, mỗi lần xem ghi audit log. Lượt quét CCCD trên POS chỉ lưu mã băm và năm sinh. POS nhận khóa băm riêng `cccd_hash_key` cùng lúc với `hmac_key` khi máy `ACTIVE` (giữ trong `expo-secure-store`, không lưu SQLite) để chống dò ngược dãy 12 số.
 - Chống gian lận offline: Anti-Passback, Blacklist cục bộ, chữ ký QR động, ghi nợ âm ví, chuỗi băm trên log POS (xem `docs/00-architecture/online-offline.md`).
 - Chống rò dữ liệu giữa các đơn vị, che số điện thoại, tra cứu khách có lý do: [03-rbac](../03-rbac/README.md) mục "Quy tắc".
 - Thanh toán, định danh là mock.

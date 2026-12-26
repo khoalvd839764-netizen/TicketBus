@@ -48,7 +48,9 @@ export function getRoleMeta(
         sessionGroupLabel: "Tài khoản cấp quản lý",
         navItems: [
           { path: "/admin/dashboard", label: "Tổng quan", icon: "chart" },
+          { path: "/admin/sos", label: "Báo động SOS", icon: "bell" },
           { path: "/admin/change-requests", label: "Chờ duyệt", icon: "check" },
+          { path: "/admin/companies", label: "Đơn vị vận tải", icon: "shield" },
           { path: "/admin/reports", label: "Báo cáo", icon: "doc" },
           {
             path: "/admin/users",
@@ -73,8 +75,10 @@ export function getRoleMeta(
           { scope: "CENTER_OPS", path: "/center/fares", label: "Giá và chính sách", icon: "money" },
           { scope: "CENTER_OPS", path: "/center/payee-account", label: "Tài khoản nhận tiền", icon: "money" },
           { scope: "CENTER_OPS", path: "/center/timetables", label: "Lịch chạy", icon: "cal" },
+          { scope: "CENTER_CARE", path: "/center/passengers", label: "Tra cứu khách hàng", icon: "users" },
           { scope: "CENTER_CARE", path: "/center/blocked", label: "Thẻ, chặn, nợ", icon: "nfc", also: ["/center/cards"] },
           { scope: "CENTER_CARE", path: "/center/concessions", label: "Hồ sơ ưu đãi", icon: "doc" },
+          { scope: "CENTER_CARE", path: "/center/ekyc", label: "Hậu kiểm CCCD", icon: "shield" },
           { scope: "CENTER_CARE", path: "/center/feedback", label: "Phản ánh dịch vụ", icon: "bell" },
           { scope: "CENTER_CARE", path: "/center/complaints", label: "Khiếu nại", icon: "bell" },
           { scope: "CENTER_CARE", path: "/center/review-flags", label: "Lượt nghi vấn", icon: "shield" },
@@ -119,6 +123,7 @@ export function getRoleMeta(
           { path: "/it/support", label: "Yêu cầu hỗ trợ", icon: "bell" },
           { path: "/it/staff", label: "Nhân viên", icon: "users", also: ["/it/sessions"] },
           { path: "/it/devices", label: "Thiết bị", icon: "phone" },
+          { path: "/it/vehicles", label: "Danh sách xe", icon: "shield", group: "readonly" },
           { path: "/it/audit-logs", label: "Nhật ký đơn vị", icon: "doc" },
         ],
       };

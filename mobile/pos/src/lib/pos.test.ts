@@ -5,14 +5,14 @@ import { createHmac } from "node:crypto";
 import type { SignedEvent, SyncResponse } from "@ticketbus/api-client";
 import { EventChain } from "./chain";
 import { classifyCode, createScanGate } from "./codes";
-import { formatTime, groupPairingCode } from "./format";
+import { ageFromBirthYear, formatTime, groupPairingCode } from "./format";
 import { cccdHash } from "./hmac";
 import { getLong, serial, setLong, CHUNK, type KV } from "./kv";
 import { loadReference } from "./reference";
 import { PosSqliteStore } from "./sqliteStore";
 import { testDb } from "./testDb";
 import { cashSuggestions, changeFor, receiptNo, sellRemaining, soldCount, type SalePlan } from "./sale";
-import { confirmEvent, countEvent, newLog, startTrip, summaryRows } from "./shiftLog";
+import { confirmEvent, countEvent, newLog, startTrip, summaryRows, tripBreakdown } from "./shiftLog";
 import { moveStop, stopView } from "./stops";
 import { createRandom, uuid7 } from "./uuid7";
 
@@ -42,7 +42,14 @@ test("phân loại mã CCCD và vé", () => {
     type: "CCCD",
     number: "079059000123",
     birthYear: 1959,
+    birthMonth: 2,
+    birthDay: 5,
   });
+  // BUG-050: tính tuổi chính xác theo ngày/tháng/năm sinh (giờ VN UTC+7)
+  const dec26_2026 = Date.parse("2026-12-26T05:00:00Z"); // 26/12/2026 12:00 VN
+  assert.equal(ageFromBirthYear(1966, dec26_2026, 12, 26), 60);
+  assert.equal(ageFromBirthYear(1966, dec26_2026, 12, 27), 59);
+  assert.equal(ageFromBirthYear(1966, dec26_2026, 1, 1), 60);
   assert.equal(classifyCode("07905900012|x|y|05021959").type, "TICKET");
   assert.equal(classifyCode("079059000123|x|y|99991959").type, "TICKET");
   assert.equal(classifyCode("DEVQR:abc:123").type, "TICKET");
@@ -262,4 +269,16 @@ test("khung bám mã: đổi tọa độ ảnh camera sang khung xem, cắt đ�
   assert.equal(Math.round(corner.x), 0);
   assert.ok(corner.y < 0);
   assert.deepEqual(mapCorners([{ x: 1, y: 1 }], { width: 0, height: 0 }, view, true), []);
+});
+
+test("phân loại lượt của chuyến khớp tổng, bỏ khi sổ thiếu", () => {
+  let log = startTrip(newLog("s", true), { id: "t", direction: "OUT", startedAt: "" });
+  log = countEvent(log, "a", { method: "QR", cash: 0, tripId: "t" }, true);
+  log = countEvent(log, "b", { method: "CCCD", cash: 0, tripId: "t" }, true);
+  log = countEvent(log, "c", { method: "CASH", cash: 7000, tripId: "t" }, false);
+  log = countEvent(log, "d", { method: "CHILD_QR", cash: 0, tripId: "t" }, true);
+  assert.deepEqual(tripBreakdown(log), { qrNfc: 1, free: 1, child: 1, cash: 1 });
+  assert.deepEqual(tripBreakdown(confirmEvent(log, "c", false)), { qrNfc: 1, free: 1, child: 1, cash: 0 });
+  assert.equal(tripBreakdown({ ...log, complete: false }), null);
+  assert.equal(tripBreakdown({ ...log, trip: { ...log.trip!, counts: undefined } }), null);
 });

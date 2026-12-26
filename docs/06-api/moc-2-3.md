@@ -5,7 +5,7 @@ Trạng thái: chuẩn cho mốc 2–3 (`FE08`). Bổ sung tiếp [moc-1.md](moc
 Quy ước chung: [README.md](README.md). Trường request, response: kiểu TypeScript trong `packages/api-client/src/types/`.
 
 ## Bắt buộc đúng
-- **Không lưu ảnh CCCD và khuôn mặt:** eKYC giả lập (`POST /api/v1/passenger/ekyc/verify`) chỉ nhận dữ liệu mô phỏng để trả `birth_year` và lưu `cccd_hash`; mọi ảnh CCCD/selfie không ghi xuống đĩa hay database.
+- **Ảnh CCCD:** eKYC và hồ sơ ưu đãi lưu ảnh đối chiếu ngoài `static/`, chỉ tải qua API kiểm quyền; không lưu số CCCD thô.
 - **Ảnh giấy tờ HSSV** chỉ tải qua `GET /api/v1/admin/concession-applications/{id}/document` (hoặc `/passenger/...` của chính chủ), có kiểm quyền; không trả URL tĩnh công khai.
 - **Bổ sung phần còn thiếu của Mốc 1 (`BE05`):**
   - Khách xem thẻ của mình / thẻ quản lý hộ và báo mất có OTP (`purpose = REPORT_LOST`).
@@ -83,7 +83,7 @@ Quy tắc chính:
 
 | Phương thức | Đường dẫn | Vai trò | Màn dùng | Mã lỗi |
 | --- | --- | --- | --- | --- |
-| POST | `/api/v1/passenger/ekyc/verify` | `PASSENGER` | G3, G5, G6 | `CCCD_ALREADY_BOUND`, `VALIDATION_ERROR` |
+| POST | `/api/v1/passenger/ekyc/verify` | `PASSENGER` | G3, G5, G6 | `CCCD_ALREADY_BOUND`, `CCCD_IMAGE_REQUIRED`, `VALIDATION_ERROR` |
 | GET | `/api/v1/passenger/concession-applications` | `PASSENGER` | N5 | — |
 | POST | `/api/v1/passenger/concession-applications` | `PASSENGER` | N5 | `VALIDATION_ERROR`, `APPLICATION_PENDING` |
 | GET | `/api/v1/passenger/concession-applications/{id}/document` | `PASSENGER` | N5 | `NOT_FOUND` |
@@ -100,9 +100,15 @@ Quy tắc chính:
 | GET | `/api/v1/admin/concession-applications` | `MANAGER:CENTER_CARE`, `ADMIN` | FE09 | — |
 | GET | `/api/v1/admin/concession-applications/{id}/document` | `MANAGER:CENTER_CARE`, `ADMIN` | FE09 | `NOT_FOUND` |
 | POST | `/api/v1/admin/concession-applications/{id}/review` | `MANAGER:CENTER_CARE` | FE09 | `NOT_FOUND`, `SELF_REVIEW_FORBIDDEN`, `VALIDATION_ERROR` |
+| GET | `/api/v1/admin/concession-applications/{id}/cccd-document` | `MANAGER:CENTER_CARE` | Web: duyệt hồ sơ | `NOT_FOUND` |
+| GET | `/api/v1/admin/ekyc-profiles?status=` | `MANAGER:CENTER_CARE` | Web: định danh | — |
+| GET | `/api/v1/admin/ekyc-profiles/{user_id}/images/{front\|back}` | `MANAGER:CENTER_CARE` | Web: định danh | `NOT_FOUND` |
+| POST | `/api/v1/admin/ekyc-profiles/{user_id}/approve` | `MANAGER:CENTER_CARE` | Web: định danh | `NOT_FOUND`, `EKYC_NOT_PENDING` |
+| POST | `/api/v1/admin/ekyc-profiles/{user_id}/revoke` `{reason}` | `MANAGER:CENTER_CARE` | Web: định danh | `NOT_FOUND`, `EKYC_ALREADY_REVOKED`, `REASON_REQUIRED` |
 
 Quy tắc chính:
-- `POST /api/v1/passenger/ekyc/verify`: thân `{ cccd_number, birth_year, full_name? }` (giả lập sau khi app quét 2 mặt CCCD + chụp khuôn mặt; **không upload/lưu ảnh CCCD hay khuôn mặt**). `cccd_number` đúng 12 chữ số. Server băm giống POS (HMAC-SHA256 với `cccd_hash_key`), kiểm duy nhất `users.cccd_hash`, cập nhật `birth_year`, `ekyc_verified = true`, và nếu `trip_year - birth_year >= ELDERLY_MIN_AGE` thì tự động gắn `concession = ELDERLY`.
+- `POST /api/v1/passenger/ekyc/verify`: thân `{ cccd_number, birth_year, birth_date?, full_name?, hometown?, qr_verified?, cccd_front_base64?, cccd_back_base64?, selfie_base64? }`. Trả `ekyc_status`; luật duyệt ở [đặc tả, đoạn "Đăng ký và eKYC"](../00-dac-ta-tong-quan.md). Băm giống POS (HMAC-SHA256 với `cccd_hash_key`), `users.cccd_hash` duy nhất; `birth_date` có thì `birth_year` suy từ đó.
+- `GET /api/v1/passenger/me` có thêm `ekyc_status`, `ekyc_revoked_reason`. Hồ sơ HSSV có `has_cccd_document`; nộp (App hoặc quầy) nhận thêm `cccd_document_base64`.
 - `POST /api/v1/passenger/concession-applications`: `multipart/form-data` hoặc JSON có `school`, `school_year`, `document_base64` / file; server lưu ngoài `static/` và chỉ trả qua endpoint `/document` có kiểm quyền. Chỉ nhận ảnh JPEG/PNG tối đa 5 MB (JSON `document_base64`); `school_year` dạng `YYYY-YYYY`, là năm học hiện tại hoặc kế tiếp (tính từ 1/10).
 - `POST /api/v1/passenger/child-passes`: kiểm tuổi `INFANT_MAX_AGE <= age < CHILD_MAX_AGE`; tạo mã QR ký ECDSA (`TBC1:...`) chỉ chứa `{ child_pass_id, qr_version, valid_until }`, không chứa tên hay ngày sinh. Định dạng: `TBC1:` + Base45 của CBOR `[1, child_pass_id (16 byte), qr_version, "YYYY-MM-DD", key_id (8 byte), chữ ký r||s (64 byte)]`, ký ECDSA P-256/SHA-256 bằng khóa ký chứng chỉ của server trên CBOR của 5 phần tử đầu.
 - `POST /api/v1/pos/events/sync`: mở rộng hỗ trợ `method = COMPANION` (`companion_of_id`) và `method = CHILD_QR` (`child_pass_id`). Chống khai khống theo `cccd_hash` / `child_pass_id` xuất hiện trên 2 xe cùng lúc và kiểm vượt `CHILD_DAILY_LIMIT`.
@@ -192,7 +198,7 @@ Quy tắc `BE08`:
 | GET | `/api/v1/admin/ops-settings` | `MANAGER:CENTER_OPS`, `ADMIN`, `MANAGER:COMPANY` | AB3 | — |
 | PUT | `/api/v1/admin/ops-settings` | `MANAGER:CENTER_OPS`, `ADMIN` | AB3 | `VALIDATION_ERROR` |
 | GET | `/api/v1/admin/support-tickets` | `IT`, `MANAGER:COMPANY`, `ADMIN` | AF1, AF7, AE5, AE9 | — |
-| POST | `/api/v1/admin/support-tickets` | `MANAGER:COMPANY` | AE5 | `VALIDATION_ERROR` |
+| POST | `/api/v1/admin/support-tickets` | `MANAGER:COMPANY`, `IT` (đơn vị mình) | AE5 | `VALIDATION_ERROR` |
 | GET | `/api/v1/admin/support-tickets/{id}` | `IT`, `MANAGER:COMPANY`, `ADMIN` | AF2 | `NOT_FOUND` |
 | POST | `/api/v1/admin/support-tickets/{id}/update` | `IT`, `MANAGER:COMPANY` | AF2 | `NOT_FOUND`, `INVALID_STATUS`, `FORBIDDEN`, `VALIDATION_ERROR` |
 | POST | `/api/v1/admin/support-tickets/{id}/actions` | `IT` | AF2 | `NOT_FOUND`, `INVALID_STATUS`, `USER_NOT_LOCKED`, `DEVICE_NOT_PENDING`, `ENROLLMENT_EXPIRED`, `DEVICE_ALREADY_REVOKED`, `REASON_REQUIRED` |
@@ -218,7 +224,7 @@ Theo [company-onboarding](../04-functions/company-onboarding.md): **không có**
 | GET | `/api/v1/admin/companies/{id}/contracts` | `ADMIN`, `MANAGER:CENTER_OPS`, `MANAGER:COMPANY` (đơn vị mình) | AB24 | `NOT_FOUND`, `FORBIDDEN` |
 | GET | `/api/v1/admin/vehicles` | `MANAGER:COMPANY`, `MANAGER:CENTER_OPS`, `ADMIN`, `IT` (đơn vị mình) | AD13, AB6–AB20 | — |
 | POST | `/api/v1/admin/vehicles` | `MANAGER:COMPANY` | AD14, AD15 | `PLATE_ALREADY_EXISTS`, `VALIDATION_ERROR` |
-| PATCH | `/api/v1/admin/vehicles/{id}` | `MANAGER:COMPANY` | AD14, AD16 | `NOT_FOUND`, `FORBIDDEN`, `VALIDATION_ERROR` |
+| PATCH | `/api/v1/admin/vehicles/{id}` | `MANAGER:COMPANY` | AD14, AD16 (`reason` bắt buộc khi chuyển `INACTIVE`) | `NOT_FOUND`, `FORBIDDEN`, `VALIDATION_ERROR`, `REASON_REQUIRED` |
 
 Quy tắc `BE10` và `ChangeRequests` `kind = COMPANY`:
 - `target_key = "company:new:<business_code>"`: `after` gồm `{ name, business_code, address, legal_representative, license_no, license_issued_at, license_issuer, has_bus_type: true, license_document_url?, contract: { contract_no, award_type, decision_no, starts_on, ends_on, route_ids: string[] } }`. Kiểm trùng `business_code`/`license_no`, bắt buộc `has_bus_type = true`, kiểm không chồng ngày với `ContractRoutes` khác trên cùng tuyến (chặn cả khi hai yêu cầu duyệt đồng thời). Duyệt → tạo `transport_companies` (`PENDING`), `company_contracts`, `contract_routes`.
@@ -254,7 +260,7 @@ Mọi endpoint nghiệp vụ quầy (trừ `auth/login`, `shifts/open`, `reports
 | POST | `/api/v1/counter/wallet/cash-topup` | `CASHIER` | V2, V3 | `IDEMPOTENCY_KEY_REQUIRED`, `MINIMUM_AMOUNT`, `SELF_ACTION_FORBIDDEN`, `NOT_FOUND` |
 | POST | `/api/v1/counter/cards/issue-quote` | `CASHIER` (chỉ đọc: số phải thu khi làm thẻ `{deposit_amount, initial_topup, total_due, min_topup, topup_options}`) | W1, W2, W3 | `MINIMUM_AMOUNT` |
 | POST | `/api/v1/counter/cards/issue` | `CASHIER` (tiền cọc lấy từ `fare_policies.CARD_DEPOSIT`; nạp kèm dùng chung `cash-topup`, `MIN_TOPUP`, trừ nợ trước) | W1, W2 | `IDEMPOTENCY_KEY_REQUIRED`, `CARD_UID_EXISTS`, `MINIMUM_AMOUNT`, `SELF_ACTION_FORBIDDEN`, `OTP_REQUIRED` |
-| POST | `/api/v1/counter/cards/{id}/report-lost` | `CASHIER` | W3 | `NOT_FOUND`, `OTP_REQUIRED`, `CARD_NOT_ACTIVE`, `SELF_ACTION_FORBIDDEN` |
+| POST | `/api/v1/counter/cards/{id}/report-lost` | `CASHIER` | W3 | `NOT_FOUND`, `OTP_REQUIRED`, `CARD_NOT_ACTIVE`, `SELF_ACTION_FORBIDDEN`, `CCCD_NOT_MATCHED`, `VALIDATION_ERROR` |
 | POST | `/api/v1/counter/cards/{id}/reissue` | `CASHIER` (bắt buộc OTP `REPORT_LOST`, thẻ cũ `LOCKED`, mỗi thẻ mất làm lại 1 lần) | W3 | `IDEMPOTENCY_KEY_REQUIRED`, `OTP_REQUIRED`, `CARD_NOT_LOCKED`, `CARD_ALREADY_REISSUED`, `CARD_UID_EXISTS`, `NOT_FOUND`, `SELF_ACTION_FORBIDDEN` |
 | POST | `/api/v1/counter/cards/{id}/replace` | `CASHIER` | W4 | `IDEMPOTENCY_KEY_REQUIRED`, `CARD_UID_EXISTS`, `OTP_REQUIRED`, `REASON_REQUIRED`, `SELF_ACTION_FORBIDDEN` |
 | GET | `/api/v1/counter/cards/{id}/return-preview` | `CASHIER` (chỉ đọc, không ghi gì; trả số chi & số giữ lại trong ví) | W4, W5 | `NOT_FOUND`, `MANAGED_CARD_RETURN_FORBIDDEN`, `CARD_NOT_ACTIVE`, `SELF_ACTION_FORBIDDEN` |
@@ -265,7 +271,7 @@ Mọi endpoint nghiệp vụ quầy (trừ `auth/login`, `shifts/open`, `reports
 | GET | `/api/v1/admin/reports/counter-collections` | `ADMIN`, `MANAGER:CENTER_OPS`, `MANAGER:CENTER_CARE`, `MANAGER:COMPANY` | AA11, AC11, AE10 | — |
 
 Quy tắc App Quầy:
-- **Gửi lại** (nạp tiền, phát, làm lại, đổi, trả thẻ, nhận bàn giao): cùng `Idempotency-Key` và cùng nội dung trả đúng mọi trường của lần đầu, thêm `idempotent = true`; khóa đã dùng cho người, thao tác hoặc nội dung khác trả `409 IDEMPOTENCY_KEY_REUSED`. Kết quả lần đầu lưu ở `audit_logs` (`action = COUNTER_IDEMPOTENCY`). `report-lost` gửi lại với cùng mã OTP đã khóa đúng thẻ đó thì trả lại kết quả.
+- **Gửi lại** (nạp tiền, phát, làm lại, đổi, trả thẻ, nhận bàn giao): cùng `Idempotency-Key` và cùng nội dung trả đúng mọi trường của lần đầu, thêm `idempotent = true`; khóa đã dùng cho người, thao tác hoặc nội dung khác trả `409 IDEMPOTENCY_KEY_REUSED`. Kết quả lần đầu lưu ở `audit_logs` (`action = COUNTER_IDEMPOTENCY`). `report-lost` nhận đúng một trong `otp_challenge_id` hoặc `cccd_number` (12 số); gửi lại với cùng mã OTP đã khóa đúng thẻ đó, hoặc CCCD khớp mà thẻ đã khóa vì báo mất, thì trả lại kết quả.
 - `receive-cash`: App Quầy luôn gửi `Idempotency-Key`; server hiện vẫn nhận yêu cầu thiếu khóa (không trả lại được kết quả cũ, ca đã nhận trả `SHIFT_NOT_CLOSED`).
 - **Nạp tiền chỉ biết số điện thoại:** `topup-suggestions` và `cash-topup` chỉ trả số dư, nợ, trừ nợ khi có `card_uid` đang `ACTIVE` của đúng ví, hoặc `otp_challenge_id` đã xác nhận của số đó; nếu không thì `limited_view = true`. `topup-suggestions` nhận thêm `amount` để trả `preview_debt_repaid`, `preview_balance_after`.
 - `GET shifts/current`: có ca thì kèm `counter_location` và `breakdown` (thu chi của chính ca đó, màn kết ca); chưa mở ca thì kèm `assignment` hôm nay.
@@ -369,3 +375,14 @@ Quy tắc: [shift-reconciliation](../04-functions/shift-reconciliation.md) mục
 | GET | `/api/v1/admin/unit-audit-logs` | `IT` | Web: Nhật ký đơn vị | `NOT_FOUND` |
 
 Người gửi trên App Nhân viên trả lời bằng `POST /api/v1/staff/support-tickets/{id}/notes`; trao đổi nằm ở `messages` của yêu cầu.
+
+## Bổ sung 2026-12-26
+
+| Phương thức | Đường dẫn | Vai trò | Mã lỗi |
+| --- | --- | --- | --- |
+| GET | `/api/v1/admin/center/passengers/lookup?q=` (khớp trọn số điện thoại, tên chứa từ khóa, hoặc 4 ký tự cuối thẻ) | `MANAGER:CENTER_CARE` | — |
+| POST | `/api/v1/admin/blocked/users/{user_id}/unblock` `{reason}` | `MANAGER:CENTER_CARE` | `REASON_REQUIRED`, `USER_HAS_DEBT`, `NOT_FOUND` |
+| POST | `/api/v1/admin/dispatch/{id}/swap-vehicle` `{vehicle_plate, reason?}` → `updated_assignments` (cả tổ cùng xe, chỉ ca chưa mở) | `MANAGER:COMPANY` | `ASSIGNMENT_NOT_CHANGEABLE`, `VEHICLE_BUSY`, `VEHICLE_BADGE_EXPIRED`, `NOT_FOUND`, `VALIDATION_ERROR` |
+| GET | `/api/v1/app-version?app_name=passenger\|pos\|counter\|staff` (công khai, [docker.md](../09-deployment/docker.md)) | — | `VALIDATION_ERROR` |
+
+`ChangeRequests` `kind = COMPANY`, `target_key = route_transfer:{route_id}`, `after = {to_company_id, handover_date, ends_on, contract_no?, award_type?, decision_no?}`: lỗi `ROUTE_HAS_FUTURE_CONTRACT`, `CONTRACT_NO_EXISTS`, `VALIDATION_ERROR`.

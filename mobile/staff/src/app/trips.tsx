@@ -50,26 +50,45 @@ export default function TripsScreen() {
         ) : data && rows.length === 0 ? (
           <Message icon="bus" title="Chưa có chuyến nào" message="Chuyến hiện ở đây sau khi máy soát vé gửi dữ liệu." />
         ) : rows.length > 0 ? (
-          <Card>
-            {rows.map((t, i) => (
-              <ListRow key={t.key} first={i === 0}>
-                <Txt weight="number" size={26} color={t.running ? colors.xanhXeBuyt : colors.muc}>
-                  {t.time}
-                </Txt>
-                <View style={{ flex: 1 }}>
-                  <Txt weight={t.running ? "bold" : "regular"} size={16}>
-                    {t.direction === "OUT" ? "Chiều đi" : "Chiều về"}
-                  </Txt>
-                  {!assignment ? (
-                    <Txt size={13} color={colors.chuPhu}>
-                      Ngày {dayMonth(t.workDate)}
-                    </Txt>
-                  ) : null}
-                </View>
-                {t.badge ? <StatusBadge tone={t.badge.tone} label={t.badge.label} /> : null}
-              </ListRow>
-            ))}
-          </Card>
+          <>
+            {(() => {
+              const doneOrRunning = rows.filter((r) => !r.isPlanned);
+              const planned = rows.filter((r) => r.isPlanned);
+              const renderGroup = (title: string, items: typeof rows) =>
+                items.length === 0 ? null : (
+                  <Card title={title}>
+                    {items.map((t, i) => (
+                      <ListRow key={t.key} first={i === 0}>
+                        <View style={{ minWidth: 92 }}>
+                          <Txt weight="number" size={22} color={t.running ? colors.xanhXeBuyt : colors.muc}>
+                            {t.endTime ? `${t.time}–${t.endTime}` : t.time}
+                          </Txt>
+                        </View>
+                        <View style={{ flex: 1 }}>
+                          <Txt weight={t.running ? "bold" : "regular"} size={16}>
+                            {t.direction === "OUT" ? "Chiều đi" : "Chiều về"}
+                            {!assignment && t.routeRef ? ` · Tuyến ${t.routeRef}` : ""}
+                          </Txt>
+                          {!assignment ? (
+                            <Txt size={13} color={colors.chuPhu}>
+                              Ngày {dayMonth(t.workDate)}
+                              {t.vehiclePlate ? ` · Xe ${t.vehiclePlate}` : ""}
+                            </Txt>
+                          ) : null}
+                        </View>
+                        {t.badge ? <StatusBadge tone={t.badge.tone} label={t.badge.label} /> : null}
+                      </ListRow>
+                    ))}
+                  </Card>
+                );
+              return (
+                <>
+                  {renderGroup("Chuyến đã / đang chạy", doneOrRunning)}
+                  {renderGroup("Chuyến theo kế hoạch", planned)}
+                </>
+              );
+            })()}
+          </>
         ) : null}
         {data?.openShift ? <Note text="Ca đang chạy nên không xin nghỉ trên app được. Có việc gấp thì gọi điều hành." /> : null}
       </StaffScroll>

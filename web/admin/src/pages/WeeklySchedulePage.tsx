@@ -1,5 +1,5 @@
 import React, { useCallback, useState } from "react";
-import type { AdminAssignment, AdminUser, RouteSummary } from "@ticketbus/api-client";
+import type { AdminAssignment, AdminUser, RouteSummary, VehicleItem } from "@ticketbus/api-client";
 import {
   AlertBanner,
   Button,
@@ -19,6 +19,7 @@ import {
   assignmentsOn,
   buildAssignment,
   cellText,
+  partnerOf,
   SLOTS,
   staffLabel,
   type Slot,
@@ -30,6 +31,14 @@ interface Week {
   staff: AdminUser[];
   assignments: AdminAssignment[];
   routes: RouteSummary[];
+  vehicles: VehicleItem[];
+}
+
+function weeklyHoursOf(assignments: AdminAssignment[], userId: string): number {
+  const sec = assignments
+    .filter((a) => a.user_id === userId && a.status !== "CANCELLED")
+    .reduce((sum, a) => sum + Math.max(0, (Date.parse(a.end_at) - Date.parse(a.start_at)) / 1000), 0);
+  return Math.round((sec / 3600) * 10) / 10;
 }
 
 export function WeeklySchedulePage() {
@@ -83,12 +92,13 @@ function WeekBoard({
         } while (cursor);
         return items;
       };
-      const [staff, assignments, routes] = await Promise.all([
+      const [staff, assignments, routes, vehiclesRes] = await Promise.all([
         all((cursor) => api.listAdminUsers({ status: "ACTIVE", limit: 100, cursor })),
         all((cursor) => api.listAdminAssignments({ week_start: weekStart, limit: 100, cursor })),
         api.listPublicRoutes(),
+        api.listVehicles().catch(() => ({ items: [] as VehicleItem[] })),
       ]);
-      return { staff, assignments, routes: routes.items };
+      return { staff, assignments, routes: routes.items, vehicles: vehiclesRes.items };
     }, [api, weekStart]),
   );
 
@@ -99,6 +109,7 @@ function WeekBoard({
   const [duty, setDuty] = useState<"DRIVER" | "ATTENDANT">("ATTENDANT");
   const [posHolder, setPosHolder] = useState(true);
   const [plate, setPlate] = useState("");
+  const [partnerUserId, setPartnerUserId] = useState("");
   const [counter, setCounter] = useState("Quầy bến A");
   const [cancel, setCancel] = useState<AdminAssignment | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
@@ -108,6 +119,8 @@ function WeekBoard({
   const days = DAY_LABELS.map((label, i) => ({ label, date: addDaysIso(weekStart, i) }));
   const active = data?.assignments.filter((a) => a.status !== "CANCELLED") ?? [];
   const route = routeId || data?.routes[0]?.id || "";
+  const validVehicles = (data?.vehicles ?? []).filter((v) => v.status === "ACTIVE" && !v.badge_expired);
+  const effectivePlate = plate || validVehicles[0]?.plate || "";
 
   async function create(e: React.FormEvent) {
     e.preventDefault();
@@ -125,11 +138,42 @@ function WeekBoard({
             duty,
             posHolder,
             routeId: route,
-            plate,
+            plate: effectivePlate,
             counter,
           }),
         );
-        setMsg({ tone: "ok", text: `Đã gán ca cho ${assign.user.full_name}.` });
+        const withPartner = role === "CREW" && partnerUserId && partnerUserId !== assign.user.id;
+        let partnerError: string | null = null;
+        if (withPartner) {
+          try {
+            await api.createAdminAssignment(
+              buildAssignment({
+                userId: partnerUserId,
+                role: "CREW",
+                date: assign.date,
+                slot,
+                ...partnerOf(duty, posHolder),
+                routeId: route,
+                plate: effectivePlate,
+                counter,
+              }),
+            );
+          } catch (err) {
+            partnerError = errorText(err, "Không gán được ca.");
+          }
+        }
+        const partnerName = data?.staff.find((s) => s.id === partnerUserId)?.full_name ?? "người đi cùng";
+        setMsg(
+          partnerError
+            ? { tone: "error", text: `${assign.user.full_name} ĐÃ được gán ca. Chưa gán được ${partnerName}: ${partnerError}` }
+            : {
+                tone: "ok",
+                text: withPartner
+                  ? `Đã gán ca cho ${assign.user.full_name} và ${partnerName} trên xe ${effectivePlate}.`
+                  : `Đã gán ca cho ${assign.user.full_name}.`,
+              },
+        );
+        setPartnerUserId("");
         setAssign(null);
         await res.reload();
       } catch (err) {
@@ -187,7 +231,9 @@ function WeekBoard({
                 <tr key={u.id}>
                   <th scope="row">
                     {u.full_name || u.username}
-                    <span>{staffLabel(u, data.assignments)}</span>
+                    <span>
+                      {staffLabel(u, data.assignments)} · {weeklyHoursOf(data.assignments, u.id)}h/tuần
+                    </span>
                   </th>
                   {days.map((d) => {
                     const items = assignmentsOn(data.assignments, u.id, d.date);
@@ -288,18 +334,51 @@ function WeekBoard({
                     ))}
                   </select>
                 </FormField>
-                <FormField id="assign-plate" label="Biển số xe">
-                  <input
-                    id="assign-plate"
-                    className="tb-input"
-                    value={plate}
-                    onChange={(e) => setPlate(e.target.value)}
-                    placeholder="51B-123.45"
-                    maxLength={32}
-                    pattern=".*\S.*"
-                    title="Nhập biển số xe"
-                    required
-                  />
+                <FormField id="assign-plate" label="Biển số xe hợp lệ">
+                  {validVehicles.length > 0 ? (
+                    <select
+                      id="assign-plate"
+                      className="tb-select"
+                      value={effectivePlate}
+                      onChange={(e) => setPlate(e.target.value)}
+                      required
+                    >
+                      {validVehicles.map((v) => (
+                        <option key={v.id} value={v.plate}>
+                          {v.plate} ({v.seats} ghế · phù hiệu tới {v.badge_expires_on})
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <input
+                      id="assign-plate"
+                      className="tb-input"
+                      value={plate}
+                      onChange={(e) => setPlate(e.target.value)}
+                      placeholder="51B-123.45"
+                      maxLength={32}
+                      pattern=".*\S.*"
+                      title="Nhập biển số xe"
+                      required
+                    />
+                  )}
+                </FormField>
+                <FormField id="assign-partner" label={`Gán kèm ${duty === "DRIVER" ? "Tiếp viên" : "Tài xế"}${posHolder ? "" : " (giữ POS)"}, tùy chọn`}>
+                  <select
+                    id="assign-partner"
+                    className="tb-select"
+                    value={partnerUserId}
+                    onChange={(e) => setPartnerUserId(e.target.value)}
+                  >
+                    <option value="">— Không gán kèm —</option>
+                    {data.staff
+                      .filter((s) => s.id !== assign.user.id && s.roles.some((r) => r.role === "CREW"))
+                      .map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.full_name || s.username} ({weeklyHoursOf(data.assignments, s.id)}h/tuần)
+                        </option>
+                      ))}
+                  </select>
                 </FormField>
                 <FormField id="assign-duty" label="Nhiệm vụ">
                   <select

@@ -1,9 +1,9 @@
-import React, { useCallback, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Redirect, useFocusEffect } from "expo-router";
 import type { CounterPendingHandoverItem, CounterReceiveCashResponse } from "@ticketbus/api-client";
 import { colors } from "@ticketbus/tokens";
-import { Alert, Button, GlassPanel, RouteBadge, Txt } from "@ticketbus/ui-mobile";
+import { Alert, Button, GlassPanel, RouteBadge, TextInput, Txt } from "@ticketbus/ui-mobile";
 import { CounterShell } from "../features/common/CounterShell";
 import { NumPad } from "../features/common/NumPad";
 import { Row } from "../features/common/parts";
@@ -19,6 +19,7 @@ export default function HandoverScreen() {
   const [loading, setLoading] = useState(true);
   const [selected, setSelected] = useState<CounterPendingHandoverItem | null>(null);
   const [cashRaw, setCashRaw] = useState("");
+  const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<CounterReceiveCashResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -36,6 +37,9 @@ export default function HandoverScreen() {
       setLoading(false);
     }
   }, [api]);
+
+  // Ghi chú thuộc về ca đang chọn: đổi ca thì xóa
+  useEffect(() => setNote(""), [selected?.id]);
 
   useFocusEffect(
     useCallback(() => {
@@ -55,7 +59,7 @@ export default function HandoverScreen() {
     const outcome = await runMoney(`Nhận tiền ca của ${selected.staff_name ?? selected.slip_code}`, {
       kind: "RECEIVE",
       shiftId: selected.id,
-      body: { received_cash: counted },
+      body: { received_cash: counted, ...(note.trim() ? { note: note.trim() } : {}) },
     });
     if (outcome.status === "done") setResult(outcome.result);
     else if (outcome.status === "failed") setError(formatCounterError(outcome.error));
@@ -164,7 +168,13 @@ export default function HandoverScreen() {
                 {formatVnd(counted)}
               </Txt>
             </GlassPanel>
-            <NumPad disabled={busy} onKey={(k) => setCashRaw((cur) => appendKeypad(cur, k, 9))} />
+            <NumPad disabled={busy} onPreset={setCashRaw} onKey={(k) => setCashRaw((cur) => appendKeypad(cur, k, 9))} />
+            <TextInput
+              label="Ghi chú bàn giao / lý do lệch tiền (tùy chọn)"
+              placeholder="Ví dụ: Tiếp viên báo rơi tiền lẻ, chờ Quản lý xác minh..."
+              value={note}
+              onChangeText={setNote}
+            />
             <Txt weight="semibold" size={13} color={colors.chuPhu}>
               Xác nhận rồi thì không sửa được.
             </Txt>

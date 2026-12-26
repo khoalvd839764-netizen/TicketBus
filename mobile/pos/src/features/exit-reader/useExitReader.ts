@@ -34,7 +34,7 @@ import { createRandom, uuid7 } from "../../lib/uuid7";
 import { freshPosition, startVehicleGpsSender, wantsVehiclePosition, type GpsFix } from "../../lib/vehicleGps";
 import { DEVICE_KIND_KEY, HMAC_KEY, PLATE_KEY, TOKEN_KEY } from "./keys";
 
-const RESULT_MS = 3200;
+const RESULT_MS = 1200;
 const TICK_MS = CIRCUIT_DEFAULTS.healthIntervalMs;
 const SCHEDULE_EVERY_MS = 30_000;
 /** scan-ticket: không nhắc trước 0,8 giây. */
@@ -363,6 +363,11 @@ export function useExitReader() {
     });
   }, [ready, api]);
 
+  const dismissView = useCallback(() => {
+    clearTimeout(clearTimer.current);
+    setView(null);
+  }, []);
+
   const show = useCallback((next: ExitView) => {
     setView(next);
     if (next.kind === "REFUND" || next.kind === "LATER") playResult("GREEN");
@@ -506,6 +511,7 @@ export function useExitReader() {
     pendingCount,
     rejected,
     view,
+    dismissView,
     tooSmall,
     error,
     locationDenied,

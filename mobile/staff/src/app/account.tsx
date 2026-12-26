@@ -15,8 +15,13 @@ export default function AccountScreen() {
   const { api, session, signOut } = useStaffApi();
 
   const load = useCallback(async () => {
-    const [tickets, notes] = await Promise.all([api.listStaffSupportTickets(), api.listStaffNotifications()]);
+    const [me, tickets, notes] = await Promise.all([
+      api.getStaffMe(),
+      api.listStaffSupportTickets(),
+      api.listStaffNotifications(),
+    ]);
     return {
+      me,
       open: tickets.items.filter((t) => t.status !== "RESOLVED").length,
       unread: notes.items.filter((n) => !n.read_at).length,
     };
@@ -89,8 +94,18 @@ export default function AccountScreen() {
             <>
               <Card title="Thông tin">
                 <InfoRow label="Tài khoản" value={session?.username ?? "Chưa rõ"} />
+                <InfoRow label="Số điện thoại" value={data?.me?.phone || data?.me?.phone_masked || "Chưa rõ"} />
                 <InfoRow label="Vai trò" value={accountRoleLabel(roles)} />
                 <InfoRow label="Đơn vị" value={session?.company_name ?? "Chưa tải được"} />
+                {data?.me?.pay_rates?.length
+                  ? data.me.pay_rates.map((r) => (
+                      <InfoRow
+                        key={r.duty}
+                        label={`Đơn giá (${r.duty === "DRIVER" ? "Tài xế" : r.duty === "CASHIER" ? "Thu ngân" : "Tiếp viên"})`}
+                        value={`${r.rate.toLocaleString("vi-VN")}đ / ${r.unit === "HOUR" ? "giờ" : "chuyến"}`}
+                      />
+                    ))
+                  : null}
               </Card>
               <Card title="Công việc">{rows.slice(0, 2).map(menuRow)}</Card>
             </>

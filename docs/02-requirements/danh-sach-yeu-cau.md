@@ -108,7 +108,7 @@ Phạm vi Khai thác: tuyến, giá, chính sách, lịch chạy, đơn vị v�
 | NFR08 | Bảo mật | Mã QR quá 90 giây bị từ chối | Dùng ảnh chụp màn hình |
 | NFR09 | Bảo mật | Mỗi API kiểm vai trò; đơn vị không thấy dữ liệu của nhau | Thử mọi vai trò với mọi API |
 | NFR10 | Bảo mật | Khóa tài khoản, đăng xuất từ xa có hiệu lực ở yêu cầu kế tiếp | Khóa rồi gọi API |
-| NFR11 | Riêng tư | CCCD chỉ lưu mã băm và năm sinh; số điện thoại khách mặc định bị che | Xem dữ liệu và phản hồi API |
+| NFR11 | Riêng tư | Không lưu số CCCD thô; ảnh CCCD chỉ lưu khi khách nộp eKYC hoặc hồ sơ ưu đãi, chỉ người duyệt xem được; số điện thoại khách mặc định bị che | Xem dữ liệu và phản hồi API |
 | NFR12 | Truy vết | Lượt đi, sổ cái, nhật ký không sửa, không xóa được | Thử sửa bằng tài khoản của backend |
 | NFR13 | Truy vết | Lượt đi và sổ cái giữ 10 năm | Quy định lưu trữ, không kiểm trong đồ án |
 | NFR14 | Dễ dùng | Kết quả quét khác nhau cả màu và âm thanh; chữ phóng 130% không vỡ | Thử trên điện thoại |

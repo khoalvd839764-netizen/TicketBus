@@ -75,6 +75,10 @@ OWN = {
     "TransportCompanies.license_issuer": "Nơi cấp giấy phép", "TransportCompanies.license_document_url": "Bản chụp giấy phép, chỉ tải qua API có kiểm quyền", "TransportCompanies.status_reason": "Lý do tạm ngừng hoặc chấm dứt",
     "CompanyContracts.contract_no": "Số hợp đồng", "CompanyContracts.starts_on": "Ngày bắt đầu", "CompanyContracts.ends_on": "Ngày kết thúc", "Vehicles.seats": "Số chỗ", "Vehicles.badge_expires_on": "Ngày hết hạn phù hiệu",
     "PayRates.rate": "Đơn giá, đồng", "Users.pending_phone_by": "Người nhập số mới", "Users.full_name": "Họ tên; rỗng khi quầy chỉ tạo bằng số điện thoại", "Users.birth_year": "Năm sinh, để tính ưu đãi", "Users.ekyc_verified": "Đã xác thực danh tính (giả lập)",
+    "Users.ekyc_status": "Trạng thái hồ sơ định danh", "Users.ekyc_revoked_reason": "Lý do thu hồi", "Users.ekyc_reviewed_by": "Người duyệt hoặc thu hồi",
+    "Users.ekyc_reviewed_at": "Lúc duyệt hoặc thu hồi", "Users.birth_date": "Ngày sinh theo CCCD", "Users.hometown": "Quê quán theo CCCD",
+    "Users.cccd_front_image_url": "Ảnh mặt trước CCCD", "Users.cccd_back_image_url": "Ảnh mặt sau CCCD", "Users.cccd_selfie_image_url": "Ảnh khuôn mặt",
+    "CardApplications.cccd_document_url": "Ảnh CCCD kèm hồ sơ",
     "Devices.approved_at": "Lúc duyệt", "Devices.enrolled_at": "Lúc máy gửi khóa công khai", "Devices.last_used_at": "Lần dùng gần nhất", "Devices.cert_expires_at": "Hạn chứng chỉ; rỗng khi chưa duyệt",
     "DeviceChallenges.used_at": "Lúc dùng; mỗi nonce một lần",
     "PhysicalCards.managed_by_user_id": "Người thân quản lý hộ", "PhysicalCards.expiry_date": "Hạn thẻ", "PhysicalCards.deposit_amount": "Tiền cọc đã thu, đồng", "PhysicalCards.locked_at": "Lúc khóa; lượt sau lúc này không tính cho khách",
@@ -99,13 +103,13 @@ OWN = {
 
 # Cột được để trống
 NULLABLE = {
-    "TransportCompanies": "status_reason", "Users": "username password_hash pending_phone pending_phone_by pending_phone_requested_at full_name company_id cccd_hash birth_year concession_until concession_since created_by approved_by",
+    "TransportCompanies": "status_reason", "Users": "username password_hash pending_phone pending_phone_by pending_phone_requested_at full_name company_id cccd_hash birth_year birth_date hometown cccd_front_image_url cccd_back_image_url cccd_selfie_image_url ekyc_revoked_reason ekyc_reviewed_by ekyc_reviewed_at concession_until concession_since created_by approved_by",
     "UserRoles": "scope", "Devices": "status_reported_at app_version battery_pct pending_count name approved_by approved_at decision_note last_used_at hmac_key_enc user_id company_id vehicle_plate counter_location cert_expires_at revoked_at last_seq last_hmac revoke_version pairing_code attached_to enrolled_by_user_id enrollment_expires_at enrollment_claimed_at",
     "DeviceChallenges": "user_id used_at",
     "Sessions": "device_id device_label refresh_hash revoked_at revoked_by", "OtpChallenges": "user_id used_at", "Notifications": "data read_at", "SupportTickets": "device_id handled_by resolution resolved_at",
     "Routes": "company_id exit_methods_suspended", "RouteVersions": "exit_methods valid_to", "Stops": "osm_id", "RouteStops": "valid_to", "CompanyContracts": "decision_no", "ContractRoutes": "valid_to", "TripRatings": "stars",
     "WalletTransactions": "scan_log_id shift_id complaint_id payment_order_id pass_id", "PaymentOrders": "idempotency_key gateway_tx_id failure_reason settled_at", "PhysicalCards": "managed_by_user_id expiry_date locked_at", "Passes": "activated_at valid_until fare_group_id cancelled_at",
-    "CardApplications": "received_by reviewed_by reject_reason reviewed_at", "FareGroupPrices": "valid_to", "PassPrices": "fare_group_id valid_to", "FareStopBands": "to_stops valid_to", "TimeBands": "valid_to", "FarePolicies": "valid_to", "Blacklist": "child_qr_version removed_at",
+    "CardApplications": "cccd_document_url received_by reviewed_by reject_reason reviewed_at", "FareGroupPrices": "valid_to", "PassPrices": "fare_group_id valid_to", "FareStopBands": "to_stops valid_to", "TimeBands": "valid_to", "FarePolicies": "valid_to", "Blacklist": "child_qr_version removed_at",
     "Timetables": "headway_rules valid_to", "PlannedTrips": "arrival_time", "ShiftAssignments": "route_id vehicle_plate duty counter_location override_reason", "StaffAbsences": "reason reviewed_by reject_reason reviewed_at", "PayRates": "valid_to",
     "Shifts": "route_id vehicle_plate closed_at opening_cash cash_collected cash_received received_by received_in_shift_id resolved_by resolution discrepancy_reason force_closed_by force_close_reason slip_code force_close_reason_code", "Trips": "planned_trip_id ended_at", "VehiclePositions": "trip_id accuracy_m",
     "PosEvents": "shift_id trip_id prev_hmac result_json reject_code",

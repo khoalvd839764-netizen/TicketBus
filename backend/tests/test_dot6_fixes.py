@@ -475,7 +475,7 @@ def test_ekyc_hash_matches_pos_and_binds_one_account():
     url = "/api/v1/passenger/ekyc/verify"
     for bad in ({"cccd_number": number[:9], "birth_year": 1990}, {"cccd_number": number, "birth_year": "abc"}, {}):
         assert client.post(url, headers=a["headers"], json=bad).status_code == 422
-    body = {"cccd_number": number, "birth_year": 1950}
+    body = {"cccd_number": number, "birth_year": 1950, "cccd_front_base64": JPEG}
     r1, r2 = _parallel(
         lambda: client.post(url, headers=a["headers"], json=body),
         lambda: client.post(url, headers=b["headers"], json=body),

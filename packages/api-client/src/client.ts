@@ -203,6 +203,8 @@ export interface ApiClientConfig {
   client?: ClientKind;
   /** Hạn chờ chung mỗi lời gọi (ms), tính cả lúc đọc thân phản hồi. Mặc định 15000. */
   timeoutMs?: number;
+  /** Phiên bản app, gửi ở header X-App-Version để server từ chối bản đã ngưng hỗ trợ. */
+  appVersion?: string;
   /** Hạn chờ gửi sự kiện POS (ms). Mặc định 2000. Mốc 700 ms do app POS tự đo, không hủy yêu cầu. */
   syncTimeoutMs?: number;
   /** Bản giả lập dùng chung cho nhiều client; bỏ trống thì mỗi client một bản. */
@@ -331,6 +333,7 @@ export function createApiClient(config: ApiClientConfig) {
     const exchange = async (): Promise<T> => {
       const headers: Record<string, string> = {
         "Content-Type": "application/json",
+        ...(config.appVersion ? { "X-App-Version": config.appVersion } : {}),
         ...((init?.headers as Record<string, string> | undefined) ?? {}),
       };
       if (accessToken && !headers.Authorization) {
@@ -791,6 +794,16 @@ export function createApiClient(config: ApiClientConfig) {
       return request<Page<BlockedItem>>(`/api/v1/admin/blocked-items${buildQuery(query)}`);
     },
 
+    unblockAdminUser(
+      userId: string,
+      reason: string,
+    ): Promise<{ user_id: string; unblocked: boolean; removed_count: number }> {
+      return post<{ user_id: string; unblocked: boolean; removed_count: number }>(
+        `/api/v1/admin/blocked/users/${userId}/unblock`,
+        { reason },
+      );
+    },
+
     listDebtAccounts(query?: SearchQuery): Promise<DebtPage> {
       return request<DebtPage>(`/api/v1/admin/debt-accounts${buildQuery(query)}`);
     },
@@ -948,6 +961,39 @@ export function createApiClient(config: ApiClientConfig) {
       });
     },
 
+    listAdminEkycProfiles(query?: { status?: string }): Promise<{
+      items: Array<{
+        user_id: string;
+        full_name: string | null;
+        phone_masked: string;
+        birth_year: number | null;
+        birth_date: string | null;
+        hometown: string | null;
+        ekyc_verified: boolean;
+        ekyc_status: "NONE" | "AUTO_APPROVED" | "PENDING_REVIEW" | "APPROVED" | "REVOKED";
+        ekyc_revoked_reason: string | null;
+        has_front_image: boolean;
+        has_back_image: boolean;
+        concession: string;
+        reviewed_at: string | null;
+      }>;
+    }> {
+      return request(`/api/v1/admin/ekyc-profiles${buildQuery(query)}`);
+    },
+
+    approveAdminEkyc(userId: string): Promise<{ user_id: string; ekyc_status: string; concession: string }> {
+      return post(`/api/v1/admin/ekyc-profiles/${userId}/approve`);
+    },
+
+    revokeAdminEkyc(userId: string, reason: string): Promise<{ user_id: string; ekyc_status: string; concession: string }> {
+      return post(`/api/v1/admin/ekyc-profiles/${userId}/revoke`, { reason });
+    },
+
+    /** Ảnh CCCD của hồ sơ định danh. */
+    getAdminEkycImage(userId: string, side: "front" | "back"): Promise<Blob> {
+      return request<Blob>(`/api/v1/admin/ekyc-profiles/${userId}/images/${side}`, undefined, { parse: "blob" });
+    },
+
     listConcessionApplications(): Promise<Page<ConcessionApplication>> {
       return request<Page<ConcessionApplication>>("/api/v1/passenger/concession-applications");
     },
@@ -972,6 +1018,10 @@ export function createApiClient(config: ApiClientConfig) {
 
     getAdminConcessionDocument(id: string): Promise<Blob> {
       return request<Blob>(`/api/v1/admin/concession-applications/${id}/document`, undefined, { parse: "blob" });
+    },
+
+    getAdminConcessionCccdDocument(id: string): Promise<Blob> {
+      return request<Blob>(`/api/v1/admin/concession-applications/${id}/cccd-document`, undefined, { parse: "blob" });
     },
 
     listChildPasses(): Promise<Page<ChildPass>> {
@@ -1167,6 +1217,29 @@ export function createApiClient(config: ApiClientConfig) {
       return post(`/api/v1/admin/dispatch/${id}/replace`, body);
     },
 
+    swapShiftVehicle(
+      id: string,
+      body: { vehicle_plate: string; reason?: string },
+    ): Promise<{ assignment_id: string; old_vehicle_plate: string | null; vehicle_plate: string; updated_assignments: number; reason: string }> {
+      return post(`/api/v1/admin/dispatch/${id}/swap-vehicle`, body);
+    },
+
+    lookupCenterPassengers(q: string): Promise<{
+      items: Array<{
+        user_id: string;
+        full_name: string | null;
+        phone_masked: string;
+        status: string;
+        wallet_balance: number;
+        debt_balance: number;
+        cards: Array<{ id: string; uid_suffix: string; status: string; card_type: string; issued_at: string }>;
+        recent_transactions: Array<{ id: string; type: string; amount: number; created_at: string }>;
+        recent_scans: Array<{ id: string; route_ref: string | null; method: string; fare_charged: number | null; scanned_at: string; pos_result: string | null }>;
+      }>;
+    }> {
+      return request(`/api/v1/admin/center/passengers/lookup${buildQuery({ q })}`);
+    },
+
     listAdminAbsences(query?: { status?: string; company_id?: string; cursor?: string; limit?: number }): Promise<Page<StaffAbsenceItem>> {
       return request<Page<StaffAbsenceItem>>(`/api/v1/admin/absences${buildQuery(query)}`);
     },
@@ -1255,7 +1328,7 @@ export function createApiClient(config: ApiClientConfig) {
       return post<VehicleItem>("/api/v1/admin/vehicles", body);
     },
 
-    updateVehicle(id: string, body: { seats?: number; badge_no?: string; badge_expires_on?: string; status?: "ACTIVE" | "INACTIVE" }): Promise<VehicleItem> {
+    updateVehicle(id: string, body: { seats?: number; badge_no?: string; badge_expires_on?: string; status?: "ACTIVE" | "INACTIVE"; reason?: string }): Promise<VehicleItem> {
       return request<VehicleItem>(`/api/v1/admin/vehicles/${id}`, { method: "PATCH", body: JSON.stringify(body) });
     },
 
@@ -1370,7 +1443,10 @@ export function createApiClient(config: ApiClientConfig) {
       });
     },
 
-    reportLostCounterCard(cardId: string, body: { otp_challenge_id: string; reason?: string }): Promise<CounterReportLostResponse> {
+    reportLostCounterCard(
+      cardId: string,
+      body: { otp_challenge_id: string; reason?: string } | { cccd_number: string; reason?: string },
+    ): Promise<CounterReportLostResponse> {
       return post<CounterReportLostResponse>(`/api/v1/counter/cards/${cardId}/report-lost`, body);
     },
 
@@ -1427,6 +1503,7 @@ export function createApiClient(config: ApiClientConfig) {
       school: string;
       school_year: string;
       document_base64: string;
+      cccd_document_base64?: string;
     }): Promise<ConcessionApplication & { received_by?: string }> {
       return post<ConcessionApplication & { received_by?: string }>("/api/v1/counter/concession-applications", body);
     },
@@ -1621,8 +1698,8 @@ export function createApiClient(config: ApiClientConfig) {
       return post<Incident>(`/api/v1/admin/incidents/${encodeURIComponent(id)}/ack`);
     },
 
-    resolveIncident(id: string, note: string): Promise<Incident> {
-      return post<Incident>(`/api/v1/admin/incidents/${encodeURIComponent(id)}/resolve`, { note });
+    resolveIncident(id: string, note: string, falseAlarm = false): Promise<Incident> {
+      return post<Incident>(`/api/v1/admin/incidents/${encodeURIComponent(id)}/resolve`, { note, false_alarm: falseAlarm });
     },
   };
 }

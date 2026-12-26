@@ -73,9 +73,33 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const restoreStarted = useRef(false);
   invalidRef.current = () => {
     writeRemembered(null);
+    // BUG-034: Redirect URL về /login khi phiên hết hạn
+    if (typeof window !== "undefined" && window.location.pathname !== "/login") {
+      window.history.replaceState({}, "", "/login");
+    }
     // Mở lại trang khi phiên đã hết thì về màn đăng nhập thường
     if (!restoring) dispatch({ type: "expired" });
   };
+
+  // BUG-034: Idle timeout 30 phút không thao tác tự khóa phiên
+  useEffect(() => {
+    if (!state.me) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const reset = () => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => {
+        tokens.current = null;
+        invalidRef.current();
+      }, 30 * 60_000);
+    };
+    reset();
+    const events = ["mousemove", "keydown", "click", "scroll"] as const;
+    for (const ev of events) window.addEventListener(ev, reset, { passive: true });
+    return () => {
+      if (timer) clearTimeout(timer);
+      for (const ev of events) window.removeEventListener(ev, reset);
+    };
+  }, [state.me]);
 
   const [api] = useState(() =>
     createAdminApi(

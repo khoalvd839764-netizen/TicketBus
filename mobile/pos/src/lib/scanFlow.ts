@@ -88,8 +88,16 @@ export async function submitScan(deps: ScanDeps, subject: ScanSubject, opts: { e
     const blocked = await store.getBlacklistEntry(blType, blKey);
     if (blocked) return localOutcome({ method, color: "RED", code: blocked.reason === "DEBT" ? "IN_DEBT" : "BLOCKED" });
   }
-  const minAge = Number(data?.policy?.ELDERLY_MIN_AGE);
-  if (subject.method === "CCCD" && minAge && ageFromBirthYear(subject.birth_year) < minAge) {
+  const minAge = Number(data?.policy?.ELDERLY_MIN_AGE) || 60;
+  if (
+    subject.method === "CCCD" &&
+    ageFromBirthYear(
+      subject.birth_year,
+      Date.now() + deps.shift.clock_offset_ms,
+      subject.birth_month,
+      subject.birth_day,
+    ) < minAge
+  ) {
     return localOutcome({ method, color: "RED", code: "AGE_NOT_ELIGIBLE" });
   }
   if (key) {
@@ -100,6 +108,10 @@ export async function submitScan(deps: ScanDeps, subject: ScanSubject, opts: { e
   if (offline && (await store.countQueuedEvents()) >= MAX_OFFLINE_QUEUE) {
     throw new Error(`Hàng đợi đã đầy ${MAX_OFFLINE_QUEUE.toLocaleString("vi-VN")} lượt. Đưa máy tới nơi có mạng để gửi.`);
   }
+
+  // Ngày, tháng sinh chỉ để tính tuổi tại máy: không lưu, không gửi (docs chỉ cho mã băm và năm sinh)
+  const sent: ScanSubject =
+    subject.method === "CCCD" ? { method: "CCCD", cccd_hash: subject.cccd_hash, birth_year: subject.birth_year } : subject;
 
   const eventId = opts.eventId ?? deps.newId();
   const stops = data?.stops[trip.direction];
@@ -116,7 +128,7 @@ export async function submitScan(deps: ScanDeps, subject: ScanSubject, opts: { e
       stop_source: trip.adjusted ? "MANUAL" : deps.gps ? "GPS" : null,
       mode: offline ? "OFFLINE" : "ONLINE",
       pos_result: offline || method === "CASH" ? "GREEN" : null,
-      ...subject,
+      ...sent,
     },
     Date.now(),
     { subjectKey: key, sendState: offline ? "QUEUED" : "SENDING" },

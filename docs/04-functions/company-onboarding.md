@@ -31,6 +31,7 @@ Quyết định: [đặc tả 8.26](../00-dac-ta-tong-quan.md). Quyền: [03-rba
 - Tuyến không giao ngoài hợp đồng, không phân ca sau ngày hợp đồng kết thúc.
 - Báo trước cho Quản lý Trung tâm (Khai thác) và Quản lý đơn vị khi hợp đồng còn 90 và 30 ngày, phù hiệu xe còn 30 ngày (mặc định, chỉnh được).
 - **Đổi đơn vị chạy tuyến:** lượt, ca, doanh thu cũ vẫn thuộc đơn vị cũ (`Shifts.company_id`); đơn vị mới chỉ thấy số liệu từ ngày nhận tuyến.
+- **Chuyển giao tuyến:** Quản lý Trung tâm (Khai thác) lập yêu cầu `COMPANY` (đơn vị nhận, ngày bàn giao từ hôm nay, ngày kết thúc), Admin duyệt. Đơn vị nhận phải `ACTIVE` hoặc `PENDING` và khác đơn vị đang khai thác; hợp đồng cũ kết thúc trước ngày bàn giao. Tuyến còn hợp đồng chưa hiệu lực thì từ chối.
 
 ## Tạm ngừng
 - Lý do: giấy phép bị thu hồi hoặc tước quyền sử dụng, hết hạn hợp đồng, vi phạm hợp đồng.

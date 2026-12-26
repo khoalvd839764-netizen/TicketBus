@@ -22,19 +22,24 @@ function delay(from: string, to: string): string {
 }
 
 /** Tab Báo động SOS: danh sách đang mở và lịch sử (docs/04-functions/sos-incident.md). */
-export function SosPage({ center }: { center: boolean }) {
+export function SosPage({ center, readOnly = false }: { center: boolean; readOnly?: boolean }) {
   const { api } = useAuth();
   const [kind, setKind] = useState<IncidentKind | "">("");
+  const [statusFilter, setStatusFilter] = useState<Incident["status"] | "">("");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [closing, setClosing] = useState<Incident | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  const dateInvalid = Boolean(from && to && from > to);
+
   const list = usePagedList<Incident>(
     useCallback(
       (cursor) =>
-        api.listIncidentHistory({ kind: kind || undefined, from: from || undefined, to: to || undefined, limit: PAGE_SIZE, cursor }),
-      [api, kind, from, to],
+        dateInvalid
+          ? Promise.resolve({ items: [], next_cursor: null })
+          : api.listIncidentHistory({ kind: kind || undefined, from: from || undefined, to: to || undefined, limit: PAGE_SIZE, cursor }),
+      [api, kind, from, to, dateInvalid],
     ),
   );
 
@@ -127,13 +132,32 @@ export function SosPage({ center }: { center: boolean }) {
       <PageHeader id="sos-title" title="Báo động SOS" subtitle={center ? "Mọi đơn vị vận tải" : "Báo động từ xe của đơn vị"}>
         <Tabs
           label="Loại báo động"
-          items={[{ value: "" as const, label: "Tất cả" }, ...(["ASSAULT", "MEDICAL", "FIRE", "ACCIDENT", "BREAKDOWN"] as const).map((k) => ({ value: k, label: KIND[k] }))]}
+          items={[
+            { value: "" as const, label: "Tất cả" },
+            ...(["ASSAULT", "MEDICAL", "FIRE", "ACCIDENT", "BREAKDOWN", "OTHER", "UNSPECIFIED"] as const).map((k) => ({
+              value: k,
+              label: KIND[k],
+            })),
+          ]}
           value={kind}
           onChange={setKind}
         />
       </PageHeader>
 
       <div style={{ display: "flex", gap: 16, alignItems: "end", flexWrap: "wrap", marginBottom: 16 }}>
+        <FormField id="sos-status" label="Trạng thái">
+          <select
+            id="sos-status"
+            className="tb-select"
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value as Incident["status"] | "")}
+          >
+            <option value="">Tất cả</option>
+            <option value="NEW">Chưa ai nhận</option>
+            <option value="ACKNOWLEDGED">Đang xử lý</option>
+            <option value="RESOLVED">Đã đóng</option>
+          </select>
+        </FormField>
         <FormField id="sos-from" label="Từ ngày">
           <input id="sos-from" type="date" className="tb-input" value={from} onChange={(e) => setFrom(e.target.value)} />
         </FormField>
@@ -141,10 +165,19 @@ export function SosPage({ center }: { center: boolean }) {
           <input id="sos-to" type="date" className="tb-input" value={to} onChange={(e) => setTo(e.target.value)} />
         </FormField>
       </div>
+      {dateInvalid ? <AlertBanner tone="error">Ngày bắt đầu không được lớn hơn ngày kết thúc.</AlertBanner> : null}
       {error ? <AlertBanner tone="error">{error}</AlertBanner> : null}
 
+      {statusFilter && list.nextCursor ? (
+        <p className="tb-muted">Chỉ lọc trong {list.items.length} báo động đã tải. Tải thêm để xem các báo động cũ hơn.</p>
+      ) : null}
+
       <ListState list={{ ...list, loading: list.loading && !list.items.length }} emptyTitle="Không có báo động nào trong khoảng này.">
-        <DataTable columns={cols} rows={list.items} caption="Danh sách báo động SOS" />
+        <DataTable
+          columns={readOnly ? cols.filter((c) => c.key !== "actions") : cols}
+          rows={statusFilter ? list.items.filter((i) => i.status === statusFilter) : list.items}
+          caption="Danh sách báo động SOS"
+        />
       </ListState>
 
       {closing ? (

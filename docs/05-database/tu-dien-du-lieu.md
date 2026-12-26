@@ -2,7 +2,7 @@
 
 Sinh từ [ERD](../diagrams/erd/erd.md) bằng `python3 docs/src/build_tu_dien.py`; không sửa tay. Sai kiểu, khóa, ghi chú thì sửa ERD; sai ý nghĩa thì sửa trong script.
 
-63 bảng, 588 cột. PK: khóa chính (nhiều cột PK là khóa ghép). FK: khóa ngoại. UK: không trùng. Cột "Trống": có được để trống không.
+63 bảng, 598 cột. PK: khóa chính (nhiều cột PK là khóa ghép). FK: khóa ngoại. UK: không trùng. Cột "Trống": có được để trống không.
 
 ## Đơn vị, người, thiết bị (`identity`)
 
@@ -43,6 +43,15 @@ Mọi người dùng: khách, nhân viên, quản lý.
 | `concession_until` | date |  | có | HSSV: 30/9 |
 | `concession_since` | timestamptz |  | có | ngày kích hoạt ưu đãi; rỗng: chưa ghi nhận |
 | `ekyc_verified` | boolean |  | không | Đã xác thực danh tính (giả lập) |
+| `ekyc_status` | text |  | không | Trạng thái hồ sơ định danh. NONE, AUTO_APPROVED, PENDING_REVIEW, APPROVED, REVOKED |
+| `ekyc_revoked_reason` | text |  | có | Lý do thu hồi. giữ tới khi được duyệt lại |
+| `ekyc_reviewed_by` | uuid | FK → `Users` | có | Người duyệt hoặc thu hồi |
+| `ekyc_reviewed_at` | timestamptz |  | có | Lúc duyệt hoặc thu hồi |
+| `birth_date` | date |  | có | Ngày sinh theo CCCD |
+| `hometown` | text |  | có | Quê quán theo CCCD |
+| `cccd_front_image_url` | text |  | có | Ảnh mặt trước CCCD. tên tệp, chỉ tải qua API |
+| `cccd_back_image_url` | text |  | có | Ảnh mặt sau CCCD |
+| `cccd_selfie_image_url` | text |  | có | Ảnh khuôn mặt |
 | `status` | text |  | không | Trạng thái. PENDING (chờ Admin thứ hai), ACTIVE, LOCKED, DELETED (ẩn danh) |
 | `created_by` | uuid | FK → `Users` | có | Người tạo hoặc soạn |
 | `approved_by` | uuid | FK → `Users` | có | khác created_by |
@@ -419,6 +428,7 @@ Hồ sơ ưu đãi học sinh, sinh viên.
 | `school` | text |  | không | Tên trường |
 | `school_year` | text |  | không | Năm học |
 | `document_url` | text |  | không | Đường dẫn tệp, chỉ tải qua API có kiểm quyền |
+| `cccd_document_url` | text |  | có | Ảnh CCCD kèm hồ sơ. ảnh CCCD kèm hồ sơ |
 | `received_by` | uuid | FK → `Users` | có | quầy, có thể rỗng |
 | `reviewed_by` | uuid | FK → `Users` | có | Người duyệt. khác người tiếp nhận |
 | `status` | text |  | không | Trạng thái. SUBMITTED, APPROVED, REJECTED |

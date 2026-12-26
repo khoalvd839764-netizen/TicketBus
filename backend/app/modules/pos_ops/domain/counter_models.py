@@ -89,7 +89,9 @@ class CounterIssueCardRequest(BaseModel):
 
 
 class CounterReportLostRequest(BaseModel):
-    otp_challenge_id: uuid.UUID
+    otp_challenge_id: uuid.UUID | None = None
+    # Đúng một trong hai: otp_challenge_id hoặc số CCCD trên thẻ gốc (mất SIM)
+    cccd_number: str | None = Field(default=None, max_length=32)
     reason: str | None = Field(default=None, max_length=500)
 
 
@@ -119,6 +121,7 @@ class CounterConcessionRequest(BaseModel):
     school: str = Field(..., min_length=2, max_length=200)
     school_year: str = Field(..., min_length=9, max_length=9)
     document_base64: str = Field(..., min_length=10)
+    cccd_document_base64: str | None = Field(default=None, max_length=8_000_000)
 
 
 class CounterElderlyVerifyRequest(BaseModel):

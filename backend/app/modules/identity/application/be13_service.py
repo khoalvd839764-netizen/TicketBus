@@ -16,6 +16,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.core.audit import write_audit_log
 from app.core.config import get_settings
 from app.core.crypto import get_cccd_hash_key_b64, sign_child_qr
 from app.core.errors import ProblemException
@@ -99,18 +100,51 @@ def _decode_document(document_base64: str) -> tuple[bytes, str]:
     raise _invalid("Ảnh không hợp lệ", "Chỉ nhận ảnh JPEG hoặc PNG.")
 
 
+def _read_upload(key: str | None) -> tuple[bytes, str]:
+    """Đọc ảnh đã lưu theo tên tệp trong database."""
+    name = str(key or "")
+    # Ngăn path traversal
+    if not name or "/" in name or ".." in name:
+        raise not_found("Ảnh giấy tờ")
+    path = _upload_root() / name
+    if not path.exists():
+        raise not_found("Ảnh giấy tờ")
+    media = "image/png" if name.lower().endswith(".png") else "image/jpeg"
+    return path.read_bytes(), media
+
+
 class Be13Service:
     def __init__(self, db: Session) -> None:
         self.db = db
 
-    # ---------- eKYC giả lập (KHÔNG lưu ảnh CCCD và khuôn mặt) ----------
-    def verify_ekyc(self, scope: DataScope, *, cccd_number: str, birth_year: int, full_name: str | None = None) -> dict[str, Any]:
+    # ---------- eKYC CCCD (server không tin client: chỉ thẻ quét QR có ảnh mới được duyệt nhanh) ----------
+    def verify_ekyc(
+        self,
+        scope: DataScope,
+        *,
+        cccd_number: str,
+        birth_year: int,
+        birth_date: date | None = None,
+        full_name: str | None = None,
+        hometown: str | None = None,
+        qr_verified: bool = False,
+        cccd_front_base64: str | None = None,
+        cccd_back_base64: str | None = None,
+        selfie_base64: str | None = None,
+    ) -> dict[str, Any]:
         if not re.fullmatch(r"[0-9]{12}", cccd_number):
             raise _invalid("Số CCCD không hợp lệ", "Số CCCD phải gồm đúng 12 chữ số.")
-        current_year = _today().year
-        if birth_year < 1900 or birth_year > current_year:
+        today = _today()
+        if birth_date is not None and birth_date > today:
+            raise _invalid("Ngày sinh không hợp lệ", "Ngày sinh không được ở tương lai.")
+        eff_birth_year = birth_date.year if birth_date is not None else birth_year
+        if eff_birth_year < 1900 or eff_birth_year > today.year:
             raise ProblemException(status=422, code="VALIDATION_ERROR", title="Năm sinh không hợp lệ", detail="Năm sinh nằm ngoài khoảng cho phép.")
 
+        user = self.db.execute(
+            text("SELECT concession, full_name, ekyc_status, ekyc_revoked_reason FROM users WHERE id = :uid FOR UPDATE"),
+            {"uid": scope.user_id},
+        ).mappings().one()
         cccd_hash = _hash_cccd(cccd_number)
         conflict = self.db.execute(
             text("SELECT id FROM users WHERE cccd_hash = :h AND id <> :uid"),
@@ -124,14 +158,40 @@ class Be13Service:
                 detail="Số CCCD này đã được liên kết với một tài khoản khác. Vui lòng gửi yêu cầu tới Trung tâm.",
             )
 
+        # Giải mã hết ảnh trước khi ghi tệp nào
+        images = {
+            slot: _decode_document(raw)
+            for slot, raw in (("front", cccd_front_base64), ("back", cccd_back_base64), ("selfie", selfie_base64))
+            if raw and raw.strip()
+        }
         elderly_min = _policy_int(self.db, "ELDERLY_MIN_AGE", 60)
-        age = current_year - birth_year
-        row = self.db.execute(
-            text("SELECT concession FROM users WHERE id = :uid"),
-            {"uid": scope.user_id},
-        ).one()
-        current_concession = str(row[0] or "NONE")
-        new_concession = "ELDERLY" if age >= elderly_min else current_concession
+        if birth_date is not None:
+            age = today.year - birth_date.year - ((today.month, today.day) < (birth_date.month, birth_date.day))
+        else:
+            age = today.year - eff_birth_year
+        is_elderly = age >= elderly_min
+        if is_elderly and "front" not in images:
+            raise ProblemException(
+                status=422,
+                code="CCCD_IMAGE_REQUIRED",
+                title="Thiếu ảnh CCCD",
+                detail="Người cao tuổi cần gửi ảnh mặt trước CCCD để Trung tâm đối chiếu.",
+            )
+        # Từng bị thu hồi (lý do còn giữ tới khi có người duyệt lại) thì không bao giờ tự duyệt
+        was_revoked = user["ekyc_status"] == "REVOKED" or user["ekyc_revoked_reason"] is not None
+        auto = not is_elderly and not was_revoked and qr_verified and "front" in images
+        ekyc_status = "AUTO_APPROVED" if auto else "PENDING_REVIEW"
+        concession = str(user["concession"] or "NONE")  # chỉ người duyệt mới gắn ELDERLY
+
+        clean_name = full_name.strip() if full_name and full_name.strip() else None
+        clean_hometown = hometown.strip() if hometown and hometown.strip() else None
+
+        root = _upload_root()
+        keys: dict[str, str] = {}
+        for slot, (data, ext) in images.items():
+            keys[slot] = f"ekyc-{scope.user_id}-{slot}-{uuid.uuid4().hex[:8]}{ext}"
+            root.mkdir(parents=True, exist_ok=True)
+            (root / keys[slot]).write_bytes(data)
 
         try:
             with self.db.begin_nested():
@@ -141,26 +201,34 @@ class Be13Service:
                         UPDATE users
                         SET cccd_hash = :h,
                             birth_year = :by,
-                            ekyc_verified = TRUE,
-                            concession = :concession,
-                            concession_since = CASE WHEN :elderly THEN now() ELSE concession_since END,
-                            concession_until = CASE WHEN :elderly THEN NULL ELSE concession_until END,
+                            birth_date = :bd,
+                            hometown = :ht,
+                            cccd_front_image_url = :fi,
+                            cccd_back_image_url = :bi,
+                            cccd_selfie_image_url = :si,
+                            ekyc_verified = :ev,
+                            ekyc_status = :es,
                             full_name = COALESCE(:fn, full_name)
                         WHERE id = :uid
                         """
                     ),
                     {
                         "h": cccd_hash,
-                        "by": birth_year,
-                        "concession": new_concession,
-                        # Chỉ ghi ngày khi vừa chuyển sang người cao tuổi; làm lại eKYC không đổi ngày
-                        "elderly": new_concession == "ELDERLY" and current_concession != "ELDERLY",
-                        "fn": (full_name.strip() if full_name else None),
+                        "by": eff_birth_year,
+                        "bd": birth_date,
+                        "ht": clean_hometown,
+                        "fi": keys.get("front"),
+                        "bi": keys.get("back"),
+                        "si": keys.get("selfie"),
+                        "ev": auto,
+                        "es": ekyc_status,
+                        "fn": clean_name,
                         "uid": scope.user_id,
                     },
                 )
         except IntegrityError as exc:
-            # Tài khoản khác vừa gắn cùng CCCD (users.cccd_hash là duy nhất)
+            for key in keys.values():
+                (root / key).unlink(missing_ok=True)
             raise ProblemException(
                 status=409,
                 code="CCCD_ALREADY_BOUND",
@@ -169,15 +237,209 @@ class Be13Service:
             ) from exc
         label = (
             "Người cao tuổi"
-            if new_concession == "ELDERLY"
-            else ("Học sinh, sinh viên" if new_concession == "STUDENT" else None)
+            if concession == "ELDERLY"
+            else ("Học sinh, sinh viên" if concession == "STUDENT" else None)
         )
         return {
-            "ekyc_verified": True,
-            "birth_year": birth_year,
-            "concession": new_concession,
+            "ekyc_verified": auto,
+            "ekyc_status": ekyc_status,
+            "full_name": clean_name or user["full_name"],
+            "birth_year": eff_birth_year,
+            "birth_date": birth_date.isoformat() if birth_date else None,
+            "hometown": clean_hometown,
+            "has_cccd_evidence": "front" in keys or "back" in keys,
+            "concession": concession,
             "concession_label": label,
         }
+
+    def get_ekyc_image(self, scope: DataScope, user_id: uuid.UUID, side: str) -> tuple[bytes, str]:
+        column = {"front": "cccd_front_image_url", "back": "cccd_back_image_url"}[side]
+        key = self.db.execute(text(f"SELECT {column} FROM users WHERE id = :id"), {"id": user_id}).scalar_one_or_none()
+        data = _read_upload(key)
+        write_audit_log(
+            self.db,
+            actor_id=scope.user_id,
+            action="EKYC_IMAGE_VIEW",
+            entity="users",
+            entity_id=user_id,
+            after={"side": side},
+        )
+        return data
+
+    def get_application_cccd_document(self, scope: DataScope, app_id: uuid.UUID) -> tuple[bytes, str]:
+        key = self.db.execute(
+            text("SELECT cccd_document_url FROM card_applications WHERE id = :id"), {"id": app_id}
+        ).scalar_one_or_none()
+        data = _read_upload(key)
+        write_audit_log(
+            self.db,
+            actor_id=scope.user_id,
+            action="CCCD_DOCUMENT_VIEW",
+            entity="card_applications",
+            entity_id=app_id,
+        )
+        return data
+
+    def _notify_ekyc(self, user_id: uuid.UUID, status: str, title: str, body: str) -> None:
+        self.db.execute(
+            text(
+                """
+                INSERT INTO notifications (id, user_id, kind, title, body, data)
+                VALUES (:id, :uid, 'EKYC_REVIEW', :title, :body, CAST(:data AS jsonb))
+                """
+            ),
+            {"id": uuid.uuid4(), "uid": user_id, "title": title, "body": body, "data": json.dumps({"status": status})},
+        )
+
+    def list_admin_ekyc_profiles(self, *, status: str | None = None) -> dict[str, Any]:
+        from app.core.security import mask_phone
+
+        # Chỉ khách: tài khoản nhân viên, quản trị cũng có cờ ekyc_verified
+        clauses = [
+            "ekyc_status <> 'NONE'",
+            "EXISTS (SELECT 1 FROM user_roles ur WHERE ur.user_id = users.id AND ur.role = 'PASSENGER')",
+        ]
+        params: dict[str, Any] = {}
+        if status:
+            clauses.append("ekyc_status = :st")
+            params["st"] = status
+        rows = (
+            self.db.execute(
+                text(
+                    f"""
+                    SELECT id, full_name, phone, birth_year, birth_date, hometown,
+                           ekyc_verified, ekyc_status, ekyc_revoked_reason,
+                           cccd_front_image_url, cccd_back_image_url,
+                           concession, ekyc_reviewed_at
+                    FROM users
+                    WHERE {' AND '.join(clauses)}
+                    ORDER BY CASE ekyc_status WHEN 'PENDING_REVIEW' THEN 0 WHEN 'AUTO_APPROVED' THEN 1 ELSE 2 END,
+                             ekyc_reviewed_at DESC NULLS LAST, created_at DESC
+                    LIMIT 100
+                    """
+                ),
+                params,
+            )
+            .mappings()
+            .all()
+        )
+        return {
+            "items": [
+                {
+                    "user_id": str(r["id"]),
+                    "full_name": r["full_name"],
+                    "phone_masked": mask_phone(r["phone"]),
+                    "birth_year": r["birth_year"],
+                    "birth_date": r["birth_date"].isoformat() if r["birth_date"] else None,
+                    "hometown": r["hometown"],
+                    "ekyc_verified": bool(r["ekyc_verified"]),
+                    "ekyc_status": r["ekyc_status"],
+                    "ekyc_revoked_reason": r["ekyc_revoked_reason"],
+                    "has_front_image": bool(r["cccd_front_image_url"]),
+                    "has_back_image": bool(r["cccd_back_image_url"]),
+                    "concession": r["concession"],
+                    "reviewed_at": r["ekyc_reviewed_at"].isoformat() if r["ekyc_reviewed_at"] else None,
+                }
+                for r in rows
+            ]
+        }
+
+    def approve_ekyc(self, scope: DataScope, user_id: uuid.UUID) -> dict[str, Any]:
+        u = self.db.execute(
+            text("SELECT id, birth_year, birth_date, concession, ekyc_status FROM users WHERE id = :id FOR UPDATE"),
+            {"id": user_id},
+        ).mappings().first()
+        if not u or u["ekyc_status"] == "NONE":
+            raise ProblemException(status=404, code="NOT_FOUND", title="Không tìm thấy hồ sơ định danh", detail="Người dùng chưa nộp hồ sơ CCCD.")
+        if u["ekyc_status"] != "PENDING_REVIEW":
+            raise ProblemException(status=409, code="EKYC_NOT_PENDING", title="Hồ sơ không chờ duyệt", detail="Chỉ duyệt được hồ sơ đang chờ duyệt.")
+        today = _today()
+        elderly_min = _policy_int(self.db, "ELDERLY_MIN_AGE", 60)
+        if u["birth_date"] is not None:
+            bd = u["birth_date"]
+            age = today.year - bd.year - ((today.month, today.day) < (bd.month, bd.day))
+        elif u["birth_year"] is not None:
+            age = today.year - int(u["birth_year"])
+        else:
+            age = 0
+        new_conc = "ELDERLY" if age >= elderly_min else str(u["concession"] or "NONE")
+        self.db.execute(
+            text(
+                """
+                UPDATE users
+                SET ekyc_verified = TRUE,
+                    ekyc_status = 'APPROVED',
+                    ekyc_revoked_reason = NULL,
+                    ekyc_reviewed_by = :actor,
+                    ekyc_reviewed_at = now(),
+                    concession = :conc,
+                    concession_since = CASE WHEN :el THEN now() ELSE concession_since END,
+                    concession_until = CASE WHEN :el THEN NULL ELSE concession_until END
+                WHERE id = :id
+                """
+            ),
+            {"actor": scope.user_id, "conc": new_conc, "el": new_conc == "ELDERLY" and u["concession"] != "ELDERLY", "id": user_id},
+        )
+        write_audit_log(
+            self.db,
+            actor_id=scope.user_id,
+            action="APPROVE_EKYC",
+            entity="users",
+            entity_id=user_id,
+            before={"ekyc_status": u["ekyc_status"], "concession": u["concession"]},
+            after={"ekyc_status": "APPROVED", "concession": new_conc},
+        )
+        self._notify_ekyc(
+            user_id,
+            "APPROVED",
+            "Hồ sơ định danh đã được duyệt",
+            "Ưu đãi người cao tuổi đã được gắn vào tài khoản." if new_conc == "ELDERLY" else "Thông tin CCCD của bạn đã được xác nhận.",
+        )
+        self.db.commit()
+        return {"user_id": str(user_id), "ekyc_status": "APPROVED", "concession": new_conc}
+
+    def revoke_ekyc(self, scope: DataScope, user_id: uuid.UUID, reason: str) -> dict[str, Any]:
+        clean = (reason or "").strip()
+        if len(clean) < 5:
+            raise ProblemException(status=422, code="REASON_REQUIRED", title="Thiếu lý do thu hồi", detail="Vui lòng nhập lý do thu hồi (tối thiểu 5 ký tự).")
+        u = self.db.execute(
+            text("SELECT id, concession, ekyc_status FROM users WHERE id = :id FOR UPDATE"),
+            {"id": user_id},
+        ).mappings().first()
+        if not u or u["ekyc_status"] == "NONE":
+            raise ProblemException(status=404, code="NOT_FOUND", title="Không tìm thấy hồ sơ định danh", detail="Người dùng chưa có hồ sơ CCCD.")
+        if u["ekyc_status"] == "REVOKED":
+            raise ProblemException(status=409, code="EKYC_ALREADY_REVOKED", title="Đã thu hồi", detail="Hồ sơ này đã bị thu hồi trước đó.")
+        new_conc = "NONE" if u["concession"] == "ELDERLY" else u["concession"]
+        self.db.execute(
+            text(
+                """
+                UPDATE users
+                SET ekyc_verified = FALSE,
+                    ekyc_status = 'REVOKED',
+                    ekyc_revoked_reason = :reason,
+                    ekyc_reviewed_by = :actor,
+                    ekyc_reviewed_at = now(),
+                    concession = :conc,
+                    concession_since = CASE WHEN concession = 'ELDERLY' THEN NULL ELSE concession_since END
+                WHERE id = :id
+                """
+            ),
+            {"reason": clean, "actor": scope.user_id, "conc": new_conc, "id": user_id},
+        )
+        write_audit_log(
+            self.db,
+            actor_id=scope.user_id,
+            action="REVOKE_EKYC",
+            entity="users",
+            entity_id=user_id,
+            reason=clean,
+            before={"ekyc_status": u["ekyc_status"], "concession": u["concession"]},
+            after={"ekyc_status": "REVOKED", "concession": new_conc},
+        )
+        self._notify_ekyc(user_id, "REVOKED", "Hồ sơ định danh bị thu hồi", f"Lý do: {clean}")
+        self.db.commit()
+        return {"user_id": str(user_id), "ekyc_status": "REVOKED", "concession": new_conc}
 
     # ---------- Hồ sơ HSSV ----------
     def _serialize_app(self, r: dict[str, Any]) -> dict[str, Any]:
@@ -192,6 +454,7 @@ class Be13Service:
             "created_at": r["created_at"].isoformat(),
             "reviewed_at": r["reviewed_at"].isoformat() if r.get("reviewed_at") else None,
             "has_document": bool(r.get("document_url")),
+            "has_cccd_document": bool(r.get("cccd_document_url")),
             "received_by": str(r["received_by"]) if r.get("received_by") else None,
             "reviewed_by": str(r["reviewed_by"]) if r.get("reviewed_by") else None,
         }
@@ -201,7 +464,7 @@ class Be13Service:
             self.db.execute(
                 text(
                     """
-                    SELECT id, user_id, kind, school, school_year, document_url,
+                    SELECT id, user_id, kind, school, school_year, document_url, cccd_document_url,
                            received_by, reviewed_by, status, reject_reason, created_at, reviewed_at
                     FROM card_applications
                     WHERE user_id = :uid
@@ -222,6 +485,7 @@ class Be13Service:
         school: str,
         school_year: str,
         document_base64: str,
+        cccd_document_base64: str | None = None,
     ) -> dict[str, Any]:
         clean_school = school.strip()
         clean_year = school_year.strip()
@@ -246,21 +510,30 @@ class Be13Service:
             )
 
         doc_bytes, ext = _decode_document(document_base64)
+        cccd_doc = (
+            _decode_document(cccd_document_base64) if cccd_document_base64 and cccd_document_base64.strip() else None
+        )
         app_id = uuid.uuid4()
         doc_key = f"{app_id}{ext}"
         root = _upload_root()
         root.mkdir(parents=True, exist_ok=True)
         (root / doc_key).write_bytes(doc_bytes)
 
+        cccd_doc_key: str | None = None
+        if cccd_doc:
+            cccd_bytes, cccd_ext = cccd_doc
+            cccd_doc_key = f"{app_id}-cccd{cccd_ext}"
+            (root / cccd_doc_key).write_bytes(cccd_bytes)
+
         row = (
             self.db.execute(
                 text(
                     """
                     INSERT INTO card_applications (
-                        id, user_id, kind, school, school_year, document_url, status
+                        id, user_id, kind, school, school_year, document_url, cccd_document_url, status
                     )
-                    VALUES (:id, :uid, 'STUDENT', :school, :sy, :doc_url, 'SUBMITTED')
-                    RETURNING id, user_id, kind, school, school_year, document_url,
+                    VALUES (:id, :uid, 'STUDENT', :school, :sy, :doc_url, :cccd_doc_url, 'SUBMITTED')
+                    RETURNING id, user_id, kind, school, school_year, document_url, cccd_document_url,
                               received_by, reviewed_by, status, reject_reason, created_at, reviewed_at
                     """
                 ),
@@ -268,6 +541,7 @@ class Be13Service:
                     "id": app_id,
                     "uid": scope.user_id,
                     "school": clean_school,
+                    "cccd_doc_url": cccd_doc_key,
                     "sy": clean_year,
                     "doc_url": doc_key,
                 },
@@ -290,15 +564,7 @@ class Be13Service:
             raise not_found("Hồ sơ HSSV")
         if not is_admin and row["user_id"] != scope.user_id:
             raise not_found("Hồ sơ HSSV")
-        doc_key = str(row["document_url"] or "")
-        # Ngăn path traversal
-        if not doc_key or "/" in doc_key or ".." in doc_key:
-            raise not_found("Ảnh giấy tờ")
-        path = _upload_root() / doc_key
-        if not path.exists():
-            raise not_found("Ảnh giấy tờ")
-        media = "image/png" if doc_key.lower().endswith(".png") else "image/jpeg"
-        return path.read_bytes(), media
+        return _read_upload(row["document_url"])
 
     def list_admin_applications(self, *, status: str | None = None, limit: int = 20) -> dict[str, Any]:
         params: dict[str, Any] = {"lim": min(max(1, limit), 100)}
@@ -310,7 +576,7 @@ class Be13Service:
             self.db.execute(
                 text(
                     f"""
-                    SELECT id, user_id, kind, school, school_year, document_url,
+                    SELECT id, user_id, kind, school, school_year, document_url, cccd_document_url,
                            received_by, reviewed_by, status, reject_reason, created_at, reviewed_at
                     FROM card_applications
                     {where}
@@ -371,7 +637,7 @@ class Be13Service:
                         reviewed_by = :by,
                         reviewed_at = now()
                     WHERE id = :id
-                    RETURNING id, user_id, kind, school, school_year, document_url,
+                    RETURNING id, user_id, kind, school, school_year, document_url, cccd_document_url,
                               received_by, reviewed_by, status, reject_reason, created_at, reviewed_at
                     """
                 ),

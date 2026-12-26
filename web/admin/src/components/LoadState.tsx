@@ -1,6 +1,7 @@
 import React from "react";
 import { useAuth } from "../features/auth/AuthContext";
 import { errorText } from "../features/errors";
+import { NotFoundPage } from "../pages/MissingPages";
 import { Button } from "./Button";
 import { errorToStateKind, StateView } from "./StateView";
 
@@ -16,6 +17,16 @@ export function LoadError({
 }) {
   const { forceSessionExpired } = useAuth();
   const kind = errorToStateKind(error);
+  if (kind === "not-found") {
+    return (
+      <NotFoundPage
+        onGoHome={() => {
+          window.history.pushState({}, "", "/");
+          window.dispatchEvent(new PopStateEvent("popstate"));
+        }}
+      />
+    );
+  }
   return (
     <StateView
       kind={kind}

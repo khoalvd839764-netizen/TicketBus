@@ -71,15 +71,17 @@ function Details({ item }: { item: Incident }) {
 export function ResolveModal({ item, onClose, onDone }: { item: Incident; onClose: () => void; onDone: () => void }) {
   const { api } = useAuth();
   const [note, setNote] = useState("");
+  const [falseAlarm, setFalseAlarm] = useState(Boolean(item.false_alarm));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const resolve = async () => {
-    if (!note.trim()) return setError("Ghi cách xử lý trước khi đóng.");
+    const trimmed = note.trim();
+    if (!trimmed && !falseAlarm) return setError("Ghi cách xử lý trước khi đóng.");
     setBusy(true);
     setError(null);
     try {
-      await api.resolveIncident(item.id, note.trim());
+      await api.resolveIncident(item.id, trimmed || "Quản lý xác nhận bấm nhầm.", falseAlarm);
       onDone();
     } catch (e) {
       setError(errorText(e, "Chưa gửi được lên máy chủ, thử lại."));
@@ -90,6 +92,14 @@ export function ResolveModal({ item, onClose, onDone }: { item: Incident; onClos
   return (
     <Modal title="Đóng báo động" busy={busy} onClose={onClose}>
       <Details item={item} />
+      <label style={{ display: "flex", alignItems: "center", gap: 8, margin: "10px 0" }}>
+        <input
+          type="checkbox"
+          checked={falseAlarm}
+          onChange={(e) => setFalseAlarm(e.target.checked)}
+        />
+        <span>Đánh dấu đây là bấm nhầm (False Alarm)</span>
+      </label>
       <label htmlFor="sos-note">Đã xử lý thế nào</label>
       <textarea id="sos-note" rows={3} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} />
       {error ? <p className="tb-sos-error">{error}</p> : null}

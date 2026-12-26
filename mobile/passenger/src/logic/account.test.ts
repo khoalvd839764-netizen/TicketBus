@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { PassengerPass } from "@ticketbus/api-client";
-import { concessionBenefit, concessionTerm, currentPass, dateLabel, daysLeft, passSummary } from "./account";
+import { concessionBenefit, concessionExpiryNotice, ekycStatusLabel, concessionTerm, currentPass, dateLabel, daysLeft, passSummary } from "./account";
 
 const NOW = Date.parse("2026-12-24T23:30:00+07:00");
 const rules = { student_percent: 50, elderly_min_age: 60, elderly_fare: 0 };
@@ -32,4 +32,18 @@ test("thẻ vé kỳ chọn vé đang chạy, bỏ vé hết hạn", () => {
   assert.equal(currentPass([pass({ status: "EXPIRED" })]), undefined);
   assert.deepEqual(passSummary(active, "08", NOW), { title: "Vé tháng tuyến 08", note: "Còn 12 ngày" });
   assert.equal(passSummary(idle, undefined, NOW).note, "Chưa dùng, kích hoạt trước 10/01/2027");
+});
+
+test("cảnh báo ưu đãi sắp hết hạn hoặc đã hết hạn", () => {
+  assert.equal(concessionExpiryNotice(null, NOW), null);
+  assert.equal(concessionExpiryNotice("2027-03-01", NOW), null);
+  assert.equal(concessionExpiryNotice("2027-01-23", NOW), "Ưu đãi sắp hết hạn (còn 30 ngày, đến 23/01/2027).");
+  assert.match(concessionExpiryNotice("2026-12-23", NOW) ?? "", /đã hết hạn từ 23\/12\/2026/);
+});
+
+test("trạng thái xác thực danh tính", () => {
+  assert.equal(ekycStatusLabel({ ekyc_verified: false, ekyc_status: "PENDING_REVIEW" }), "Chờ duyệt");
+  assert.equal(ekycStatusLabel({ ekyc_verified: false, ekyc_status: "REVOKED" }), "Bị thu hồi");
+  assert.equal(ekycStatusLabel({ ekyc_verified: true }), "Đã xác thực");
+  assert.equal(ekycStatusLabel({ ekyc_verified: false }), "Chưa xác thực");
 });

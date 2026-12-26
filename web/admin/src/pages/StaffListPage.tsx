@@ -1,4 +1,4 @@
-import React, { useCallback, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import type { AdminUser, UserStatus } from "@ticketbus/api-client";
 import {
   Badge,
@@ -26,6 +26,7 @@ export function StaffListPage({
   const { api } = useAuth();
   const [q, setQ] = useState("");
   const [status, setStatus] = useState<UserStatus | "">("");
+  const [roleFilter, setRoleFilter] = useState<"" | "CREW" | "CASHIER">("");
   const search = useDebounced(q.trim());
   const list = usePagedList(
     useCallback(
@@ -39,6 +40,12 @@ export function StaffListPage({
       [api, search, status],
     ),
   );
+
+  // Server chưa lọc theo vai trò: đang lọc thì tải nốt các trang để không thiếu người
+  const { nextCursor, loading, loadingMore, error, loadMore } = list;
+  useEffect(() => {
+    if (roleFilter && nextCursor && !loading && !loadingMore && !error) void loadMore();
+  }, [roleFilter, nextCursor, loading, loadingMore, error, loadMore]);
 
   const columns: Column<AdminUser>[] = [
     {
@@ -133,6 +140,16 @@ export function StaffListPage({
 
       <FilterBar searchValue={q} onSearchChange={setQ}>
         <FilterSelect
+          label="Vai trò"
+          value={roleFilter}
+          onChange={(v) => setRoleFilter(v as "" | "CREW" | "CASHIER")}
+          options={[
+            ["", "Mọi vai trò"],
+            ["CREW", "Nhân viên xe"],
+            ["CASHIER", "Thu ngân"],
+          ]}
+        />
+        <FilterSelect
           label="Trạng thái"
           value={status}
           onChange={setStatus}
@@ -141,12 +158,21 @@ export function StaffListPage({
             ["ACTIVE", "Đang làm"],
             ["LOCKED", "Đã khóa"],
             ["PENDING", "Chờ xác nhận"],
+            ["DELETED", "Đã nghỉ việc"],
           ]}
         />
       </FilterBar>
 
       <ListState list={list} emptyTitle="Không có nhân viên nào phù hợp">
-        <DataTable columns={columns} rows={list.items} caption="Danh sách nhân viên" />
+        <DataTable
+          columns={columns}
+          rows={
+            roleFilter
+              ? list.items.filter((u) => u.roles.some((r) => r.role === roleFilter))
+              : list.items
+          }
+          caption="Danh sách nhân viên"
+        />
       </ListState>
     </section>
   );

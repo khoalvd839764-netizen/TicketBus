@@ -30,6 +30,11 @@ export default function HelpRoute() {
           key={item.title}
           icon={item.icon}
           title={item.title}
+          note={
+            item.path === "/exit-confirm"
+              ? "Hệ thống giữ mức giá tối đa của tuyến, không phạt và không khóa thẻ/tài khoản."
+              : undefined
+          }
           right={<Icon name="chev" size={18} color={colors.muc} />}
           onPress={() => router.push(item.path)}
         />

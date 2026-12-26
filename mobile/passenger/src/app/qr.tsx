@@ -5,7 +5,7 @@ import { useFocusEffect, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import type { PassengerHome } from "@ticketbus/api-client";
-import { sign } from "@ticketbus/tb-keystore";
+import { setScreenSecure, sign } from "@ticketbus/tb-keystore";
 import { colors, glass } from "@ticketbus/tokens";
 import { Button, QrCode, Txt } from "@ticketbus/ui-mobile";
 import { Backdrop, Banner, ErrorView, Header, LoadingView } from "../features/common/ui";
@@ -106,11 +106,15 @@ export default function QrRoute() {
       // Lỗi quyền hay máy không cho chỉnh thì bỏ qua
       const brighten = () => void Brightness.setBrightnessAsync(1).catch(() => undefined);
       const restore = () => void Brightness.restoreSystemBrightnessAsync().catch(() => undefined);
+      const secureOn = () => void setScreenSecure(true).catch(() => undefined);
+      const secureOff = () => void setScreenSecure(false).catch(() => undefined);
+      secureOn();
       brighten();
       renew();
       void checkDevice();
       const sub = AppState.addEventListener("change", (state) => {
         if (state === "active") {
+          secureOn();
           brighten();
           renew();
           void checkDevice();
@@ -121,6 +125,7 @@ export default function QrRoute() {
       return () => {
         sub.remove();
         restore();
+        secureOff();
       };
     }, [renew, checkDevice]),
   );

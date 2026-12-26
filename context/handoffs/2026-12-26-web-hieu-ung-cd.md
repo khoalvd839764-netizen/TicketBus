@@ -6,8 +6,7 @@
 - Deploy tự chạy khi CI của lần push lên `main` xanh ([aws](../../docs/09-deployment/aws.md)).
 
 ### Kiểm tra
-- typecheck, lint, 31 test web, `web:build` qua; xem trên trình duyệt bằng API giả lập. `deploy.yml` mới chưa chạy thật trên GitHub.
+- typecheck, lint, 31 test web, `web:build` qua; xem trên trình duyệt bằng API giả lập. Lần tự deploy đầu tiên (commit `53bdeae`) đã xanh ngày 2026-12-26.
 
 ### Còn lại, rủi ro
-- Theo dõi lần tự deploy đầu tiên trên GitHub Actions.
 - Server EC2 đang tắt thì job Deploy tự chạy sẽ đỏ.

@@ -240,9 +240,9 @@ export class ExitReaderStore {
       const chain = await loadExitChainState(c);
       const signed = signExitEvent(this.key, chain.lastSeq, chain.lastHmacHex, event);
       await enqueueExitEvent(c, signed);
-      if (event.stop_seq !== null) {
-        await c.runAsync("INSERT OR REPLACE INTO exit_reader_recent (subject_key, at) VALUES (?, ?)", [subjectKey, nowMs]);
-      }
+      // Luôn ghi nhận vào bộ chống quẹt lặp (kể cả khi mất GPS stop_seq=null) để tránh quẹt lặp offline.
+      // Nếu server trả về Xám (không ghép được), forget(subjectKey) sẽ xóa để khách quẹt lại.
+      await c.runAsync("INSERT OR REPLACE INTO exit_reader_recent (subject_key, at) VALUES (?, ?)", [subjectKey, nowMs]);
       return { duplicate: false, event: signed };
     });
   }

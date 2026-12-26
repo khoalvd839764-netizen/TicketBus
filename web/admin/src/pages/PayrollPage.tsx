@@ -39,7 +39,11 @@ export function PayrollPage() {
 
   return (
     <section className="tb-page" aria-labelledby="ad10-title">
-      <PageHeader id="ad10-title" title="Đơn giá và lương tạm tính" subtitle="Đơn giá áp dụng theo ngày của ca làm; chuyến tính cho người giữ ca lúc bắt đầu">
+      <PageHeader
+        id="ad10-title"
+        title="Đơn giá và lương tạm tính"
+        subtitle="Tạm tính, số chính thức theo bảng lương đơn vị · Đơn giá áp dụng theo ngày của ca làm"
+      >
         <input type="month" className="tb-input" value={month} onChange={(e) => setMonth(e.target.value)} aria-label="Tháng lương" />
       </PageHeader>
 

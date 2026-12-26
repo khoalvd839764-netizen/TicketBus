@@ -1125,6 +1125,117 @@ class Be09Service:
             AssignShiftBody(user_id=body.user_id, override_reason=body.override_reason),
         )
 
+    def swap_vehicle(
+        self, scope: DataScope, assignment_id: uuid.UUID, *, vehicle_plate: str, reason: str
+    ) -> dict[str, Any]:
+        """Ca đang mở không sửa (timetable-dispatch mục 5): kết ca rồi tạo ca mới."""
+        new_plate = vehicle_plate.strip().upper()
+        clean_reason = reason.strip() or "BREAKDOWN"
+        if not new_plate:
+            raise ProblemException(
+                status=422, code="VALIDATION_ERROR", title="Thiếu biển số xe thay thế", detail="Vui lòng chọn biển số xe thay thế."
+            )
+        # Khóa cả tổ (cùng xe, giờ chồng nhau) một lần theo id để hai yêu cầu không khóa chéo
+        rows = self.db.execute(
+            text(
+                """
+                SELECT s.* FROM shift_assignments t
+                JOIN shift_assignments s ON s.id = t.id
+                    OR (s.company_id = t.company_id AND s.vehicle_plate = t.vehicle_plate
+                        AND s.status <> 'CANCELLED' AND s.start_at < t.end_at AND s.end_at > t.start_at)
+                WHERE t.id = :id
+                ORDER BY s.id
+                FOR UPDATE OF s
+                """
+            ),
+            {"id": assignment_id},
+        ).mappings().all()
+        target = next((r for r in rows if r["id"] == assignment_id), None)
+        if not target:
+            raise not_found("Ca phân công")
+        assert_company_access(scope, target["company_id"], "Ca phân công")
+        ids = [r["id"] for r in rows]
+        started = self.db.execute(
+            text("SELECT 1 FROM shifts WHERE shift_assignment_id = ANY(:ids) LIMIT 1"), {"ids": ids}
+        ).first()
+        if started or any(r["status"] in ("OPEN", "DONE", "CANCELLED") for r in rows):
+            raise ProblemException(
+                status=409,
+                code="ASSIGNMENT_NOT_CHANGEABLE",
+                title="Không đổi được xe của ca này",
+                detail="Ca của tổ xe đã mở hoặc đã đóng. Hãy kết ca rồi tạo ca mới trên xe thay thế.",
+            )
+        old_plate = target["vehicle_plate"]
+        vehicle = self.db.execute(
+            text("SELECT plate, status FROM vehicles WHERE company_id = :cid AND UPPER(plate) = :plate FOR UPDATE"),
+            {"cid": target["company_id"], "plate": new_plate},
+        ).mappings().first()
+        if not vehicle:
+            raise not_found("Xe thay thế")
+        plate = vehicle["plate"]
+        if plate == old_plate:
+            raise ProblemException(
+                status=422, code="VALIDATION_ERROR", title="Trùng xe hiện tại", detail="Ca đang dùng đúng xe này."
+            )
+        for r in rows:
+            self._check_vehicle_badge(r["company_id"], plate, r["work_date"])
+            busy = self.db.execute(
+                text(
+                    """
+                    SELECT 1 FROM shift_assignments
+                    WHERE vehicle_plate = :p AND id <> ALL(:ids) AND status NOT IN ('CANCELLED', 'DONE')
+                      AND start_at < :e AND end_at > :s
+                    LIMIT 1
+                    """
+                ),
+                {"p": plate, "ids": ids, "s": r["start_at"], "e": r["end_at"]},
+            ).first()
+            if busy:
+                raise ProblemException(
+                    status=409,
+                    code="VEHICLE_BUSY",
+                    title="Xe đã có ca khác",
+                    detail=f"Xe {plate} đã được phân cho ca khác trùng khung giờ.",
+                )
+        self.db.execute(
+            text("UPDATE shift_assignments SET vehicle_plate = :plate WHERE id = ANY(:ids)"),
+            {"plate": plate, "ids": ids},
+        )
+        for r in rows:
+            if r["user_id"] and r["status"] == "PUBLISHED":
+                self.db.execute(
+                    text(
+                        """
+                        INSERT INTO notifications (id, user_id, kind, title, body, data)
+                        VALUES (:id, :u, 'SHIFT_ASSIGNED', 'Ca của bạn đổi xe', :body, CAST(:data AS jsonb))
+                        """
+                    ),
+                    {
+                        "id": uuid.uuid4(),
+                        "u": r["user_id"],
+                        "body": f"Ca ngày {r['work_date']:%d/%m/%Y} chuyển sang xe {plate}.",
+                        "data": json.dumps({"assignment_id": str(r["id"]), "audience": "STAFF"}),
+                    },
+                )
+        write_audit_log(
+            self.db,
+            actor_id=scope.user_id,
+            action="DISPATCH_SWAP_VEHICLE",
+            entity="SHIFT_ASSIGNMENT",
+            entity_id=assignment_id,
+            reason=clean_reason,
+            before={"vehicle_plate": old_plate},
+            after={"vehicle_plate": plate, "assignment_ids": [str(i) for i in ids]},
+        )
+        self.db.commit()
+        return {
+            "assignment_id": str(assignment_id),
+            "old_vehicle_plate": old_plate,
+            "vehicle_plate": plate,
+            "updated_assignments": len(ids),
+            "reason": clean_reason,
+        }
+
     # ---------- Staff Absences (AD3) ----------
     def list_absences(
         self,
@@ -1399,7 +1510,11 @@ class Be09Service:
             params["cid"] = cid
 
         # B13: dùng chung hàm count_trips_for_assignment với App Nhân viên ([start_at, end_at), tài xế không giữ POS vẫn tính)
-        from app.modules.scheduling.application.payroll import count_trips_for_assignment, has_earned
+        from app.modules.scheduling.application.payroll import (
+            count_trips_for_assignment,
+            has_earned,
+            paid_shift_hours,
+        )
 
         rows = self.db.execute(
             text(
@@ -1407,10 +1522,14 @@ class Be09Service:
                 SELECT sa.id AS sa_id, sa.user_id, u.full_name, sa.company_id, sa.work_date,
                        sa.role, sa.vehicle_plate, sa.start_at, sa.end_at,
                        COALESCE(sa.duty, CASE WHEN sa.role = 'CASHIER' THEN 'CASHIER' ELSE 'ATTENDANT' END) AS eff_duty,
-                       EXTRACT(EPOCH FROM (sa.end_at - sa.start_at)) / 3600.0 AS shift_hours,
+                       sh.worked_seconds,
                        pr.unit, COALESCE(pr.rate, 0) AS rate
                 FROM shift_assignments sa
                 JOIN users u ON u.id = sa.user_id
+                LEFT JOIN LATERAL (
+                    SELECT SUM(EXTRACT(EPOCH FROM (closed_at - opened_at))) AS worked_seconds FROM shifts
+                    WHERE shift_assignment_id = sa.id AND closed_at IS NOT NULL
+                ) sh ON TRUE
                 LEFT JOIN LATERAL (
                     SELECT unit, rate FROM pay_rates
                     WHERE company_id = sa.company_id
@@ -1454,9 +1573,9 @@ class Be09Service:
                     "estimated_pay": 0,
                 },
             )
-            hrs = float(r["shift_hours"] or 0.0)
             rate = int(r["rate"] or 0)
-            unit = r["unit"] or "TRIP"
+            unit = r["unit"] or ("HOUR" if r["eff_duty"] == "CASHIER" else "TRIP")
+            hrs = paid_shift_hours(r["eff_duty"], unit, r["start_at"], r["end_at"], r["worked_seconds"])
             pay = trips_c * rate if unit == "TRIP" else int(round(hrs * rate))
             entry["shifts_count"] += 1
             entry["trips_count"] += trips_c

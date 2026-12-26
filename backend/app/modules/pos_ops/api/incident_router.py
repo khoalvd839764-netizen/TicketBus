@@ -18,7 +18,9 @@ from app.modules.pos_ops.domain.incident_models import (
 )
 
 router = APIRouter(tags=["incidents"])
-_MANAGER = require_roles("MANAGER:COMPANY", "MANAGER:CENTER_OPS", "MANAGER:CENTER_CARE")
+_MANAGER_ROLES = ("MANAGER:COMPANY", "MANAGER:CENTER_OPS", "MANAGER:CENTER_CARE")
+_MANAGER = require_roles(*_MANAGER_ROLES)
+_VIEWER = require_roles(*_MANAGER_ROLES, "ADMIN")  # Admin chỉ xem, không nhận hay đóng
 
 
 @router.post("/api/v1/pos/incidents")
@@ -56,7 +58,7 @@ def incident_history(
     kind: IncidentKind | None = None,
     cursor: str | None = None,
     limit: int = Query(default=50, ge=1, le=100),
-    scope: DataScope = Depends(_MANAGER),
+    scope: DataScope = Depends(_VIEWER),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     return IncidentService(db).list_history(
@@ -65,7 +67,7 @@ def incident_history(
 
 
 @router.get("/api/v1/admin/incidents")
-def list_incidents(scope: DataScope = Depends(_MANAGER), db: Session = Depends(get_db)) -> dict[str, Any]:
+def list_incidents(scope: DataScope = Depends(_VIEWER), db: Session = Depends(get_db)) -> dict[str, Any]:
     return IncidentService(db).list_open(scope)
 
 
@@ -83,4 +85,4 @@ def resolve_incident(
     scope: DataScope = Depends(_MANAGER),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
-    return IncidentService(db).resolve(scope, incident_id, body.note)
+    return IncidentService(db).resolve(scope, incident_id, body.note, false_alarm=body.false_alarm)

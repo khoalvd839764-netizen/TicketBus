@@ -47,6 +47,7 @@ export const COUNTER_ERROR_MESSAGES: Record<string, string> = {
   SELF_ACTION_FORBIDDEN: "Không được thao tác trên ví hoặc thẻ của chính mình.",
   REASON_REQUIRED: "Bắt buộc chọn lý do phục vụ.",
   OTP_REQUIRED: "Cần xác nhận mã OTP của khách hàng trước.",
+  CCCD_NOT_MATCHED: "Số CCCD không khớp CCCD đã gắn với chủ thẻ.",
   OTP_INVALID: "Mã OTP không đúng.",
   INVALID_OTP: "Mã OTP không đúng.",
   OTP_USED: "Mã OTP này đã được sử dụng. Vui lòng gửi mã mới.",

@@ -32,6 +32,8 @@ export default function ReportLostScreen() {
 
   const [challengeId, setChallengeId] = useState<string | null>(null);
   const [otpCode, setOtpCode] = useState("");
+  const [verifyMode, setVerifyMode] = useState<"otp" | "cccd">("otp");
+  const [cccdNumber, setCccdNumber] = useState("");
   const [tapping, setTapping] = useState(false);
   const [newCardUid, setNewCardUid] = useState("");
   const [deposit, setDeposit] = useState<number | null>(null);
@@ -51,7 +53,11 @@ export default function ReportLostScreen() {
   if (!activeCustomer || activeCustomer.limited_view || !target) return <Redirect href="/customer" />;
 
   const locked = target.status === "LOCKED";
-  const otpReady = Boolean(verifiedId) || (Boolean(challengeId) && otpCode.length === 6);
+  const cccdReady = verifyMode === "cccd" && /^\d{12}$/.test(cccdNumber.trim());
+  const otpReady = cccdReady || Boolean(verifiedId) || (Boolean(challengeId) && otpCode.length === 6);
+
+  // Làm thẻ mới bắt buộc OTP: chế độ CCCD chỉ đi tiếp khi mã đã xác nhận từ trước
+  const reissueReady = verifyMode === "otp" ? otpReady : Boolean(verifiedId);
 
   const sendOtp = async () => {
     if (!activeCustomer.phone) return;
@@ -91,18 +97,23 @@ export default function ReportLostScreen() {
   };
 
   const lock = async (thenReissue: boolean) => {
-    if (busy || !online || !otpReady) return;
+    if (busy || !online || !otpReady || (thenReissue && !reissueReady)) return;
     setBusy(true);
     setError(null);
     try {
-      const id = await ensureOtp();
+      // Đủ số CCCD thì khóa bằng CCCD; còn lại dùng OTP (xác nhận trước, dùng lại cho bước làm thẻ mới)
+      const id = cccdReady ? null : await ensureOtp();
       if (!locked) {
-        const res = await api.reportLostCounterCard(target.id, { otp_challenge_id: id });
+        const res = await api.reportLostCounterCard(
+          target.id,
+          id ? { otp_challenge_id: id } : { cccd_number: cccdNumber.trim(), reason: "Đối chiếu CCCD gốc tại quầy" },
+        );
         setActiveCustomer({
           ...activeCustomer,
           cards: cards.map((c) => (c.id === target.id ? { ...c, status: "LOCKED", locked_at: res.locked_at } : c)),
         });
       }
+      setCccdNumber("");
       setInfo("Thẻ đã khóa và vào danh sách chặn.");
       if (thenReissue) setTapping(true);
     } catch (err) {
@@ -168,7 +179,7 @@ export default function ReportLostScreen() {
               <Button
                 label={locked ? "Làm thẻ mới" : "Khóa và làm thẻ mới"}
                 loading={busy}
-                disabled={!online || busy || !otpReady}
+                disabled={!online || busy || !reissueReady}
                 onPress={() => void lock(true)}
               />
             </View>
@@ -192,7 +203,40 @@ export default function ReportLostScreen() {
 
         {!done && !tapping ? (
           <>
-            {verifiedId ? (
+            {verifyMode === "cccd" && !verifiedId ? (
+              <Alert title="CCCD chỉ dùng để khóa thẻ. Làm thẻ mới phải chọn Xác thực OTP." />
+            ) : null}
+            <View style={{ flexDirection: "row", gap: 8 }}>
+              <View style={{ flex: 1 }}>
+                <Button
+                  compact
+                  variant={verifyMode === "otp" ? "primary" : "outline"}
+                  label="Xác thực OTP"
+                  onPress={() => {
+                    setVerifyMode("otp");
+                    setCccdNumber("");
+                  }}
+                />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Button
+                  compact
+                  variant={verifyMode === "cccd" ? "primary" : "outline"}
+                  label="Xác thực CCCD (mất SIM)"
+                  onPress={() => setVerifyMode("cccd")}
+                />
+              </View>
+            </View>
+            {verifyMode === "cccd" ? (
+              <TextInput
+                label="Số CCCD 12 số (đối chiếu bản gốc tại quầy)"
+                placeholder="0790xxxxxxxx"
+                value={cccdNumber}
+                onChangeText={setCccdNumber}
+                keyboardType="number-pad"
+                maxLength={12}
+              />
+            ) : verifiedId ? (
               <Alert title="Đã xác nhận mã OTP của khách" message="Không cần gửi mã lần nữa." />
             ) : challengeId ? (
               <>

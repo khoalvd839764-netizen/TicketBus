@@ -10,6 +10,7 @@ import {
   countdownText,
   formatStaffError,
   formatVnd,
+  isAccountLocked,
   payrollAmountText,
   payrollDetail,
   payrollSummary,
@@ -18,6 +19,7 @@ import {
   shiftStatusBadge,
   ticketTimeline,
   todayView,
+  withReference,
   toneFor,
   tripRows,
   upcomingDays,
@@ -222,4 +224,17 @@ test("ca da ket som khong con ghi dang trong ca", () => {
   const shift = { start_at: "2026-12-24T01:00:00Z", end_at: "2026-12-24T09:00:00Z" };
   assert.equal(countdownText({ ...shift, status: "OPEN" }, now), "Đang trong ca, còn 6 giờ");
   assert.equal(countdownText({ ...shift, status: "DONE" }, now), "Đã kết ca");
+});
+
+test("chỉ mã khóa tài khoản mới đăng xuất, 403 thường thì không", () => {
+  const err = (status: number, code: string) => new ApiError({ type: "about:blank", title: "", status, detail: "", code });
+  assert.equal(isAccountLocked(err(401, "ACCOUNT_NOT_ACTIVE")), true);
+  assert.equal(isAccountLocked(err(403, "FORBIDDEN")), false);
+  assert.equal(isAccountLocked(new Error("x")), false);
+});
+
+test("ghép mã tham chiếu và báo phần vượt giới hạn", () => {
+  assert.deepEqual(withReference(" ốm ", "Mã giấy khám", "GK1", 500), { value: "ốm\n[Mã giấy khám: GK1]", over: 0 });
+  assert.equal(withReference("a".repeat(500), "Mã lỗi", "E1", 500).over, 13);
+  assert.equal(withReference("abc", "Mã lỗi", " ", 500).value, "abc");
 });

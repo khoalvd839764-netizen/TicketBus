@@ -4,7 +4,8 @@ import * as SplashScreen from "expo-splash-screen";
 import { SystemBars } from "react-native-edge-to-edge";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { colors } from "@ticketbus/tokens";
-import { useTicketBusFonts } from "@ticketbus/ui-mobile";
+import Constants from "expo-constants";
+import { ForceUpdateGate, useTicketBusFonts } from "@ticketbus/ui-mobile";
 import { PendingOpOverlay } from "../features/common/PendingOpOverlay";
 import { CounterApiProvider, useCounterApi } from "../lib/counterApi";
 
@@ -25,6 +26,19 @@ function CounterSessionGate() {
   return null;
 }
 
+function CounterUpdateGate() {
+  const { api, shift, money } = useCounterApi();
+  const ver = Constants.expoConfig?.version ?? "0.2.0";
+  return (
+    <ForceUpdateGate
+      app="counter"
+      currentVersion={ver}
+      baseUrl={api.baseUrl}
+      defer={Boolean(shift) || Boolean(money)}
+    />
+  );
+}
+
 export default function CounterRootLayout() {
   const fontsReady = useTicketBusFonts();
 
@@ -41,6 +55,7 @@ export default function CounterRootLayout() {
         <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.trangNga } }} />
         <CounterSessionGate />
         <PendingOpOverlay />
+        <CounterUpdateGate />
       </CounterApiProvider>
     </SafeAreaProvider>
   );

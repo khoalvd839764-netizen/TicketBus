@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Linking, StyleSheet, View } from "react-native";
+import { Linking, Pressable, StyleSheet, View } from "react-native";
 import { useRouter } from "expo-router";
 import { useKeepAwake } from "expo-keep-awake";
 import { colors } from "@ticketbus/tokens";
@@ -98,9 +98,14 @@ export default function ExitReaderScreen() {
         </Waiting>
       )}
       {reader.view ? (
-        <View style={StyleSheet.absoluteFill}>
+        <Pressable
+          style={StyleSheet.absoluteFill}
+          onPress={reader.dismissView}
+          accessibilityRole="button"
+          accessibilityLabel="Chạm để tắt kết quả và quét khách tiếp theo"
+        >
           <Result view={reader.view} appExit={!item || item.exit_methods.includes("APP")} />
-        </View>
+        </Pressable>
       ) : null}
     </View>
   );

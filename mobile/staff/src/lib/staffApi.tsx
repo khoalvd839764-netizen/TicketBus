@@ -1,9 +1,10 @@
+import Constants from "expo-constants";
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import * as Network from "expo-network";
 import * as SecureStore from "expo-secure-store";
-import { createApiClient, type AuthTokens, type StaffScheduleItem, type TokenResponse } from "@ticketbus/api-client";
+import { ApiError, createApiClient, type AuthTokens, type StaffScheduleItem, type TokenResponse } from "@ticketbus/api-client";
 import { expoTextFiles } from "./fileStore";
-import { classifyError, formatStaffError } from "./staffLogic";
+import { classifyError, formatStaffError, isAccountLocked } from "./staffLogic";
 import { createStaffStore, userFromSession, type StaffUserMeta, type Weeks } from "./staffStore";
 import { addDays, vnDate, weekStartOf } from "./vnTime";
 
@@ -93,22 +94,38 @@ export function StaffApiProvider({ children }: { children: React.ReactNode }) {
         baseUrl: BASE_URL,
         mode: API_MODE,
         client: "staff",
+        appVersion: Constants.expoConfig?.version,
         timeoutMs: 12000,
         getTokens: () => tokensRef.current,
         onTokensUpdated: (tokens) => {
           void persistTokens({ access_token: tokens.access_token, refresh_token: tokens.refresh_token });
         },
-        onSessionInvalid: () => {
-          void clearAll("Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.");
+        onSessionInvalid: (err) => {
+          const isLocked = isAccountLocked(err);
+          const detail = err.problem.detail?.trim();
+          const msg = isLocked
+            ? detail || "Tài khoản đã bị khóa hoặc thu hồi quyền truy cập. Vui lòng liên hệ IT đơn vị."
+            : "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.";
+          void clearAll(msg);
         },
       }),
     [clearAll, persistTokens],
   );
 
-  /** Mất mạng thì chuyển sang ngoại tuyến; lỗi server không phải là mất mạng. */
-  const noteError = useCallback((err: unknown) => {
-    setOnline(classifyError(err) !== "offline");
-  }, []);
+  /** Mất mạng thì chuyển sang ngoại tuyến; mã khóa tài khoản thì đăng xuất cưỡng bức. */
+  const noteError = useCallback(
+    (err: unknown) => {
+      if (isAccountLocked(err)) {
+        const msg =
+          (err as ApiError).problem.detail?.trim() ||
+          "Tài khoản đã bị khóa hoặc không còn quyền sử dụng App Nhân viên.";
+        void clearAll(msg);
+        return;
+      }
+      setOnline(classifyError(err) !== "offline");
+    },
+    [clearAll],
+  );
 
   const checkConnection = useCallback(async (): Promise<boolean> => {
     try {

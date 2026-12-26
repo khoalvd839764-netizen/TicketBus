@@ -31,6 +31,7 @@ class UpdateVehicleBody(BaseModel):
     badge_no: str | None = Field(default=None, min_length=1, max_length=64)
     badge_expires_on: date | None = None
     status: Literal["ACTIVE", "INACTIVE"] | None = None
+    reason: str | None = Field(default=None, max_length=500)
 
 
 @router.get("/companies/{company_id}")
@@ -100,4 +101,5 @@ def update_vehicle(
         badge_no=body.badge_no,
         badge_expires_on=body.badge_expires_on,
         status=body.status,
+        reason=body.reason,
     )

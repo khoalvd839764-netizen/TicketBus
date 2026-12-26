@@ -372,13 +372,16 @@ export const m2Endpoints: Endpoint[] = [
     pattern: "/api/v1/passenger/ekyc/verify",
     roles: ["PASSENGER"],
     handle: ({ body }) => {
-      const b = (body ?? {}) as { birth_year?: number; cccd_number?: string };
+      const b = (body ?? {}) as { birth_year?: number; cccd_number?: string; qr_verified?: boolean; cccd_front_base64?: string | null };
       if (!/^\d{12}$/.test(b.cccd_number ?? "")) fail(422, "VALIDATION_ERROR", "Số CCCD phải đủ 12 chữ số.");
       const by = Number(b.birth_year ?? 1995);
       const age = new Date().getFullYear() - by;
-      const concession = age >= 60 ? "ELDERLY" : "NONE";
+      if (age >= 60 && !b.cccd_front_base64) fail(422, "CCCD_IMAGE_REQUIRED", "Cần ảnh mặt trước CCCD.");
+      const auto = Boolean(b.qr_verified && b.cccd_front_base64);
+      const concession = auto && age >= 60 ? "ELDERLY" : "NONE";
       return {
-        ekyc_verified: true,
+        ekyc_verified: auto,
+        ekyc_status: auto ? "AUTO_APPROVED" : "PENDING_REVIEW",
         birth_year: by,
         concession,
         concession_label: concession === "ELDERLY" ? "Người cao tuổi" : null,

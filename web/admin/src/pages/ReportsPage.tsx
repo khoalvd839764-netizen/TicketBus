@@ -15,6 +15,7 @@ import {
 } from "../components";
 import { useAuth } from "../features/auth/AuthContext";
 import { useAsyncAction } from "../features/auth/useAsyncAction";
+import { downloadBlob, downloadCsv } from "../features/csv";
 import { errorText } from "../features/errors";
 import {
   formatBigMoney,
@@ -92,18 +93,38 @@ export function ReportsPage({ mode }: ReportsPageProps) {
     runExport(async () => {
       setExportErr(null);
       try {
-        const exportKind: VisibleReportKind = kind === "adherence" || kind === "offline_sync" ? "revenue" : kind;
-        const blob = await api.downloadReport(exportKind, { from, to, group_by: groupBy });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = `ticketbus-${kind}-${from}-${to}.xlsx`;
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-        URL.revokeObjectURL(url);
+        // BUG-013: xuất đúng dữ liệu cho tab adherence & offline_sync (không âm thầm xuất nhầm revenue)
+        if (kind === "adherence" || kind === "offline_sync") {
+          const rows: string[][] =
+            kind === "adherence"
+              ? [
+                  ["Tuyến", "Tên tuyến", "Kế hoạch", "Đúng giờ", "Trễ", "Bỏ chuyến", "Ngoài lịch"],
+                  ...(adhRes.data?.by_route ?? []).map((r) => [
+                    r.ref,
+                    r.name,
+                    String(r.planned),
+                    String(r.on_time),
+                    String(r.late),
+                    String(r.missed),
+                    String(r.unscheduled),
+                  ]),
+                ]
+              : [
+                  ["Thiết bị POS", "Tổng lượt", "Lượt mất mạng", "Trễ đồng bộ TB (giây)"],
+                  ...(offRes.data?.by_device ?? []).map((d) => [
+                    d.device_name,
+                    String(d.total_scans),
+                    String(d.offline_scans),
+                    String(d.avg_delay_s),
+                  ]),
+                ];
+          downloadCsv(rows, `ticketbus-${kind}-${from}-${to}.csv`);
+          return;
+        }
+        const blob = await api.downloadReport(kind, { from, to, group_by: groupBy });
+        downloadBlob(blob, `ticketbus-${kind}-${from}-${to}.xlsx`);
       } catch (err) {
-        setExportErr(errorText(err, "Không thể xuất file Excel."));
+        setExportErr(errorText(err, "Không thể xuất file báo cáo."));
       }
     });
 

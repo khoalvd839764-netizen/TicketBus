@@ -39,6 +39,7 @@
 | Việc đang làm, ai làm tới đâu | `context/PACKAGES.md`, `context/handoffs/README.md` |
 | Đề xuất bổ sung App Nhân viên (chưa chốt) | `context/plan-app-nhan-vien.md` |
 | Đề xuất nâng cấp theo tác nhân, gồm IT đơn vị | `context/plan-nang-cap-tac-nhan.md` |
+| Phân tích QA 300 TC & kế hoạch BigUpdate (86 bug, 6 đợt) | `context/plan-bigupdate-qa-300tc.md` |
 | Kỹ năng theo lĩnh vực | `skills/README.md` |
 
 Quan hệ giữa đặc tả và `docs/0x-*`: đặc tả là bản tóm tắt đã chốt; các mục số chứa chi tiết và link về đặc tả, không chép lại. Đổi quyết định đã chốt thì sửa đặc tả trước.

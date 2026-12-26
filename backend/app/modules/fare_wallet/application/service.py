@@ -32,6 +32,7 @@ from app.modules.fare_wallet.domain.fare_engine import (
     FareStepState,
     calculate_fare,
     step_1_base_fare,
+    round_down_1000,
     step_4_concession,
 )
 from app.modules.fare_wallet.domain.vietqr import BANKS, build_vietqr
@@ -400,17 +401,35 @@ class FareWalletService:
         offset = _decode_cursor(cursor)
         safe_limit = min(max(1, limit), 100)
         rows = self.repo.list_wallet_transactions(wallet["id"], limit=safe_limit + 1, offset=offset)
-        items = [
-            {
-                "id": str(r["id"]),
-                "type": r["type"],
-                "amount": int(r["amount"]),
-                "created_at": r["created_at"].isoformat(),
-                "scan_log_id": str(r["scan_log_id"]) if r.get("scan_log_id") else None,
-                "gateway": r.get("gateway"),
-            }
-            for r in rows[:safe_limit]
-        ]
+        items = []
+        for r in rows[:safe_limit]:
+            scan_info = None
+            if r.get("scan_log_id"):
+                scan_info = {
+                    "id": str(r["scan_log_id"]),
+                    "route": {
+                        "id": str(r["scan_route_id"]) if r.get("scan_route_id") else "",
+                        "ref": r.get("scan_route_ref") or "",
+                        "name": r.get("scan_route_name") or "",
+                    },
+                    "scanned_at": (
+                        r["scan_scanned_at"].isoformat()
+                        if r.get("scan_scanned_at")
+                        else r["created_at"].isoformat()
+                    ),
+                }
+            items.append(
+                {
+                    "id": str(r["id"]),
+                    "type": r["type"],
+                    "amount": int(r["amount"]),
+                    "balance_after": int(r["balance_after"]) if r.get("balance_after") is not None else 0,
+                    "created_at": r["created_at"].isoformat(),
+                    "scan_log_id": str(r["scan_log_id"]) if r.get("scan_log_id") else None,
+                    "scan": scan_info,
+                    "gateway": r.get("gateway"),
+                }
+            )
         return {
             "items": items,
             "next_cursor": _encode_cursor(offset + safe_limit) if len(rows) > safe_limit else None,
@@ -677,7 +696,14 @@ class FareWalletService:
         }
 
     # ---------- BE07: Passes ----------
-    def get_pass_options(self) -> dict[str, Any]:
+    def _pass_price(self, base: int, user_id: uuid.UUID, today: date, policies: dict[str, Any]) -> tuple[int, int]:
+        """(giá phải trả, % giảm HSSV); dùng chung khi hiện giá và khi trừ tiền."""
+        percent = self._policy_int(policies, "STUDENT_PERCENT", 50)
+        if percent <= 0 or self.repo.get_user_concession_at(user_id, today) != "STUDENT":
+            return base, 0
+        return round_down_1000(base * (100 - percent) // 100), percent
+
+    def get_pass_options(self, scope: DataScope) -> dict[str, Any]:
         today = self.today_business_date()
         policies = self.repo.get_policies_at(today)
         activate_days = self._policy_int(policies, "PASS_ACTIVATE_DAYS", 30)
@@ -690,12 +716,15 @@ class FareWalletService:
         items = []
         for row in self.repo.list_pass_prices_at(today):
             kind = str(row["kind"])
+            price, percent = self._pass_price(int(row["price"]), scope.user_id, today, policies)
             items.append(
                 {
                     "id": str(row["id"]),
                     "kind": kind,
                     "name": labels.get(kind, kind),
-                    "price": int(row["price"]),
+                    "price": price,
+                    "original_price": int(row["price"]),
+                    "student_percent": percent,
                     "fare_group_id": str(row["fare_group_id"]) if row.get("fare_group_id") else None,
                     "activate_days": activate_days,
                     "requires_route": kind == "MONTH_ROUTE",
@@ -793,8 +822,8 @@ class FareWalletService:
                 title="Chưa cấu hình giá vé kỳ",
                 detail="Không tìm thấy giá vé kỳ đang có hiệu lực.",
             )
-        price = int(price_row["price"])
         policies = self.repo.get_policies_at(today)
+        price, _ = self._pass_price(int(price_row["price"]), scope.user_id, today, policies)
         activate_days = self._policy_int(policies, "PASS_ACTIVATE_DAYS", 30)
 
         wallet = self.repo.lock_wallet_by_user(scope.user_id)

@@ -5,7 +5,7 @@ Tính năng: F9 · Gói: P03, P07, P08, P09, P10, P13 · Trạng thái: đặc t
 Nguồn chuẩn: [đặc tả mục 3, 4, 8.2, 8.24](../00-dac-ta-tong-quan.md), [08-security](../08-security/README.md), [03-rbac](../03-rbac/README.md). Không chép lại quy tắc bảo mật/RBAC đã chốt, chỉ mô tả luồng.
 
 ## Đầu vào
-- **Khách hàng (App Hành khách):** số điện thoại; mã OTP 6 chữ số; (khi đổi máy) xác nhận OTP thu hồi máy cũ; (khi eKYC giả lập) số CCCD, năm sinh, ảnh chụp giả lập.
+- **Khách hàng (App Hành khách):** số điện thoại; mã OTP 6 chữ số; (khi đổi máy) xác nhận OTP thu hồi máy cũ; (khi eKYC giả lập) số CCCD, ngày hoặc năm sinh, ảnh CCCD.
 - **Nhân viên, Quản lý, IT, Admin:** `username` (hoặc số điện thoại) và mật khẩu; riêng Web Admin thêm mã OTP mỗi lần đăng nhập; trên POS/Quầy gửi kèm khóa công khai ECDSA P-256 theo [device-enrollment](device-enrollment.md).
 - **Đặt lại mật khẩu:** số điện thoại, mã OTP, mật khẩu mới.
 
@@ -43,9 +43,9 @@ Nguồn chuẩn: [đặc tả mục 3, 4, 8.2, 8.24](../00-dac-ta-tong-quan.md),
 3. Server thu hồi **tất cả** phiên đang mở trong `Sessions` của người dùng đó.
 
 ### 5. eKYC giả lập trên App Hành khách
-1. Khách (đã đăng nhập) chọn xác thực danh tính, gửi thông tin CCCD giả lập (không lưu ảnh CCCD hay khuôn mặt).
-2. Server băm số CCCD (`cccd_hash`), lưu `birth_year`, đặt `ekyc_verified = true`.
-3. Nếu đủ mốc tuổi người cao tuổi (`ELDERLY_MIN_AGE`, mặc định 60) thì tự gắn `concession = ELDERLY` (không cần duyệt).
+1. Khách (đã đăng nhập) chọn xác thực danh tính, gửi số CCCD, ngày hoặc năm sinh và ảnh CCCD.
+2. Server băm số CCCD (`cccd_hash`), lưu thông tin nhân thân và ảnh của lần nộp mới (thay hẳn lần cũ), đặt trạng thái theo [đặc tả, đoạn "Đăng ký và eKYC"](../00-dac-ta-tong-quan.md).
+3. `CENTER_CARE` xem ảnh, duyệt hoặc thu hồi; đủ `ELDERLY_MIN_AGE` (mặc định 60) thì ưu đãi gắn lúc duyệt.
 
 ## Trường hợp lỗi
 | Tình huống | Xử lý |
@@ -56,11 +56,12 @@ Nguồn chuẩn: [đặc tả mục 3, 4, 8.2, 8.24](../00-dac-ta-tong-quan.md),
 | Token hợp lệ về chữ ký nhưng phiên đã thu hồi hoặc user bị khóa | Trả `401` ngay lập tức |
 | Nhân viên đăng nhập sai đơn vị của máy POS/quầy | Từ chối theo [device-enrollment](device-enrollment.md) |
 | Số CCCD đã gắn với tài khoản khác | Từ chối (`cccd_hash` duy nhất) |
+| Người cao tuổi gửi thiếu ảnh mặt trước | Từ chối (`CCCD_IMAGE_REQUIRED`) |
 
 ## Tiêu chí nghiệm thu
 - Khách đăng ký bằng OTP có ví và mở được QR ngay dù `ekyc_verified = false`.
 - Web Admin đăng nhập yêu cầu đủ mật khẩu + OTP và trả thông tin màn xác nhận phiên; không có ô chọn đơn vị.
 - Khóa tài khoản hoặc đăng xuất từ xa làm token cũ bị `401` ở yêu cầu kế tiếp ngay lập tức.
 - Đổi mật khẩu thu hồi toàn bộ phiên cũ của tài khoản.
-- Ảnh CCCD và khuôn mặt của eKYC giả lập không được lưu xuống đĩa hay database.
+- Ảnh eKYC chỉ xem được qua API có kiểm quyền `CENTER_CARE` và mỗi lần xem ghi audit log; số CCCD thô không được lưu.
 - Đổi điện thoại khách bắt buộc OTP và thu hồi chứng chỉ máy cũ.

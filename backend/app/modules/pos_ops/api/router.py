@@ -293,6 +293,17 @@ def list_blocked_items(
     return PosOpsService(db).list_blocked_items(q=q, cursor=cursor, limit=limit)
 
 
+@router.post("/api/v1/admin/blocked/users/{user_id}/unblock")
+def unblock_blocked_user(
+    user_id: uuid.UUID,
+    body: dict[str, Any],
+    scope: DataScope = Depends(require_roles("MANAGER:CENTER_CARE")),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    """BUG-021: Mở khóa tài khoản người dùng đang nằm trong Blacklist (không còn nợ)."""
+    return PosOpsService(db).unblock_user(scope, user_id, str(body.get("reason") or ""))
+
+
 @router.get("/api/v1/admin/debt-accounts")
 def list_debt_accounts(
     q: str | None = Query(default=None),
@@ -323,6 +334,161 @@ def get_admin_card_detail(
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     return PosOpsService(db).get_admin_card_detail(card_id)
+
+
+@router.get("/api/v1/admin/center/passengers/lookup")
+def lookup_center_passengers(
+    q: str = Query(min_length=2, max_length=100),
+    scope: DataScope = Depends(require_roles("MANAGER:CENTER_CARE")),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    """BUG-001: Tra cứu tổng hợp khách hàng (Ví, Thẻ, WalletTransactions, ScanLogs) cho CENTER_CARE."""
+    import re
+
+    from sqlalchemy import text as sql_text
+    from app.core.security import mask_phone
+    from app.core.audit import write_audit_log
+    from app.modules.fare_wallet.infrastructure.repository import FareWalletRepository
+
+    term = q.strip()
+    if len(term) < 2:
+        return {"items": []}
+    escaped = term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    # Số điện thoại phải khớp trọn: số trả về bị che nên không cho dò từng mảnh
+    phone = term.replace(" ", "").replace("-", "").replace(".", "")
+    if phone.startswith("+84"):
+        phone = "0" + phone[3:]
+    users = (
+        db.execute(
+            sql_text(
+                """
+                SELECT DISTINCT u.id, u.full_name, u.phone, u.status,
+                       w.id AS wallet_id, COALESCE(w.debt_balance, 0) AS debt_balance
+                FROM users u
+                LEFT JOIN wallets w ON w.user_id = u.id
+                LEFT JOIN physical_cards pc ON pc.owner_user_id = u.id
+                WHERE EXISTS (SELECT 1 FROM user_roles ur WHERE ur.user_id = u.id AND ur.role = 'PASSENGER')
+                  AND (u.phone IN (:term, :phone)
+                       OR COALESCE(u.full_name, '') ILIKE :like
+                       OR (char_length(:term) = 4 AND UPPER(RIGHT(pc.uid, 4)) = UPPER(:term)))
+                ORDER BY u.full_name ASC NULLS LAST
+                LIMIT 10
+                """
+            ),
+            {"like": f"%{escaped}%", "term": term, "phone": phone},
+        )
+        .mappings()
+        .all()
+    )
+    items: list[dict[str, Any]] = []
+    for u in users:
+        uid = u["id"]
+        cards = (
+            db.execute(
+                sql_text(
+                    """
+                    SELECT c.id, RIGHT(c.uid, 4) AS uid_suffix, c.status, c.card_type, c.issued_at
+                    FROM physical_cards c
+                    WHERE c.owner_user_id = :uid
+                    ORDER BY c.issued_at DESC NULLS LAST
+                    LIMIT 10
+                    """
+                ),
+                {"uid": uid},
+            )
+            .mappings()
+            .all()
+        )
+        txs = (
+            db.execute(
+                sql_text(
+                    """
+                    SELECT id, type, amount, created_at
+                    FROM wallet_transactions
+                    WHERE wallet_id = :wid
+                    ORDER BY created_at DESC, id DESC
+                    LIMIT 20
+                    """
+                ),
+                {"wid": u["wallet_id"]},
+            )
+            .mappings()
+            .all()
+            if u["wallet_id"]
+            else []
+        )
+        scans = (
+            db.execute(
+                sql_text(
+                    """
+                    SELECT sl.id, r.ref AS route_ref, sl.method, sl.fare_charged, sl.scanned_at, sl.pos_result
+                    FROM scan_logs sl
+                    LEFT JOIN trips tp ON tp.id = sl.trip_id
+                    LEFT JOIN shifts sh ON sh.id = tp.shift_id
+                    LEFT JOIN routes r ON r.id = sh.route_id
+                    WHERE sl.user_id = :uid
+                    ORDER BY sl.scanned_at DESC
+                    LIMIT 20
+                    """
+                ),
+                {"uid": uid},
+            )
+            .mappings()
+            .all()
+        )
+        items.append(
+            {
+                "user_id": str(uid),
+                "full_name": u["full_name"],
+                "phone_masked": mask_phone(u["phone"]),
+                "status": u["status"],
+                "wallet_balance": FareWalletRepository(db).compute_balance(u["wallet_id"]) if u["wallet_id"] else 0,
+                "debt_balance": int(u["debt_balance"] or 0),
+                "cards": [
+                    {
+                        "id": str(c["id"]),
+                        "uid_suffix": c["uid_suffix"],
+                        "status": c["status"],
+                        "card_type": c["card_type"],
+                        "issued_at": c["issued_at"].isoformat() if c["issued_at"] else "",
+                    }
+                    for c in cards
+                ],
+                "recent_transactions": [
+                    {
+                        "id": str(t["id"]),
+                        "type": t["type"],
+                        "amount": int(t["amount"]),
+                        "created_at": t["created_at"].isoformat(),
+                    }
+                    for t in txs
+                ],
+                "recent_scans": [
+                    {
+                        "id": str(s["id"]),
+                        "route_ref": s["route_ref"],
+                        "method": s["method"],
+                        "fare_charged": int(s["fare_charged"]) if s["fare_charged"] is not None else None,
+                        "scanned_at": s["scanned_at"].isoformat(),
+                        "pos_result": s["pos_result"],
+                    }
+                    for s in scans
+                ],
+            }
+        )
+    write_audit_log(
+        db,
+        actor_id=scope.user_id,
+        action="CENTER_PASSENGER_LOOKUP",
+        entity="PASSENGER_SEARCH",
+        # Không lưu số điện thoại thô: che mọi dãy từ 5 chữ số
+        after={
+            "query": re.sub(r"\+?\d(?:[ .\-]?\d){4,}", lambda m: mask_phone(re.sub(r"\D", "", m[0])), term),
+            "matched_count": len(items),
+        },
+    )
+    db.commit()
+    return {"items": items}
 
 
 @router.post("/api/v1/admin/cards/{card_id}/lock")

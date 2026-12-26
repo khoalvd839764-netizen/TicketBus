@@ -181,6 +181,7 @@ function usePosState() {
         baseUrl: process.env.EXPO_PUBLIC_API_BASE_URL || "http://10.0.2.2:8080",
         mode,
         client: "pos",
+        appVersion: Constants.expoConfig?.version,
         getTokens: () => tokensRef.current,
         onTokensUpdated: (res) => {
           tokensRef.current = { access_token: res.access_token, refresh_token: res.refresh_token };
@@ -769,12 +770,13 @@ function usePosState() {
   const openShift = useCallback(
     async (assignment: ShiftAssignment) => {
       const opened = await guard(api.openPosShift({ assignment_id: assignment.id, device_time: Date.now() }));
+      await db().syncClockOffset(opened.clock_offset_ms);
       setSummary(null);
       await delLong(kv, KEY_SUMMARY);
       await setShift(opened, true);
       await refreshLog();
     },
-    [api, guard, refreshLog, setShift],
+    [api, db, guard, refreshLog, setShift],
   );
 
   const appendEvent = useCallback(
@@ -909,8 +911,15 @@ function usePosState() {
       if (code.type === "CCCD") {
         const key = authRef.current?.cccdHashKey;
         if (!key) throw new Error("Máy chưa có khóa băm CCCD, hãy đăng nhập lại.");
-        const outcome = await submit({ method: "CCCD", cccd_hash: cccdHash(key, code.number), birth_year: code.birthYear });
-        show({ outcome, age: ageFromBirthYear(code.birthYear) });
+        const outcome = await submit({
+          method: "CCCD",
+          cccd_hash: cccdHash(key, code.number),
+          birth_year: code.birthYear,
+          birth_month: code.birthMonth,
+          birth_day: code.birthDay,
+        });
+        const nowAdjusted = Date.now() + (shiftRef.current?.clock_offset_ms ?? 0);
+        show({ outcome, age: ageFromBirthYear(code.birthYear, nowAdjusted, code.birthMonth, code.birthDay) });
       } else {
         const outcome = await submit(code.type === "CHILD" ? { method: "CHILD_QR", qr: code.qr } : { method: "QR", qr: code.qr });
         show({ outcome });

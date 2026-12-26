@@ -5,6 +5,7 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyInfo
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import android.view.WindowManager
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 import java.security.KeyFactory
@@ -123,6 +124,18 @@ class TbKeystoreModule : Module() {
       } else {
         false
       }
+    }
+
+    AsyncFunction("setScreenSecure") { enabled: Boolean ->
+      val activity = appContext.currentActivity ?: return@AsyncFunction false
+      activity.runOnUiThread {
+        if (enabled) {
+          activity.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        } else {
+          activity.window?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        }
+      }
+      true
     }
   }
 }

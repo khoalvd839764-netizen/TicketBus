@@ -67,16 +67,18 @@ export function summarizeChangeTitle(r: ChangeRequestItem): string {
 export function ChangeRequestsPage({ onNavigate }: ChangeRequestsPageProps) {
   const { api } = useAuth();
   const [statusFilter, setStatusFilter] = useState<string>("PENDING");
+  const [kindFilter, setKindFilter] = useState<ChangeKind | "">("");
 
   const list = usePagedList<ChangeRequestItem>(
     useCallback(
       (cursor) =>
         api.listChangeRequests({
           status: statusFilter || undefined,
+          kind: kindFilter || undefined,
           limit: PAGE_SIZE,
           cursor,
         }),
-      [api, statusFilter],
+      [api, statusFilter, kindFilter],
     ),
   );
 
@@ -143,6 +145,20 @@ export function ChangeRequestsPage({ onNavigate }: ChangeRequestsPageProps) {
         title="Chờ duyệt"
         subtitle="Thay đổi do Quản lý Trung tâm soạn"
       >
+        <select
+          className="tb-select"
+          style={{ maxWidth: 210 }}
+          value={kindFilter}
+          onChange={(e) => setKindFilter(e.target.value as ChangeKind | "")}
+          aria-label="Lọc loại thay đổi"
+        >
+          <option value="">Mọi loại thay đổi</option>
+          {(Object.keys(KIND_LABEL) as ChangeKind[]).map((k) => (
+            <option key={k} value={k}>
+              {KIND_LABEL[k]}
+            </option>
+          ))}
+        </select>
         <Tabs label="Trạng thái yêu cầu" items={TABS} value={statusFilter} onChange={setStatusFilter} />
       </PageHeader>
 

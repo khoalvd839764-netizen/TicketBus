@@ -34,7 +34,7 @@ Lý do chia: [đặc tả 8.23](../00-dac-ta-tong-quan.md).
 
 **Việc định kỳ** ([đặc tả 8.25](../00-dac-ta-tong-quan.md)): nhắc ưu đãi HSSV sắp hết hạn, đóng đơn nghỉ quá giờ, nhắc hợp đồng và phù hiệu xe sắp hết hạn, kích hoạt đơn vị tới ngày hợp đồng, hỏi lại lệnh nạp treo, tìm dấu hiệu nghi vấn theo ngày, xóa vị trí xe quá 35 ngày.
 
-**Tệp ảnh** (giấy tờ HSSV, giấy phép và hợp đồng đơn vị vận tải): lưu ở volume Docker, chỉ tải qua API có kiểm quyền. Ảnh CCCD và khuôn mặt của eKYC giả lập không lưu.
+**Tệp ảnh** (ảnh CCCD của eKYC, giấy tờ HSSV, giấy phép và hợp đồng đơn vị vận tải): lưu ở volume Docker, chỉ tải qua API có kiểm quyền.
 
 ## App Quầy đọc thẻ NFC
 - Lý do chọn app thay Web Quầy + NFC Bridge: [đặc tả 8.6](../00-dac-ta-tong-quan.md).

@@ -91,7 +91,7 @@ Chi tiết: [company-onboarding](../04-functions/company-onboarding.md).
 | **Hiệu năng** | Soát vé dưới 1 giây mỗi khách |
 | **Mất mạng** | POS giữ tối đa 50.000 lượt chưa gửi |
 | | Lượt chưa gửi hoặc danh sách chặn cũ quá 24 giờ thì không mở ca mới |
-| **Bảo mật** | CCCD chỉ lưu mã băm và năm sinh; không ai xem được mật khẩu |
+| **Bảo mật** | Không lưu số CCCD thô; ảnh CCCD (eKYC, hồ sơ ưu đãi) chỉ người duyệt xem được; không ai xem được mật khẩu |
 | **Công nghệ** | Chỉ Android; thanh toán, định danh, OTP giả lập |
 
 ## 3. Rủi ro chấp nhận

@@ -96,10 +96,10 @@ def search_journeys(body: JourneySearchRequest, db: Session = Depends(get_db)) -
 # ---------- BE07: Vé kỳ ----------
 @router.get("/passes/options")
 def get_pass_options(
-    _scope: DataScope = Depends(require_roles("PASSENGER")),
+    scope: DataScope = Depends(require_roles("PASSENGER")),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
-    return FareWalletService(db).get_pass_options()
+    return FareWalletService(db).get_pass_options(scope)
 
 
 @router.get("/passes")

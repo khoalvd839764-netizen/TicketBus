@@ -40,6 +40,23 @@ def count_trips_for_assignment(
     return int(cnt)
 
 
+def paid_shift_hours(
+    duty: str,
+    unit: str,
+    start_at: datetime,
+    end_at: datetime,
+    worked_seconds: Any,
+) -> float:
+    """Số giờ tính lương (dùng chung Web Admin và App Nhân viên).
+
+    Thu ngân lương giờ: tổng giờ các ca quầy đã đóng (ca chưa đóng chưa tính).
+    Nhiệm vụ khác (tài xế không mở ca POS): giờ của ca được phân.
+    """
+    if duty == "CASHIER" and unit == "HOUR":
+        return round(max(0.0, float(worked_seconds or 0)) / 3600.0, 2)
+    return round((end_at - start_at).total_seconds() / 3600.0, 2)
+
+
 def has_earned(trips: int, start_at: datetime) -> bool:
     """Ca chưa bắt đầu thì chưa có công: không cộng giờ của lịch tương lai (dùng chung hai bên)."""
     return trips > 0 or start_at <= datetime.now(timezone.utc)

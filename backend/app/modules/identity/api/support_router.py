@@ -54,7 +54,7 @@ def list_support_tickets(
 @router.post("", status_code=201)
 def create_support_ticket(
     body: CreateAdminSupportTicketBody,
-    scope: DataScope = Depends(require_roles("MANAGER:COMPANY")),
+    scope: DataScope = Depends(require_roles("MANAGER:COMPANY", "IT")),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     return SupportTicketService(db).create_ticket(

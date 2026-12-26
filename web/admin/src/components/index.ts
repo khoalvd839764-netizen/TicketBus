@@ -11,6 +11,7 @@ export { Modal } from "./Modal";
 export { MoneyInput } from "./MoneyInput";
 export { CheckCard, RadioCards } from "./OptionCards";
 export { PageHeader } from "./PageHeader";
+export { RevealPhoneButton } from "./RevealPhoneButton";
 export { RoutePlate } from "./RoutePlate";
 export { StatPanel, type Stat } from "./StatPanel";
 export { Tabs } from "./Tabs";

@@ -119,7 +119,7 @@ class IncidentService:
     # ---------- Web Admin ----------
     def _company_filter(self, scope: DataScope) -> tuple[bool, uuid.UUID | None]:
         """(có được xem không, lọc theo đơn vị nào); Trung tâm xem mọi đơn vị."""
-        if scope.is_center:
+        if scope.is_center or "ADMIN" in scope.role_keys:
             return True, None
         return scope.company_id is not None, scope.company_id
 
@@ -186,7 +186,9 @@ class IncidentService:
                             entity_id=incident_id, after={"status": "ACKNOWLEDGED"})
         return _view(self._row(incident_id))
 
-    def resolve(self, scope: DataScope, incident_id: uuid.UUID, note: str) -> dict[str, Any]:
+    def resolve(
+        self, scope: DataScope, incident_id: uuid.UUID, note: str, *, false_alarm: bool = False
+    ) -> dict[str, Any]:
         clean = note.strip()
         if not clean:
             raise ProblemException(status=400, code="REASON_REQUIRED", title="Thiếu cách xử lý",
@@ -196,12 +198,13 @@ class IncidentService:
                 text(
                     """
                     UPDATE incidents
-                    SET status = 'RESOLVED', resolved_by = :by, resolved_at = now(), resolution_note = :note
+                    SET status = 'RESOLVED', resolved_by = :by, resolved_at = now(), resolution_note = :note,
+                        false_alarm = CASE WHEN :fa THEN TRUE ELSE false_alarm END
                     WHERE id = :id
                     """
                 ),
-                {"by": scope.user_id, "id": incident_id, "note": clean},
+                {"by": scope.user_id, "id": incident_id, "fa": false_alarm, "note": clean},
             )
             write_audit_log(self.db, actor_id=scope.user_id, action="INCIDENT_RESOLVE", entity="incidents",
-                            entity_id=incident_id, after={"status": "RESOLVED"}, reason=clean)
+                            entity_id=incident_id, after={"status": "RESOLVED", "false_alarm": false_alarm}, reason=clean)
         return _view(self._row(incident_id))

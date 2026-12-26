@@ -300,13 +300,32 @@ class FareWalletRepository:
             self.db.execute(
                 text(
                     """
-                    SELECT wt.id, wt.type, wt.amount, wt.created_at,
-                           wt.scan_log_id,
+                    WITH running AS (
+                        SELECT wt.id, wt.type, wt.amount, wt.created_at,
+                               wt.scan_log_id, wt.payment_order_id,
+                               -- cùng bộ loại trừ với compute_balance
+                               SUM(CASE WHEN wt.type IN ('DEBT', 'CARD_DEPOSIT', 'DEPOSIT_REFUND') THEN 0 ELSE wt.amount END) OVER (
+                                   PARTITION BY wt.wallet_id
+                                   ORDER BY wt.created_at ASC, wt.id ASC
+                                   ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
+                               ) AS balance_after
+                        FROM wallet_transactions wt
+                        WHERE wt.wallet_id = :wid
+                    )
+                    SELECT r.id, r.type, r.amount, r.balance_after, r.created_at,
+                           r.scan_log_id,
+                           sl.scanned_at AS scan_scanned_at,
+                           rt.id AS scan_route_id,
+                           rt.ref AS scan_route_ref,
+                           rt.name AS scan_route_name,
                            po.gateway
-                    FROM wallet_transactions wt
-                    LEFT JOIN payment_orders po ON po.id = wt.payment_order_id
-                    WHERE wt.wallet_id = :wid
-                    ORDER BY wt.created_at DESC, wt.id DESC
+                    FROM running r
+                    LEFT JOIN payment_orders po ON po.id = r.payment_order_id
+                    LEFT JOIN scan_logs sl ON sl.id = r.scan_log_id
+                    LEFT JOIN trips tp ON tp.id = sl.trip_id
+                    LEFT JOIN shifts sh ON sh.id = tp.shift_id
+                    LEFT JOIN routes rt ON rt.id = sh.route_id
+                    ORDER BY r.created_at DESC, r.id DESC
                     LIMIT :limit OFFSET :offset
                     """
                 ),

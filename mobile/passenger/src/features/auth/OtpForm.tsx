@@ -105,7 +105,8 @@ const styles = StyleSheet.create({
   row: { flexDirection: "row", gap: 8, marginTop: 14 },
   box: {
     flex: 1,
-    height: 64,
+    minHeight: 64,
+    paddingVertical: 8,
     borderRadius: radii.input,
     borderWidth: 1.5,
     borderColor: colors.duongKe,

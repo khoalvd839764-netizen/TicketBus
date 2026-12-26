@@ -73,3 +73,8 @@ export function buildAssignment(input: {
     end_at: `${input.date}T${end}:00+07:00`,
   };
 }
+
+/** Người đi cùng: nhiệm vụ còn lại, và trên xe đúng một người giữ máy POS. */
+export function partnerOf(duty: "DRIVER" | "ATTENDANT", posHolder: boolean) {
+  return { duty: duty === "DRIVER" ? ("ATTENDANT" as const) : ("DRIVER" as const), posHolder: !posHolder };
+}

@@ -26,3 +26,4 @@ class UpdateIncidentRequest(BaseModel):
 
 class ResolveIncidentRequest(BaseModel):
     note: str = Field(min_length=1, max_length=500)
+    false_alarm: bool = False

@@ -86,6 +86,10 @@ export default function OpenShiftScreen() {
         <View style={{ flex: 1 }}>
           <NumPad
             disabled={busy}
+            onPreset={(v) => {
+              setCashRaw(v);
+              setError(null);
+            }}
             onKey={(k) => {
               setCashRaw((cur) => appendKeypad(cur, k, 9));
               setError(null);

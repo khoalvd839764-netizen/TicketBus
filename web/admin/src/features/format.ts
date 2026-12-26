@@ -1,7 +1,12 @@
-/** Định dạng hiển thị, không phụ thuộc React. Giờ theo đồng hồ máy người dùng. */
+/** Định dạng hiển thị, không phụ thuộc React. Ép múi giờ Việt Nam (Asia/Ho_Chi_Minh, UTC+7) (BUG-042). */
 
+const VN_OFFSET_MS = 7 * 3600_000;
 const two = (n: number) => String(n).padStart(2, "0");
-const isoDay = (d: Date) => `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
+const toVn = (d: Date) => new Date(d.getTime() + VN_OFFSET_MS);
+const isoDay = (d: Date) => {
+  const v = toVn(d);
+  return `${v.getUTCFullYear()}-${two(v.getUTCMonth() + 1)}-${two(v.getUTCDate())}`;
+};
 
 function parse(iso: string | null | undefined): Date | null {
   if (!iso) return null;
@@ -11,25 +16,28 @@ function parse(iso: string | null | undefined): Date | null {
 
 export function formatTime(iso: string | null | undefined): string {
   const d = parse(iso);
-  return d ? `${two(d.getHours())}:${two(d.getMinutes())}` : "—";
+  if (!d) return "—";
+  const v = toVn(d);
+  return `${two(v.getUTCHours())}:${two(v.getUTCMinutes())}`;
 }
 
-/** "22/12/2026, 08:05" */
+/** "22/12/2026, 08:05" (giờ Việt Nam UTC+7) */
 export function formatDateTime(iso: string | null | undefined): string {
   const d = parse(iso);
-  return d
-    ? `${two(d.getDate())}/${two(d.getMonth() + 1)}/${d.getFullYear()}, ${formatTime(iso)}`
-    : "—";
+  if (!d) return "—";
+  const v = toVn(d);
+  return `${two(v.getUTCDate())}/${two(v.getUTCMonth() + 1)}/${v.getUTCFullYear()}, ${two(v.getUTCHours())}:${two(v.getUTCMinutes())}`;
 }
 
 /** "Hôm nay 08:10", "Hôm qua 17:45", còn lại "12/11/2026". */
 export function formatRecent(iso: string | null | undefined, now = new Date()): string {
   const d = parse(iso);
   if (!d) return "Chưa đăng nhập";
-  const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+  const yesterday = new Date(now.getTime() - 24 * 3600_000);
   if (isoDay(d) === isoDay(now)) return `Hôm nay ${formatTime(iso)}`;
   if (isoDay(d) === isoDay(yesterday)) return `Hôm qua ${formatTime(iso)}`;
-  return `${two(d.getDate())}/${two(d.getMonth() + 1)}/${d.getFullYear()}`;
+  const v = toVn(d);
+  return `${two(v.getUTCDate())}/${two(v.getUTCMonth() + 1)}/${v.getUTCFullYear()}`;
 }
 
 export const lowerFirst = (text: string) => text.charAt(0).toLocaleLowerCase("vi") + text.slice(1);
@@ -175,4 +183,16 @@ export function formatWaited(iso: string | null | undefined, now = new Date()): 
 export function groupDigits(text: string): string {
   const digits = text.replace(/\D/g, "").replace(/^0+(?=\d)/, "");
   return digits.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+}
+
+/** Các ngày từ `from` đến `to` (tính cả hai đầu), tối đa `max` ngày. */
+export function datesBetween(from: string, to: string, max: number): string[] {
+  const days: string[] = [];
+  for (let d = from; d <= to && days.length < max; d = addDaysIso(d, 1)) days.push(d);
+  return days;
+}
+
+/** Số ngày từ hôm nay (giờ VN) tới `date`; âm là đã qua. */
+export function daysUntil(date: string, today = todayIsoLocal()): number {
+  return Math.round((Date.parse(date.slice(0, 10)) - Date.parse(today)) / (24 * 3600_000));
 }

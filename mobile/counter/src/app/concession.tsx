@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
 import { Redirect, useRouter } from "expo-router";
-import type { CounterElderlyVerifyResponse } from "@ticketbus/api-client";
+import type { CounterElderlyVerifyResponse, ParsedCccd } from "@ticketbus/api-client";
 import { badges, colors } from "@ticketbus/tokens";
 import { Alert, Button, TextInput, Txt } from "@ticketbus/ui-mobile";
 import { CccdScanner } from "../features/common/CccdScanner";
@@ -21,8 +21,10 @@ export default function ConcessionScreen() {
   const years = useState(() => schoolYearOptions())[0];
   const [schoolYear, setSchoolYear] = useState(years[0] as string);
   const [photo, setPhoto] = useState<DocumentPhoto | null>(null);
+  const [cccdPhoto, setCccdPhoto] = useState<DocumentPhoto | null>(null);
   /** Chuỗi QR CCCD chỉ nằm trong bộ nhớ tới khi gắn xong hoặc rời màn. */
   const cccdRaw = useRef<string | null>(null);
+  const [parsedCccd, setParsedCccd] = useState<ParsedCccd | null>(null);
   const [age, setAge] = useState<CounterElderlyVerifyResponse | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -32,10 +34,13 @@ export default function ConcessionScreen() {
 
   // Đổi ảnh hoặc rời màn: xóa ảnh tạm trên máy
   useEffect(() => () => void (photo && discardPhoto(photo)), [photo]);
+  useEffect(() => () => void (cccdPhoto && discardPhoto(cccdPhoto)), [cccdPhoto]);
   useEffect(() => {
     cccdRaw.current = null;
+    setParsedCccd(null);
     setAge(null);
     setPhoto(null);
+    setCccdPhoto(null);
     setDone(null);
     setError(null);
   }, [userId]);
@@ -85,8 +90,10 @@ export default function ConcessionScreen() {
         school: school.trim(),
         school_year: schoolYear,
         document_base64: await photoBase64(photo),
+        ...(cccdPhoto ? { cccd_document_base64: await photoBase64(cccdPhoto) } : {}),
       });
       setPhoto(null); // effect ở trên xóa tệp
+      setCccdPhoto(null);
       return `Đã gửi hồ sơ HSSV (mã ${res.id.slice(0, 8)}) lên Trung tâm duyệt.`;
     });
 
@@ -161,20 +168,45 @@ export default function ConcessionScreen() {
                 </View>
               </View>
             </View>
-            <Txt weight="medium" size={14} color={colors.chuPhu}>
-              Thẻ sinh viên hoặc giấy xác nhận
-            </Txt>
-            <DocumentCamera photo={photo} onChange={setPhoto} />
+            <View style={styles.columns}>
+              <View style={{ flex: 1, gap: 6 }}>
+                <Txt weight="medium" size={14} color={colors.chuPhu}>
+                  Thẻ sinh viên hoặc giấy xác nhận *
+                </Txt>
+                <DocumentCamera photo={photo} onChange={setPhoto} />
+              </View>
+              <View style={{ flex: 1, gap: 6 }}>
+                <Txt weight="medium" size={14} color={colors.chuPhu}>
+                  Ảnh CCCD đối chiếu (tách biệt)
+                </Txt>
+                <DocumentCamera photo={cccdPhoto} onChange={setCccdPhoto} />
+              </View>
+            </View>
             <Txt size={13} color={colors.chuPhu}>
-              Kiểm tra ảnh rõ tên, trường và năm học trước khi gửi.
+              Kiểm tra ảnh thẻ SV và ảnh CCCD rõ tên, trường và năm học trước khi gửi.
             </Txt>
           </>
         ) : (
           <View style={styles.columns}>
             <View style={{ flex: 1 }}>
-              <CccdScanner disabled={busy || !online} onRaw={preview} />
+              <CccdScanner disabled={busy || !online} onRaw={preview} onParsed={setParsedCccd} />
             </View>
             <View style={[styles.ageBox, age && styles.ageBoxOk]}>
+              {parsedCccd ? (
+                <View style={{ gap: 4, marginBottom: 8 }}>
+                  <Txt weight="bold" size={16} color={colors.muc}>
+                    {parsedCccd.fullName || "—"}
+                  </Txt>
+                  <Txt size={13} color={colors.chuPhu}>
+                    Ngày sinh: {parsedCccd.birthDateDisplay} · CCCD: ••••{parsedCccd.cccdNumber.slice(-4)}
+                  </Txt>
+                  {parsedCccd.hometown ? (
+                    <Txt size={13} color={colors.chuPhu}>
+                      Quê quán: {parsedCccd.hometown}
+                    </Txt>
+                  ) : null}
+                </View>
+              ) : null}
               {age ? (
                 <>
                   <Txt weight="number" size={48} color={badges.tot.fg}>

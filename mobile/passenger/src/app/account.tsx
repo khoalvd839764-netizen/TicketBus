@@ -8,7 +8,7 @@ import { colors, radii } from "@ticketbus/tokens";
 import { BOTTOM_BAR_HEIGHT, BOTTOM_BAR_OVERHANG, Icon, StatusBadge, Txt, type BadgeTone, type IconName } from "@ticketbus/ui-mobile";
 import { Card } from "../features/common/Card";
 import { Backdrop, Header, IconBox, InfoRow, TabBar, FROSTED } from "../features/common/ui";
-import { accountStatusLabel, concessionName, concessionTerm, dateLabel } from "../logic/account";
+import { accountStatusLabel, concessionName, concessionTerm, dateLabel, ekycStatusLabel } from "../logic/account";
 import { usePassengerApi, useSingleAction } from "../lib/api";
 
 const ITEMS: Array<{ label: string; icon: IconName; path: "/cards" | "/children" | "/concession" | "/notifications" | "/help" }> = [
@@ -93,7 +93,7 @@ export default function AccountRoute() {
 
   const name = profile?.full_name || session.full_name || "Hành khách";
   const phone = profile?.phone_masked || session.phone_masked;
-  const identity = profile ? `, ${profile.ekyc_verified ? "đã" : "chưa"} xác thực danh tính` : "";
+  const identity = profile ? `, danh tính: ${ekycStatusLabel(profile).toLowerCase()}` : "";
   const concession = profile?.concession;
   const wide = width >= 600;
 
@@ -150,7 +150,10 @@ export default function AccountRoute() {
                   <InfoRow label="Họ tên" value={profile.full_name || "Chưa có"} />
                   <InfoRow label="Điện thoại" value={profile.phone_masked} />
                   <InfoRow label="Năm sinh" value={profile.birth_year ? String(profile.birth_year) : "Chưa xác thực"} />
-                  <InfoRow label="Danh tính" value={profile.ekyc_verified ? "Đã xác thực" : "Chưa xác thực"} />
+                  <InfoRow label="Danh tính" value={ekycStatusLabel(profile)} />
+                  {profile.ekyc_status === "REVOKED" && profile.ekyc_revoked_reason ? (
+                    <InfoRow label="Lý do thu hồi" value={profile.ekyc_revoked_reason} color={colors.tuChoi} />
+                  ) : null}
                   <InfoRow
                     label="Đối tượng"
                     value={concession ? `${concessionName(concession.kind)}, ${concessionTerm(concession.until)}` : "Không có ưu đãi"}

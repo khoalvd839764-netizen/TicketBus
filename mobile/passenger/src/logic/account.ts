@@ -10,10 +10,24 @@ export function dateLabel(value: string): string {
   return day.split("-").reverse().join("/");
 }
 
-/** Số ngày từ hôm nay tới `until`; 0 = hết hạn trong hôm nay. */
+/** Số ngày từ hôm nay tới `until`; 0 = hết hạn trong hôm nay; không trả số âm (BUG-068). */
 export function daysLeft(until: string, now: number): number {
   const day = until.length === 10 ? until : vnDay(Date.parse(until));
-  return Math.round((Date.parse(day) - Date.parse(vnDay(now))) / DAY_MS);
+  return Math.max(0, Math.round((Date.parse(day) - Date.parse(vnDay(now))) / DAY_MS));
+}
+
+export function isExpiredDate(until: string, now: number): boolean {
+  const day = until.length === 10 ? until : vnDay(Date.parse(until));
+  return Date.parse(day) < Date.parse(vnDay(now));
+}
+
+/** Cảnh báo ưu đãi sắp hết hạn (<= 30 ngày) hoặc đã hết hạn (BUG-068). */
+export function concessionExpiryNotice(until: string | null, now: number): string | null {
+  if (!until) return null;
+  if (isExpiredDate(until, now)) return `Ưu đãi đã hết hạn từ ${dateLabel(until)}. Nộp lại hồ sơ để tiếp tục được giảm giá.`;
+  const left = daysLeft(until, now);
+  if (left <= 30) return `Ưu đãi sắp hết hạn (còn ${left} ngày, đến ${dateLabel(until)}).`;
+  return null;
 }
 
 export type ConcessionKind = "STUDENT" | "ELDERLY";
@@ -45,6 +59,9 @@ export function passSummary(pass: PassengerPass, routeRef: string | undefined, n
   if (pass.status !== "ACTIVE" || !pass.valid_until) {
     return { title, note: `Chưa dùng, kích hoạt trước ${dateLabel(pass.activate_before)}` };
   }
+  if (isExpiredDate(pass.valid_until, now)) {
+    return { title, note: "Đã hết hạn" };
+  }
   const left = daysLeft(pass.valid_until, now);
   return { title, note: left > 0 ? `Còn ${left} ngày` : "Hết hạn trong hôm nay" };
 }
@@ -57,3 +74,10 @@ const ACCOUNT_STATUS: Record<PassengerProfile["status"], string> = {
 };
 
 export const accountStatusLabel = (status: PassengerProfile["status"]) => ACCOUNT_STATUS[status] ?? status;
+
+/** Trạng thái xác thực danh tính để hiện ở Tài khoản. */
+export function ekycStatusLabel(p: Pick<PassengerProfile, "ekyc_verified" | "ekyc_status">): string {
+  if (p.ekyc_status === "PENDING_REVIEW") return "Chờ duyệt";
+  if (p.ekyc_status === "REVOKED") return "Bị thu hồi";
+  return p.ekyc_verified ? "Đã xác thực" : "Chưa xác thực";
+}

@@ -160,7 +160,10 @@ class AdminExtraService:
     def _passenger_account(self, user: UserEntity) -> dict[str, Any]:
         row = (
             self.db.execute(
-                text("SELECT birth_year, concession, concession_since, concession_until FROM users WHERE id = :id"),
+                text(
+                    "SELECT birth_year, concession, concession_since, concession_until, ekyc_status, ekyc_revoked_reason"
+                    " FROM users WHERE id = :id"
+                ),
                 {"id": user.id},
             )
             .mappings()
@@ -234,6 +237,8 @@ class AdminExtraService:
                 else None
             ),
             "unread_notifications": unread,
+            "ekyc_status": row["ekyc_status"],
+            "ekyc_revoked_reason": row["ekyc_revoked_reason"] if row["ekyc_status"] == "REVOKED" else None,
             "concession": concession,
             "concession_rules": {
                 "student_percent": _policy_int(self.db, "STUDENT_PERCENT", 50),

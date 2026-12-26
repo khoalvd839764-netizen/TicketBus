@@ -18,7 +18,9 @@ import { deviceKindLabel, deviceStatusMeta } from "../features/auth/roles";
 import { useAsyncAction } from "../features/auth/useAsyncAction";
 import { deviceName } from "../features/devices/devices";
 import { errorText } from "../features/errors";
-import { formatRecent, lowerFirst } from "../features/format";
+import { downloadCsv } from "../features/csv";
+import { formatRecent, lowerFirst, todayIsoLocal } from "../features/format";
+import { fetchAllPages } from "../features/list/pagedList";
 import { PAGE_SIZE, usePagedList } from "../features/list/usePagedList";
 
 const SILENT_AFTER_MS = 24 * 3600_000;
@@ -96,6 +98,36 @@ export function DevicesPage({
     });
   }
 
+  /** Xuất đủ mọi trang theo bộ lọc đang chọn, không chỉ phần đã tải. */
+  async function exportCsv() {
+    setMsg(null);
+    await run(async () => {
+      try {
+        const all = await fetchAllPages<AdminDevice>((cursor) =>
+          api.listAdminDevices({ status: status || undefined, kind: kind || undefined, limit: 100, cursor }),
+        );
+        downloadCsv(
+          [
+            ["Tên máy", "Loại", "Gắn với", "Trạng thái", "Người dùng gần nhất", "Phiên bản app", "Pin (%)", "Lượt chưa gửi"],
+            ...all.map((d) => [
+              deviceName(d),
+              deviceKindLabel(d.kind),
+              d.attached_to || "Kho chung",
+              d.status,
+              d.last_user_name || "",
+              d.app_version || "",
+              d.battery_pct != null ? String(d.battery_pct) : "",
+              d.pending_count != null ? String(d.pending_count) : "",
+            ]),
+          ],
+          `ticketbus-devices-${todayIsoLocal()}.csv`,
+        );
+      } catch (err) {
+        setMsg({ tone: "error", text: errorText(err, "Không xuất được danh sách máy.") });
+      }
+    });
+  }
+
   const base = `/${mode}/devices`;
   const columns: Column<AdminDevice>[] = [
     {
@@ -141,10 +173,20 @@ export function DevicesPage({
     {
       key: "status",
       header: "Tình trạng",
-      width: 150,
+      width: 170,
       render: (d) => {
         const meta = deviceStatusMeta(d.status, d.suspicious);
-        return <Badge tone={meta.tone}>{meta.label}</Badge>;
+        const recent = Boolean(d.last_contact_at) && Date.now() - Date.parse(d.last_contact_at as string) < 4 * 3600_000;
+        return (
+          <div style={{ display: "grid", gap: 4 }}>
+            <Badge tone={meta.tone}>{meta.label}</Badge>
+            {d.status === "ACTIVE" && d.kind === "POS" ? (
+              <span className="tb-muted" style={{ fontSize: 12 }}>
+                {recent ? "Có liên lạc trong 4 giờ" : "Chưa liên lạc quá 4 giờ"}
+              </span>
+            ) : null}
+          </div>
+        );
       },
     },
   ];
@@ -219,6 +261,15 @@ export function DevicesPage({
         {mode === "it" && counts && counts.PENDING > 0 ? (
           <Button onClick={() => onNavigate("/it/devices/pending")}>
             Máy chờ duyệt ({counts.PENDING})
+          </Button>
+        ) : null}
+        {mode === "it" && list.items.length > 0 ? (
+          <Button
+            variant="secondary"
+            disabled={busy}
+            onClick={() => void exportCsv()}
+          >
+            Xuất CSV kiểm kê
           </Button>
         ) : null}
       </PageHeader>

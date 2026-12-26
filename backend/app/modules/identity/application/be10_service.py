@@ -424,6 +424,7 @@ class Be10Service:
         badge_no: str | None = None,
         badge_expires_on: date | None = None,
         status: str | None = None,
+        reason: str | None = None,
     ) -> dict[str, Any]:
         row = self.db.execute(
             text("SELECT * FROM vehicles WHERE id = :id FOR UPDATE"), {"id": vehicle_id}
@@ -435,6 +436,11 @@ class Be10Service:
         new_bno = badge_no.strip() if badge_no is not None else row["badge_no"]
         new_bexp = badge_expires_on if badge_expires_on is not None else row["badge_expires_on"]
         new_st = status if status is not None else row["status"]
+        clean_reason = (reason or "").strip() or None
+        if new_st == "INACTIVE" and row["status"] != "INACTIVE" and not clean_reason:
+            raise ProblemException(
+                status=422, code="REASON_REQUIRED", title="Thiếu lý do", detail="Ngừng hoạt động xe phải ghi lý do."
+            )
         self.db.execute(
             text(
                 "UPDATE vehicles SET seats = :s, badge_no = :bno, badge_expires_on = :bexp, status = :st WHERE id = :id"
@@ -450,6 +456,7 @@ class Be10Service:
             entity_id=vehicle_id,
             before={"status": row["status"], "badge_no": row["badge_no"]},
             after={"status": new_st, "badge_no": new_bno, "badge_expires_on": new_bexp.isoformat()},
+            reason=clean_reason,
         )
         self.db.commit()
         return {
@@ -497,7 +504,81 @@ class Be10Service:
                     ),
                 )
 
+    def _route_transfer_plan(self, target_key: str, after: dict[str, Any]) -> dict[str, Any]:
+        """Kiểm yêu cầu chuyển giao và trả dữ liệu đã chuẩn hóa (dùng chung lúc soạn và lúc duyệt)."""
+
+        def as_uuid(value: str, label: str) -> uuid.UUID:
+            try:
+                return uuid.UUID(value)
+            except ValueError as exc:
+                raise ProblemException(
+                    status=422, code="VALIDATION_ERROR", title="Mã không hợp lệ", detail=f"{label} không đúng dạng."
+                ) from exc
+
+        def invalid(title: str, detail: str) -> ProblemException:
+            return ProblemException(status=422, code="VALIDATION_ERROR", title=title, detail=detail)
+
+        rid = as_uuid(target_key.split(":", 1)[1], "Tuyến")
+        to_cid = as_uuid(str(after.get("to_company_id") or ""), "to_company_id")
+        handover = _parse_date(after.get("handover_date"), "handover_date")
+        ends_on = _parse_date(after.get("ends_on"), "ends_on")
+        today = _today_vn()
+        if handover < today:
+            raise invalid("Ngày bàn giao không hợp lệ", "Ngày bàn giao phải từ hôm nay trở đi.")
+        if ends_on < handover:
+            raise invalid("Ngày bàn giao không hợp lệ", "Ngày kết thúc hợp đồng mới phải >= ngày bàn giao.")
+        route = self.db.execute(
+            text("SELECT company_id FROM routes WHERE id = :r FOR UPDATE"), {"r": rid}
+        ).mappings().first()
+        if not route:
+            raise not_found("Tuyến xe")
+        comp = self.db.execute(
+            text("SELECT status FROM transport_companies WHERE id = :id"), {"id": to_cid}
+        ).mappings().first()
+        if not comp or comp["status"] not in ("ACTIVE", "PENDING"):
+            raise invalid("Đơn vị nhận không hợp lệ", "Đơn vị nhận tuyến phải tồn tại, đang hoạt động hoặc chờ hoạt động.")
+        operator = self.db.execute(
+            text(
+                "SELECT cc.company_id FROM contract_routes cr JOIN company_contracts cc ON cc.id = cr.contract_id "
+                "WHERE cr.route_id = :r AND cr.valid_from <= :d AND cr.valid_to >= :d"
+            ),
+            {"r": rid, "d": today},
+        ).scalar_one_or_none() or route["company_id"]
+        if operator == to_cid:
+            raise invalid("Đơn vị nhận không hợp lệ", "Đơn vị này đang khai thác tuyến.")
+        future = self.db.execute(
+            text("SELECT 1 FROM contract_routes WHERE route_id = :r AND (valid_from > :today OR valid_from >= :h) LIMIT 1"),
+            {"r": rid, "today": today, "h": handover},
+        ).first()
+        if future:
+            raise ProblemException(
+                status=409,
+                code="ROUTE_HAS_FUTURE_CONTRACT",
+                title="Tuyến đã có hợp đồng sắp hiệu lực",
+                detail="Tuyến còn hợp đồng chưa tới ngày hiệu lực, không chuyển giao đè lên được.",
+            )
+        award_type = str(after.get("award_type") or "ORDER")
+        if award_type not in ("TENDER", "ORDER"):
+            raise invalid("Hình thức không hợp lệ", "award_type chỉ nhận TENDER hoặc ORDER.")
+        contract_no = str(after.get("contract_no") or f"BG-{handover:%Y%m%d}-{str(rid)[:6].upper()}").strip()
+        if self.db.execute(text("SELECT 1 FROM company_contracts WHERE contract_no = :n"), {"n": contract_no}).first():
+            raise ProblemException(
+                status=409,
+                code="CONTRACT_NO_EXISTS",
+                title="Trùng số hợp đồng",
+                detail=f"Số hợp đồng {contract_no} đã có.",
+            )
+        return {
+            "rid": rid, "cid": to_cid, "handover": handover, "ends_on": ends_on,
+            "award_type": award_type, "contract_no": contract_no,
+        }
+
     def validate_company_change(self, target_key: str, after: dict[str, Any]) -> None:
+        if target_key.startswith("route_transfer:"):
+            # BUG-017: Chuyển giao tuyến giữa 2 đơn vị vận tải theo ngày bàn giao
+            self._route_transfer_plan(target_key, after)
+            return
+
         if target_key.startswith("company:new:"):
             if not after.get("has_bus_type", False):
                 raise ProblemException(
@@ -629,6 +710,46 @@ class Be10Service:
                     )
 
     def apply_company_change(self, target_key: str, after: dict[str, Any]) -> None:
+        if target_key.startswith("route_transfer:"):
+            plan = self._route_transfer_plan(target_key, after)
+            self.db.execute(
+                text(
+                    "UPDATE contract_routes SET valid_to = :prev_day "
+                    "WHERE route_id = :rid AND valid_from < :handover AND valid_to >= :handover"
+                ),
+                {"prev_day": plan["handover"] - timedelta(days=1), "rid": plan["rid"], "handover": plan["handover"]},
+            )
+            cc_id = uuid.uuid4()
+            self.db.execute(
+                text(
+                    """
+                    INSERT INTO company_contracts (id, company_id, contract_no, award_type, decision_no, starts_on, ends_on, document_url)
+                    VALUES (:id, :cid, :cno, :at, :dno, :s, :e, :doc)
+                    """
+                ),
+                {
+                    "id": cc_id,
+                    "cid": plan["cid"],
+                    "cno": plan["contract_no"],
+                    "at": plan["award_type"],
+                    "dno": str(after.get("decision_no") or "QD-BG"),
+                    "s": plan["handover"],
+                    "e": plan["ends_on"],
+                    "doc": after.get("document_url"),
+                },
+            )
+            self.db.execute(
+                text("INSERT INTO contract_routes (contract_id, route_id, valid_from, valid_to) VALUES (:cc, :r, :s, :e)"),
+                {"cc": cc_id, "r": plan["rid"], "s": plan["handover"], "e": plan["ends_on"]},
+            )
+            if plan["handover"] <= _today_vn():
+                self.db.execute(
+                    text("UPDATE routes SET company_id = :cid WHERE id = :r"),
+                    {"cid": plan["cid"], "r": plan["rid"]},
+                )
+            self.db.flush()
+            return
+
         self.validate_company_change(target_key, after)
         if target_key.startswith("company:new:"):
             cid = uuid.uuid4()

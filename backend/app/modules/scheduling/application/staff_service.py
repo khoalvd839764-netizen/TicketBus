@@ -16,7 +16,7 @@ from app.core.errors import ProblemException
 from app.core.rbac import not_found
 from app.core.security import DataScope, mask_phone
 from app.modules.identity.application.ticket_messages import add_message, list_messages
-from app.modules.scheduling.application.payroll import count_trips_for_assignment, has_earned
+from app.modules.scheduling.application.payroll import count_trips_for_assignment, has_earned, paid_shift_hours
 from app.modules.scheduling.domain.staff_models import (
     AddStaffTicketNoteRequest,
     CreateStaffAbsenceRequest,
@@ -169,14 +169,45 @@ class StaffAppService:
             .mappings()
             .first()
         )
+        pay_rates = []
+        if u["company_id"]:
+            today = datetime.now(timezone(timedelta(hours=7))).date()
+            pr_rows = (
+                self.db.execute(
+                    text(
+                        """
+                        SELECT DISTINCT ON (duty) duty, unit, rate, valid_from
+                        FROM pay_rates
+                        WHERE company_id = :cid
+                          AND valid_from <= :today
+                          AND (valid_to IS NULL OR valid_to >= :today)
+                        ORDER BY duty, valid_from DESC
+                        """
+                    ),
+                    {"cid": u["company_id"], "today": today},
+                )
+                .mappings()
+                .all()
+            )
+            pay_rates = [
+                {
+                    "duty": r["duty"],
+                    "unit": r["unit"],
+                    "rate": int(r["rate"]),
+                    "valid_from": r["valid_from"].isoformat(),
+                }
+                for r in pr_rows
+            ]
         return {
             "user_id": str(u["id"]),
             "username": u["username"],
             "full_name": u["full_name"],
+            "phone": u["phone"],
             "phone_masked": mask_phone(u["phone"]),
             "company_id": str(u["company_id"]) if u["company_id"] else None,
             "company_name": u["company_name"],
             "roles": sorted({r.role for r in scope.roles}),
+            "pay_rates": pay_rates,
             "open_shift": self._has_open_shift(scope.user_id),
             "last_device": (
                 {
@@ -520,12 +551,13 @@ class StaffAppService:
                     """
                     SELECT sa.id, sa.company_id, sa.work_date, sa.role, sa.duty,
                            sa.vehicle_plate, sa.counter_location, sa.start_at, sa.end_at, sa.status,
-                           r.ref AS route_ref, sh.opened_at, sh.closed_at
+                           r.ref AS route_ref, sh.opened_at, sh.closed_at, sh.worked_seconds
                     FROM shift_assignments sa
                     LEFT JOIN routes r ON r.id = sa.route_id
                     LEFT JOIN LATERAL (
-                        SELECT opened_at, closed_at FROM shifts
-                        WHERE shift_assignment_id = sa.id ORDER BY opened_at DESC LIMIT 1
+                        SELECT MIN(opened_at) AS opened_at, MAX(closed_at) AS closed_at,
+                               SUM(EXTRACT(EPOCH FROM (closed_at - opened_at))) AS worked_seconds
+                        FROM shifts WHERE shift_assignment_id = sa.id
                     ) sh ON TRUE
                     WHERE sa.user_id = :uid
                       AND sa.work_date BETWEEN :ms AND :me
@@ -565,7 +597,7 @@ class StaffAppService:
             )
             unit = rate_row["unit"] if rate_row else ("HOUR" if duty_key == "CASHIER" else "TRIP")
             rate = int(rate_row["rate"]) if rate_row else 0
-            hours = round((sa["end_at"] - sa["start_at"]).total_seconds() / 3600.0, 2)
+            hours = paid_shift_hours(duty_key, unit, sa["start_at"], sa["end_at"], sa["worked_seconds"])
             trips = self._count_trips_for_assignment(dict(sa))
             qty = trips if unit == "TRIP" else hours
             if not has_earned(trips, sa["start_at"]):

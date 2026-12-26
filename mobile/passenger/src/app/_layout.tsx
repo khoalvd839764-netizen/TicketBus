@@ -4,7 +4,8 @@ import * as SplashScreen from "expo-splash-screen";
 import { SystemBars } from "react-native-edge-to-edge";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { colors } from "@ticketbus/tokens";
-import { useTicketBusFonts } from "@ticketbus/ui-mobile";
+import Constants from "expo-constants";
+import { ForceUpdateGate, useTicketBusFonts } from "@ticketbus/ui-mobile";
 import { PassengerApiProvider, usePassengerApi } from "../lib/api";
 import { Opening } from "../features/common/Opening";
 import { ExitSync } from "../lib/ExitSync";
@@ -35,6 +36,12 @@ function OpeningGate() {
   return <Opening ready={hydrated} onShown={hideSplash} />;
 }
 
+function UpdateGate() {
+  const { api } = usePassengerApi();
+  const ver = Constants.expoConfig?.version ?? "0.2.0";
+  return <ForceUpdateGate app="passenger" currentVersion={ver} baseUrl={api.baseUrl} />;
+}
+
 export default function RootLayout() {
   const fontsReady = useTicketBusFonts();
 
@@ -48,6 +55,7 @@ export default function RootLayout() {
         <SessionGuard />
         <ExitSync />
         <OpeningGate />
+        <UpdateGate />
       </PassengerApiProvider>
     </SafeAreaProvider>
   );

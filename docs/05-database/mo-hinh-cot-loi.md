@@ -164,7 +164,7 @@ Ca được phân lưu biển số xe (`vehicle_plate`) như một bản chụp,
 - **Không ghi trùng:** mã lượt do máy POS tự sinh, gửi lại cùng mã thì không tạo lượt mới.
 - **Giá và tuyến có ngày hiệu lực:** lượt cũ luôn tính theo giá tại thời điểm đi.
 - **Tiền là số nguyên (đồng)**, không dùng số thập phân.
-- **CCCD** chỉ lưu mã băm và năm sinh.
+- **CCCD:** số chỉ lưu mã băm; eKYC và hồ sơ ưu đãi lưu thêm ảnh đối chiếu ([08-security](../08-security/README.md)).
 
 ## Vì sao không có bảng "Vé" (Tickets)?
 

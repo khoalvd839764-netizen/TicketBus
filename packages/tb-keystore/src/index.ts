@@ -19,6 +19,7 @@ interface NativeTbKeystore {
   sign(alias: string, payload: string): Promise<SignResult>;
   verify(alias: string, payload: string, signatureBase64: string): Promise<boolean>;
   deleteKey(alias: string): Promise<boolean>;
+  setScreenSecure(enabled: boolean): Promise<boolean>;
 }
 
 const native = requireOptionalNativeModule<NativeTbKeystore>("TbKeystore");
@@ -60,4 +61,10 @@ export async function verify(
 export async function deleteKey(alias: string): Promise<boolean> {
   if (!native) return false;
   return native.deleteKey(alias);
+}
+
+/** Bật/tắt Android FLAG_SECURE để chống chụp và quay màn hình trên các màn nhạy cảm (QR động). */
+export async function setScreenSecure(enabled: boolean): Promise<boolean> {
+  if (!native || typeof native.setScreenSecure !== "function") return false;
+  return native.setScreenSecure(enabled);
 }

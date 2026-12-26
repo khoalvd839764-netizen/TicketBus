@@ -19,6 +19,8 @@ export function canAccessPath(role: PrimaryRole, pathname: string): boolean {
 
 export type PageName =
   | "admin-dashboard"
+  | "admin-sos"
+  | "admin-companies"
   | "admin-change-requests"
   | "admin-change-request-detail"
   | "admin-reports"
@@ -31,6 +33,7 @@ export type PageName =
   | "it-offboard"
   | "it-devices"
   | "it-devices-pending"
+  | "it-vehicles"
   | "it-device-approve"
   | "it-device-revoke"
   | "it-sessions"
@@ -63,9 +66,11 @@ export type PageName =
   | "center-fares"
   | "center-payee"
   | "center-timetables"
+  | "center-passengers"
   | "center-blocked"
   | "center-card-detail"
   | "center-concessions"
+  | "center-ekyc"
   | "center-complaints"
   | "center-complaint-detail"
   | "center-review-flags"
@@ -85,6 +90,8 @@ export type Route =
 const PAGES: Record<PrimaryRole, Array<[string, PageName]>> = {
   ADMIN: [
     ["/admin/dashboard", "admin-dashboard"],
+    ["/admin/sos", "admin-sos"],
+    ["/admin/companies", "admin-companies"],
     ["/admin/change-requests", "admin-change-requests"],
     ["/admin/change-requests/:id", "admin-change-request-detail"],
     ["/admin/reports", "admin-reports"],
@@ -100,6 +107,7 @@ const PAGES: Record<PrimaryRole, Array<[string, PageName]>> = {
     ["/it/staff/:id/offboard", "it-offboard"],
     ["/it/staff/:id", "it-staff-form"],
     ["/it/devices", "it-devices"],
+    ["/it/vehicles", "it-vehicles"],
     ["/it/devices/pending", "it-devices-pending"],
     ["/it/devices/:id/approve", "it-device-approve"],
     ["/it/devices/:id/revoke", "it-device-revoke"],
@@ -136,9 +144,11 @@ const PAGES: Record<PrimaryRole, Array<[string, PageName]>> = {
     ["/center/fares", "center-fares"],
     ["/center/payee-account", "center-payee"],
     ["/center/timetables", "center-timetables"],
+    ["/center/passengers", "center-passengers"],
     ["/center/blocked", "center-blocked"],
     ["/center/cards/:id", "center-card-detail"],
     ["/center/concessions", "center-concessions"],
+    ["/center/ekyc", "center-ekyc"],
     ["/center/feedback", "center-feedback"],
     ["/center/complaints", "center-complaints"],
     ["/center/complaints/:id", "center-complaint-detail"],
@@ -158,9 +168,11 @@ const CENTER_PAGE_SCOPE: Partial<Record<PageName, CenterScope>> = {
   "center-payee": "CENTER_OPS",
   "center-timetables": "CENTER_OPS",
   "center-companies": "CENTER_OPS",
+  "center-passengers": "CENTER_CARE",
   "center-blocked": "CENTER_CARE",
   "center-card-detail": "CENTER_CARE",
   "center-concessions": "CENTER_CARE",
+  "center-ekyc": "CENTER_CARE",
   "center-complaints": "CENTER_CARE",
   "center-feedback": "CENTER_CARE",
   "center-complaint-detail": "CENTER_CARE",

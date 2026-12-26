@@ -135,6 +135,22 @@ def replace_shift(
     return Be09Service(db).replace_shift_staff(scope, assignment_id, body)
 
 
+@router.post("/dispatch/{assignment_id}/swap-vehicle")
+def swap_shift_vehicle(
+    assignment_id: uuid.UUID,
+    body: dict[str, Any],
+    scope: DataScope = Depends(require_roles("MANAGER:COMPANY")),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    """BUG-011: Đổi xe cho ca chưa mở (xe hỏng), cả tổ cùng xe đi theo."""
+    return Be09Service(db).swap_vehicle(
+        scope,
+        assignment_id,
+        vehicle_plate=str(body.get("vehicle_plate") or ""),
+        reason=str(body.get("reason") or ""),
+    )
+
+
 # ---------- Absences ----------
 @router.get("/absences")
 def list_absences(

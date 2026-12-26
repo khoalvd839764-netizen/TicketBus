@@ -1,3 +1,4 @@
+import Constants from "expo-constants";
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import * as Network from "expo-network";
 import * as SecureStore from "expo-secure-store";
@@ -179,6 +180,7 @@ export function CounterApiProvider({ children }: { children: React.ReactNode }) 
         baseUrl: BASE_URL,
         mode: API_MODE,
         client: "counter",
+        appVersion: Constants.expoConfig?.version,
         timeoutMs: 12000,
         getTokens: () => tokensRef.current,
         onTokensUpdated: (tokens: TokenResponse) => {

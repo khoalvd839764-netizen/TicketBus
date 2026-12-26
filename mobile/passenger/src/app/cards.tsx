@@ -139,7 +139,7 @@ export default function CardsRoute() {
         {owned.map((c) => renderCard(c, true))}
         {managed.map((c) => renderCard(c, false))}
         {!loading && !error && !owned.length && !managed.length ? (
-          <Txt size={14} color={colors.chuPhu}>Bạn chưa liên kết thẻ NFC nào.</Txt>
+          <Txt size={14} color={colors.chuPhu}>Bạn chưa có thẻ NFC nào.</Txt>
         ) : null}
         <Txt size={14} color={colors.chuPhu}>
           Cần thẻ mới? Ra quầy, mang theo tiền cọc{deposit ? ` ${formatMoney(deposit)}` : ""}.

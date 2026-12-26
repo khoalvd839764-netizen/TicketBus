@@ -5,15 +5,24 @@ import { useAuth } from "../features/auth/AuthContext";
 import { useAsyncAction } from "../features/auth/useAsyncAction";
 import { errorText } from "../features/errors";
 import { useResource } from "../features/list/useResource";
+import { canReceiveRoute, transferError } from "../features/companies";
+import { todayIsoLocal } from "../features/format";
 import { DispatchPage } from "./DispatchPage";
 import { VehiclesPage } from "./VehiclesPage";
 
-export function CompaniesPage() {
+/** `readOnly`: Admin chỉ xem, lập hồ sơ, chuyển giao và tạm ngừng là việc của Trung tâm vận hành. */
+export function CompaniesPage({ readOnly = false }: { readOnly?: boolean }) {
   const { api } = useAuth();
   const { busy, run } = useAsyncAction();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [detailTab, setDetailTab] = useState<"info" | "dispatch" | "vehicles">("info");
   const [showNew, setShowNew] = useState(false);
+  const [showTransfer, setShowTransfer] = useState(false);
+  const [trRouteId, setTrRouteId] = useState("");
+  const [trToCompanyId, setTrToCompanyId] = useState("");
+  const [trHandoverDate, setTrHandoverDate] = useState(todayIsoLocal);
+  const [trEndsOn, setTrEndsOn] = useState("");
+  const [trReason, setTrReason] = useState("");
   const [suspendReason, setSuspendReason] = useState("");
   const [msg, setMsg] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
 
@@ -27,7 +36,7 @@ export function CompaniesPage() {
   const [licenseIssuer, setLicenseIssuer] = useState("Sở GTVT TP.HCM");
   const [contractNo, setContractNo] = useState("");
   const [decisionNo, setDecisionNo] = useState("");
-  const [startsOn, setStartsOn] = useState(() => new Date().toISOString().slice(0, 10));
+  const [startsOn, setStartsOn] = useState(todayIsoLocal);
   const [endsOn, setEndsOn] = useState("2028-12-31");
   const [routeId, setRouteId] = useState("");
 
@@ -104,11 +113,132 @@ export function CompaniesPage() {
 
   return (
     <section className="tb-page" aria-labelledby="ab21-title">
-      <PageHeader id="ab21-title" title="Đơn vị vận tải" subtitle="Lập hồ sơ, mở lại, chấm dứt qua Admin duyệt; tạm ngừng thực hiện ngay">
+      <PageHeader
+        id="ab21-title"
+        title="Đơn vị vận tải"
+        subtitle={readOnly ? "Chỉ xem. Hồ sơ Trung tâm gửi lên duyệt ở mục Chờ duyệt" : "Lập hồ sơ, mở lại, chấm dứt qua Admin duyệt; tạm ngừng thực hiện ngay"}
+      >
+        {readOnly ? null : (
+        <>
         <Button variant="primary" onClick={() => setShowNew((v) => !v)}>
           {showNew ? "Đóng biểu mẫu" : "Lập hồ sơ đơn vị mới"}
         </Button>
+        <Button variant="secondary" onClick={() => setShowTransfer((v) => !v)}>
+          {showTransfer ? "Đóng chuyển giao" : "Chuyển giao tuyến"}
+        </Button>
+        </>
+        )}
       </PageHeader>
+
+      {showTransfer ? (
+        <form
+          className="tb-card"
+          style={{ marginBottom: 20, padding: 20 }}
+          onSubmit={(e) => {
+            e.preventDefault();
+            const invalid = transferError(
+              { routeId: trRouteId, toCompanyId: trToCompanyId, handoverDate: trHandoverDate, endsOn: trEndsOn },
+              todayIsoLocal(),
+            );
+            if (invalid) {
+              setMsg({ tone: "error", text: invalid });
+              return;
+            }
+            void run(async () => {
+              try {
+                await api.createChangeRequest({
+                  kind: "COMPANY",
+                  target_key: `route_transfer:${trRouteId}`,
+                  after: {
+                    to_company_id: trToCompanyId,
+                    handover_date: trHandoverDate,
+                    ends_on: trEndsOn,
+                  },
+                  reason: trReason.trim() || "Chuyển giao tuyến giữa đơn vị vận tải",
+                  submit: true,
+                });
+                setMsg({
+                  tone: "ok",
+                  text: "Đã gửi yêu cầu chuyển giao tuyến chờ Admin duyệt. Dữ liệu lịch sử trước ngày bàn giao được giữ nguyên theo đơn vị cũ.",
+                });
+                setShowTransfer(false);
+              } catch (err) {
+                setMsg({ tone: "error", text: errorText(err, "Không thể tạo yêu cầu chuyển giao tuyến.") });
+              }
+            });
+          }}
+        >
+          <h3 style={{ marginTop: 0 }}>Chuyển giao tuyến giữa đơn vị vận tải</h3>
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr 1fr", gap: 12 }}>
+            <FormField id="tr-route" label="Tuyến chuyển giao">
+              <select
+                id="tr-route"
+                className="tb-select"
+                value={trRouteId}
+                onChange={(e) => setTrRouteId(e.target.value)}
+              >
+                <option value="">— Chọn tuyến —</option>
+                {(routesRes.data?.items ?? []).map((r) => (
+                  <option key={r.id} value={r.id}>
+                    Tuyến {r.ref} — {r.name}
+                  </option>
+                ))}
+              </select>
+            </FormField>
+            <FormField id="tr-comp" label="Đơn vị vận tải nhận">
+              <select
+                id="tr-comp"
+                className="tb-select"
+                value={trToCompanyId}
+                onChange={(e) => setTrToCompanyId(e.target.value)}
+              >
+                <option value="">— Chọn đơn vị —</option>
+                {(listRes.data?.items ?? []).filter((c) => canReceiveRoute(c.status)).map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name} ({c.status})
+                  </option>
+                ))}
+              </select>
+            </FormField>
+            <FormField id="tr-date" label="Ngày bàn giao">
+              <input
+                id="tr-date"
+                type="date"
+                className="tb-input"
+                min={todayIsoLocal()}
+                value={trHandoverDate}
+                onChange={(e) => setTrHandoverDate(e.target.value)}
+              />
+            </FormField>
+            <FormField id="tr-end" label="Hợp đồng mới đến ngày">
+              <input
+                id="tr-end"
+                type="date"
+                className="tb-input"
+                min={trHandoverDate}
+                value={trEndsOn}
+                onChange={(e) => setTrEndsOn(e.target.value)}
+              />
+            </FormField>
+          </div>
+          <div style={{ marginTop: 12, display: "flex", gap: 10, alignItems: "end" }}>
+            <div style={{ flex: 1 }}>
+              <FormField id="tr-reason" label="Lý do chuyển giao">
+                <input
+                  id="tr-reason"
+                  className="tb-input"
+                  value={trReason}
+                  onChange={(e) => setTrReason(e.target.value)}
+                  placeholder="Ví dụ: Bàn giao tuyến theo hợp đồng đấu thầu mới..."
+                />
+              </FormField>
+            </div>
+            <Button type="submit" variant="primary" disabled={busy}>
+              Gửi Admin duyệt
+            </Button>
+          </div>
+        </form>
+      ) : null}
 
       {msg ? (
         <div style={{ marginBottom: 16 }}>
@@ -253,7 +383,7 @@ export function CompaniesPage() {
                 </div>
               ))}
 
-              {detail.status === "ACTIVE" || detail.status === "PENDING" ? (
+              {!readOnly && (detail.status === "ACTIVE" || detail.status === "PENDING") ? (
                 <div style={{ marginTop: 20, display: "flex", gap: 12, alignItems: "end" }}>
                   <div style={{ flex: 1 }}>
                     <FormField id="ab25-reason" label="Tạm ngừng đơn vị ngay (AB25)">

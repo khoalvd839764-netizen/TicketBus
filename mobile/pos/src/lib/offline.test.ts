@@ -416,3 +416,18 @@ test("máy không bị thu hồi thì thôi, giãn cách tăng dần", async () 
   assert.ok(retryDelayMs(1) > retryDelayMs(0));
   assert.ok(retryDelayMs(30) <= 30 * 60_000);
 });
+
+test("lượt CCCD không lưu và không gửi ngày, tháng sinh", async () => {
+  const a = await rig();
+  await startShift(a.store, a.chain);
+  await submitScan(deps(a.store, a.chain, { offline: true }), {
+    method: "CCCD",
+    cccd_hash: "ab".repeat(32),
+    birth_year: 1950,
+    birth_month: 2,
+    birth_day: 5,
+  });
+  const row = (await a.store.getQueuedEvents(10)).at(-1)!;
+  assert.match(row.payload, /"birth_year":1950/);
+  assert.doesNotMatch(row.payload, /birth_month|birth_day/);
+});

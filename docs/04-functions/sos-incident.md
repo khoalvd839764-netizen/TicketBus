@@ -28,13 +28,13 @@ Nhân viên xe giữ nút SOS trên POS, Quản lý đơn vị thấy cảnh bá
 `NEW` → `ACKNOWLEDGED` → `RESOLVED`. `NEW` được đóng thẳng (báo nhầm, đã gọi điện xong).
 
 ## Tab "Báo động SOS" (Web Admin)
-Người dùng yêu cầu 2026-12-24. Quản lý đơn vị thấy xe của đơn vị; Trung tâm thấy mọi đơn vị.
+Người dùng yêu cầu 2026-12-24. Quản lý đơn vị thấy xe của đơn vị; Trung tâm thấy mọi đơn vị; Admin chỉ xem (không nhận, không đóng).
 - Danh sách mọi báo động, mới nhất trước: lúc bấm, loại, tuyến và xe, trạng thái, ai nhận và nhận sau bao lâu, cách xử lý.
 - Lọc theo loại và khoảng ngày; nhận, đóng ngay trên dòng.
 - Trong tab này không chồng thẻ góc màn lên bảng; hộp thoại báo động mới vẫn hiện.
 
 ## Quy tắc
-- Máy không tự hủy được báo động. "Tôi bấm nhầm" chỉ gắn cờ `false_alarm`, quản lý xác nhận bằng cách đóng.
+- Máy không tự hủy được báo động. "Tôi bấm nhầm" chỉ gắn cờ `false_alarm`, quản lý xác nhận bằng cách đóng; khi đóng cũng tự đánh dấu bấm nhầm được.
 - Gửi trùng mã báo chỉ tạo một bản ghi; gửi lại không ghi đè loại hay cờ đã có.
 - **Mất mạng:** POS hiện "CHƯA GỬI ĐƯỢC, hãy gọi điện", tự gửi lại mỗi 5 giây, kể cả sau khi mở lại app. Không bao giờ báo "đã gửi" khi server chưa trả lời.
 - Nhận và đóng ghi audit log. Vị trí chỉ lưu cùng bản ghi báo động.

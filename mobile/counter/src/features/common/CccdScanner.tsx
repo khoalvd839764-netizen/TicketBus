@@ -2,14 +2,24 @@ import React, { useCallback, useRef, useState } from "react";
 import { Linking, StyleSheet, View } from "react-native";
 import { useFocusEffect } from "expo-router";
 import { Camera, useCameraDevice, useCameraFormat, useCameraPermission, useCodeScanner } from "react-native-vision-camera";
+import { parseCccdQr, type ParsedCccd } from "@ticketbus/api-client";
 import { colors, radii } from "@ticketbus/tokens";
 import { Button, GlassPanel, Icon, Txt } from "@ticketbus/ui-mobile";
 
 /**
- * Quét QR trên CCCD gốc (X2). Chuỗi đọc được chỉ chuyển cho `onRaw` trong bộ nhớ:
- * không hiện lên màn, không lưu.
+ * Quét QR trên CCCD gốc (X2 / BUG-085).
+ * Tự bóc tách Họ tên, Ngày sinh, Quê quán, Số CCCD (trên RAM) để điền nhanh biểu mẫu tại quầy;
+ * không lưu số CCCD thô xuống đĩa.
  */
-export function CccdScanner({ disabled, onRaw }: { disabled?: boolean; onRaw: (raw: string) => void }) {
+export function CccdScanner({
+  disabled,
+  onRaw,
+  onParsed,
+}: {
+  disabled?: boolean;
+  onRaw: (raw: string) => void;
+  onParsed?: (info: ParsedCccd) => void;
+}) {
   const { hasPermission, requestPermission } = useCameraPermission();
   const device = useCameraDevice("back");
   const [open, setOpen] = useState(false);
@@ -29,6 +39,8 @@ export function CccdScanner({ disabled, onRaw }: { disabled?: boolean; onRaw: (r
       if (!raw || done.current) return;
       done.current = true;
       setOpen(false);
+      const parsed = parseCccdQr(raw);
+      if (parsed && onParsed) onParsed(parsed);
       onRaw(raw);
     },
   });

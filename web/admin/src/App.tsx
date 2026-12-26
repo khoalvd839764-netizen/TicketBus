@@ -9,6 +9,7 @@ import { AdminSessionsPage } from "./pages/AdminSessionsPage";
 import { AdminUserFormPage } from "./pages/AdminUserFormPage";
 import { AdminUsersPage } from "./pages/AdminUsersPage";
 import { AuditLogsPage } from "./pages/AuditLogsPage";
+import { PassengerLookupPage } from "./pages/PassengerLookupPage";
 import { BlockedItemsPage } from "./pages/BlockedItemsPage";
 import { CardDetailPage } from "./pages/CardDetailPage";
 import { ChangeRequestDetailPage } from "./pages/ChangeRequestDetailPage";
@@ -18,6 +19,7 @@ import { CompanyStaffDetailPage } from "./pages/CompanyStaffDetailPage";
 import { ComplaintDetailPage } from "./pages/ComplaintDetailPage";
 import { ComplaintsPage } from "./pages/ComplaintsPage";
 import { ConcessionsPage } from "./pages/ConcessionsPage";
+import { EkycReviewsPage } from "./pages/EkycReviewsPage";
 import { DashboardPage } from "./pages/DashboardPage";
 import { DispatchPage } from "./pages/DispatchPage";
 import { FaresPoliciesPage } from "./pages/FaresPoliciesPage";
@@ -57,6 +59,8 @@ type Navigate = (path: string) => void;
 
 const PAGES: Record<PageName, (id: string, go: Navigate) => React.ReactElement> = {
   "admin-dashboard": () => <DashboardPage mode="admin" />,
+  "admin-sos": () => <SosPage center readOnly />,
+  "admin-companies": () => <CompaniesPage readOnly />,
   "center-sos": () => <SosPage center />,
   "company-sos": () => <SosPage center={false} />,
   "admin-change-requests": (_, go) => <ChangeRequestsPage onNavigate={go} />,
@@ -70,6 +74,7 @@ const PAGES: Record<PageName, (id: string, go: Navigate) => React.ReactElement> 
   "it-staff-form": (id, go) => <StaffFormPage userId={id || null} onNavigate={go} />,
   "it-offboard": (id, go) => <StaffOffboardPage userId={id} onNavigate={go} />,
   "it-devices": (_, go) => <DevicesPage mode="it" onNavigate={go} />,
+  "it-vehicles": () => <VehiclesPage readOnly />,
   "it-devices-pending": (_, go) => <DeviceBatchApprovePage onNavigate={go} />,
   "it-device-approve": (id, go) => <DeviceApprovePage deviceId={id} mode="it" onNavigate={go} />,
   "it-device-revoke": (id, go) => <DeviceRevokePage deviceId={id} mode="it" onNavigate={go} />,
@@ -105,9 +110,11 @@ const PAGES: Record<PageName, (id: string, go: Navigate) => React.ReactElement> 
   "center-fares": () => <FaresPoliciesPage />,
   "center-payee": () => <PayeeAccountPage />,
   "center-timetables": () => <TimetablesPage />,
+  "center-passengers": (_, go) => <PassengerLookupPage onNavigate={go} />,
   "center-blocked": (_, go) => <BlockedItemsPage onNavigate={go} />,
   "center-card-detail": (id) => <CardDetailPage cardId={id} />,
   "center-concessions": () => <ConcessionsPage />,
+  "center-ekyc": () => <EkycReviewsPage />,
   "center-complaints": (_, go) => <ComplaintsPage onNavigate={go} />,
   "center-complaint-detail": (id, go) => <ComplaintDetailPage complaintId={id} onNavigate={go} />,
   "center-review-flags": (_, go) => <ReviewFlagsPage onNavigate={go} />,

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useMemo, useState } from "react";
 import type { ConcessionApplication } from "@ticketbus/api-client";
 import {
   AlertBanner,
@@ -17,6 +17,7 @@ import { useAsyncAction } from "../features/auth/useAsyncAction";
 import { errorText } from "../features/errors";
 import { formatDayTime } from "../features/format";
 import { PAGE_SIZE, usePagedList } from "../features/list/usePagedList";
+import { useBlobUrl } from "../features/useBlobUrl";
 
 const TABS: Array<{ value: ConcessionApplication["status"]; label: string }> = [
   { value: "SUBMITTED", label: "Chờ duyệt" },
@@ -28,8 +29,6 @@ export function ConcessionsPage() {
   const { api } = useAuth();
   const [status, setStatus] = useState<ConcessionApplication["status"]>("SUBMITTED");
   const [selected, setSelected] = useState<ConcessionApplication | null>(null);
-  const [docUrl, setDocUrl] = useState<string | null>(null);
-  const [docErr, setDocErr] = useState<string | null>(null);
   const [rejecting, setRejecting] = useState(false);
   const [rejectReason, setRejectReason] = useState("");
   const [msg, setMsg] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
@@ -42,33 +41,18 @@ export function ConcessionsPage() {
     ),
   );
 
-  // Tải ảnh giấy tờ qua API có kiểm quyền (Blob URL), không dùng URL công khai
-  useEffect(() => {
-    let active = true;
-    let objectUrl: string | null = null;
-    setDocUrl(null);
-    setDocErr(null);
-    if (!selected || !selected.has_document) return;
-
-    void api
-      .getAdminConcessionDocument(selected.id)
-      .then((blob) => {
-        if (!active) return;
-        objectUrl = URL.createObjectURL(blob);
-        setDocUrl(objectUrl);
-      })
-      .catch((err) => {
-        if (!active) return;
-        setDocErr(errorText(err, "Không tải được ảnh giấy tờ."));
-      });
-
-    return () => {
-      active = false;
-      if (objectUrl) URL.revokeObjectURL(objectUrl);
-    };
-  }, [api, selected]);
-
   const activeItem = selected ?? list.items[0] ?? null;
+  const docId = activeItem?.has_document ? activeItem.id : null;
+  const cccdId = activeItem?.has_cccd_document ? activeItem.id : null;
+  // Tải ảnh giấy tờ qua API có kiểm quyền (Blob URL), không dùng URL công khai
+  const { url: docUrl, error: docErr } = useBlobUrl(
+    useMemo(() => (docId ? () => api.getAdminConcessionDocument(docId) : null), [api, docId]),
+    "Không tải được ảnh giấy tờ.",
+  );
+  const cccd = useBlobUrl(
+    useMemo(() => (cccdId ? () => api.getAdminConcessionCccdDocument(cccdId) : null), [api, cccdId]),
+    "Không tải được ảnh CCCD.",
+  );
 
   async function decide(decision: "APPROVED" | "REJECTED") {
     if (!activeItem) return;
@@ -165,6 +149,17 @@ export function ConcessionsPage() {
                 </span>
               )}
             </div>
+
+            {activeItem.has_cccd_document ? (
+              <div style={{ marginBottom: 20 }}>
+                <strong>Ảnh CCCD đối chiếu</strong>
+                {cccd.url ? (
+                  <img src={cccd.url} alt="Ảnh CCCD đối chiếu" style={{ display: "block", maxWidth: "100%", maxHeight: 320 }} />
+                ) : (
+                  <p className="tb-muted">{cccd.error ?? "Đang tải ảnh CCCD..."}</p>
+                )}
+              </div>
+            ) : null}
 
             <div style={{ display: "grid", gap: 10, marginBottom: 20 }}>
               <div style={{ display: "flex", justifyContent: "space-between" }}>

@@ -21,8 +21,22 @@ export function formatDate(value: string | number): string {
   return d ? `${two(d.getUTCDate())}/${two(d.getUTCMonth() + 1)}/${d.getUTCFullYear()}` : "";
 }
 
-export function ageFromBirthYear(birthYear: number, now: number = Date.now()): number {
-  return (vn(now) as Date).getUTCFullYear() - birthYear;
+export function ageFromBirthYear(
+  birthYear: number,
+  now: number = Date.now(),
+  birthMonth?: number,
+  birthDay?: number,
+): number {
+  const d = vn(now) as Date;
+  let age = d.getUTCFullYear() - birthYear;
+  if (birthMonth !== undefined && birthDay !== undefined) {
+    const curMonth = d.getUTCMonth() + 1;
+    const curDay = d.getUTCDate();
+    if (curMonth < birthMonth || (curMonth === birthMonth && curDay < birthDay)) {
+      age -= 1;
+    }
+  }
+  return age;
 }
 
 /** Mã ghép máy "K7M2QX" hiện thành "K7M 2QX". */

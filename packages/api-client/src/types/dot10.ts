@@ -29,10 +29,12 @@ export interface StaffMe {
   user_id: string;
   username: string | null;
   full_name: string | null;
+  phone?: string | null;
   phone_masked: string;
   company_id: string | null;
   company_name: string | null;
   roles: string[];
+  pay_rates?: Array<{ duty: string; unit: "TRIP" | "HOUR"; rate: number; valid_from: string }>;
   open_shift: boolean;
   last_device: { id: string; name: string | null; kind: string; used_at: string } | null;
 }

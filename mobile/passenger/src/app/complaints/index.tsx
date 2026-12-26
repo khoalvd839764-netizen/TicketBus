@@ -40,6 +40,7 @@ export default function ComplaintsRoute() {
   const [picking, setPicking] = useState(!scanId);
   const [reason, setReason] = useState(REASONS[0]);
   const [description, setDescription] = useState("");
+  const [evidenceNote, setEvidenceNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [tripsError, setTripsError] = useState<string | null>(null);
 
@@ -64,7 +65,10 @@ export default function ComplaintsRoute() {
     }
     setBusy(true);
     try {
-      await api.createPassengerComplaint({ reason, description: description.trim(), scan_ids: selected });
+      const fullDesc = evidenceNote.trim()
+        ? `${description.trim()}\n[Mã tham chiếu: ${evidenceNote.trim()}]`
+        : description.trim();
+      await api.createPassengerComplaint({ reason, description: fullDesc, scan_ids: selected });
       Alert.alert("Đã gửi khiếu nại", "Bộ phận Trung tâm sẽ kiểm tra và phản hồi qua Thông báo.");
       router.back();
     } catch (e) {
@@ -103,6 +107,12 @@ export default function ComplaintsRoute() {
           <Choice key={r} role="radio" label={r} on={reason === r} onPress={() => setReason(r)} />
         ))}
         <TextInput label="Mô tả thêm" value={description} onChangeText={setDescription} multiline style={styles.area} />
+        <TextInput
+          label="Mã giao dịch hoặc biên lai (tùy chọn)"
+          placeholder="Ví dụ: mã giao dịch ngân hàng, số biên lai"
+          value={evidenceNote}
+          onChangeText={setEvidenceNote}
+        />
         {tripsError ? <Txt size={13} color={colors.tuChoi}>{tripsError}</Txt> : null}
         {picking ? (
           trips.map((t) => (

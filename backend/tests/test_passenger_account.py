@@ -9,7 +9,8 @@ from sqlalchemy.orm import Session
 from app.core.database import get_app_engine
 from app.main import app
 from app.modules.fare_wallet.infrastructure.repository import FareWalletRepository
-from tests.test_ts01_be02_be03 import _create_user, _login_passenger
+from tests.test_dot6_fixes import JPEG
+from tests.test_ts01_be02_be03 import _create_user, _login_admin, _login_passenger
 
 client = TestClient(app)
 
@@ -37,9 +38,13 @@ def test_new_account_has_no_concession_and_no_cap():
 
 
 def test_elderly_ekyc_records_activation_date_once():
-    _, hdrs = _passenger()
-    body = {"cccd_number": f"{uuid.uuid4().int % 10**12:012d}", "birth_year": 1950}
+    user_id, hdrs = _passenger()
+    body = {"cccd_number": f"{uuid.uuid4().int % 10**12:012d}", "birth_year": 1950, "cccd_front_base64": JPEG}
     assert client.post("/api/v1/passenger/ekyc/verify", json=body, headers=hdrs).status_code == 200
+    assert _me(hdrs)["concession"] is None  # người cao tuổi chờ duyệt
+    _, username, _ = _create_user(role="MANAGER", scope="CENTER_CARE")
+    care = {"Authorization": f"Bearer {_login_admin(client, username)}"}
+    assert client.post(f"/api/v1/admin/ekyc-profiles/{user_id}/approve", headers=care).status_code == 200
     first = _me(hdrs)["concession"]
     assert first["kind"] == "ELDERLY" and first["since"] and first["until"] is None
     assert client.post("/api/v1/passenger/ekyc/verify", json=body, headers=hdrs).status_code == 200

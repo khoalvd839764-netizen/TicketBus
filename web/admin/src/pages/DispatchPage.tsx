@@ -1,15 +1,16 @@
 import React, { useCallback, useState } from "react";
-import type { DispatchShiftItem, ReplacementStaff, RouteSummary } from "@ticketbus/api-client";
-import { AlertBanner, Badge, Button, FormField, PageHeader, StateView } from "../components";
+import type { DispatchShiftItem, ReplacementStaff, RouteSummary, VehicleItem } from "@ticketbus/api-client";
+import { AlertBanner, Badge, Button, FormField, Modal, PageHeader, StateView } from "../components";
 import { useAuth } from "../features/auth/AuthContext";
 import { useAsyncAction } from "../features/auth/useAsyncAction";
 import { errorText } from "../features/errors";
+import { todayIsoLocal } from "../features/format";
 import { useResource } from "../features/list/useResource";
 
 export function DispatchPage({ readOnly = false, companyId }: { readOnly?: boolean; companyId?: string }) {
   const { api } = useAuth();
   const { busy, run } = useAsyncAction();
-  const [workDate, setWorkDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [workDate, setWorkDate] = useState(todayIsoLocal);
   const [msg, setMsg] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
 
   // AD9: Sinh ca từ lịch chạy
@@ -23,12 +24,21 @@ export function DispatchPage({ readOnly = false, companyId }: { readOnly?: boole
   const [selectedRepl, setSelectedRepl] = useState("");
   const [overrideReason, setOverrideReason] = useState("");
 
+  // BUG-011: Đổi xe khẩn cấp khi xe hỏng (BREAKDOWN)
+  const [swappingItem, setSwappingItem] = useState<DispatchShiftItem | null>(null);
+  const [swapPlate, setSwapPlate] = useState("");
+  const [swapReason, setSwapReason] = useState("Xe hỏng giữa ngày (BREAKDOWN)");
+
   const dispatchRes = useResource<{ date: string; items: DispatchShiftItem[] }>(
     useCallback(() => api.getDispatchToday({ date: workDate, company_id: companyId }), [api, workDate, companyId]),
   );
   const routesRes = useResource<{ items: RouteSummary[] }>(
     useCallback(() => api.listPublicRoutes(), [api]),
   );
+  const vehiclesRes = useResource<{ items: VehicleItem[] }>(
+    useCallback(() => api.listVehicles({ company_id: companyId }), [api, companyId]),
+  );
+  const validVehicles = (vehiclesRes.data?.items ?? []).filter((v) => v.status === "ACTIVE" && !v.badge_expired);
 
   async function onGenerateShifts(e: React.FormEvent) {
     e.preventDefault();
@@ -100,6 +110,27 @@ export function DispatchPage({ readOnly = false, companyId }: { readOnly?: boole
         await dispatchRes.reload();
       } catch (err) {
         setMsg({ tone: "error", text: errorText(err, "Không thể gán người thay.") });
+      }
+    });
+  }
+
+  async function onConfirmSwapVehicle() {
+    if (!swappingItem || !swapPlate) return;
+    setMsg(null);
+    await run(async () => {
+      try {
+        const res = await api.swapShiftVehicle(swappingItem.id, {
+          vehicle_plate: swapPlate,
+          reason: swapReason.trim() || "BREAKDOWN",
+        });
+        setMsg({
+          tone: "ok",
+          text: `Đã đổi xe từ ${res.old_vehicle_plate ?? "—"} sang ${res.vehicle_plate}${res.updated_assignments > 1 ? ` (${res.updated_assignments} ca được cập nhật)` : ""}.`,
+        });
+        setSwappingItem(null);
+        await dispatchRes.reload();
+      } catch (err) {
+        setMsg({ tone: "error", text: errorText(err, "Không thể đổi xe thay thế.") });
       }
     });
   }
@@ -265,7 +296,7 @@ export function DispatchPage({ readOnly = false, companyId }: { readOnly?: boole
                 </td>
                 {!readOnly ? (
                   <td>
-                    <div style={{ display: "flex", gap: 8 }}>
+                    <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                       {it.status !== "OPEN" && it.status !== "DONE" ? (
                         <>
                           <Button variant="secondary" disabled={busy} onClick={() => void onMarkAbsent(it)}>
@@ -275,9 +306,25 @@ export function DispatchPage({ readOnly = false, companyId }: { readOnly?: boole
                             Đổi người
                           </Button>
                         </>
-                      ) : (
-                        <span className="tb-muted">Khóa sửa</span>
-                      )}
+                      ) : null}
+                      {it.route && !it.shift_id && it.status !== "OPEN" && it.status !== "DONE" ? (
+                        <Button
+                          variant="secondary"
+                          disabled={busy}
+                          onClick={() => {
+                            setSwappingItem(it);
+                            const alt = validVehicles.find((v) => v.plate !== it.vehicle_plate);
+                            setSwapPlate(alt?.plate ?? validVehicles[0]?.plate ?? "");
+                            setSwapReason("Xe hỏng giữa ngày (BREAKDOWN)");
+                          }}
+                        >
+                          Đổi xe
+                        </Button>
+                      ) : null}
+                      {it.route && it.status === "OPEN" ? (
+                        <span className="tb-muted">Xe hỏng: kết ca này rồi tạo ca mới trên xe thay thế.</span>
+                      ) : null}
+                      {it.status === "DONE" ? <span className="tb-muted">Đã kết</span> : null}
                     </div>
                   </td>
                 ) : null}
@@ -286,6 +333,51 @@ export function DispatchPage({ readOnly = false, companyId }: { readOnly?: boole
           </tbody>
         </table>
       )}
+
+      {swappingItem ? (
+        <Modal
+          title={`Đổi xe thay thế khẩn cấp (${swappingItem.vehicle_plate ?? "Chưa có xe"})`}
+          busy={busy}
+          onClose={() => {
+            if (!busy) setSwappingItem(null);
+          }}
+        >
+          <p className="tb-muted" style={{ marginBottom: 12 }}>
+            Đổi xe cho ca tuyến {swappingItem.route?.ref ?? "—"} ({swappingItem.user_name ?? "Chưa gán"}).
+            Chỉ đổi được xe của ca chưa mở.
+          </p>
+          <FormField id="swap-plate" label="Chọn xe thay thế hợp lệ *">
+            <select
+              id="swap-plate"
+              className="tb-select"
+              value={swapPlate}
+              onChange={(e) => setSwapPlate(e.target.value)}
+            >
+              {validVehicles.map((v) => (
+                <option key={v.id} value={v.plate}>
+                  {v.plate} ({v.seats} ghế · phù hiệu tới {v.badge_expires_on})
+                </option>
+              ))}
+            </select>
+          </FormField>
+          <FormField id="swap-reason" label="Lý do đổi xe">
+            <input
+              id="swap-reason"
+              className="tb-input"
+              value={swapReason}
+              onChange={(e) => setSwapReason(e.target.value)}
+            />
+          </FormField>
+          <div className="tb-action-bar" style={{ marginTop: 14, justifyContent: "flex-end" }}>
+            <Button variant="secondary" disabled={busy} onClick={() => setSwappingItem(null)}>
+              Hủy
+            </Button>
+            <Button variant="primary" disabled={busy || !swapPlate} onClick={() => void onConfirmSwapVehicle()}>
+              Xác nhận đổi xe
+            </Button>
+          </div>
+        </Modal>
+      ) : null}
     </section>
   );
 }

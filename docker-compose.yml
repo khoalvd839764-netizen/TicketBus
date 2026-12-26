@@ -84,8 +84,12 @@ services:
       DEVICE_CERT_PRIVATE_KEY: ${DEVICE_CERT_PRIVATE_KEY:-}
       DEV_OTP_TOKEN: ${DEV_OTP_TOKEN:-}
       UPLOADS_DIR: /app/uploads
+      # Force Update: để trống thì dùng mặc định trong code
+      APP_MIN_VERSION: ${APP_MIN_VERSION:-}
+      APP_FORCE_UPDATE: ${APP_FORCE_UPDATE:-}
     volumes:
       - uploads:/app/uploads
+      - ${DOWNLOADS_DIR:-./downloads}:/app/downloads:ro
     depends_on:
       migrate:
         condition: service_completed_successfully

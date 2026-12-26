@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import hmac
+import re
 import hashlib
 import json
 import secrets
@@ -1548,7 +1550,7 @@ class CounterService:
             self.db.execute(
                 text(
                     """
-                    SELECT c.id, c.owner_user_id, c.managed_by_user_id, c.status, u.phone
+                    SELECT c.id, c.owner_user_id, c.managed_by_user_id, c.status, u.phone, u.cccd_hash
                     FROM physical_cards c JOIN users u ON u.id = c.owner_user_id
                     WHERE c.id = :id FOR UPDATE OF c
                     """
@@ -1561,20 +1563,53 @@ class CounterService:
         if not card:
             raise not_found("Thẻ NFC")
         self._forbid_self(scope, card["owner_user_id"], card["managed_by_user_id"])
-        self._verify_otp_challenge(body.otp_challenge_id, phone=card["phone"], purposes=("REPORT_LOST",))
-        # Gửi lại sau khi mất phản hồi: cùng mã OTP đã khóa đúng thẻ này thì trả lại kết quả
-        locked_by = self.db.execute(
-            text("SELECT consumed_ops -> 'REPORT_LOST' ->> 'card_id' FROM otp_challenges WHERE id = :cid"),
-            {"cid": body.otp_challenge_id},
-        ).scalar_one_or_none()
-        if locked_by == str(card_id) and card["status"] == "LOCKED":
+        if (body.otp_challenge_id is None) == (body.cccd_number is None):
+            raise ProblemException(
+                status=422,
+                code="VALIDATION_ERROR",
+                title="Xác thực không hợp lệ",
+                detail="Cần đúng một trong hai: mã OTP hoặc số CCCD trên thẻ gốc.",
+            )
+        replayed = False
+        if body.cccd_number is not None:
+            if not re.fullmatch(r"[0-9]{12}", body.cccd_number):
+                raise ProblemException(
+                    status=422, code="VALIDATION_ERROR", title="Số CCCD không hợp lệ", detail="Số CCCD phải gồm đúng 12 chữ số."
+                )
+            if not card["cccd_hash"] or not hmac.compare_digest(str(card["cccd_hash"]), _hash_cccd(body.cccd_number)):
+                raise ProblemException(
+                    status=422,
+                    code="CCCD_NOT_MATCHED",
+                    title="CCCD không khớp",
+                    detail="Số CCCD không khớp với chủ thẻ, hoặc tài khoản chưa gắn CCCD. Hãy xác nhận bằng OTP.",
+                )
+            # Gửi lại sau khi mất phản hồi: thẻ đã khóa vì báo mất thì trả lại kết quả
+            replayed = card["status"] == "LOCKED" and bool(
+                self.db.execute(
+                    text(
+                        "SELECT 1 FROM blacklist WHERE target_type = 'CARD' AND target_id = :id"
+                        " AND reason = 'LOST' AND removed_at IS NULL LIMIT 1"
+                    ),
+                    {"id": card_id},
+                ).first()
+            )
+        else:
+            self._verify_otp_challenge(body.otp_challenge_id, phone=card["phone"], purposes=("REPORT_LOST",))
+            # Gửi lại sau khi mất phản hồi: cùng mã OTP đã khóa đúng thẻ này thì trả lại kết quả
+            locked_by = self.db.execute(
+                text("SELECT consumed_ops -> 'REPORT_LOST' ->> 'card_id' FROM otp_challenges WHERE id = :cid"),
+                {"cid": body.otp_challenge_id},
+            ).scalar_one_or_none()
+            replayed = locked_by == str(card_id) and card["status"] == "LOCKED"
+        if replayed:
             locked_at = self.db.execute(
                 text("SELECT locked_at FROM physical_cards WHERE id = :id"), {"id": card_id}
             ).scalar_one()
             return {"card_id": str(card_id), "status": "LOCKED", "locked_at": locked_at.astimezone(timezone.utc).isoformat()}
         if card["status"] != "ACTIVE":
             raise ProblemException(status=409, code="CARD_NOT_ACTIVE", title="Thẻ không hoạt động", detail="Chỉ báo mất được thẻ đang ACTIVE.")
-        self._consume_otp(body.otp_challenge_id, "REPORT_LOST", card_id=str(card_id))
+        if body.otp_challenge_id:
+            self._consume_otp(body.otp_challenge_id, "REPORT_LOST", card_id=str(card_id))
         now_utc = datetime.now(timezone.utc)
         self.db.execute(
             text("UPDATE physical_cards SET status = 'LOCKED', locked_at = :now WHERE id = :id"),
@@ -1595,7 +1630,11 @@ class CounterService:
             action="COUNTER_CARD_REPORT_LOST",
             entity="physical_cards",
             entity_id=card_id,
-            after={"status": "LOCKED", "locked_at": now_utc.isoformat()},
+            after={
+                "status": "LOCKED",
+                "locked_at": now_utc.isoformat(),
+                "method": "OTP" if body.otp_challenge_id else "CCCD",
+            },
             reason=(body.reason or "").strip() or "Khách báo mất tại quầy",
         )
         return {"card_id": str(card_id), "status": "LOCKED", "locked_at": now_utc.isoformat()}
@@ -2057,6 +2096,7 @@ class CounterService:
             school=body.school,
             school_year=body.school_year,
             document_base64=body.document_base64,
+            cccd_document_base64=body.cccd_document_base64,
         )
         self.db.execute(
             text("UPDATE card_applications SET received_by = :by WHERE id = :id"),
@@ -2102,7 +2142,8 @@ class CounterService:
             text(
                 """
                 UPDATE users
-                SET concession = 'ELDERLY', cccd_hash = :h, birth_year = :by, ekyc_verified = TRUE
+                SET concession = 'ELDERLY', cccd_hash = :h, birth_year = :by, ekyc_verified = TRUE,
+                    ekyc_status = 'APPROVED', ekyc_revoked_reason = NULL
                 WHERE id = :uid
                 """
             ),

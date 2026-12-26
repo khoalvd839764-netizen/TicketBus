@@ -3,10 +3,11 @@ from __future__ import annotations
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 
+from app.core.app_version import reject_old_app, router as app_version_router
 from app.core.config import get_settings
 from app.core.database import get_app_engine
 from app.core.errors import register_exception_handlers
@@ -57,7 +58,7 @@ def create_app() -> FastAPI:
         finally:
             await scheduler.stop(tasks)
 
-    app = FastAPI(title="TicketBus API", version="0.1.0", lifespan=lifespan)
+    app = FastAPI(title="TicketBus API", version="0.1.0", lifespan=lifespan, dependencies=[Depends(reject_old_app)])
 
     origins = [o.strip() for o in settings.cors_origins.split(",") if o.strip()]
     app.add_middleware(
@@ -71,21 +72,32 @@ def create_app() -> FastAPI:
     register_exception_handlers(app)
 
     @app.get("/api/v1/health")
+    @app.get("/healthz")
     @public_endpoint
-    def health() -> dict[str, str]:
+    def health() -> dict[str, object]:
         db_status = "ok"
         try:
             with get_app_engine().connect() as conn:
                 conn.execute(text("SELECT 1"))
         except Exception:
             db_status = "error"
+        module_status = "ok" if db_status == "ok" else "degraded"
         return {
-            "status": "ok",
+            "status": "ok" if db_status == "ok" else "degraded",
             "service": settings.service_name,
             "env": settings.app_env,
             "db": db_status,
+            "modules": {
+                "identity": module_status,
+                "fare_wallet": module_status,
+                "route_crowding": module_status,
+                "scheduling": module_status,
+                "pos_ops": module_status,
+                "reporting": module_status,
+            },
         }
 
+    app.include_router(app_version_router)
     app.include_router(counter_router)
     app.include_router(dev_otp_router)
     app.include_router(identity_router)

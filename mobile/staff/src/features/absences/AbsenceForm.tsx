@@ -4,7 +4,7 @@ import type { StaffAbsencePreview, StaffAppAbsenceItem } from "@ticketbus/api-cl
 import { colors, radii } from "@ticketbus/tokens";
 import { Alert, Button, TextInput, Txt } from "@ticketbus/ui-mobile";
 import { useStaffApi } from "../../lib/staffApi";
-import { ABSENCE_KIND_CHIPS, absenceNotice, formatStaffError, rangeError } from "../../lib/staffLogic";
+import { ABSENCE_KIND_CHIPS, absenceNotice, formatStaffError, rangeError, withReference } from "../../lib/staffLogic";
 import { vnDate } from "../../lib/vnTime";
 import { DateField } from "./DateField";
 
@@ -18,6 +18,7 @@ export function AbsenceForm({ onSent }: { onSent: (item: StaffAppAbsenceItem) =>
   const [fromDate, setFromDate] = useState(today);
   const [toDate, setToDate] = useState(today);
   const [reason, setReason] = useState("");
+  const [attachmentNote, setAttachmentNote] = useState("");
   const [preview, setPreview] = useState<StaffAbsencePreview | null>(null);
   const [previewError, setPreviewError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -52,10 +53,15 @@ export function AbsenceForm({ onSent }: { onSent: (item: StaffAppAbsenceItem) =>
       setError("Vui lòng nhập lý do (ít nhất 3 ký tự).");
       return;
     }
+    const full = withReference(reason, "Mã giấy khám", kind === "SICK" ? attachmentNote : "", 500);
+    if (full.over) {
+      setError(`Lý do kèm mã giấy khám dài quá ${full.over} ký tự, hãy rút gọn.`);
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
-      onSent(await api.createStaffAbsence({ from_date: fromDate, to_date: toDate, kind, reason: reason.trim() }));
+      onSent(await api.createStaffAbsence({ from_date: fromDate, to_date: toDate, kind, reason: full.value }));
     } catch (err) {
       setError(formatStaffError(err));
     } finally {
@@ -98,6 +104,14 @@ export function AbsenceForm({ onSent }: { onSent: (item: StaffAppAbsenceItem) =>
           <DateField label="Đến ngày" value={toDate} min={fromDate} onChange={setToDate} />
         </View>
         {badRange ? <Alert tone="chan" title={badRange} /> : null}
+        {kind === "SICK" ? (
+          <TextInput
+            label="Mã giấy khám bệnh (tùy chọn)"
+            placeholder="Mã in trên giấy khám"
+            value={attachmentNote}
+            onChangeText={setAttachmentNote}
+          />
+        ) : null}
         <TextInput label="Lý do" value={reason} onChangeText={setReason} multiline maxLength={500} />
         {previewError ? <Alert tone="chan" title="Chưa kiểm tra được ca" message={previewError} /> : null}
         {notice ? <Alert tone={notice.tone} title={notice.title} message={notice.message} /> : null}

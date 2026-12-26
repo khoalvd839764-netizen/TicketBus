@@ -2,7 +2,7 @@
   "expo": {
     "name": "TicketBus Quầy vé",
     "slug": "ticketbus-counter",
-    "version": "0.1.0",
+    "version": "0.2.1",
     "scheme": "ticketbus-counter",
     "orientation": "landscape",
     "userInterfaceStyle": "light",

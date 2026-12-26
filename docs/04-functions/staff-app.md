@@ -25,7 +25,7 @@ Quyết định: [đặc tả 8.18](../00-dac-ta-tong-quan.md). Dùng cho `CREW`
 ## Tính công
 - Xe có cả tài xế và tiếp viên: hai `ShiftAssignments` cùng xe, cùng khung giờ, khác `duty`; đúng một người có `pos_holder` và mở ca POS. Xe một người: tài xế là `pos_holder`.
 - Chuyến của ca POS được tính công cho mọi người trong phân công cùng xe mà khung giờ của ca **chứa lúc chuyến bắt đầu** (tài xế và tiếp viên có thể lệch giờ ca; đổi người giữa chuyến thì chuyến thuộc về người đang trong ca lúc xuất bến; trừ người vắng hoặc đã được duyệt nghỉ).
-- Lương tạm tính = số chuyến (hoặc số giờ ca) × `PayRates` đang hiệu lực của đơn vị theo nhiệm vụ; thu ngân tính theo giờ. Tính khi xem, không lưu thành bảng lương.
+- Lương tạm tính = số chuyến (hoặc số giờ ca) × `PayRates` đang hiệu lực của đơn vị theo nhiệm vụ; thu ngân tính theo giờ trực thực tế (tổng các ca quầy đã đóng), nhiệm vụ khác theo giờ ca được phân. Tính khi xem, không lưu thành bảng lương.
 
 ## Trường hợp lỗi
 | Tình huống | Xử lý |

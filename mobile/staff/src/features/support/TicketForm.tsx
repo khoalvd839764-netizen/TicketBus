@@ -5,7 +5,7 @@ import { colors, radii } from "@ticketbus/tokens";
 import { Alert, Button, Icon, TextInput, Txt, type IconName } from "@ticketbus/ui-mobile";
 import { useLoad } from "../common/useLoad";
 import { useStaffApi } from "../../lib/staffApi";
-import { deviceLine, formatStaffError, TICKET_KIND_LABELS } from "../../lib/staffLogic";
+import { deviceLine, formatStaffError, TICKET_KIND_LABELS, withReference } from "../../lib/staffLogic";
 
 type TicketKind = StaffTicketItem["kind"];
 
@@ -18,6 +18,7 @@ export function TicketForm({ onSent }: { onSent: (item: StaffTicketItem) => void
   const { data: me } = useLoad(load);
   const [kind, setKind] = useState<TicketKind>("DEVICE");
   const [desc, setDesc] = useState("");
+  const [attachmentNote, setAttachmentNote] = useState("");
   const [withDevice, setWithDevice] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -30,13 +31,18 @@ export function TicketForm({ onSent }: { onSent: (item: StaffTicketItem) => void
       setError("Vui lòng mô tả lỗi (ít nhất 3 ký tự).");
       return;
     }
+    const full = withReference(desc, "Mã lỗi", attachmentNote, 1000);
+    if (full.over) {
+      setError(`Mô tả kèm mã lỗi dài quá ${full.over} ký tự, hãy rút gọn.`);
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
       onSent(
         await api.createStaffSupportTicket({
           kind,
-          description: desc.trim(),
+          description: full.value,
           device_id: withDevice && device ? device.id : undefined,
         }),
       );
@@ -88,6 +94,12 @@ export function TicketForm({ onSent }: { onSent: (item: StaffTicketItem) => void
           </View>
         ) : null}
         <TextInput label="Mô tả" value={desc} onChangeText={setDesc} multiline maxLength={1000} />
+        <TextInput
+          label="Mã lỗi hiện trên máy (tùy chọn)"
+          placeholder="Ví dụ: DEVICE_REVOKED"
+          value={attachmentNote}
+          onChangeText={setAttachmentNote}
+        />
         <Alert
           title={
             me?.open_shift

@@ -26,6 +26,8 @@ export interface PassengerProfile {
   full_name: string | null;
   phone_masked: string;
   ekyc_verified: boolean;
+  ekyc_status?: "NONE" | "AUTO_APPROVED" | "PENDING_REVIEW" | "APPROVED" | "REVOKED";
+  ekyc_revoked_reason?: string | null;
   status: "PENDING" | "ACTIVE" | "LOCKED" | "DELETED";
   /** Ngày kích hoạt tài khoản. */
   created_at: string;
@@ -134,7 +136,10 @@ export interface WalletTransaction {
   type: WalletTransactionType;
   /** Âm = trừ. DEBT là số nợ phát sinh, không đổi số dư. */
   amount: number;
+  /** Số dư ví sau khi áp dụng bút toán này. */
+  balance_after?: number;
   created_at: string;
+  scan_log_id?: string | null;
   scan: { id: string; route: RouteRef; scanned_at: string } | null;
   gateway: Gateway | null;
 }

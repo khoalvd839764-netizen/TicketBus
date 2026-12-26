@@ -224,6 +224,10 @@ export interface TripRow {
   assignmentId: string;
   workDate: string;
   time: string;
+  endTime: string | null;
+  routeRef: string | null;
+  vehiclePlate: string | null;
+  isPlanned: boolean;
   direction: "OUT" | "BACK";
   running: boolean;
   badge: { label: string; tone: BadgeKind } | null;
@@ -257,6 +261,10 @@ export function tripRows(
       assignmentId: t.assignment_id,
       workDate: t.work_date,
       time: vnTime(t.started_at),
+      endTime: t.ended_at ? vnTime(t.ended_at) : null,
+      routeRef: t.route_ref ?? null,
+      vehiclePlate: t.vehicle_plate ?? null,
+      isPlanned: false,
       direction: t.direction,
       running: !t.ended_at,
       badge: tripBadge(t),
@@ -266,6 +274,10 @@ export function tripRows(
       assignmentId: p.assignment_id,
       workDate: p.work_date,
       time: p.planned_departure,
+      endTime: null,
+      routeRef: null,
+      vehiclePlate: null,
+      isPlanned: true,
       direction: p.direction,
       running: false,
       badge: NOT_RUN_BADGES[p.status],
@@ -475,4 +487,15 @@ export function notificationLook(
     default:
       return { icon: "bell", href: null };
   }
+}
+
+/** Chỉ các mã khóa tài khoản mới đăng xuất; 403 của một tài nguyên thì không. */
+export function isAccountLocked(err: unknown): boolean {
+  return err instanceof ApiError && ["ACCOUNT_NOT_ACTIVE", "ACCOUNT_LOCKED", "USER_LOCKED"].includes(err.problem.code ?? "");
+}
+
+/** Nội dung gửi đi, kèm mã tham chiếu nếu có; `over` là số ký tự vượt giới hạn của server. */
+export function withReference(text: string, label: string, ref: string, max: number): { value: string; over: number } {
+  const value = ref.trim() ? `${text.trim()}\n[${label}: ${ref.trim()}]` : text.trim();
+  return { value, over: Math.max(0, value.length - max) };
 }

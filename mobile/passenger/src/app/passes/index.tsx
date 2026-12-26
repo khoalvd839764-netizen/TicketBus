@@ -193,18 +193,28 @@ export default function PassesRoute() {
     );
   }
 
+  const notEnoughBalance = balance !== null && chosen !== undefined && balance < chosen.price;
+
   return (
     <SheetScreen
       header={<Header title="Mua vé" onBack={() => router.back()} right={{ label: "Vé của tôi", onPress: () => setView("mine") }} />}
       footer={
         <>
           {balance === null ? null : <InfoRow label="Trừ vào ví, số dư" value={formatMoney(balance)} />}
-          <Button
-            label={chosen ? (needsRoute ? "Chọn tuyến để mua" : `Mua ${formatMoney(chosen.price)}`) : "Chưa có loại vé này"}
-            disabled={!chosen || needsRoute || cancelling}
-            loading={buying}
-            onPress={() => chosen && void buy(chosen, chosen.requires_route ? routeId : null)}
-          />
+          {notEnoughBalance ? (
+            <Button
+              variant="accent"
+              label={`Số dư không đủ — Nạp thêm ${formatMoney(chosen!.price - balance!)}`}
+              onPress={() => router.push("/topup")}
+            />
+          ) : (
+            <Button
+              label={chosen ? (needsRoute ? "Chọn tuyến để mua" : `Mua ${formatMoney(chosen.price)}`) : "Chưa có loại vé này"}
+              disabled={!chosen || needsRoute || cancelling}
+              loading={buying}
+              onPress={() => chosen && void buy(chosen, chosen.requires_route ? routeId : null)}
+            />
+          )}
         </>
       }
     >
@@ -218,16 +228,27 @@ export default function PassesRoute() {
           value={tab}
           onChange={setTab}
         />
-        {shown.map((o) => (
-          <PassRow
-            key={o.id}
-            title={o.name}
-            note={o.requires_route ? (route ? `Chọn tuyến: ${route.ref}` : "Chọn tuyến bên dưới") : "Mọi tuyến xe buýt"}
-            price={o.price}
-            on={o.id === chosen?.id}
-            onPress={() => setChosenId(o.id)}
-          />
-        ))}
+        {shown.map((o) => {
+          const place = o.requires_route
+            ? route
+              ? `Chọn tuyến: ${route.ref}`
+              : "Chọn tuyến bên dưới"
+            : "Mọi tuyến xe buýt";
+          const note =
+            o.student_percent && o.original_price
+              ? `${place} · HSSV giảm ${o.student_percent}%, giá gốc ${formatMoney(o.original_price)}`
+              : place;
+          return (
+            <PassRow
+              key={o.id}
+              title={o.name}
+              note={note}
+              price={o.price}
+              on={o.id === chosen?.id}
+              onPress={() => setChosenId(o.id)}
+            />
+          );
+        })}
         {chosen?.requires_route ? (
           <RoutePicker
             routes={chosen.fare_group_id ? routes.filter((r) => !r.fare_group_id || r.fare_group_id === chosen.fare_group_id) : routes}

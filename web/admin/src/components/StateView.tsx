@@ -2,7 +2,7 @@ import React from "react";
 import { Button } from "./Button";
 import { Loading } from "./Loading";
 
-export type StateKind = "loading" | "empty" | "error" | "offline" | "session-expired";
+export type StateKind = "loading" | "empty" | "error" | "offline" | "session-expired" | "not-found";
 
 export function StateView({
   kind,
@@ -10,12 +10,14 @@ export function StateView({
   message,
   onRetry,
   onRelogin,
+  onGoHome,
 }: {
   kind: StateKind;
   title?: string;
   message?: string;
   onRetry?: () => void;
   onRelogin?: () => void;
+  onGoHome?: () => void;
 }) {
   if (kind === "loading") return <Loading />;
   const defaults = {
@@ -32,17 +34,24 @@ export function StateView({
       title: "Phiên làm việc đã hết",
       message: "Vui lòng đăng nhập lại để tiếp tục.",
     },
+    "not-found": {
+      title: "Không tìm thấy trang (404)",
+      message: "Bản ghi không tồn tại hoặc không thuộc phạm vi đơn vị của bạn.",
+    },
   }[kind];
 
   return (
     <div
       className="tb-state-box"
-      role={kind === "error" || kind === "offline" ? "alert" : "status"}
+      role={kind === "error" || kind === "offline" || kind === "not-found" ? "alert" : "status"}
     >
       <h2>{title ?? defaults.title}</h2>
       <p>{message ?? defaults.message}</p>
       {kind === "session-expired" && onRelogin ? (
         <Button onClick={onRelogin}>Đăng nhập lại</Button>
+      ) : null}
+      {kind === "not-found" && onGoHome ? (
+        <Button onClick={onGoHome}>Quay về trang chính của tôi</Button>
       ) : null}
       {(kind === "error" || kind === "offline") && onRetry ? (
         <Button variant="secondary" onClick={onRetry}>
@@ -53,8 +62,10 @@ export function StateView({
   );
 }
 
-export function errorToStateKind(err: unknown): "error" | "offline" | "session-expired" {
+export function errorToStateKind(err: unknown): "error" | "offline" | "session-expired" | "not-found" {
   const problem = (err as { problem?: { code?: string; status?: number } } | null)?.problem;
   if (problem?.code === "NETWORK_ERROR" || problem?.code === "TIMEOUT_ERROR") return "offline";
-  return problem?.status === 401 ? "session-expired" : "error";
+  if (problem?.status === 401) return "session-expired";
+  if (problem?.status === 404) return "not-found";
+  return "error";
 }

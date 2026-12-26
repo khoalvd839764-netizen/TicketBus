@@ -75,7 +75,11 @@ export interface PassOption {
   id: string;
   kind: PassKind;
   name: string;
+  /** Giá thật bị trừ (đã giảm nếu là HSSV). */
   price: number;
+  original_price?: number;
+  /** % giảm HSSV đang áp; 0 = không giảm. */
+  student_percent?: number;
   fare_group_id: string | null;
   activate_days: number;
   requires_route: boolean;
@@ -199,12 +203,23 @@ export interface PhoneOnlyExitReport {
 export interface EkycVerifyRequest {
   cccd_number: string;
   birth_year: number;
+  birth_date?: string | null;
   full_name?: string | null;
+  hometown?: string | null;
+  qr_verified?: boolean;
+  cccd_front_base64?: string | null;
+  cccd_back_base64?: string | null;
+  selfie_base64?: string | null;
 }
 
 export interface EkycVerifyResult {
   ekyc_verified: boolean;
+  ekyc_status?: "NONE" | "AUTO_APPROVED" | "PENDING_REVIEW" | "APPROVED" | "REVOKED";
+  full_name?: string | null;
   birth_year: number;
+  birth_date?: string | null;
+  hometown?: string | null;
+  has_cccd_evidence?: boolean;
   concession: "NONE" | "ELDERLY" | "STUDENT";
   concession_label: string | null;
 }
@@ -220,6 +235,7 @@ export interface ConcessionApplication {
   created_at: string;
   reviewed_at: string | null;
   has_document: boolean;
+  has_cccd_document?: boolean;
   received_by: string | null;
   reviewed_by: string | null;
 }
@@ -228,6 +244,7 @@ export interface CreateConcessionApplicationRequest {
   school: string;
   school_year: string;
   document_base64: string;
+  cccd_document_base64?: string | null;
   filename?: string;
 }
 

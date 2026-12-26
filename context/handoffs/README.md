@@ -15,6 +15,9 @@ Sau đó thêm một dòng vào bảng dưới (mới nhất ở trên).
 
 | Ngày | Gói | Tóm tắt một dòng | File |
 |---|---|---|---|
+| 2026-12-26 | P02–P11, P13 | Review BigUpdate: sửa lỗi 500, quyền, eKYC, lương, tiền; đính chính bug ghi nhầm "xong"; APK `0.2.1`, ngưng bản cũ; DB 13, BE 508, JS/TS 297 pass | `2026-12-26-bigupdate-trien-khai.md` |
+| 2026-12-26 | P02–P11, P13 | BigUpdate QA 300 TC + Force Update 4 app (`v0.2.0`) + eKYC CCCD tự điền/auto-approve/hậu kiểm thu hồi (`0031`–`0032`) + build 4 APK (`downloads/apps.json`); DB 13, BE 493, JS/TS 288 pass | `2026-12-26-bigupdate-trien-khai.md` |
+| 2026-12-26 | P01–P13 | Phân tích QA 300 TC (201 Pass, 94 Fail / 86 bug, 5 Blocked) và lập kế hoạch BigUpdate 6 đợt (`context/plan-bigupdate-qa-300tc.md`) | `2026-12-26-bigupdate-qa-300tc.md` |
 | 2026-12-26 | P10, P02 | Màn chờ xe buýt và chuyển động mới cho Web Admin; CI xanh thì tự deploy | `2026-12-26-web-hieu-ung-cd.md` |
 | 2026-12-26 | P02, P03 | Review trang OTP: bản demo bắt buộc `DEV_OTP_TOKEN`, bỏ token qua URL, hiện mã đã khóa; `gateway` luôn nạp lại cấu hình; viết CI, CD, cấu hình AWS (chưa deploy), nút tải 4 APK ở màn đăng nhập Web Admin; DB 13, BE 492 pass | `2026-12-25-dev-otp-web.md` |
 | 2026-12-25 | P02, P03 | Trang Web Dev `/dev-otp` và API `/api/v1/dev/otps` in-memory (chỉ `dev`/`demo`, hỗ trợ `DEV_OTP_TOKEN`); DB 13, BE 488, `nginx -t` pass | `2026-12-25-dev-otp-web.md` |

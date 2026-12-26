@@ -155,7 +155,7 @@ export type ScanSubject =
   | { method: "QR"; qr: string }
   | { method: "CHILD_QR"; qr: string }
   | { method: "NFC"; card_uid: string }
-  | { method: "CCCD"; cccd_hash: string; birth_year: number }
+  | { method: "CCCD"; cccd_hash: string; birth_year: number; birth_month?: number; birth_day?: number }
   | { method: "CASH"; receipt_no: string; cash_amount: number }
   | { method: "MANUAL_FREE"; manual_reason: ManualReason; note?: string }
   | { method: "COMPANION"; companion_of_id: string };

@@ -10,9 +10,11 @@ from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
 from pydantic import ValidationError
+from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.core.versioning import next_blacklist_version
 from app.core.audit import write_audit_log
 from app.core.config import get_settings
 from app.core.crypto import (
@@ -1728,6 +1730,7 @@ class PosOpsService:
                     "id": it["id"],
                     "type": it["type"],
                     "amount": it["amount"],
+                    "balance_after": it["balance_after"],
                     "created_at": it["created_at"],
                     "scan": scan_info,
                     "gateway": it["gateway"],
@@ -2054,6 +2057,57 @@ class PosOpsService:
             "items": items,
             "next_cursor": _encode_cursor(offset + safe_limit) if len(rows) > safe_limit else None,
         }
+
+    def unblock_user(self, scope: DataScope, user_id: uuid.UUID, reason: str) -> dict[str, Any]:
+        clean = reason.strip()
+        if len(clean) < 5:
+            raise ProblemException(
+                status=422,
+                code="REASON_REQUIRED",
+                title="Thiếu lý do mở khóa",
+                detail="Vui lòng nhập lý do rõ ràng (ít nhất 5 ký tự).",
+            )
+        # Lấy khóa cấp số trước khi khóa dòng ví, cùng thứ tự với mở khóa thẻ
+        version = next_blacklist_version(self.db)
+        debt = self.db.execute(
+            text("SELECT debt_balance FROM wallets WHERE user_id = :uid FOR UPDATE"), {"uid": user_id}
+        ).scalar_one_or_none()
+        if int(debt or 0) > 0:
+            raise ProblemException(
+                status=409,
+                code="USER_HAS_DEBT",
+                title="Tài khoản còn nợ",
+                detail="Tài khoản vẫn còn nợ chưa thanh toán, khách cần nạp tiền để tự động gỡ chặn.",
+            )
+        # Không xóa dòng: POS đồng bộ phần thay đổi cần dòng đã gỡ kèm số phiên bản mới
+        removed = self.db.execute(
+            text(
+                """
+                UPDATE blacklist SET removed_at = now(), version = :ver
+                WHERE target_type = 'USER' AND target_id = :uid AND removed_at IS NULL
+                RETURNING reason
+                """
+            ),
+            {"uid": user_id, "ver": version},
+        ).scalars().all()
+        if not removed:
+            raise ProblemException(
+                status=404,
+                code="NOT_FOUND",
+                title="Không tìm thấy mục chặn",
+                detail="Tài khoản không nằm trong danh sách đang chặn.",
+            )
+        write_audit_log(
+            self.db,
+            actor_id=scope.user_id,
+            action="UNBLOCK_USER",
+            entity="users",
+            entity_id=user_id,
+            reason=clean,
+            before={"blocked_reasons": list(removed)},
+            after={"blocked": False},
+        )
+        return {"user_id": str(user_id), "unblocked": True, "removed_count": len(removed)}
 
     def list_debt_accounts(self, *, q: str | None, cursor: str | None, limit: int) -> dict[str, Any]:
         offset = _decode_cursor(cursor)

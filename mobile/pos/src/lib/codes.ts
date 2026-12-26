@@ -1,7 +1,7 @@
 import { CHILD_QR_PREFIX } from "./childQr";
 
 export type ScannedCode =
-  | { type: "CCCD"; number: string; birthYear: number }
+  | { type: "CCCD"; number: string; birthYear: number; birthMonth: number; birthDay: number }
   | { type: "CHILD"; qr: string }
   | { type: "TICKET"; qr: string };
 
@@ -14,7 +14,7 @@ export function classifyCode(raw: string): ScannedCode {
     const month = Number(f[3].slice(2, 4));
     const year = Number(f[3].slice(4));
     if (day >= 1 && day <= 31 && month >= 1 && month <= 12 && year >= 1900) {
-      return { type: "CCCD", number: f[0], birthYear: year };
+      return { type: "CCCD", number: f[0], birthYear: year, birthMonth: month, birthDay: day };
     }
   }
   // Mã QR in của trẻ em (moc-2-3.md); giữ nguyên chuỗi vì Base45 có dấu cách.
