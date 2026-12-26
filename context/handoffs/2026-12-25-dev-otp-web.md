@@ -18,7 +18,7 @@
 - Chưa mở thử trực tiếp trên trình duyệt / cụm Docker AWS thực tế (cần rebuild `backend` và reload/restart `gateway` khi deploy).
 
 ## Review trang OTP, Docker; viết CI, CD cho AWS; nút tải APK
-- Ngày: 2026-12-26 · Gói: P02, P03, P10 · Công cụ: Claude Code · Trạng thái: code xong, chưa commit, chưa deploy
+- Ngày: 2026-12-26 · Gói: P02, P03, P10 · Công cụ: Claude Code · Trạng thái: đã gộp vào `main`, đã deploy lần đầu
 
 ### Cần biết
 - `.env` cũ chưa có `DEV_OTP_TOKEN`: chạy `bash scripts/tb.sh init` rồi bật lại demo, nếu không trang OTP bị khóa.
@@ -34,4 +34,6 @@
 - DB 13/13, BE 492/492; typecheck, lint, build web, test 6 workspace JS đạt.
 - Chạy demo thật qua gateway và trình duyệt: thiếu token 403, token qua query 401, 40 lần sai token thì 28 lần bị 429, "Đã khóa" hiện đúng.
 - Bộ Compose cho AWS chạy đủ trên máy local (HTTPS, tải file, IP khách, sao lưu).
-- Chưa chạy: `deploy.sh` từ đầu tới cuối và nhánh quay về bản cũ, 4 APK mới trên điện thoại thật, workflow trên GitHub, bất cứ gì trên ARM hay AWS.
+- AWS đã nạp đủ tuyến, địa điểm, lịch chạy như local (aws.md mục Nạp đủ dữ liệu); tìm địa điểm và gợi ý tuyến chạy đúng.
+- Deploy thật lên AWS đạt: web, API, sao lưu S3, 4 APK trên máy chủ khớp mã băm.
+- Chưa chạy: nhánh tự quay về bản cũ, khôi phục từ S3, 4 APK mới trên điện thoại thật.
