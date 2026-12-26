@@ -218,6 +218,10 @@ textarea {
   text-decoration: none;
 }
 
+.tb-app-list li > div {
+  min-width: 0;
+}
+
 .tb-app-list li > .tb-muted {
   flex-shrink: 0;
   white-space: nowrap;
