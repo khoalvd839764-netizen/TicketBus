@@ -55,7 +55,8 @@ ln -sfn "$TB_ROOT/backups" backups
 
 echo "2/5 Tải image và APK"
 mkdir -p "$TB_ROOT/downloads"
-aws s3 sync --only-show-errors --delete "s3://$BUCKET/downloads/" "$TB_ROOT/downloads/"
+# --exact-timestamps: bản APK mới hay trùng dung lượng bản cũ, mặc định sync sẽ bỏ qua
+aws s3 sync --only-show-errors --delete --exact-timestamps "s3://$BUCKET/downloads/" "$TB_ROOT/downloads/"
 # nginx trong container chạy bằng tài khoản khác, phải đọc được
 chmod -R a+rX "$TB_ROOT/downloads"
 aws ecr get-login-password | docker login --username AWS --password-stdin "$registry" > /dev/null

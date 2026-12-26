@@ -118,5 +118,8 @@ jobs:
           curl -fsS --retry 12 --retry-delay 5 --retry-all-errors -o health.json "$SITE/api/v1/health"
           jq -e '.db == "ok" and .env == "demo"' health.json
           curl -fsS "$SITE/" | grep -q '<div id="root">'
+          if [ -f apk/apps.json ]; then
+            curl -fsS "$SITE/downloads/apps.json" | cmp - apk/apps.json || { echo "::error::Server còn phát APK cũ."; exit 1; }
+          fi
           code="$(curl -s -o /dev/null -w '%{http_code}' "$SITE/api/v1/dev/otps")"
           [ "$code" = 401 ] || { echo "::error::Trang OTP trả $code, phải là 401"; exit 1; }
