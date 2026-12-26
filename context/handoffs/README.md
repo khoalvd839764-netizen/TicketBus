@@ -15,7 +15,7 @@ Sau đó thêm một dòng vào bảng dưới (mới nhất ở trên).
 
 | Ngày | Gói | Tóm tắt một dòng | File |
 |---|---|---|---|
-| 2026-12-26 | P02, P03 | Review trang OTP: bản demo bắt buộc `DEV_OTP_TOKEN`, bỏ token qua URL, hiện mã đã khóa; `gateway` luôn nạp lại cấu hình; viết CI, CD, cấu hình AWS (chưa deploy), nút tải 4 APK ở màn đăng nhập Web Admin; DB 13, BE 492 pass | `2026-12-25-dev-otp-web.md` |
+| 2026-12-26 | P02, P03 | Review trang OTP: bản demo bắt buộc `DEV_OTP_TOKEN`, bỏ token qua URL, hiện mã đã khóa; `gateway` luôn nạp lại cấu hình; CI, CD, bản demo trên AWS đã chạy, nút tải 4 APK ở màn đăng nhập Web Admin; DB 13, BE 492 pass | `2026-12-25-dev-otp-web.md` |
 | 2026-12-25 | P02, P03 | Trang Web Dev `/dev-otp` và API `/api/v1/dev/otps` in-memory (chỉ `dev`/`demo`, hỗ trợ `DEV_OTP_TOKEN`); DB 13, BE 488, `nginx -t` pass | `2026-12-25-dev-otp-web.md` |
 | 2026-12-25 | P02, P03, P05, P07, P08, P10, P13 | Nâng cấp theo tác nhân (7 đợt, migration `0026`–`0030`): IT1/2/8–10, tách Quản lý Trung tâm, phản ánh dịch vụ, nộp ngân hàng; DB 13, BE 483 pass; chờ review | `2026-12-24-nang-cap-tac-nhan.md` |
 | 2026-12-24 | P05, P10, P03 | Vá kiểm soát chéo: đóng ca cưỡng bức, đổi số qua yêu cầu hỗ trợ; đề xuất nâng cấp IT đơn vị và tác nhân khác | `2026-12-24-tac-nhan.md` |

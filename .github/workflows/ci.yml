@@ -14,8 +14,40 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # Gộp pull request mà nội dung main giống hệt bản đã xanh thì khỏi kiểm lại; deploy được ngay
+  trung:
+    name: Đã kiểm ở pull request chưa
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+      actions: read
+    outputs:
+      skip: ${{ steps.so.outputs.skip }}
+    steps:
+      - id: so
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          skip=false
+          if [ "$GITHUB_EVENT_NAME" = push ]; then
+            api="repos/$GITHUB_REPOSITORY"
+            tree="$(gh api "$api/commits/$GITHUB_SHA" --jq .commit.tree.sha)"
+            for head in $(gh api "$api/commits/$GITHUB_SHA/pulls" --jq '.[] | select(.merged_at != null) | .head.sha'); do
+              head_tree="$(gh api "$api/commits/$head" --jq .commit.tree.sha)"
+              green="$(gh api "$api/actions/workflows/ci.yml/runs?head_sha=$head&event=pull_request&status=success" --jq .total_count)"
+              if [ "$head_tree" = "$tree" ] && [ "$green" -gt 0 ]; then
+                echo "Giống hệt $head, đã xanh ở pull request"; skip=true
+              fi
+            done
+          fi
+          echo "skip=$skip" >> "$GITHUB_OUTPUT"
+
   js:
     name: Web và app (typecheck, lint, test)
+    needs: trung
+    if: needs.trung.outputs.skip != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -34,6 +66,8 @@ jobs:
 
   python:
     name: Test ${{ matrix.part }}
+    needs: trung
+    if: needs.trung.outputs.skip != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     strategy:
@@ -56,6 +90,8 @@ jobs:
 
   docker:
     name: Image ARM và cấu hình
+    needs: trung
+    if: needs.trung.outputs.skip != 'true'
     # Cùng kiến trúc với máy EC2
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 20
@@ -75,6 +111,8 @@ jobs:
 
   security:
     name: Quét lộ bí mật
+    needs: trung
+    if: needs.trung.outputs.skip != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
