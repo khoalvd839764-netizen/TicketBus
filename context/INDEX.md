@@ -26,6 +26,7 @@
 | Màn hình, luồng người dùng, prototype Figma | `docs/07-ui-ux/` |
 | Xác thực, dữ liệu nhạy cảm | `docs/08-security/` |
 | Môi trường, deploy, vận hành; **kế hoạch Docker** | `docs/09-deployment/`, `docs/09-deployment/docker.md` |
+| AWS, CI/CD: đã tạo gì, cách deploy, khôi phục | `docs/09-deployment/aws.md` |
 | Sơ đồ UML, ERD, kiến trúc | `docs/diagrams/` (usecase, erd, sequence, architecture) |
 | Nguồn báo chí, tham khảo | `docs/tham-khao.md` |
 | Bản đề xuất PDF hiện hành và script build | `~/Downloads/TicketBus-De-xuat-2026-12-22.pdf` (đã chuyển ra ngoài repo), dựng lại vào `docs/` bằng `docs/src/build_de_xuat_2026_12_22.py` |
@@ -53,6 +54,8 @@ Quan hệ giữa đặc tả và `docs/0x-*`: đặc tả là bản tóm tắt �
 | Tải địa điểm Overture (cần `duckdb`), rồi nạp vào database | `python3 data/etl/fetch_overture_places.py`, `bash scripts/tb.sh load-places` |
 | Dựng, nạp mọi tuyến OSM ngoài 5 tuyến mẫu | `python3 data/etl/build_more_routes.py`, `bash scripts/tb.sh load-routes` |
 | Dựng lại đường tuyến từ OSM | `python3 data/etl/build_route_shapes.py` |
+| Build 4 APK cho nút tải ở màn đăng nhập Web Admin | `bash scripts/apk.sh build <địa chỉ máy chủ>` |
+| Kiểm cấu hình nginx, Caddy, Compose, script | `bash scripts/check-config.sh` |
 | Build APK cài độc lập qua LAN | Xem mục "Build APK cài độc lập" ở `docs/09-deployment/docker.md` |
 | Xem mọi lệnh Docker của dự án | `bash scripts/tb.sh help` |
 | Mở lại App Hành khách khi đã cài | `cd mobile/passenger && npx expo start`, bấm `a` |

@@ -11,7 +11,7 @@ Dùng: bash scripts/tb.sh <lệnh>
   demo              build và bật bản demo đầy đủ (gồm Web Admin + seed), in địa chỉ LAN
   stop              tắt, giữ nguyên dữ liệu
   status            xem tình trạng
-  test              chạy test database rồi test backend, mỗi loại trên db_test mới
+  test [db|backend] chạy test database, test backend, hoặc cả hai; mỗi loại trên db_test mới
   logs [dịch vụ]    xem log, Ctrl+C để thoát
   otp               xem 5 mã OTP mới nhất của bản demo
   psql [tài khoản]  mở database: migrate (mặc định), app, report
@@ -28,7 +28,11 @@ die() { echo "Lỗi: $*" >&2; exit 1; }
 
 PROJECT="${COMPOSE_PROJECT_NAME:-ticketbus}"
 
-compose() { docker compose -p "$PROJECT" -f docker-compose.yml -f docker-compose.dev.yml "$@"; }
+# Máy chủ AWS đặt TB_AWS=1 (scripts/aws/lib.sh): dùng image từ ECR thay cho bản để code
+OVERLAY=docker-compose.dev.yml
+[ "${TB_AWS:-}" != 1 ] || OVERLAY=docker-compose.aws.yml
+
+compose() { docker compose -p "$PROJECT" -f docker-compose.yml -f "$OVERLAY" "$@"; }
 
 compose_demo() { docker compose -p "$PROJECT" -f docker-compose.yml "$@"; }
 
@@ -65,6 +69,8 @@ cmd_dev() {
   need_env
   # --build: đổi thư viện hay migration thì image cũ không còn đúng
   compose up -d --build
+  # nginx không tự đọc lại nginx.conf khi file đổi
+  compose up -d --no-deps --force-recreate gateway
   compose up -d --wait db backend gateway
   compose ps -a
 }
@@ -72,6 +78,8 @@ cmd_dev() {
 cmd_demo() {
   need_env
   APP_ENV=demo compose_demo up -d --build
+  # nginx không tự đọc lại nginx.conf khi file đổi
+  APP_ENV=demo compose_demo up -d --no-deps --force-recreate gateway
   APP_ENV=demo compose_demo up -d --wait db backend web gateway
   compose_demo ps -a
   local port lan_ip
@@ -87,6 +95,13 @@ cmd_demo() {
   echo "  (Trên máy ảo Android dùng http://10.0.2.2:${port})"
   echo "Mật khẩu nhân viên mẫu chỉ in ở lần chạy đầu: bash scripts/tb.sh logs seed (quên thì dùng Quên mật khẩu)"
   echo "Mã OTP khi đăng nhập: bash scripts/tb.sh otp"
+  echo "Trang xem OTP:          http://${lan_ip}:${port}/dev-otp  (token: DEV_OTP_TOKEN trong .env)"
+  local otp_token
+  otp_token="${DEV_OTP_TOKEN:-$(grep -E '^DEV_OTP_TOKEN=' .env | cut -d= -f2- || true)}"
+  if [ -z "$otp_token" ]; then
+    echo "Cảnh báo: chưa có DEV_OTP_TOKEN nên trang OTP bị khóa. Chạy: bash scripts/tb.sh init rồi bật lại demo" >&2
+    echo "  (nếu .env đã có dòng DEV_OTP_TOKEN= để trống thì xóa dòng đó trước)." >&2
+  fi
 }
 
 cmd_test() {
@@ -95,42 +110,47 @@ cmd_test() {
   # shellcheck disable=SC1091
   . ./.env
   set +a
-  local rc=0
+  local rc=0 part="${1:-all}"
+  case "$part" in all|db|backend) ;; *) die "test nhận db hoặc backend" ;; esac
   compose --profile test build migrate backend
-  # Test database nâng/hạ migration và cần dữ liệu sạch, nên dùng db_test riêng rồi tạo lại
-  compose --profile test rm -sf db_test > /dev/null 2>&1 || true
-  compose --profile test up -d --wait db_test
-  compose --profile test run --rm --no-deps \
-    -v "$PWD/db:/app/db:ro" -v "$PWD/data/processed:/app/data/processed:ro" \
-    -e TEST_DB_HOST=db_test \
-    -e TEST_DB_PORT=5432 \
-    -e DB_APP_PASSWORD="$DB_APP_PASSWORD" \
-    -e DB_REPORT_PASSWORD="$DB_REPORT_PASSWORD" \
-    migrate pytest -p no:cacheprovider -v tests/ || rc=$?
-  compose --profile test rm -sf db_test > /dev/null 2>&1 || true
-  compose --profile test up -d --wait db_test
-  if compose --profile test run --rm --no-deps \
-    -e DB_HOST=db_test \
-    -e DB_PORT=5432 \
-    -e DB_NAME=ticketbus \
-    -e DB_MIGRATE_PASSWORD="$DB_MIGRATE_PASSWORD" \
-    migrate alembic upgrade head; then
+  if [ "$part" != backend ]; then
+    # Test database nâng/hạ migration và cần dữ liệu sạch, nên dùng db_test riêng rồi tạo lại
+    compose --profile test rm -sf db_test > /dev/null 2>&1 || true
+    compose --profile test up -d --wait db_test
     compose --profile test run --rm --no-deps \
       -v "$PWD/db:/app/db:ro" -v "$PWD/data/processed:/app/data/processed:ro" \
-      -e APP_ENV=dev \
+      -e TEST_DB_HOST=db_test \
+      -e TEST_DB_PORT=5432 \
+      -e DB_APP_PASSWORD="$DB_APP_PASSWORD" \
+      -e DB_REPORT_PASSWORD="$DB_REPORT_PASSWORD" \
+      migrate pytest -p no:cacheprovider -v tests/ || rc=$?
+  fi
+  if [ "$part" != db ]; then
+    compose --profile test rm -sf db_test > /dev/null 2>&1 || true
+    compose --profile test up -d --wait db_test
+    if compose --profile test run --rm --no-deps \
       -e DB_HOST=db_test \
       -e DB_PORT=5432 \
       -e DB_NAME=ticketbus \
       -e DB_MIGRATE_PASSWORD="$DB_MIGRATE_PASSWORD" \
-      -e DB_APP_PASSWORD="$DB_APP_PASSWORD" \
-      -e DB_REPORT_PASSWORD="$DB_REPORT_PASSWORD" \
-      -e JWT_SECRET_KEY="$JWT_SECRET_KEY" \
-      -e HMAC_ENC_KEY="${HMAC_ENC_KEY:-}" \
-      -e CCCD_HASH_KEY="${CCCD_HASH_KEY:-}" \
-      -e DEVICE_CERT_PRIVATE_KEY="${DEVICE_CERT_PRIVATE_KEY:-}" \
-      backend pytest -o cache_dir=/tmp/pytest_cache -v tests/ || rc=$?
-  else
-    rc=1
+      migrate alembic upgrade head; then
+      compose --profile test run --rm --no-deps \
+        -v "$PWD/db:/app/db:ro" -v "$PWD/data/processed:/app/data/processed:ro" \
+        -e APP_ENV=dev \
+        -e DB_HOST=db_test \
+        -e DB_PORT=5432 \
+        -e DB_NAME=ticketbus \
+        -e DB_MIGRATE_PASSWORD="$DB_MIGRATE_PASSWORD" \
+        -e DB_APP_PASSWORD="$DB_APP_PASSWORD" \
+        -e DB_REPORT_PASSWORD="$DB_REPORT_PASSWORD" \
+        -e JWT_SECRET_KEY="$JWT_SECRET_KEY" \
+        -e HMAC_ENC_KEY="${HMAC_ENC_KEY:-}" \
+        -e CCCD_HASH_KEY="${CCCD_HASH_KEY:-}" \
+        -e DEVICE_CERT_PRIVATE_KEY="${DEVICE_CERT_PRIVATE_KEY:-}" \
+        backend pytest -o cache_dir=/tmp/pytest_cache -v tests/ || rc=$?
+    else
+      rc=1
+    fi
   fi
   compose --profile test rm -sf db_test > /dev/null 2>&1 || true
   return "$rc"
@@ -250,13 +270,16 @@ cmd_reset() {
 
 command -v docker > /dev/null || die "chưa cài Docker."
 action="${1:-}"; shift || true
+if [ "${TB_AWS:-}" = 1 ]; then
+  case "$action" in init|dev|demo|test|reset) die "không chạy '$action' trên máy chủ AWS." ;; esac
+fi
 case "$action" in
   init) cmd_init ;;
   dev) cmd_dev ;;
   demo) cmd_demo ;;
   stop) need_env; compose --profile test down ;;
   status) need_env; compose --profile test ps -a ;;
-  test) cmd_test ;;
+  test) cmd_test "$@" ;;
   otp) cmd_otp ;;
   logs) need_env; compose logs -f --tail 100 "$@" ;;
   psql) need_env; cmd_psql "$@" ;;

@@ -1,0 +1,9 @@
+# Khóa giả trong test và bản giả lập, đã xem từng dòng
+28eeb13055772d37efae56efe0838b154239f0a2:mobile/pos/src/lib/exitReaderFlow.test.ts:generic-api-key:25
+28eeb13055772d37efae56efe0838b154239f0a2:mobile/pos/src/lib/exitReaderFlow.test.ts:generic-api-key:26
+7c8d0216742957e2ee916ff04b05f25ea3bdd47f:mobile/pos/src/lib/exitReader.test.ts:generic-api-key:15
+7c8d0216742957e2ee916ff04b05f25ea3bdd47f:mobile/pos/src/lib/exitReader.test.ts:generic-api-key:78
+eefb89f1c5caffbcca8749215777c36ce4e21cf8:packages/api-client/src/mock/handlers/dot9.ts:generic-api-key:51
+eefb89f1c5caffbcca8749215777c36ce4e21cf8:packages/api-client/src/mock/handlers/dot9.ts:generic-api-key:326
+e83c59b3ec21d9482ea6eca314ba37b3be06424c:packages/api-client/src/mock/handlers/pos.ts:generic-api-key:50
+e83c59b3ec21d9482ea6eca314ba37b3be06424c:packages/api-client/src/mock/handlers/pos.ts:generic-api-key:51

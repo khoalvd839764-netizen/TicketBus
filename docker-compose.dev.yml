@@ -8,6 +8,8 @@ services:
     profiles: [demo]
 
   backend:
+    build:
+      target: test
     volumes:
       - ./backend/app:/app/app
       - ./backend/tests:/app/tests

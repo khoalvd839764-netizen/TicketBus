@@ -1,0 +1,6 @@
+# HTTPS tự động. Caddy ghi đè X-Forwarded-For của khách, nên gateway tin được IP này.
+{$SITE_ADDRESS} {
+	encode gzip
+	header Strict-Transport-Security "max-age=86400"
+	reverse_proxy gateway:8080
+}

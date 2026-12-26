@@ -82,6 +82,7 @@ services:
       HMAC_ENC_KEY: ${HMAC_ENC_KEY:-}
       CCCD_HASH_KEY: ${CCCD_HASH_KEY:-}
       DEVICE_CERT_PRIVATE_KEY: ${DEVICE_CERT_PRIVATE_KEY:-}
+      DEV_OTP_TOKEN: ${DEV_OTP_TOKEN:-}
       UPLOADS_DIR: /app/uploads
     volumes:
       - uploads:/app/uploads
@@ -90,7 +91,8 @@ services:
         condition: service_completed_successfully
     restart: unless-stopped
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health')"]
+      # /health trả 200 cả khi database lỗi, nên phải đọc trường db
+      test: ["CMD", "python", "-c", "import json, sys, urllib.request; sys.exit(json.load(urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health')).get('db') != 'ok')"]
       interval: 5s
       timeout: 3s
       retries: 15
@@ -116,6 +118,7 @@ services:
     image: nginx:1.27.4-alpine
     volumes:
       - ./gateway/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - ${DOWNLOADS_DIR:-./downloads}:/srv/downloads:ro
     ports:
       - "${GATEWAY_PORT:-8080}:8080"
     depends_on:
