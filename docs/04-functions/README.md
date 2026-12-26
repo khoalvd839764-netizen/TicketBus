@@ -22,6 +22,7 @@ Nguồn chuẩn: [../00-dac-ta-tong-quan.md – mục 2, 4, 5](../00-dac-ta-tong
 | Xác minh người cao tuổi (CCCD) và trẻ em (đi kèm, mã QR in) | F9, F10 | P05, P07, P08 |
 | Thẻ người thân quản lý hộ | F10 | P04, P07 |
 | Bản đồ tuyến, độ đông | F11 | P06, P07, P10 |
+| Tìm địa điểm, gợi ý tuyến | F12 | P06, P07 |
 | Dashboard, đối soát ca, báo cáo | F5 | P10 |
 | Tài khoản nhân viên, lịch chạy, sinh ca, phân ca tuần, điều độ, kế hoạch so với thực tế | F5 | P10 (P05 phần phân công) |
 | Duyệt thay đổi giá, chính sách, tuyến, hoàn tiền | F8 | P10 |
@@ -29,6 +30,7 @@ Nguồn chuẩn: [../00-dac-ta-tong-quan.md – mục 2, 4, 5](../00-dac-ta-tong
 | Đơn vị vận tải: tham gia, hợp đồng, xe, tạm ngừng, chấm dứt | F5 | P03, P06, P10 |
 | Yêu cầu hỗ trợ kỹ thuật | F5 | P10, P13 |
 | Ghi nhận và duyệt máy POS, đầu đọc cửa ra, máy quầy | F1, F5 | P03, P08, P10 |
+| Báo khẩn cấp và sự cố chuyến (SOS) | F16 | P05, P08, P10 |
 
 ## Mỗi chức năng một file
 Tên `docs/04-functions/<slug>.md`, gồm: đầu vào, đầu ra, luồng chính, trường hợp lỗi, tiêu chí nghiệm thu. Sơ đồ tuần tự đặt ở `docs/diagrams/sequence/`.
@@ -37,9 +39,11 @@ Tên `docs/04-functions/<slug>.md`, gồm: đầu vào, đầu ra, luồng chín
 - [auth-ekyc.md](auth-ekyc.md): đăng ký, đăng nhập (OTP / mật khẩu / phiên), đổi máy, đặt lại mật khẩu và eKYC giả lập.
 - [pass-purchase.md](pass-purchase.md): mua vé ngày/tuần/tháng, kích hoạt, hủy hoàn 100% và lượt offline về sau.
 - [route-map-crowding.md](route-map-crowding.md): tra cứu tuyến, bản đồ, ngưỡng độ đông Vắng/Vừa/Đông và đánh giá chuyến.
+- [journey-planning.md](journey-planning.md): tìm địa điểm, gợi ý tuyến đi thẳng hoặc chuyển một lần, giá ước tính.
 - [scan-ticket.md](scan-ticket.md): soát vé trên POS (QR, NFC, CCCD, vé lẻ, lượt thủ công).
 - [offline-sync.md](offline-sync.md): đồng bộ xuống/lên, server xử lý sự kiện, phát hiện gian lận.
 - [fare-calculation.md](fare-calculation.md): tính giá một lượt, trường hợp biên.
+- [sos-incident.md](sos-incident.md): nút SOS trên POS, cảnh báo trên Web Admin.
 - [exit-confirm.md](exit-confirm.md): xác nhận xuống bằng app (so vị trí điện thoại, trạm, xe), cấu hình bật/tắt các cách.
 - [dynamic-qr.md](dynamic-qr.md): đăng ký thiết bị, nội dung QR, POS kiểm.
 - [card-lifecycle.md](card-lifecycle.md): phát hành, nạp, tra cứu, báo mất, trả thẻ ở quầy.
@@ -48,7 +52,8 @@ Tên `docs/04-functions/<slug>.md`, gồm: đầu vào, đầu ra, luồng chín
 - [complaint.md](complaint.md): khiếu nại trừ tiền sai.
 - [shift-reconciliation.md](shift-reconciliation.md): ca POS, ca quầy, bàn giao và đối soát tiền mặt.
 - [timetable-dispatch.md](timetable-dispatch.md): tài khoản nhân viên, lịch chạy, sinh ca, phân ca tuần, điều độ, kế hoạch so với thực tế.
-- [change-approval.md](change-approval.md): Quản lý Trung tâm soạn, Admin duyệt.
+- [service-feedback.md](service-feedback.md): phản ánh thái độ, bỏ trạm, để quên đồ.
+- [change-approval.md](change-approval.md): Quản lý Trung tâm (Khai thác) soạn, Admin duyệt.
 - [staff-app.md](staff-app.md): App Nhân viên (ca, chuyến, lương tạm tính, xin nghỉ).
 - [support-ticket.md](support-ticket.md): yêu cầu hỗ trợ kỹ thuật, IT đơn vị xử lý.
 - [device-enrollment.md](device-enrollment.md): ghi nhận và duyệt máy nghiệp vụ, chặn máy cá nhân, nhận biết loại máy.

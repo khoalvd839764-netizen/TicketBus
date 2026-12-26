@@ -1,0 +1,37 @@
+{
+  "expo": {
+    "name": "TicketBus Quầy vé",
+    "slug": "ticketbus-counter",
+    "version": "0.1.0",
+    "scheme": "ticketbus-counter",
+    "orientation": "landscape",
+    "userInterfaceStyle": "light",
+    "android": {
+      "package": "vn.ticketbus.counter",
+      "adaptiveIcon": {
+        "backgroundColor": "#06281C"
+      }
+    },
+    "plugins": [
+      "../plugins/with-lan-http.js",
+      "expo-router",
+      "expo-font",
+      [
+        "react-native-edge-to-edge",
+        {
+          "android": {
+            "parentTheme": "Light",
+            "enforceNavigationBarContrast": false
+          }
+        }
+      ],
+      [
+        "react-native-vision-camera",
+        {
+          "cameraPermissionText": "Dùng camera để chụp giấy tờ và quét mã QR trên CCCD của khách.",
+          "enableCodeScanner": true
+        }
+      ]
+    ]
+  }
+}

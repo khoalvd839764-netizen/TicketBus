@@ -2,10 +2,26 @@ from __future__ import annotations
 
 import json
 import uuid
+from collections.abc import Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from typing import Any
 
 from sqlalchemy import text
 from sqlalchemy.orm import Session
+
+
+_reference: ContextVar[str | None] = ContextVar("audit_reference", default=None)
+
+
+@contextmanager
+def audit_reference(reference: str) -> Iterator[None]:
+    """Mọi nhật ký ghi trong khối này kèm mã tham chiếu, kể cả nhật ký do service khác ghi."""
+    token = _reference.set(reference)
+    try:
+        yield
+    finally:
+        _reference.reset(token)
 
 
 def write_audit_log(
@@ -38,7 +54,7 @@ def write_audit_log(
             "before": json.dumps(before, default=str) if before is not None else None,
             "after": json.dumps(after, default=str) if after is not None else None,
             "reason": reason,
-            "reference": reference,
+            "reference": reference or _reference.get(),
         },
     )
     return log_id

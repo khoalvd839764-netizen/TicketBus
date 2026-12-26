@@ -54,6 +54,8 @@ Nội dung từng yêu cầu: [danh-sach-yeu-cau](../docs/02-requirements/danh-s
 | FR47 | — | BE02, BE04, BE07 | TS01, TS04 |
 | FR48 | — | BE04, BE05, BE07, BE13 | TS02, TS04 |
 | FR49 | FE11 | BE11 | TS05 |
+| FR50 | FE14 | DB04, BE15 | TS06 |
+| FR51 | FE13 | BE14 | TS06 |
 
 ## Phi chức năng
 | Mã | Gói làm | Kiểm ở |
@@ -76,6 +78,8 @@ Nội dung từng yêu cầu: [danh-sach-yeu-cau](../docs/02-requirements/danh-s
 | NFR16 | BE00 | Test tự động của BE00 |
 | NFR17 | FE00, BE06 | TS02 |
 | NFR18 | BE06 | TS03 |
+| NFR19 | FE13, BE14 | TS06 |
+| NFR20 | BE15, FE14 | TS06 |
 
 ## Khung Figma
 267 khung ngày 2026-12-22, mỗi khung thuộc một gói frontend; ảnh và số đo: [figma](../docs/07-ui-ux/figma/README.md).

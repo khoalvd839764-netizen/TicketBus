@@ -1,0 +1,59 @@
+# Chồng lên docker-compose.yml khi chạy trên EC2: image lấy từ ECR, Caddy lo HTTPS.
+# Do scripts/aws/deploy.sh gọi. Hướng dẫn: docs/09-deployment/aws.md
+services:
+  migrate:
+    image: ${IMAGE_PREFIX:?}/db:${IMAGE_TAG:?}
+    build: !reset null
+
+  # Chỉ nạp dữ liệu mẫu khi được yêu cầu, không phải mỗi lần deploy
+  seed:
+    image: ${IMAGE_PREFIX:?}/db:${IMAGE_TAG:?}
+    build: !reset null
+    profiles: [seed]
+    environment:
+      # Có sẵn mật khẩu thì script không in mật khẩu ra log
+      SEED_STAFF_PASSWORD: ${SEED_STAFF_PASSWORD:?}
+
+  backend:
+    image: ${IMAGE_PREFIX:?}/backend:${IMAGE_TAG:?}
+    build: !reset null
+
+  web:
+    image: ${IMAGE_PREFIX:?}/web:${IMAGE_TAG:?}
+    build: !reset null
+
+  gateway:
+    ports: !reset []
+    volumes:
+      - ./gateway/aws/realip.conf:/etc/nginx/conf.d/00-realip.conf:ro
+
+  caddy:
+    image: caddy:2.11.9-alpine
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:?}
+    volumes:
+      - ./gateway/aws/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    ports:
+      - "${HTTP_PORT:-80}:80"
+      - "${HTTPS_PORT:-443}:443"
+    depends_on:
+      gateway:
+        condition: service_healthy
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:2019/config/"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+
+volumes:
+  # Giữ chứng chỉ HTTPS; mất thì phải xin lại và dễ chạm giới hạn của Let's Encrypt
+  caddy_data:
+  caddy_config:

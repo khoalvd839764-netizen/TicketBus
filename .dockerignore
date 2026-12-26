@@ -24,3 +24,4 @@ skills/
 **/*.pyc
 **/.pytest_cache/
 **/*.apk
+downloads/

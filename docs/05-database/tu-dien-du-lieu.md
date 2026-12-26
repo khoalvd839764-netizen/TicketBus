@@ -2,7 +2,7 @@
 
 Sinh từ [ERD](../diagrams/erd/erd.md) bằng `python3 docs/src/build_tu_dien.py`; không sửa tay. Sai kiểu, khóa, ghi chú thì sửa ERD; sai ý nghĩa thì sửa trong script.
 
-48 bảng, 420 cột. PK: khóa chính (nhiều cột PK là khóa ghép). FK: khóa ngoại. UK: không trùng. Cột "Trống": có được để trống không.
+63 bảng, 588 cột. PK: khóa chính (nhiều cột PK là khóa ghép). FK: khóa ngoại. UK: không trùng. Cột "Trống": có được để trống không.
 
 ## Đơn vị, người, thiết bị (`identity`)
 
@@ -34,12 +34,14 @@ Mọi người dùng: khách, nhân viên, quản lý.
 | `password_hash` | text |  | có | rỗng với khách (đăng nhập OTP) |
 | `pending_phone` | text |  | có | chờ Quản lý đơn vị xác nhận |
 | `pending_phone_by` | uuid | FK → `Users` | có | Người nhập số mới |
+| `pending_phone_requested_at` | timestamptz |  | có | lúc IT đề nghị đổi số |
 | `full_name` | text |  | có | Họ tên; rỗng khi quầy chỉ tạo bằng số điện thoại |
 | `company_id` | uuid | FK → `TransportCompanies` | có | Đơn vị vận tải. nhân viên của đơn vị; rỗng: khách, người của Trung tâm |
 | `cccd_hash` | text | UK | có | có thể rỗng |
 | `birth_year` | integer |  | có | Năm sinh, để tính ưu đãi |
 | `concession` | text |  | không | NONE, ELDERLY, STUDENT |
 | `concession_until` | date |  | có | HSSV: 30/9 |
+| `concession_since` | timestamptz |  | có | ngày kích hoạt ưu đãi; rỗng: chưa ghi nhận |
 | `ekyc_verified` | boolean |  | không | Đã xác thực danh tính (giả lập) |
 | `status` | text |  | không | Trạng thái. PENDING (chờ Admin thứ hai), ACTIVE, LOCKED, DELETED (ẩn danh) |
 | `created_by` | uuid | FK → `Users` | có | Người tạo hoặc soạn |
@@ -53,7 +55,7 @@ Vai trò của từng người.
 |---|---|---|---|---|
 | `user_id` | uuid | PK, FK → `Users` | không | Người dùng |
 | `role` | text | PK | không | PASSENGER, CREW, CASHIER, MANAGER, IT, ADMIN |
-| `scope` | text |  | có | COMPANY, CENTER, chỉ MANAGER |
+| `scope` | text |  | có | COMPANY, CENTER_OPS, CENTER_CARE, chỉ MANAGER; duy nhất theo (user_id, role, scope) |
 
 ### `Devices`
 Điện thoại khách, POS, đầu đọc cửa ra, máy quầy, điện thoại nhân viên.
@@ -81,6 +83,30 @@ Vai trò của từng người.
 | `last_seq` | bigint |  | có | số thứ tự sự kiện cuối |
 | `last_hmac` | bytea |  | có | HMAC của sự kiện cuối, để kiểm chuỗi |
 | `revoke_version` | bigint |  | có | đồng bộ danh sách thu hồi xuống POS |
+| `pairing_code` | text |  | có | mã 6 ký tự rút từ khóa công khai |
+| `attached_to` | text |  | có | vị trí gắn máy (vd Kho chung, biển số) |
+| `enrolled_by_user_id` | uuid | FK → `Users` | có | người đăng nhập lần đầu tạo yêu cầu |
+| `enrollment_expires_at` | timestamptz |  | có | hạn 24 giờ của yêu cầu duyệt máy |
+| `enrollment_claimed_at` | timestamptz |  | có | đánh dấu claim đã cấp token một lần |
+| `approved_in_emergency` | boolean |  | không | true khi Quản lý đơn vị duyệt khẩn cấp |
+| `status_reported_at` | timestamptz |  | có | Lúc máy báo tình trạng gần nhất. lúc POS báo tình trạng |
+| `app_version` | text |  | có | Phiên bản app |
+| `battery_pct` | integer |  | có | Phần trăm pin |
+| `pending_count` | integer |  | có | Số lượt chưa đồng bộ. lượt chưa đồng bộ |
+
+### `DeviceChallenges`
+Nonce chứng minh khóa thiết bị, dùng một lần.
+
+| Cột | Kiểu | Khóa | Trống | Ý nghĩa, giá trị |
+|---|---|---|---|---|
+| `id` | uuid | PK | không | Khóa chính |
+| `user_id` | uuid | FK → `Users` | có | Người dùng. rỗng với challenge POS công khai |
+| `client` | text |  | không | passenger, pos, counter, staff |
+| `public_key_hash` | bytea |  | không | ràng buộc nonce với khóa công khai |
+| `nonce` | text | UK | không | ngẫu nhiên, dùng một lần |
+| `expires_at` | timestamptz |  | không | Lúc hết hạn |
+| `used_at` | timestamptz |  | có | Lúc dùng; mỗi nonce một lần |
+| `created_at` | timestamptz |  | không | Lúc tạo |
 
 ### `Sessions`
 Phiên đăng nhập.
@@ -107,11 +133,12 @@ Mã OTP đã gửi.
 | `id` | uuid | PK | không | Khóa chính |
 | `user_id` | uuid | FK → `Users` | có | Người dùng. rỗng khi đăng ký mới |
 | `phone` | text |  | không | Số nhận mã |
-| `purpose` | text |  | không | LOGIN, RESET_PASSWORD, CHANGE_DEVICE, REPORT_LOST |
+| `purpose` | text |  | không | LOGIN, RESET_PASSWORD, CHANGE_DEVICE, REPORT_LOST, CARD_ISSUE, REPLACE_CARD, LOOKUP |
 | `code_hash` | bytea |  | không | Mã OTP dạng băm |
 | `attempts` | integer |  | không | Số lần nhập sai |
 | `expires_at` | timestamptz |  | không | Lúc hết hạn |
 | `used_at` | timestamptz |  | có | Lúc dùng; mỗi mã một lần |
+| `consumed_ops` | jsonb |  | không | thao tác quầy đã dùng mã; mỗi thao tác một lần |
 
 ### `Notifications`
 Thông báo trong app.
@@ -169,6 +196,7 @@ Nhóm giá, cách tính, cách xác nhận xuống của tuyến theo từng th�
 | `fare_group_id` | uuid | FK → `FareGroups` | không | Nhóm giá |
 | `fare_mode` | text |  | không | FLAT, STOP_COUNT |
 | `exit_methods` | text |  | có | tập con của APP, READER; NONE = tắt hết; rỗng = theo mặc định |
+| `name` | text |  | không | Tên. tên tuyến mới từ valid_from; rỗng = không đổi tên |
 | `valid_from` | date |  | không | Ngày bắt đầu hiệu lực |
 | `valid_to` | date |  | có | Ngày hết hiệu lực; rỗng = chưa có hạn |
 
@@ -241,6 +269,35 @@ Khách đánh giá sau chuyến.
 | `stars` | integer |  | có | 1-5, có thể rỗng |
 | `created_at` | timestamptz |  | không | Lúc tạo |
 
+### `Places`
+Địa điểm để khách tìm, từ Overture Maps.
+
+| Cột | Kiểu | Khóa | Trống | Ý nghĩa, giá trị |
+|---|---|---|---|---|
+| `id` | uuid | PK | không | Khóa chính |
+| `source` | text |  | không | Nguồn dữ liệu. OVERTURE |
+| `source_ref` | text | UK | không | mã địa điểm ở nguồn |
+| `name` | text |  | không | Tên |
+| `name_search` | text |  | không | tên không dấu, chữ thường, để tìm |
+| `address` | text |  | có | Địa chỉ |
+| `address_search` | text |  | có | địa chỉ không dấu, chữ thường, để tìm |
+| `category` | text |  | có | Loại địa điểm theo nguồn |
+| `lat` | double precision |  | không | Vĩ độ |
+| `lng` | double precision |  | không | Kinh độ |
+| `confidence` | double precision |  | không | độ tin cậy của nguồn, 0-1 |
+| `data_release` | text |  | không | bản phát hành đã nạp |
+
+### `RouteShapes`
+Đường chạy của tuyến theo từng chiều, để vẽ và tính quãng đường.
+
+| Cột | Kiểu | Khóa | Trống | Ý nghĩa, giá trị |
+|---|---|---|---|---|
+| `route_id` | uuid | PK, FK → `Routes` | không | Tuyến |
+| `direction` | text | PK | không | OUT, BACK |
+| `valid_from` | date | PK | không | Ngày bắt đầu hiệu lực |
+| `valid_to` | date |  | có | Ngày hết hiệu lực; rỗng = chưa có hạn |
+| `path` | jsonb |  | không | mảng [lat, lng] theo chiều chạy |
+
 ## Ví, giá, vé, thẻ (`fare_wallet`)
 
 ### `Wallets`
@@ -277,11 +334,26 @@ Lệnh nạp qua cổng thanh toán giả lập.
 | `id` | uuid | PK | không | Khóa chính |
 | `code` | text | UK | không | mã giao dịch hiện cho khách |
 | `wallet_id` | uuid | FK → `Wallets` | không | Ví |
-| `gateway` | text |  | không | MOMO, VNPAY |
+| `gateway` | text |  | không | MOMO, VNPAY, VIETQR |
 | `amount` | integer |  | không | Số tiền nạp, đồng |
 | `status` | text |  | không | Trạng thái. PENDING, SUCCEEDED, FAILED |
+| `idempotency_key` | text |  | có | Mã chống ghi trùng khi gửi lại. không trùng trong một ví |
+| `gateway_tx_id` | text | UK | có | Mã đối chiếu với cổng. mã giao dịch của cổng |
+| `failure_reason` | text |  | có | Lý do thất bại |
 | `created_at` | timestamptz |  | không | Lúc tạo |
 | `settled_at` | timestamptz |  | có | Lúc cổng trả kết quả |
+
+### `PayeeAccounts`
+Tài khoản nhận tiền nạp ví, chỉ thêm.
+
+| Cột | Kiểu | Khóa | Trống | Ý nghĩa, giá trị |
+|---|---|---|---|---|
+| `seq` | bigint | PK | không | dòng mới nhất là tài khoản đang dùng |
+| `bank_bin` | text |  | không | mã ngân hàng NAPAS |
+| `account_number` | text |  | không | Số tài khoản |
+| `account_name` | text |  | không | Tên chủ tài khoản |
+| `change_request_id` | uuid | FK → `ChangeRequests` | không | yêu cầu đã được duyệt |
+| `created_at` | timestamptz |  | không | Lúc tạo |
 
 ### `PhysicalCards`
 Thẻ NFC, chỉ là mã định danh.
@@ -297,6 +369,7 @@ Thẻ NFC, chỉ là mã định danh.
 | `deposit_amount` | integer |  | không | Tiền cọc đã thu, đồng |
 | `status` | text |  | không | Trạng thái. ACTIVE, LOCKED, RETURNED |
 | `locked_at` | timestamptz |  | có | Lúc khóa; lượt sau lúc này không tính cho khách |
+| `issued_at` | timestamptz |  | không | ngày phát, trống nếu không rõ |
 
 ### `Passes`
 Vé ngày, tuần, tháng.
@@ -415,7 +488,7 @@ Tham số chính sách giá.
 | Cột | Kiểu | Khóa | Trống | Ý nghĩa, giá trị |
 |---|---|---|---|---|
 | `id` | uuid | PK | không | Khóa chính |
-| `key` | text |  | không | TRANSFER_MINUTES, CAP_DAY_ENABLED, CAP_WEEK_ENABLED, CAP_DAY_RIDES, CAP_WEEK_RIDES, PASS_ACTIVATE_DAYS, STUDENT_PERCENT, CARD_DEPOSIT, CARD_CASH_REFUND_LIMIT, MIN_TOPUP, REFUND_APPROVAL_LIMIT, CHILD_FARE, ELDERLY_FARE, INFANT_MAX_AGE, CHILD_MAX_AGE, ELDERLY_MIN_AGE, CHILD_QR_ENABLED, CHILD_DAILY_LIMIT, CHILD_NO_BALANCE_ACTION, EXIT_METHODS, EXIT_WAIT_SECONDS, EXIT_RADIUS_M, EXIT_MAX_ACCURACY_M, ... |
+| `key` | text |  | không | TRANSFER_MINUTES, CAP_DAY_ENABLED, CAP_WEEK_ENABLED, CAP_DAY_RIDES, CAP_WEEK_RIDES, PASS_ACTIVATE_DAYS, STUDENT_PERCENT, CARD_DEPOSIT, CARD_CASH_REFUND_LIMIT, MIN_TOPUP, REFUND_APPROVAL_LIMIT, CHILD_FARE, ELDERLY_FARE, INFANT_MAX_AGE, CHILD_MAX_AGE, ELDERLY_MIN_AGE, CHILD_QR_ENABLED, CHILD_DAILY_LIMIT, CHILD_NO_BALANCE_ACTION, EXIT_METHODS, EXIT_WAIT_SECONDS, EXIT_RADIUS_M, EXIT_MAX_ACCURACY_M, EXIT_SECOND_MEASURE_S, EXIT_COUNTDOWN_S, EXIT_LEAVE_DISTANCE_M, EXIT_POLL_INTERVAL_S, EXIT_BUS_VISIT_WINDOW_MIN, EXIT_BUS_STALE_SECONDS, VEHICLE_POS_RETENTION_DAYS, POS_GPS_INTERVAL_S, EXIT_MATCH_HOURS, EXIT_SIGNAL_TTL_S, JOURNEY_WALK_MAX_M, JOURNEY_TRANSFER_WALK_M, JOURNEY_WALK_KMH, JOURNEY_BUS_KMH, JOURNEY_WAIT_MIN, JOURNEY_TRANSFER_PENALTY_MIN, STOP_MISMATCH_THRESHOLD, OFFLINE_EXIT_MAX_HOURS, STUDENT_EXPIRE_REMIND_DAYS, CHILD_EXPIRE_REMIND_DAYS, COMPANION_MAX_CHILDREN, MANUAL_HIGH_MIN_SCANS, MANUAL_HIGH_PERCENT |
 | `value` | text |  | không | Giá trị, đọc theo `key` |
 | `valid_from` | date |  | không | Ngày bắt đầu hiệu lực |
 | `valid_to` | date |  | có | Ngày hết hiệu lực; rỗng = chưa có hạn |
@@ -562,13 +635,19 @@ Ca thực tế trên POS hoặc quầy.
 | `cash_collected` | integer |  | có | hệ thống tính |
 | `cash_received` | integer |  | có | người nhận bàn giao nhập |
 | `received_by` | uuid | FK → `Users` | có | khác user_id |
+| `received_at` | timestamptz |  | không | lúc nhận tiền bàn giao |
+| `received_note` | text |  | không | ghi chú lúc nhận tiền |
 | `shift_assignment_id` | uuid | FK → `ShiftAssignments` | không | Ca được phân |
 | `received_in_shift_id` | uuid | FK → `Shifts` | có | ca quầy nhận tiền, có thể rỗng |
 | `resolved_by` | uuid | FK → `Users` | có | xử lý lệch, khác received_by |
+| `resolved_at` | timestamptz |  | không | Lúc xử lý xong. lúc xử lý lệch |
+| `reprint_count` | integer |  | không | số vé in lại |
 | `resolution` | text |  | có | Cách xử lý. PAID_BACK, MISCOUNT, COMPANY_BEARS |
 | `discrepancy_reason` | text |  | có | Lý do lệch tiền |
 | `force_closed_by` | uuid | FK → `Users` | có | Quản lý đơn vị đóng ca cưỡng bức; rỗng = kết ca bình thường |
 | `force_close_reason` | text |  | có | Lý do đóng cưỡng bức, bắt buộc khi có người đóng |
+| `slip_code` | text | UK | có | Mã phiếu. mã trên phiếu kết ca |
+| `force_close_reason_code` | text |  | có | Nhóm lý do đóng cưỡng bức. DEVICE_BROKEN, DEVICE_LOST, OTHER |
 | `status` | text |  | không | Trạng thái. OPEN, CLOSED, RECONCILED, DISCREPANCY |
 
 ### `Trips`
@@ -599,6 +678,18 @@ Vị trí xe, giữ 35 ngày.
 | `accuracy_m` | double precision |  | có | Sai số GPS, mét |
 | `recorded_at` | timestamptz |  | không | đã chỉnh lệch giờ; xóa sau 35 ngày |
 
+### `ExitSignals`
+Khách bấm xuống xe, để POS kêu báo; không dùng tính tiền.
+
+| Cột | Kiểu | Khóa | Trống | Ý nghĩa, giá trị |
+|---|---|---|---|---|
+| `id` | uuid | PK | không | Khóa chính. UUIDv7 từ app hành khách |
+| `scan_on_id` | uuid | FK → `ScanLogs`, UK | không | lượt lên; mỗi lượt một tín hiệu |
+| `trip_id` | uuid | FK → `Trips` | không | Chuyến |
+| `stop_seq` | integer |  | có | trạm gần khách lúc bấm; rỗng nếu không rõ |
+| `created_at` | timestamptz |  | không | Lúc tạo. xóa sau 35 ngày |
+| `delivered_at` | timestamptz |  | có | lúc POS nhận lần đầu; rỗng = chưa nhận |
+
 ### `ScanLogs`
 Từng lượt lên, xuống xe; chỉ thêm.
 
@@ -608,12 +699,13 @@ Từng lượt lên, xuống xe; chỉ thêm.
 | `device_id` | uuid | FK → `Devices` | không | Máy. máy ghi lượt; APP_GPS: điện thoại khách |
 | `device_seq` | bigint |  | có | rỗng với APP_GPS |
 | `prev_hmac` | bytea |  | có | HMAC của sự kiện trước; rỗng với APP_GPS |
+| `event_hmac` | bytea |  | có | Để đối chiếu chuỗi băm. HMAC của sự kiện sinh ra lượt |
 | `trip_id` | uuid | FK → `Trips` | có | Chuyến. rỗng với lượt quẹt xuống |
 | `tap` | text |  | không | ON, OFF |
 | `vehicle_plate` | text |  | có | Biển số xe, chụp lại lúc ghi. OFF ở đầu đọc: biển số của đầu đọc |
 | `stop_seq` | integer |  | có | trạm POS báo |
 | `stop_source` | text |  | có | GPS, MANUAL |
-| `matched_on_id` | uuid | FK → `ScanLogs` | có | OFF: lượt lên được ghép |
+| `matched_on_id` | uuid | FK → `ScanLogs` | có | OFF: lượt lên được ghép; mỗi lượt lên tối đa một OFF đầu đọc và một OFF qua app |
 | `method` | text |  | không | QR, NFC, CCCD, CASH, MANUAL_FREE, APP_GPS, COMPANION, CHILD_QR |
 | `user_id` | uuid | FK → `Users` | có | Tài khoản bị trừ tiền; rỗng với vé lẻ, CCCD, lượt thủ công |
 | `card_id` | uuid | FK → `PhysicalCards` | có | Thẻ NFC |
@@ -637,8 +729,67 @@ Từng lượt lên, xuống xe; chỉ thêm.
 | `pos_result` | text |  | có | GREEN, RED, YELLOW |
 | `fare_charged` | integer |  | có | server, đủ 6 bước |
 | `fare_rule_applied` | text |  | có | Bước quyết định giá, vd `PASS`, `TRANSFER` |
-| `loss_reason` | text |  | có | UNKNOWN_CARD, DELETED_ACCOUNT, CARD_LOCKED, CHILD_OVER_LIMIT; rỗng = không thất thu |
+| `concession` | text |  | có | ON: ưu đãi đã áp lúc lên, NONE, ELDERLY, STUDENT; rỗng = dòng cũ, coi là NONE |
+| `cap_fare` | integer |  | có | giá xét trần: bước 1 sau ưu đãi đối tượng; rỗng = không tính trần hoặc dòng cũ (dùng fare_charged) |
+| `loss_reason` | text |  | có | UNKNOWN_CARD, DELETED_ACCOUNT, CARD_LOCKED, CHILD_OVER_LIMIT, DEVICE_REVOKED, CHILD_CODE_INVALID, CHILD_CODE_EXPIRED, COMPANION_OVER_LIMIT, PARENT_SCAN_NOT_FOUND; rỗng = không thất thu |
 | `synced_at` | timestamptz |  | không | Lúc server nhận |
+
+### `PosEvents`
+Sự kiện POS gửi lên, kể cả bị từ chối; chỉ thêm.
+
+| Cột | Kiểu | Khóa | Trống | Ý nghĩa, giá trị |
+|---|---|---|---|---|
+| `event_id` | uuid | PK | không | Khóa chính, chống ghi trùng khi gửi lại. UUIDv7 từ POS |
+| `device_id` | uuid | FK → `Devices` | không | Máy |
+| `shift_id` | uuid | FK → `Shifts` | có | Ca. rỗng khi bị từ chối vì ca lạ |
+| `trip_id` | uuid |  | có | Chuyến. chuyến máy gửi; không có khóa ngoại |
+| `seq` | bigint |  | không | Thứ tự trong chuỗi của máy. số thứ tự sự kiện của máy |
+| `kind` | text |  | không | Loại sự kiện. SCAN, TRIP_START, TRIP_END |
+| `payload` | text |  | không | Nội dung JSON máy đã ký. đúng chuỗi đã ký |
+| `prev_hmac` | bytea |  | có | HMAC của sự kiện trước |
+| `hmac` | bytea |  | không | HMAC của sự kiện này |
+| `result_json` | jsonb |  | có | Trả lại khi máy gửi lại. kết quả đã trả cho POS |
+| `status` | text |  | không | Trạng thái. ACCEPTED, REJECTED |
+| `reject_code` | text |  | có | Mã từ chối |
+| `occurred_at` | timestamptz |  | không | Giờ xảy ra. đã chỉnh lệch giờ |
+| `received_at` | timestamptz |  | không | Lúc server nhận |
+
+### `PendingExitRequests`
+Yêu cầu xuống xe chờ lượt lên đồng bộ.
+
+| Cột | Kiểu | Khóa | Trống | Ý nghĩa, giá trị |
+|---|---|---|---|---|
+| `exit_id` | uuid | PK | không | UUIDv7 từ app hành khách |
+| `user_id` | uuid | FK → `Users` | không | Người dùng |
+| `device_id` | uuid | FK → `Devices` | không | Máy |
+| `scan_on_id` | uuid |  | có | lượt lên chưa đồng bộ, có thể rỗng |
+| `lat1` | double precision |  | không | Vĩ độ lần đo 1 |
+| `lng1` | double precision |  | không | Kinh độ lần đo 1 |
+| `accuracy1_m` | double precision |  | không | Sai số GPS lần đo 1, mét |
+| `measured_at1` | timestamptz |  | không | Giờ đo lần 1 |
+| `lat2` | double precision |  | không | Vĩ độ lần đo 2 |
+| `lng2` | double precision |  | không | Kinh độ lần đo 2 |
+| `accuracy2_m` | double precision |  | không | Sai số GPS lần đo 2, mét |
+| `measured_at2` | timestamptz |  | không | Giờ đo lần 2 |
+| `is_mocked` | boolean |  | không | Cờ vị trí giả lập từ thiết bị |
+| `offline_samples` | jsonb |  | không | Các lần đo bổ sung khi chờ xe rời trạm |
+| `signature` | text |  | có | chữ ký ECDSA P-256 của thiết bị khách |
+| `status` | text |  | không | Trạng thái. PENDING, MATCHED, REJECTED, EXPIRED |
+| `result_json` | jsonb |  | có | Kết quả xử lý cuối cùng |
+| `matched_scan_on_id` | uuid | FK → `ScanLogs` | có | Lượt lên đã ghép |
+| `expires_at` | timestamptz |  | không | Lúc hết hạn |
+| `created_at` | timestamptz |  | không | Lúc tạo |
+| `processed_at` | timestamptz |  | có | Lúc xử lý xong |
+
+### `ScanFareStates`
+Cách tính hiện hành của lượt sau khi tính lại.
+
+| Cột | Kiểu | Khóa | Trống | Ý nghĩa, giá trị |
+|---|---|---|---|---|
+| `scan_log_id` | uuid | PK, FK → `ScanLogs` | không | Lượt đi. lượt lên |
+| `fare_rule` | text |  | không | bước quyết định giá sau khi tính lại |
+| `cap_fare` | integer |  | không | giá xét trần sau khi tính lại; rỗng = không tính trần |
+| `updated_at` | timestamptz |  | không | Lúc tính lại gần nhất |
 
 ### `ReviewFlags`
 Dấu hiệu nghi vấn cần xem.
@@ -646,7 +797,7 @@ Dấu hiệu nghi vấn cần xem.
 | Cột | Kiểu | Khóa | Trống | Ý nghĩa, giá trị |
 |---|---|---|---|---|
 | `id` | uuid | PK | không | Khóa chính |
-| `kind` | text |  | không | Loại. CARD_TWO_BUSES, QR_TWO_BUSES, CCCD_TWO_BUSES, CHILD_TWO_BUSES, MANUAL_HIGH, CHAIN_GAP, APP_REFUND_HIGH, STOP_MISMATCH, EXIT_NOT_ON_ROUTE |
+| `kind` | text |  | không | Loại. CARD_TWO_BUSES, QR_TWO_BUSES, CCCD_TWO_BUSES, CHILD_TWO_BUSES, MANUAL_HIGH, CHAIN_GAP, APP_REFUND_HIGH, STOP_MISMATCH, EXIT_NOT_ON_ROUTE, MOCK_LOCATION, CHILD_OVER_LIMIT |
 | `target_type` | text |  | không | CARD, USER, DEVICE, SHIFT, CHILD_PASS |
 | `target_id` | uuid |  | không | Mã đối tượng, theo `target_type`; không có khóa ngoại |
 | `scan_log_id` | uuid | FK → `ScanLogs` | có | Lượt đi. có thể rỗng |
@@ -656,6 +807,99 @@ Dấu hiệu nghi vấn cần xem.
 | `reviewed_by` | uuid | FK → `Users` | có | Người duyệt |
 | `created_at` | timestamptz |  | không | Lúc tạo |
 | `reviewed_at` | timestamptz |  | có | Lúc duyệt hoặc từ chối |
+
+### `Incidents`
+Báo động SOS từ POS.
+
+| Cột | Kiểu | Khóa | Trống | Ý nghĩa, giá trị |
+|---|---|---|---|---|
+| `id` | uuid | PK | không | Khóa chính. tạo trên POS, gửi lại không trùng |
+| `company_id` | uuid | FK → `TransportCompanies` | không | Đơn vị của xe |
+| `shift_id` | uuid | FK → `Shifts` | không | Ca đang mở lúc bấm |
+| `trip_id` | uuid |  | có | Chuyến. không khóa ngoại: chuyến có thể chưa đồng bộ |
+| `user_id` | uuid | FK → `Users` | không | Người dùng. người bấm |
+| `device_id` | uuid | FK → `Devices` | không | Máy POS đã bấm |
+| `route_id` | uuid | FK → `Routes` | không | Tuyến đang chạy |
+| `vehicle_plate` | text |  | không | Biển số xe |
+| `kind` | text |  | không | Loại. UNSPECIFIED, ASSAULT, MEDICAL, FIRE, ACCIDENT, BREAKDOWN, OTHER |
+| `lat` | double precision |  | có | Vĩ độ biết gần nhất |
+| `lng` | double precision |  | có | Kinh độ biết gần nhất |
+| `pressed_at` | timestamptz |  | không | giờ máy đã bù lệch |
+| `received_at` | timestamptz |  | không | Lúc server nhận |
+| `status` | text |  | không | Trạng thái. NEW, ACKNOWLEDGED, RESOLVED |
+| `false_alarm` | boolean |  | không | Người bấm báo bấm nhầm. người bấm báo bấm nhầm |
+| `acked_by` | uuid | FK → `Users` | có | Quản lý đã nhận |
+| `acked_at` | timestamptz |  | có | Lúc nhận |
+| `resolved_by` | uuid | FK → `Users` | có | Quản lý đã đóng |
+| `resolved_at` | timestamptz |  | có | Lúc đóng |
+| `resolution_note` | text |  | có | bắt buộc khi đóng |
+
+### `ServiceFeedback`
+Phản ánh dịch vụ của khách.
+
+| Cột | Kiểu | Khóa | Trống | Ý nghĩa, giá trị |
+|---|---|---|---|---|
+| `id` | uuid | PK | không | Khóa chính |
+| `number` | integer | UK | không | Số hiển thị cho khách |
+| `user_id` | uuid | FK → `Users` | không | Người dùng. khách gửi |
+| `company_id` | uuid | FK → `TransportCompanies` | không | Đơn vị vận tải. đơn vị khai thác tuyến vào ngày xảy ra |
+| `route_id` | uuid | FK → `Routes` | không | Tuyến |
+| `kind` | text |  | không | Loại. ATTITUDE, SKIPPED_STOP, LOST_ITEM, OTHER |
+| `vehicle_plate` | text |  | có | Biển số xe, chụp lại lúc ghi |
+| `occurred_at` | timestamptz |  | không | Lúc xảy ra sự việc |
+| `description` | text |  | không | Mô tả của người gửi |
+| `status` | text |  | không | Trạng thái. OPEN, ANSWERED |
+| `reply` | text |  | có | Câu trả lời, ghi một lần |
+| `replied_by` | uuid | FK → `Users` | có | Quản lý đơn vị đã trả lời |
+| `replied_at` | timestamptz |  | có | Lúc trả lời |
+| `created_at` | timestamptz |  | không | Lúc tạo |
+
+### `BankDeposits`
+Lần nộp tiền ca vào ngân hàng; chỉ thêm.
+
+| Cột | Kiểu | Khóa | Trống | Ý nghĩa, giá trị |
+|---|---|---|---|---|
+| `id` | uuid | PK | không | Khóa chính |
+| `company_id` | uuid | FK → `TransportCompanies` | không | Đơn vị vận tải |
+| `amount` | integer |  | không | Số đã nộp. số đã nộp |
+| `expected_amount` | integer |  | không | tổng tiền các ca lúc ghi |
+| `deposited_on` | date |  | không | Ngày nộp ở ngân hàng |
+| `proof_key` | text |  | không | tệp ảnh chứng từ |
+| `note` | text |  | có | bắt buộc khi số lệch |
+| `recorded_by` | uuid | FK → `Users` | không | Quản lý đơn vị đã ghi |
+| `created_at` | timestamptz |  | không | Lúc tạo |
+
+### `BankDepositShifts`
+Ca nằm trong một lần nộp.
+
+| Cột | Kiểu | Khóa | Trống | Ý nghĩa, giá trị |
+|---|---|---|---|---|
+| `deposit_id` | uuid | PK, FK → `BankDeposits` | không | Lần nộp |
+| `shift_id` | uuid | PK, FK → `Shifts` | không | Ca. một ca chỉ ở một phiếu còn hiệu lực |
+| `amount` | integer |  | không | Tiền thực nhận của ca |
+| `released` | boolean |  | không | Phiếu đã hủy, ca được trả lại. phiếu đã hủy, ca được ghi lại |
+
+### `BankDepositVoids`
+Phiếu nộp đã hủy; chỉ thêm.
+
+| Cột | Kiểu | Khóa | Trống | Ý nghĩa, giá trị |
+|---|---|---|---|---|
+| `deposit_id` | uuid | PK, FK → `BankDeposits` | không | Phiếu bị hủy |
+| `voided_by` | uuid | FK → `Users` | không | Quản lý đã hủy. khác người ghi phiếu |
+| `reason` | text |  | không | Lý do hủy |
+| `created_at` | timestamptz |  | không | Lúc tạo |
+
+### `SupportTicketMessages`
+Trao đổi trong yêu cầu hỗ trợ; chỉ thêm.
+
+| Cột | Kiểu | Khóa | Trống | Ý nghĩa, giá trị |
+|---|---|---|---|---|
+| `id` | uuid | PK | không | Khóa chính |
+| `ticket_id` | uuid | FK → `SupportTickets` | không | Yêu cầu hỗ trợ |
+| `author_id` | uuid | FK → `Users` | không | Người viết |
+| `from_it` | boolean |  | không | IT hỏi; ngược lại là người gửi |
+| `body` | text |  | không | Nội dung |
+| `created_at` | timestamptz |  | không | Lúc tạo |
 
 ### `Complaints`
 Khiếu nại trừ tiền sai.
@@ -683,6 +927,7 @@ Lượt bị khiếu nại.
 |---|---|---|---|---|
 | `complaint_id` | uuid | PK, FK → `Complaints` | không | Khiếu nại |
 | `scan_log_id` | uuid | PK, FK → `ScanLogs` | không | Lượt đi |
+| `is_open` | boolean |  | không | đồng bộ trạng thái khiếu nại, unique index khi TRUE |
 
 ## Dùng chung (`core`)
 
@@ -692,7 +937,7 @@ Thay đổi chờ Admin duyệt.
 | Cột | Kiểu | Khóa | Trống | Ý nghĩa, giá trị |
 |---|---|---|---|---|
 | `id` | uuid | PK | không | Khóa chính |
-| `kind` | text |  | không | Loại. FARE, POLICY, ROUTE, REFUND, COMPANY |
+| `kind` | text |  | không | Loại. FARE, POLICY, ROUTE, REFUND, COMPANY, PAYEE |
 | `complaint_id` | uuid | FK → `Complaints` | có | Khiếu nại. chỉ REFUND |
 | `company_id` | uuid | FK → `TransportCompanies` | có | Đơn vị vận tải. chỉ COMPANY |
 | `target_key` | text |  | không | mục bị sửa, để không gửi hai yêu cầu chồng nhau |
@@ -707,6 +952,8 @@ Thay đổi chờ Admin duyệt.
 | `reject_reason` | text |  | có | Lý do từ chối |
 | `created_at` | timestamptz |  | không | Lúc tạo |
 | `reviewed_at` | timestamptz |  | có | Lúc duyệt hoặc từ chối |
+| `notice` | jsonb |  | không | nội dung thông báo để nhắc vào ngày hiệu lực |
+| `reminded_at` | timestamptz |  | không | đã nhắc; mỗi yêu cầu một lần |
 
 ### `AuditLogs`
 Nhật ký thao tác, chỉ thêm.
@@ -724,6 +971,17 @@ Nhật ký thao tác, chỉ thêm.
 | `reference` | text |  | có | mã khiếu nại, yêu cầu hỗ trợ... |
 | `at` | timestamptz |  | không | Lúc thao tác |
 
+### `ExpiryReminders`
+Chống gửi trùng nhắc hết hạn.
+
+| Cột | Kiểu | Khóa | Trống | Ý nghĩa, giá trị |
+|---|---|---|---|---|
+| `user_id` | uuid | PK, FK → `Users` | không | Người dùng |
+| `kind` | text | PK | không | Loại. STUDENT_EXPIRE, CHILD_EXPIRE |
+| `target_id` | uuid | PK | không | Mã đối tượng nhắc hết hạn |
+| `expiry_date` | date | PK | không | Ngày hết hạn tương ứng |
+| `sent_at` | timestamptz |  | không | Lúc đã gửi nhắc |
+
 ## Ràng buộc nhiều cột
 Đặt ở database, không chỉ ở code. Quy tắc gốc nằm ở docs được dẫn; ở đây chỉ nói ràng buộc đặt vào bảng nào.
 
@@ -739,8 +997,10 @@ Nhật ký thao tác, chỉ thêm.
 | `Shifts` | Mỗi người tối đa một ca `OPEN`; `received_by` khác `user_id`; `resolved_by` khác `received_by` và `user_id`; có `force_closed_by` thì phải có `force_close_reason` và không được `RECONCILED` | [shift-reconciliation](../04-functions/shift-reconciliation.md) |
 | `ShiftAssignments` | Mỗi xe, mỗi khung giờ đúng một `pos_holder` | [staff-app](../04-functions/staff-app.md) |
 | `ScanLogs` | (`device_id`, `device_seq`) không trùng; chỉ `matched_on_id` được sửa | [offline-sync](../04-functions/offline-sync.md) |
+| `PosEvents` | (`device_id`, `seq`) không trùng; chỉ thêm | [offline-sync](../04-functions/offline-sync.md) |
+| `PaymentOrders` | (`wallet_id`, `idempotency_key`) không trùng | [moc-1](../06-api/moc-1.md) |
 | `ChangeRequests` | `reviewed_by` khác `created_by`; mỗi `target_key` tối đa một yêu cầu `PENDING` | [change-approval](../04-functions/change-approval.md) |
 | `CardApplications` | `reviewed_by` khác `received_by` | [concession-application](../04-functions/concession-application.md) |
-| `Devices` | Mỗi xe tối đa một `EXIT_READER` đang `ACTIVE`; mỗi khách tối đa một `PASSENGER_PHONE` đang `ACTIVE` | [device-enrollment](../04-functions/device-enrollment.md), [dynamic-qr](../04-functions/dynamic-qr.md) |
+| `Devices` | Mỗi xe tối đa một `EXIT_READER` đang `ACTIVE`; mỗi khách tối đa một `PASSENGER_PHONE` đang `ACTIVE`; mỗi `public_key` tối đa một máy nghiệp vụ (`POS`, `EXIT_READER`, `COUNTER`) chưa thu hồi | [device-enrollment](../04-functions/device-enrollment.md), [dynamic-qr](../04-functions/dynamic-qr.md) |
 | `ComplaintScans` | Mỗi lượt tối đa một khiếu nại đang mở (kiểm ở code trong cùng giao dịch, vì phụ thuộc trạng thái ở bảng khác) | [complaint](../04-functions/complaint.md) |
 | Mọi cột tiền | Số nguyên, đồng; chỉ `WalletTransactions.amount` được âm | [05-database](README.md) |

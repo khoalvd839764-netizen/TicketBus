@@ -1,0 +1,153 @@
+import React, { useCallback, useState } from "react";
+import type { AdminUser, UserStatus } from "@ticketbus/api-client";
+import {
+  Badge,
+  Button,
+  DataTable,
+  FilterBar,
+  FilterSelect,
+  ListState,
+  PageHeader,
+  ReadOnlyBanner,
+  type Column,
+} from "../components";
+import { useAuth } from "../features/auth/AuthContext";
+import { formatRoleList, userStatusMeta } from "../features/auth/roles";
+import { ensureMaskedPhone } from "../features/format";
+import { PAGE_SIZE, useDebounced, usePagedList } from "../features/list/usePagedList";
+
+export function StaffListPage({
+  mode,
+  onNavigate,
+}: {
+  mode: "it" | "company" | "center";
+  onNavigate: (path: string) => void;
+}) {
+  const { api } = useAuth();
+  const [q, setQ] = useState("");
+  const [status, setStatus] = useState<UserStatus | "">("");
+  const search = useDebounced(q.trim());
+  const list = usePagedList(
+    useCallback(
+      (cursor) =>
+        api.listAdminUsers({
+          q: search || undefined,
+          status: status || undefined,
+          limit: PAGE_SIZE,
+          cursor,
+        }),
+      [api, search, status],
+    ),
+  );
+
+  const columns: Column<AdminUser>[] = [
+    {
+      key: "name",
+      header: "Họ tên",
+      width: 200,
+      render: (u) => <strong>{u.full_name || u.username || "—"}</strong>,
+    },
+    { key: "roles", header: "Vai trò", width: 248, render: (u) => formatRoleList(u.roles) },
+  ];
+  if (mode === "center") {
+    columns.push({
+      key: "company",
+      header: "Đơn vị",
+      width: 240,
+      render: (u) => u.company_name || "Trung tâm",
+    });
+  }
+  columns.push(
+    {
+      key: "phone",
+      header: "Số điện thoại",
+      width: 232,
+      render: (u) => ensureMaskedPhone(u.phone),
+    },
+    {
+      key: "hours",
+      header: "Giờ làm tuần này",
+      width: 144,
+      align: "right",
+      render: (u) => (
+        <span className="tb-num tb-hours">
+          {u.week_hours !== null ? `${u.week_hours} giờ` : "—"}
+        </span>
+      ),
+    },
+    {
+      key: "status",
+      header: "Trạng thái",
+      width: 146,
+      render: (u) => {
+        // AD4: đề nghị đổi số đang chờ Quản lý đơn vị xác nhận.
+        if (mode === "company" && u.pending_phone) return <Badge tone="cho">Chờ xác nhận</Badge>;
+        const meta = userStatusMeta(u.status, true);
+        return <Badge tone={meta.tone}>{meta.label}</Badge>;
+      },
+    },
+  );
+  if (mode !== "center") {
+    const label = mode === "it" ? "Mở" : "Xem";
+    columns.push({
+      key: "actions",
+      header: "",
+      align: "right",
+      width: 124,
+      render: (u) => (
+        <Button
+          size="table"
+          variant="secondary"
+          aria-label={`${label} ${u.full_name}`}
+          onClick={() => onNavigate(`/${mode}/staff/${u.id}`)}
+        >
+          {label}
+        </Button>
+      ),
+    });
+  }
+
+  const count =
+    list.loading || list.error ? "" : `${list.items.length}${list.nextCursor ? "+" : ""} người`;
+  const subtitle =
+    mode === "company"
+      ? [count, "Tài khoản do IT đơn vị tạo"].filter(Boolean).join(". ")
+      : mode === "center"
+        ? [count, "trên toàn hệ thống"].filter(Boolean).join(" ")
+        : count || "Nhân viên của đơn vị";
+
+  return (
+    <section className="tb-page" aria-labelledby="staff-list-title">
+      <PageHeader id="staff-list-title" title="Nhân viên" subtitle={subtitle}>
+        {mode === "it" ? (
+          <>
+            <Button variant="secondary" onClick={() => onNavigate("/it/sessions")}>
+              Phiên đang mở
+            </Button>
+            <Button onClick={() => onNavigate("/it/staff/new")}>Thêm nhân viên</Button>
+          </>
+        ) : null}
+      </PageHeader>
+
+      {mode === "center" ? <ReadOnlyBanner owner="IT đơn vị" /> : null}
+
+      <FilterBar searchValue={q} onSearchChange={setQ}>
+        <FilterSelect
+          label="Trạng thái"
+          value={status}
+          onChange={setStatus}
+          options={[
+            ["", "Mọi trạng thái"],
+            ["ACTIVE", "Đang làm"],
+            ["LOCKED", "Đã khóa"],
+            ["PENDING", "Chờ xác nhận"],
+          ]}
+        />
+      </FilterBar>
+
+      <ListState list={list} emptyTitle="Không có nhân viên nào phù hợp">
+        <DataTable columns={columns} rows={list.items} caption="Danh sách nhân viên" />
+      </ListState>
+    </section>
+  );
+}

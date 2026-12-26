@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Any
@@ -9,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.core.audit import write_audit_log
 from app.core.config import get_settings
+from app.core.dev_otp_inbox import mark_otp_used, record_failed_attempt, record_otp
 from app.core.errors import ProblemException
 from app.core.rbac import (
     assert_company_access,
@@ -19,6 +21,8 @@ from app.core.rbac import (
     validate_role_combination,
 )
 from app.core.security import (
+    CENTER_SCOPES,
+    CLIENT_ALLOWED_ROLES,
     DataScope,
     RoleGrant,
     create_access_token,
@@ -37,13 +41,26 @@ from app.modules.identity.domain.models import (
 )
 from app.modules.identity.infrastructure.repository import IdentityRepository
 
-CLIENT_ALLOWED_ROLES: dict[str, set[str]] = {
-    "passenger": {"PASSENGER"},
-    "pos": {"CREW"},
-    "counter": {"CASHIER"},
-    "staff": {"CREW", "CASHIER"},
-    "admin": {"IT", "MANAGER", "ADMIN"},
-}
+logger = logging.getLogger("uvicorn.error")  # logger mức INFO sẵn có của uvicorn
+
+
+def assert_unit_staff(scope: DataScope, user: UserEntity) -> None:
+    """IT, Quản lý đơn vị chỉ thao tác trên CREW, CASHIER cùng đơn vị (docs/03-rbac/README.md)."""
+    assert_company_access(scope, user.company_id, "Tài khoản")
+    if not ({r.role for r in user.roles} <= {"CREW", "CASHIER", "PASSENGER"}):
+        raise not_found("Tài khoản")
+
+
+PRIVILEGED_ROLES = {"MANAGER", "IT", "ADMIN"}
+
+
+def phone_exists() -> ProblemException:
+    return ProblemException(
+        status=409,
+        code="PHONE_EXISTS",
+        title="Số điện thoại đã tồn tại",
+        detail="Số điện thoại đã được đăng ký.",
+    )
 
 
 def serialize_user(user: UserEntity, *, full_phone: bool = False) -> dict[str, Any]:
@@ -142,8 +159,19 @@ class IdentityService:
             "challenge_id": str(challenge_id),
             "expires_in": self.settings.otp_ttl_seconds,
         }
-        if self.settings.app_env.lower() == "dev":
+        if self.settings.mock_services:
+            record_otp(
+                challenge_id=challenge_id,
+                phone=phone,
+                purpose=purpose,
+                code=code,
+                expires_at=expires_at,
+            )
+        if self.settings.is_dev:
             resp["dev_otp"] = code
+        elif self.settings.mock_services:
+            # Bản demo không gửi SMS: chỉ người ngồi ở máy chủ xem được mã, bằng `tb.sh otp`
+            logger.info("OTP demo %s %s: %s", mask_phone(phone), purpose, code)
         return resp
 
     def _verify_otp(self, *, challenge_id: uuid.UUID, phone: str, purpose: str, code: str) -> dict[str, Any]:
@@ -178,6 +206,9 @@ class IdentityService:
             )
         if hash_secret(code) != bytes(ch["code_hash"]):
             self.repo.increment_otp_attempts(challenge_id)
+            # Lưu ngay: lỗi ném ra bên dưới làm giao dịch bị hủy, số lần thử sẽ mất
+            self.db.commit()
+            record_failed_attempt(challenge_id)
             raise ProblemException(
                 status=400,
                 code="OTP_WRONG",
@@ -185,12 +216,58 @@ class IdentityService:
                 detail="Mã OTP không chính xác.",
             )
         self.repo.mark_otp_used(challenge_id)
+        if self.settings.mock_services:
+            mark_otp_used(challenge_id)
         return ch
 
     # ---------------- Auth ----------------
     def request_passenger_otp(self, phone: str) -> dict[str, Any]:
         user = self.repo.get_user_by_phone(phone)
         return self._create_otp(phone=phone, purpose="LOGIN", user_id=user.id if user else None)
+
+    def request_user_otp(self, user_id: uuid.UUID, *, purpose: str) -> dict[str, Any]:
+        user = self.repo.get_user_by_id_raw(user_id)
+        if not user:
+            raise not_found("Tài khoản")
+        resp = self._create_otp(phone=user.phone, purpose=purpose, user_id=user.id)
+        resp["otp_challenge_id"] = resp["challenge_id"]
+        resp.setdefault("resend_after", 60)
+        return resp
+
+    def verify_user_otp(
+        self,
+        user_id: uuid.UUID,
+        *,
+        purpose: str,
+        otp_challenge_id: uuid.UUID,
+        code: str,
+    ) -> dict[str, Any]:
+        user = self.repo.get_user_by_id_raw(user_id)
+        if not user:
+            raise not_found("Tài khoản")
+        return self._verify_otp(challenge_id=otp_challenge_id, phone=user.phone, purpose=purpose, code=code)
+
+    def reveal_user_phone(self, scope: DataScope, user_id: uuid.UUID, reason: str) -> dict[str, Any]:
+        clean_reason = reason.strip()
+        if not clean_reason:
+            raise ProblemException(
+                status=422,
+                code="VALIDATION_ERROR",
+                title="Thiếu lý do",
+                detail="Cần nhập lý do khi xem đủ số điện thoại khách hàng.",
+            )
+        user = self.repo.get_user_by_id_raw(user_id)
+        if not user:
+            raise not_found("Tài khoản")
+        write_audit_log(
+            self.db,
+            actor_id=scope.user_id,
+            action="REVEAL_PHONE",
+            entity="users",
+            entity_id=user.id,
+            reason=clean_reason,
+        )
+        return {"phone": user.phone}
 
     def verify_passenger_otp(
         self,
@@ -229,6 +306,11 @@ class IdentityService:
                 title="Tài khoản không hoạt động",
                 detail="Tài khoản đang bị khóa.",
             )
+        elif not any(r.role == "PASSENGER" for r in user.roles):
+            # Nhân viên đi xe với tư cách khách: dùng phần PASSENGER của cùng tài khoản
+            self.repo.add_passenger_role(user.id)
+            user = self.repo.get_user_by_id_raw(user.id)
+            assert user is not None
         return self._issue_session(user, client="passenger", device_label=device_label)
 
     def staff_login(
@@ -305,6 +387,13 @@ class IdentityService:
                 code="SESSION_EXPIRED",
                 title="Phiên hết hạn",
                 detail="Vui lòng đăng nhập lại.",
+            )
+        if client == "pos" and session.device_id is None:
+            raise ProblemException(
+                status=401,
+                code="SESSION_REVOKED",
+                title="Phiên không hợp lệ",
+                detail="Phiên App Soát vé phải gắn với một máy, vui lòng đăng nhập lại.",
             )
         user = self.repo.get_user_by_id_raw(session.user_id)
         if not user or user.status != "ACTIVE":
@@ -383,7 +472,6 @@ class IdentityService:
         *,
         phone: str,
         username: str | None,
-        password: str | None,
         full_name: str | None,
         company_id: uuid.UUID | None,
         roles: list[dict[str, str | None]],
@@ -392,7 +480,7 @@ class IdentityService:
         role_names = {g.role for g in grants}
 
         if scope.has_role("IT") and not scope.has_role("ADMIN"):
-            # IT đơn vị chỉ tạo CREW, CASHIER cùng đơn vị, không tự đặt mật khẩu
+            # IT đơn vị chỉ tạo CREW, CASHIER cùng đơn vị; người dùng tự đặt mật khẩu qua OTP
             if not role_names.issubset({"CREW", "CASHIER"}):
                 raise ProblemException(
                     status=403,
@@ -400,27 +488,28 @@ class IdentityService:
                     title="Vượt quyền IT đơn vị",
                     detail="IT đơn vị chỉ được tạo tài khoản CREW hoặc CASHIER.",
                 )
-            if password is not None:
-                raise ProblemException(
-                    status=403,
-                    code="IT_PASSWORD_FORBIDDEN",
-                    title="Không được đặt mật khẩu",
-                    detail="IT đơn vị không đặt mật khẩu; nhân viên tự đặt qua OTP.",
-                )
             target_company_id = scope.company_id
             status = "ACTIVE"
         elif scope.has_role("ADMIN"):
-            if role_names & {"CREW", "CASHIER"} and not company_id:
+            if not role_names <= {"MANAGER", "IT", "ADMIN"}:
+                raise ProblemException(
+                    status=403,
+                    code="ADMIN_ROLE_LIMIT",
+                    title="Ngoài quyền của Admin",
+                    detail="Admin chỉ tạo tài khoản cấp quản lý; nhân viên do IT đơn vị tạo.",
+                )
+            in_company = any(g.role == "IT" or (g.role == "MANAGER" and g.scope == "COMPANY") for g in grants)
+            if in_company != (company_id is not None):
                 raise ProblemException(
                     status=400,
-                    code="COMPANY_REQUIRED",
-                    title="Thiếu đơn vị vận tải",
-                    detail="Tài khoản nhân viên phải thuộc một đơn vị vận tải.",
+                    code="COMPANY_REQUIRED" if in_company else "COMPANY_NOT_ALLOWED",
+                    title="Sai đơn vị vận tải",
+                    detail="Quản lý đơn vị và IT phải thuộc một đơn vị vận tải; Admin và Quản lý Trung tâm thì không.",
                 )
             target_company_id = company_id
-            # Tạo ADMIN hoặc MANAGER+CENTER cần Admin thứ hai xác nhận
+            # Tạo ADMIN hoặc Quản lý Trung tâm (phạm vi nào cũng vậy) cần Admin thứ hai xác nhận
             needs_second_admin = any(
-                g.role == "ADMIN" or (g.role == "MANAGER" and g.scope == "CENTER") for g in grants
+                g.role == "ADMIN" or (g.role == "MANAGER" and g.scope in CENTER_SCOPES) for g in grants
             )
             status = "PENDING" if needs_second_admin else "ACTIVE"
         else:
@@ -440,19 +529,23 @@ class IdentityService:
                     title="Số điện thoại đang thuộc đơn vị khác",
                     detail="Số này đang thuộc đơn vị khác, cần đơn vị cũ cho nghỉ việc trước.",
                 )
-            raise ProblemException(
-                status=409,
-                code="PHONE_EXISTS",
-                title="Số điện thoại đã tồn tại",
-                detail="Số điện thoại đã được đăng ký.",
+            can_join = (
+                existing.company_id is None
+                and existing.status == "ACTIVE"
+                and {r.role for r in existing.roles} <= {"PASSENGER"}
+                and role_names <= {"CREW", "CASHIER"}
+                and existing.id != scope.user_id
             )
+            if not can_join or target_company_id is None:
+                raise phone_exists()
+            return self._add_staff_to_existing(scope, existing, target_company_id, grants)
 
         try:
             user = self.repo.create_user(
                 user_id=uuid.uuid4(),
                 phone=phone,
                 username=username,
-                password_hash=hash_password(password) if password else None,
+                password_hash=None,
                 full_name=full_name,
                 company_id=target_company_id,
                 status=status,
@@ -477,6 +570,28 @@ class IdentityService:
             after={"status": user.status, "roles": [{"role": r.role, "scope": r.scope} for r in user.roles]},
         )
         return serialize_user(user)
+
+    def _add_staff_to_existing(
+        self,
+        scope: DataScope,
+        user: UserEntity,
+        company_id: uuid.UUID,
+        grants: list[RoleGrant],
+    ) -> dict[str, Any]:
+        """Nhân viên chuyển đơn vị, hoặc khách thành nhân viên: giữ tài khoản, ví, thẻ (docs/03-rbac/README.md)."""
+        self.repo.update_user_fields(user.id, {"company_id": company_id})
+        self.repo.add_roles(user.id, [UserRoleEntity(role=g.role, scope=g.scope) for g in grants])
+        write_audit_log(
+            self.db,
+            actor_id=scope.user_id,
+            action="USER_JOIN_COMPANY",
+            entity="users",
+            entity_id=user.id,
+            after={"company_id": str(company_id), "roles": [g.role for g in grants]},
+        )
+        updated = self.repo.get_user_by_id_raw(user.id)
+        assert updated is not None
+        return serialize_user(updated)
 
     def confirm_user(self, scope: DataScope, user_id: uuid.UUID) -> dict[str, Any]:
         user = self.repo.get_user_by_id(scope, user_id)
@@ -510,11 +625,15 @@ class IdentityService:
         if not user:
             raise not_found("Tài khoản")
         if not scope.has_role("ADMIN"):
-            # IT chỉ khóa CREW, CASHIER cùng đơn vị
-            assert_company_access(scope, user.company_id, "Tài khoản")
-            if not ({r.role for r in user.roles} <= {"CREW", "CASHIER", "PASSENGER"}):
-                raise not_found("Tài khoản")
-        if any(r.role == "ADMIN" for r in user.roles) and user.status == "ACTIVE":
+            assert_unit_staff(scope, user)
+        if user.status != "ACTIVE":
+            raise ProblemException(
+                status=409,
+                code="USER_NOT_ACTIVE",
+                title="Tài khoản không đang hoạt động",
+                detail="Chỉ khóa được tài khoản đang hoạt động.",
+            )
+        if any(r.role == "ADMIN" for r in user.roles):
             ensure_min_active_admins(self.repo.count_active_admins() - 1)
         self.repo.update_user_fields(user.id, {"status": "LOCKED"})
         revoked = self.repo.revoke_all_user_sessions(user.id, scope.user_id)
@@ -537,9 +656,15 @@ class IdentityService:
         if not user:
             raise not_found("Tài khoản")
         if not scope.has_role("ADMIN"):
-            assert_company_access(scope, user.company_id, "Tài khoản")
-            if not ({r.role for r in user.roles} <= {"CREW", "CASHIER", "PASSENGER"}):
-                raise not_found("Tài khoản")
+            assert_unit_staff(scope, user)
+        # Tài khoản PENDING phải qua confirm_user, không đi vòng bằng mở khóa
+        if user.status != "LOCKED":
+            raise ProblemException(
+                status=409,
+                code="USER_NOT_LOCKED",
+                title="Tài khoản không bị khóa",
+                detail="Chỉ mở khóa được tài khoản đang bị khóa.",
+            )
         self.repo.update_user_fields(user.id, {"status": "ACTIVE"})
         write_audit_log(
             self.db,
@@ -555,14 +680,45 @@ class IdentityService:
         assert updated is not None
         return serialize_user(updated)
 
-    def request_phone_change(self, scope: DataScope, user_id: uuid.UUID, new_phone: str, reason: str) -> dict[str, Any]:
+    def _phone_change_target(
+        self, scope: DataScope, user_id: uuid.UUID, *, answering: bool = False
+    ) -> tuple[UserEntity, bool]:
+        """Admin đổi số của Quản lý, IT, Admin; IT và Quản lý đơn vị đổi số của nhân viên đơn vị.
+
+        Trả thêm True khi là tài khoản cấp quản lý.
+        """
         user = self.repo.get_user_by_id(scope, user_id)
         if not user:
             raise not_found("Tài khoản")
-        assert_company_access(scope, user.company_id, "Tài khoản")
+        if not scope.has_role("ADMIN"):
+            assert_unit_staff(scope, user)
+            return user, False
+        # Không tự đề nghị đổi số của mình; chủ tài khoản Admin được trả lời đề nghị do Admin khác lập,
+        # để chỉ có 2 Admin vẫn đổi được số mà vẫn cần hai người
+        if not (answering and any(r.role == "ADMIN" for r in user.roles)):
+            forbid_self_action(scope.user_id, user.id, "đổi số điện thoại")
+        if not ({r.role for r in user.roles} & PRIVILEGED_ROLES):
+            raise not_found("Tài khoản")
+        if user.status == "PENDING":
+            raise ProblemException(
+                status=409,
+                code="USER_NOT_ACTIVE",
+                title="Tài khoản đang chờ xác nhận",
+                detail="Xác nhận tài khoản trước rồi mới đổi số.",
+            )
+        return user, True
+
+    def request_phone_change(self, scope: DataScope, user_id: uuid.UUID, new_phone: str, reason: str) -> dict[str, Any]:
+        user, _ = self._phone_change_target(scope, user_id)
+        if self.repo.get_user_by_phone(new_phone):
+            raise phone_exists()
         self.repo.update_user_fields(
             user.id,
-            {"pending_phone": new_phone, "pending_phone_by": scope.user_id},
+            {
+                "pending_phone": new_phone,
+                "pending_phone_by": scope.user_id,
+                "pending_phone_requested_at": datetime.now(timezone.utc),
+            },
         )
         write_audit_log(
             self.db,
@@ -578,10 +734,15 @@ class IdentityService:
         return serialize_user(updated)
 
     def confirm_phone_change(self, scope: DataScope, user_id: uuid.UUID) -> dict[str, Any]:
-        user = self.repo.get_user_by_id(scope, user_id)
-        if not user:
-            raise not_found("Tài khoản")
-        assert_company_access(scope, user.company_id, "Tài khoản")
+        user, privileged = self._phone_change_target(scope, user_id, answering=True)
+        # Số do IT đề nghị lúc người này còn là nhân viên không được Admin xác nhận thay
+        if privileged and user.pending_phone and not self.repo.has_role(user.pending_phone_by, "ADMIN"):
+            raise ProblemException(
+                status=409,
+                code="PHONE_CHANGE_STALE",
+                title="Đề nghị không còn dùng được",
+                detail="Đề nghị đổi số này không do Admin lập; từ chối rồi đề nghị lại.",
+            )
         if not user.pending_phone:
             raise ProblemException(
                 status=400,
@@ -591,10 +752,18 @@ class IdentityService:
             )
         forbid_self_approval(user.pending_phone_by, scope.user_id)
         old_phone = user.phone
-        self.repo.update_user_fields(
-            user.id,
-            {"phone": user.pending_phone, "pending_phone": None, "pending_phone_by": None},
-        )
+        try:
+            self.repo.update_user_fields(
+                user.id,
+                {
+                    "phone": user.pending_phone,
+                    "pending_phone": None,
+                    "pending_phone_by": None,
+                    "pending_phone_requested_at": None,
+                },
+            )
+        except IntegrityError as exc:  # số vừa bị người khác đăng ký trong lúc chờ xác nhận
+            raise phone_exists() from exc
         write_audit_log(
             self.db,
             actor_id=scope.user_id,
@@ -604,6 +773,9 @@ class IdentityService:
             before={"phone": mask_phone(old_phone)},
             after={"phone": mask_phone(user.pending_phone)},
         )
+        if privileged:
+            # Đăng nhập Web Admin dựa vào OTP gửi tới số: đổi số thì đăng xuất mọi phiên
+            self.repo.revoke_all_user_sessions(user.id, scope.user_id)
         updated = self.repo.get_user_by_id_raw(user.id)
         assert updated is not None
         return serialize_user(updated)
@@ -613,7 +785,7 @@ class IdentityService:
         user = self.repo.get_user_by_id(scope, user_id)
         if not user:
             raise not_found("Tài khoản")
-        assert_company_access(scope, user.company_id, "Tài khoản")
+        assert_unit_staff(scope, user)
         blocker = self.repo.has_open_shift_or_unreconciled_or_pos_session(user.id)
         if blocker:
             raise ProblemException(
@@ -625,7 +797,10 @@ class IdentityService:
         self.repo.revoke_all_user_sessions(user.id, scope.user_id)
         self.repo.remove_staff_roles(user.id)
         self.repo.cancel_future_shift_assignments(user.id)
-        self.repo.update_user_fields(user.id, {"company_id": None})
+        self.repo.update_user_fields(
+            user.id,
+            {"company_id": None, "pending_phone": None, "pending_phone_by": None, "pending_phone_requested_at": None},
+        )
         write_audit_log(
             self.db,
             actor_id=scope.user_id,

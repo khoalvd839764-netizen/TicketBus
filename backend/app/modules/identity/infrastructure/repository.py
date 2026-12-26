@@ -44,22 +44,24 @@ class IdentityRepository:
         row = self.db.execute(text("SELECT * FROM users WHERE id = :id"), {"id": user_id}).mappings().first()
         return self._row_to_user(row) if row else None
 
+    @staticmethod
+    def _visible_users(scope: DataScope) -> tuple[str, dict[str, Any]]:
+        """Admin thấy tài khoản cấp quản lý; vai trò khác thấy nhân viên, theo đơn vị (docs/03-rbac/README.md)."""
+        roles = ["MANAGER", "IT", "ADMIN"] if scope.has_role("ADMIN") else ["CREW", "CASHIER"]
+        where = "EXISTS (SELECT 1 FROM user_roles ur WHERE ur.user_id = users.id AND ur.role = ANY(:visible_roles))"
+        params: dict[str, Any] = {"visible_roles": roles}
+        if not scope.global_access:
+            where += " AND company_id = :cid"
+            params["cid"] = scope.company_id
+        return where, params
+
     def get_user_by_id(self, scope: DataScope, user_id: uuid.UUID) -> UserEntity | None:
-        if scope.global_access:
-            row = (
-                self.db.execute(text("SELECT * FROM users WHERE id = :id"), {"id": user_id})
-                .mappings()
-                .first()
-            )
-        else:
-            row = (
-                self.db.execute(
-                    text("SELECT * FROM users WHERE id = :id AND company_id = :cid"),
-                    {"id": user_id, "cid": scope.company_id},
-                )
-                .mappings()
-                .first()
-            )
+        where, params = self._visible_users(scope)
+        row = (
+            self.db.execute(text(f"SELECT * FROM users WHERE id = :id AND {where}"), {**params, "id": user_id})
+            .mappings()
+            .first()
+        )
         return self._row_to_user(row) if row else None
 
     def get_user_by_phone(self, phone: str) -> UserEntity | None:
@@ -82,31 +84,15 @@ class IdentityRepository:
         return self._row_to_user(row) if row else None
 
     def list_users(self, scope: DataScope, *, limit: int = 50) -> list[UserEntity]:
-        if scope.global_access:
-            rows = (
-                self.db.execute(
-                    text("SELECT * FROM users ORDER BY created_at DESC LIMIT :limit"),
-                    {"limit": limit},
-                )
-                .mappings()
-                .all()
+        where, params = self._visible_users(scope)
+        rows = (
+            self.db.execute(
+                text(f"SELECT * FROM users WHERE {where} ORDER BY created_at DESC LIMIT :limit"),
+                {**params, "limit": limit},
             )
-        else:
-            rows = (
-                self.db.execute(
-                    text(
-                        """
-                        SELECT * FROM users
-                        WHERE company_id = :cid
-                        ORDER BY created_at DESC
-                        LIMIT :limit
-                        """
-                    ),
-                    {"cid": scope.company_id, "limit": limit},
-                )
-                .mappings()
-                .all()
-            )
+            .mappings()
+            .all()
+        )
         return [self._row_to_user(r) for r in rows]
 
     def create_user(
@@ -141,19 +127,29 @@ class IdentityRepository:
                 "created_by": created_by,
             },
         )
-        for r in roles:
-            self.db.execute(
-                text("INSERT INTO user_roles (user_id, role, scope) VALUES (:uid, :role, :scope)"),
-                {"uid": user_id, "role": r.role, "scope": r.scope},
-            )
+        self.add_roles(user_id, roles)
         if create_wallet:
-            self.db.execute(
-                text("INSERT INTO wallets (id, user_id, debt_balance) VALUES (:wid, :uid, 0) ON CONFLICT DO NOTHING"),
-                {"wid": uuid.uuid4(), "uid": user_id},
-            )
+            self._ensure_wallet(user_id)
         user = self.get_user_by_id_raw(user_id)
         assert user is not None
         return user
+
+    def add_roles(self, user_id: uuid.UUID, roles: list[UserRoleEntity]) -> None:
+        for r in roles:
+            self.db.execute(
+                text("INSERT INTO user_roles (user_id, role, scope) VALUES (:uid, :role, :scope) ON CONFLICT DO NOTHING"),
+                {"uid": user_id, "role": r.role, "scope": r.scope},
+            )
+
+    def _ensure_wallet(self, user_id: uuid.UUID) -> None:
+        self.db.execute(
+            text("INSERT INTO wallets (id, user_id, debt_balance) VALUES (:wid, :uid, 0) ON CONFLICT DO NOTHING"),
+            {"wid": uuid.uuid4(), "uid": user_id},
+        )
+
+    def add_passenger_role(self, user_id: uuid.UUID) -> None:
+        self.add_roles(user_id, [UserRoleEntity(role="PASSENGER")])
+        self._ensure_wallet(user_id)
 
     def update_user_fields(self, user_id: uuid.UUID, fields: dict[str, Any]) -> None:
         if not fields:
@@ -162,11 +158,30 @@ class IdentityRepository:
         params = {**fields, "id": user_id}
         self.db.execute(text(f"UPDATE users SET {set_clause} WHERE id = :id"), params)
 
+    def has_role(self, user_id: uuid.UUID | None, role: str) -> bool:
+        return bool(
+            self.db.execute(
+                text("SELECT 1 FROM user_roles WHERE user_id = :uid AND role = :role"),
+                {"uid": user_id, "role": role},
+            ).first()
+        )
+
     def remove_staff_roles(self, user_id: uuid.UUID) -> None:
         self.db.execute(
             text("DELETE FROM user_roles WHERE user_id = :uid AND role <> 'PASSENGER'"),
             {"uid": user_id},
         )
+
+    def list_active_user_ids(self, role: str, company_id: uuid.UUID | None = None) -> list[uuid.UUID]:
+        where = "ur.role = :role AND u.status = 'ACTIVE'"
+        params: dict[str, Any] = {"role": role}
+        if company_id is not None:
+            where += " AND u.company_id = :cid"
+            params["cid"] = company_id
+        rows = self.db.execute(
+            text(f"SELECT u.id FROM users u JOIN user_roles ur ON ur.user_id = u.id WHERE {where}"), params
+        )
+        return [r[0] for r in rows]
 
     def count_active_admins(self) -> int:
         return int(
@@ -365,7 +380,10 @@ class IdentityRepository:
         if open_shift:
             return "Nhân viên còn ca đang mở."
         pending_recon = self.db.execute(
-            text("SELECT 1 FROM shifts WHERE user_id = :uid AND status IN ('CLOSED', 'DISCREPANCY') LIMIT 1"),
+            text(
+                "SELECT 1 FROM shifts WHERE user_id = :uid "
+                "AND (status = 'CLOSED' OR (status = 'DISCREPANCY' AND resolved_by IS NULL)) LIMIT 1"
+            ),
             {"uid": user_id},
         ).scalar()
         if pending_recon:

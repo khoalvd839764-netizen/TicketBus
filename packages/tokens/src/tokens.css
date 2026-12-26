@@ -19,8 +19,13 @@
   --nhan-xau-chu: #B91C1C;
   --nhan-trung-tinh-nen: #EDF3EC;
   --nhan-trung-tinh-chu: #4D5F55;
+  /* Web: viền ô nhập đạt 3:1 và chữ nhãn tốt đạt 4,5:1 */
+  --mau-vien-nhap: #75887C;
+  --nhan-tot-chu-dam: #116631;
   --font-chu: "Be Vietnam Pro", sans-serif;
   --font-so: "Saira SemiCondensed", sans-serif;
+  /* Google Fonts đặt tên họ là "Saira Semi Condensed" */
+  --font-so-web: "Saira Semi Condensed", "Saira SemiCondensed", sans-serif;
   --font-thuong-hieu: "Barlow", sans-serif;
   --cach-4: 4px;
   --cach-8: 8px;

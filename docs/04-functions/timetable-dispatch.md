@@ -8,15 +8,17 @@ Quyết định và phạm vi code: [đặc tả 8.16](../00-dac-ta-tong-quan.md
 - IT đơn vị tạo tài khoản `CREW`, `CASHIER` của đơn vị mình; Admin tạo tài khoản `MANAGER`, `IT`, `ADMIN`. Xác nhận bởi Admin thứ hai, chuyển đơn vị: [03-rbac](../03-rbac/README.md).
 - Quản lý đơn vị chỉ xem và khóa khẩn cấp (bắt buộc ghi lý do, IT đơn vị nhận thông báo); mở khóa do IT đơn vị làm. Khóa không tự gỡ ca sắp tới, Quản lý đơn vị xếp người thay ở màn điều độ.
 - Tạo, gán vai trò (tổ hợp được phép: [03-rbac](../03-rbac/README.md)), khóa/mở khóa; lịch sử đăng nhập (giờ, thiết bị).
+  - Lịch sử đăng nhập: IT đơn vị và Quản lý đơn vị xem, chỉ nhân viên xe, thu ngân cùng đơn vị. Không gồm App Hành khách, không gồm phiên từ trước lần cho nghỉ việc gần nhất.
 - Đặt lại mật khẩu: gửi link/OTP tới số điện thoại nhân viên. Người quản trị không bao giờ thấy hay nhập mật khẩu.
 - Không tự khóa tài khoản đang dùng. Mọi thay đổi ghi `AuditLogs`.
 
-## 2. Lịch chạy (chỉ Quản lý Trung tâm)
+## 2. Lịch chạy (chỉ Quản lý Trung tâm (Khai thác))
 - Quản lý đơn vị không mở lịch chạy; chỉ nhận chuyến dự kiến khi sinh ca (mục 3).
 - Theo tuyến × chiều (đi/về) × loại ngày (`WEEKDAY`, `SATURDAY`, `SUNDAY_HOLIDAY`).
 - Nhập theo tần suất (giờ đầu, giờ cuối, số phút mỗi chuyến, có thể khác ở khung cao điểm) hoặc danh sách giờ xuất bến. Hệ thống sinh `PlannedTrips` (giờ xuất bến, giờ đến ước tính).
 - Có phiên bản, ngày hiệu lực trong tương lai, so sánh cũ/mới, audit log (như bảng giá).
 - Nhập/xuất GTFS (`trips.txt`, `stop_times.txt`, `calendar.txt`) để dùng công cụ ngoài; dữ liệu OSM chỉ có tuyến và trạm, không có giờ.
+- Lịch tham khảo cho bản demo (chốt 2026-12-24): `bash scripts/tb.sh load-timetables`, nguồn [mittohoa/toidi-data](https://github.com/mittohoa/toidi-data), không phải lịch chính thức; dữ liệu không commit vì bản quyền thuộc đơn vị công bố ([script](../../db/seed/load_timetables.py)).
 
 ## 3. Ca từ lịch chạy (Quản lý đơn vị)
 - Một ca (`ShiftAssignments`) = 1 xe + 1 tuyến + khung giờ + danh sách chuyến dự kiến (đi/về xen kẽ). Xe có cả tài xế và tiếp viên thì hai phân công, một người giữ POS ([staff-app](staff-app.md)).
@@ -26,7 +28,7 @@ Quyết định và phạm vi code: [đặc tả 8.16](../00-dac-ta-tong-quan.md
 
 ## 4. Phân ca tuần (Quản lý đơn vị)
 - Lưới nhân viên × ngày; gán ca vào ô.
-- Ràng buộc (ngưỡng do Quản lý Trung tâm cấu hình ở `OpsSettings`, không cố định trong code): trùng giờ; vượt giờ làm tối đa trong ngày; nghỉ giữa hai ca dưới mức tối thiểu; sai vai trò (ca POS cần `CREW`, ca quầy cần `CASHIER`); xe hết hạn phù hiệu hoặc ngày ngoài hợp đồng ([company-onboarding](company-onboarding.md)); nhân viên đang nghỉ (`StaffAbsences` đã duyệt).
+- Ràng buộc (ngưỡng do Quản lý Trung tâm (Khai thác) cấu hình ở `OpsSettings`, không cố định trong code): trùng giờ; vượt giờ làm tối đa trong ngày; nghỉ giữa hai ca dưới mức tối thiểu; sai vai trò (ca POS cần `CREW`, ca quầy cần `CASHIER`); xe hết hạn phù hiệu hoặc ngày ngoài hợp đồng ([company-onboarding](company-onboarding.md)); nhân viên đang nghỉ (`StaffAbsences` đã duyệt).
 - Vi phạm cứng (trùng giờ, sai vai trò, xe, hợp đồng) → không cho lưu; vi phạm mềm (giờ làm, nghỉ giữa ca) → cảnh báo, lưu được kèm lý do.
 
 ## 5. Điều độ hôm nay (Quản lý đơn vị)

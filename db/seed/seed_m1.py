@@ -127,13 +127,21 @@ def upsert_user(
     return uid
 
 
+def center_scopes(conn) -> tuple[str, ...]:
+    """Database còn ở trước 0026 (kiểm thử nâng cấp) chỉ nhận một phạm vi Trung tâm."""
+    split = conn.execute(
+        text("SELECT 1 FROM pg_constraint WHERE conname = 'uq_user_roles_user_role_scope'")
+    ).first()
+    return ("CENTER_OPS", "CENTER_CARE") if split else ("CENTER",)
+
+
 def upsert_role(conn, user_id: uuid.UUID, role: str, scope: str | None = None) -> None:
     conn.execute(
         text(
             """
             INSERT INTO user_roles (user_id, role, scope)
             VALUES (:user_id, :role, :scope)
-            ON CONFLICT (user_id, role) DO NOTHING
+            ON CONFLICT DO NOTHING
             """
         ),
         {"user_id": user_id, "role": role, "scope": scope},
@@ -324,6 +332,9 @@ def seed_all() -> None:
     shift_end = datetime.combine(today, time(13, 30), tzinfo=VN_TZ)
 
     with engine.begin() as conn:
+        # Tài khoản đã có thì giữ mật khẩu cũ, mật khẩu vừa sinh không có tác dụng
+        had_staff = conn.execute(text("SELECT EXISTS (SELECT 1 FROM users WHERE password_hash IS NOT NULL)")).scalar_one()
+
         # 1. Đơn vị vận tải (2 đơn vị hoạt động)
         samco_id = upsert_company(
             conn, "samco", "Công ty TNHH MTV Xe khách Sài Gòn (SAMCO)",
@@ -428,7 +439,8 @@ def seed_all() -> None:
             username="ql.trungtam", password_hash=staff_pw_hash, ekyc_verified=True,
             created_by=admin1, approved_by=admin2,
         )
-        upsert_role(conn, center_mgr, "MANAGER", "CENTER")
+        for scope in center_scopes(conn):
+            upsert_role(conn, center_mgr, "MANAGER", scope)
 
         # Đơn vị 1 (SAMCO): 2 Quản lý, 1 IT, 1 CREW, 1 CASHIER
         samco_mgr1 = upsert_user(
@@ -593,7 +605,9 @@ def seed_all() -> None:
                 )
 
     print("Seed mốc 1 hoàn tất (idempotent). Ngày ca phân:", today.isoformat())
-    if generated_pw:
+    if generated_pw and had_staff:
+        print("Tài khoản mẫu đã có từ trước, giữ mật khẩu cũ. Quên thì dùng 'Quên mật khẩu' trên Web Admin.")
+    elif generated_pw:
         print("Mật khẩu nhân viên mẫu vừa sinh (chỉ hiện lần này, không lưu file):", staff_password)
 
 

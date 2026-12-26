@@ -24,6 +24,7 @@ Nguồn chuẩn: [đặc tả mục 5](../00-dac-ta-tong-quan.md), [fare-calcula
 1. Vé chưa dùng cho tới lượt quét hợp lệ đầu tiên trên tuyến thuộc phạm vi vé.
 2. Ở lượt đầu (online hoặc offline đồng bộ về trước `activate_before`), server đặt `activated_at = scanned_at` và tính `valid_until` theo loại vé (ngày/tuần/tháng).
 3. Lượt này áp bước 2 của [fare-calculation](fare-calculation.md) → `0đ` (`fare_rule_applied = PASS`).
+4. Lượt sớm hơn đồng bộ về muộn: `activated_at` lùi về giờ lượt đó, `valid_until` tính lại. Lượt đã báo 0đ mà nay nằm ngoài hạn thì **giữ 0đ**, không thu thêm và không tự dùng vé khác của khách (chốt 2026-12-23).
 
 ### 3. Hủy vé chưa kích hoạt
 1. Khách gửi yêu cầu hủy vé trên App Hành khách.

@@ -15,6 +15,40 @@ Sau đó thêm một dòng vào bảng dưới (mới nhất ở trên).
 
 | Ngày | Gói | Tóm tắt một dòng | File |
 |---|---|---|---|
+| 2026-12-26 | P02, P03 | Review trang OTP: bản demo bắt buộc `DEV_OTP_TOKEN`, bỏ token qua URL, hiện mã đã khóa; `gateway` luôn nạp lại cấu hình; viết CI, CD, cấu hình AWS (chưa deploy), nút tải 4 APK ở màn đăng nhập Web Admin; DB 13, BE 492 pass | `2026-12-25-dev-otp-web.md` |
+| 2026-12-25 | P02, P03 | Trang Web Dev `/dev-otp` và API `/api/v1/dev/otps` in-memory (chỉ `dev`/`demo`, hỗ trợ `DEV_OTP_TOKEN`); DB 13, BE 488, `nginx -t` pass | `2026-12-25-dev-otp-web.md` |
+| 2026-12-25 | P02, P03, P05, P07, P08, P10, P13 | Nâng cấp theo tác nhân (7 đợt, migration `0026`–`0030`): IT1/2/8–10, tách Quản lý Trung tâm, phản ánh dịch vụ, nộp ngân hàng; DB 13, BE 483 pass; chờ review | `2026-12-24-nang-cap-tac-nhan.md` |
+| 2026-12-24 | P05, P10, P03 | Vá kiểm soát chéo: đóng ca cưỡng bức, đổi số qua yêu cầu hỗ trợ; đề xuất nâng cấp IT đơn vị và tác nhân khác | `2026-12-24-tac-nhan.md` |
+| 2026-12-24 | P13, P07 | App Nhân viên: làm thử giao diện cùng ngôn ngữ App Hành khách, chạy điện thoại và máy tính bảng; đã duyệt | `2026-12-24-giao-dien-nhan-vien.md` |
+| 2026-12-24 | P10, P02 | Sửa đổi số điện thoại qua yêu cầu hỗ trợ (IT và Quản lý đơn vị đều bị chặn nhầm) | `2026-12-24-ho-tro.md` |
+| 2026-12-24 | P13, P10 | Xin nghỉ: ca đang mở chỉ chặn ngày đó; form tự đẩy ngày kết thúc | `2026-12-24-xin-nghi.md` |
+| 2026-12-24 | P05 | App Soát vé tự đăng xuất trong khoảng 5 giây khi máy hoặc phiên bị thu hồi; đã thử trên máy tính bảng | `2026-12-24-pos-thu-hoi.md` |
+| 2026-12-24 | P02, P10 | Nạp lịch chạy tham khảo cho 159 tuyến (`tb.sh load-timetables`) | `2026-12-24-lich-chay.md` |
+| 2026-12-24 | P10 | Thêm nhóm giá kèm giá qua luồng Admin duyệt (Web Admin, BE08) | `2026-12-24-nhom-gia.md` |
+| 2026-12-24 | P05, P08, P10 | Nút SOS trên POS (giữ 2 giây), hộp cảnh báo trên Web Admin, migration `0025` | `2026-12-24-sos.md` |
+| 2026-12-24 | P07, P03 | App Hành khách: Trang chủ đầy nội dung, màn Đối tượng ưu tiên (HSSV, người cao tuổi), thông tin tài khoản | `2026-12-24-trang-chu-doi-tuong.md` |
+| 2026-12-24 | P04, P07, P10 | Nạp ví VietQR khách tự xác nhận (demo), màn tài khoản nhận tiền ở Web Admin; cổng webhook để sau | `2026-12-24-nap-tien-that.md` |
+| 2026-12-24 | P04, P05, P07 | Test App Hành khách trên máy tính bảng: sửa Xem trước giá, màn chờ mới, nút xem đường tuyến, nạp 175 tuyến OSM; trang chủ còn thiếu trần ngày và vé tháng | `2026-12-24-test-tablet.md` |
+| 2026-12-24 | P04–P08 | Review Mốc 4, sửa lỗi giá, đường tuyến, tìm kiếm, xuống xe, quyền Android; TS06 đạt luồng chính trên máy thật và máy ảo; còn GPS ngoài đường | `2026-12-24-ts06-review.md` |
+| 2026-12-24 | P01, P04–P08 | Docs, hợp đồng API và 6 gói của Mốc 4: tìm địa điểm, gợi ý tuyến, POS kêu khi khách bấm xuống; chưa có code | `2026-12-24-moc-4-docs.md` |
+| 2026-12-24 | P05 | BE14 (chờ review): server chuyển tín hiệu xuống xe tới đúng POS (migration `0019`); phát hiện lỗi đầu đọc gửi vị trí xe | `2026-12-24-moc-4-docs.md` |
+| 2026-12-24 | P04, P05, P08, P09, P13 | Review và chạy máy ảo App Quầy, đầu đọc, App Nhân viên với server thật; sửa lỗi mất mạng, bàn phím, quyền vị trí; còn máy thật và TS05 | `2026-12-23-ui-part-2.md` |
+| 2026-12-23 | P02–P05, P08–P10 | Review vòng 2 (13 lỗi backend, migration `0018`): DB 8/8, BE 372/372, FE pass; chờ review | `2026-12-23-review-part-1.md` |
+| 2026-12-23 | P02–P13 | Sửa review đợt 8–10 Phần 1 (Backend A1–A11, B12–B20, C): DB 8/8, BE 352/352, FE pass | `2026-12-23-review-part-1.md` |
+| 2026-12-23 | P07–P11, P13 | Đợt 10 (chờ review): BE12, FE12 (`mobile/staff`), TS05 (FE 189 pass, BE 342/344 pass) | `2026-12-23-dot-10.md` |
+| 2026-12-23 | P03–P05, P08, P09 | Đợt 9 (chờ review): BE11 + FE11 App Quầy (`mobile/counter`) và Đầu đọc cửa ra (`EXIT_READER`) | `2026-12-23-dot-9.md` |
+| 2026-12-23 | P02, P03, P06, P10 | Đợt 8 (chờ review): đóng nợ Đợt 6–7, hoàn thành BE09, BE10, FE10, TS04 (DB 8, BE 335, FE 181 pass, gateway demo đạt) | `2026-12-23-dot-8.md` |
+| 2026-12-23 | P02, P03, P07, P10, P13 | Tên tuyến đổi đúng ngày hiệu lực; báo khách và nhân viên khi duyệt và vào ngày hiệu lực (migration `0013`); App Nhân viên mới có API | `2026-12-23-dot-7.md` |
+| 2026-12-23 | P04, P05, P07, P08, P10 | Nghiệm thu đợt 7: sửa nạp hộ vào sai ví, lách duyệt trùng, tự bật lại cách xuống bị tắt khẩn cấp, sai khóa giảm HSSV; chờ máy thật, gateway, so Figma | `2026-12-23-dot-7.md` |
+| 2026-12-23 | P02, P04, P05, P10 | Đợt 7: BE08 xong (migration `0011`, API & test), DB03 đo 1M lượt (`0012_db03_indexes`, 13–77ms→0.03–0.11ms), FE09 Web Admin code/build xong; bổ sung N2/N3 và POS `CHILD_QR_ENABLED` offline | `2026-12-23-dot-7.md` |
+| 2026-12-23 | P02–P05, P07, P08, P10 | Nghiệm thu đợt 6 lần 2: BE07, BE13 xong; FE08 chờ máy thật và so Figma | `2026-12-23-dot-6.md` |
+| 2026-12-23 | P02, P03, P04, P05, P07, P08 | Review đợt 6: sửa giá mới chưa áp vào quét thật, GPS xuống xe giả, các lỗ hổng hoàn tiền; BE07, BE13, FE08 còn dở | `2026-12-23-dot-6.md` |
+| 2026-12-23 | P02, P04, P05, P07, P08, P10, P11 | Nghiệm thu đợt 5: đối soát tiền ca, báo cáo, thẻ và nghi vấn, đóng gói demo, APK qua LAN; TS03 còn chờ hai điện thoại thật | `2026-12-23-dot-5.md` |
+| 2026-12-23 | P05, P07, P08 | Nghiệm thu đợt 4: soát vé khi mất mạng, đồng bộ, QR ký thật; còn phần kiểm trên máy thật | `2026-12-23-dot-4.md` |
+| 2026-12-23 | P04, P05, P07, P08, P10 | Nghiệm thu đợt 3: ví, ca, quét online, app Hành khách và Soát vé chạy với server thật; giữ phiên Web Admin | `2026-12-22-dot-3.md` |
+| 2026-12-22 | P03, P06, P10 | Đợt 2: Web Admin 32 khung, duyệt máy bằng khóa ECDSA, tuyến và trạm; đã ghép server thật | `2026-12-22-dot-2.md` |
+| 2026-12-22 | P01, P07, P08, P10 | FE01: hợp đồng API mốc 1, chốt `cccd_hash_key`, sửa BE00 bỏ `password`, client + giả lập fetch, 10/10 test | `2026-12-22-fe01.md` |
+| 2026-12-22 | P02, P03 | Nghiệm thu đợt 1: sửa các lỗi bảo mật, phân quyền của BE00; FE01 có bản nháp kiểu dữ liệu | `2026-12-22-dot-1.md` |
 | 2026-12-22 | P12, P07–P10, P13 | Figma thêm 21 khung cho khớp docs; chụp 267 khung kèm số đo về `docs/07-ui-ux/figma/`, gắn vào từng gói | `2026-12-22-dot-1.md` |
 | 2026-12-22 | P07, P08 | Sửa `ui-mobile` cho khớp Figma (font, icon, nút, thanh dưới, mặt kính), màn mẫu G1 và H1 | `2026-12-22-dot-1.md` |
 | 2026-12-22 | P01–P03, P07–P10 | Đợt 1 (DB01, TL01, FE00 chờ máy thật, BE00): schema 25 bảng, 3 đặc tả, workspace/UI/Keystore emulator, backend identity + gateway | `2026-12-22-dot-1.md` |

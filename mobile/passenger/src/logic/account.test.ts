@@ -1,0 +1,35 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import type { PassengerPass } from "@ticketbus/api-client";
+import { concessionBenefit, concessionTerm, currentPass, dateLabel, daysLeft, passSummary } from "./account";
+
+const NOW = Date.parse("2026-12-24T23:30:00+07:00");
+const rules = { student_percent: 50, elderly_min_age: 60, elderly_fare: 0 };
+const pass = (over: Partial<PassengerPass>): PassengerPass => ({
+  id: "p", kind: "MONTH_ROUTE", price: 1, status: "ACTIVE", purchased_at: "2026-12-01T00:00:00+07:00",
+  activated_at: null, activate_before: "2027-01-10T23:59:00+07:00", valid_until: null, cancelled_at: null,
+  fare_group_id: null, route_ids: [], route_refs: [], ...over,
+});
+
+test("ngày và số ngày còn lại tính theo giờ Việt Nam", () => {
+  assert.equal(dateLabel("2027-09-30"), "30/09/2027");
+  assert.equal(dateLabel("2026-10-04T18:00:00Z"), "05/10/2026");
+  assert.equal(daysLeft("2026-12-24", NOW), 0);
+  assert.equal(daysLeft("2027-01-05", NOW), 12);
+});
+
+test("mức ưu đãi và hạn", () => {
+  assert.equal(concessionBenefit("STUDENT", rules), "Giảm 50% giá vé lượt");
+  assert.equal(concessionBenefit("ELDERLY", rules), "Miễn vé");
+  assert.equal(concessionBenefit("ELDERLY", { ...rules, elderly_fare: 3000 }), "Đồng giá 3.000đ mỗi lượt");
+  assert.equal(concessionTerm(null), "không thời hạn");
+});
+
+test("thẻ vé kỳ chọn vé đang chạy, bỏ vé hết hạn", () => {
+  const idle = pass({ id: "idle", status: "NOT_ACTIVATED" });
+  const active = pass({ id: "on", valid_until: "2027-01-05T23:59:00+07:00" });
+  assert.equal(currentPass([idle, active])?.id, "on");
+  assert.equal(currentPass([pass({ status: "EXPIRED" })]), undefined);
+  assert.deepEqual(passSummary(active, "08", NOW), { title: "Vé tháng tuyến 08", note: "Còn 12 ngày" });
+  assert.equal(passSummary(idle, undefined, NOW).note, "Chưa dùng, kích hoạt trước 10/01/2027");
+});

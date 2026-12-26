@@ -1,0 +1,111 @@
+name: Deploy
+
+# Bấm tay: Actions > Deploy > Run workflow, chọn nhánh main
+on:
+  workflow_dispatch:
+    inputs:
+      seed:
+        description: Nạp dữ liệu mẫu (lần đầu, hoặc trước buổi demo để có ca hôm nay)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  actions: read
+  id-token: write
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: ap-southeast-2
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    # Cùng kiến trúc với máy EC2
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 40
+    steps:
+      - name: Commit này đã qua CI chưa
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ok="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&event=push&status=success" --jq .total_count)"
+          [ "$ok" -gt 0 ] || { echo "::error::CI của commit này chưa xanh."; exit 1; }
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - id: ecr
+        uses: aws-actions/amazon-ecr-login@4e2d8e39d7a39068ab482ed3757ebcfbe06f5e47 # v2.2.1
+
+      - name: Build và đẩy image
+        env:
+          PREFIX: ${{ steps.ecr.outputs.registry }}/ticketbus
+        run: |
+          push() { # $1: tên repo, $2: Dockerfile. Tag không ghi đè được, nên có rồi thì bỏ qua
+            if aws ecr describe-images --repository-name "ticketbus/$1" --image-ids "imageTag=$GITHUB_SHA" > /dev/null 2>&1; then
+              echo "$1 đã có image của commit này"; return
+            fi
+            docker build -f "$2" -t "$PREFIX/$1:$GITHUB_SHA" .
+            docker push -q "$PREFIX/$1:$GITHUB_SHA"
+          }
+          push backend backend/Dockerfile
+          push db db/Dockerfile
+          push web web/admin/Dockerfile
+
+      - name: Gửi gói cấu hình lên S3
+        env:
+          BUCKET: ${{ vars.AWS_BUCKET }}
+        run: |
+          git archive --format=tar.gz -o release.tar.gz "$GITHUB_SHA" \
+            docker-compose.yml docker-compose.aws.yml gateway db/init scripts
+          aws s3 cp --only-show-errors release.tar.gz "s3://$BUCKET/releases/$GITHUB_SHA.tar.gz"
+
+      - name: Chuyển APK từ GitHub Release lên S3
+        env:
+          BUCKET: ${{ vars.AWS_BUCKET }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view apk > /dev/null 2>&1; then
+            gh release download apk --dir apk
+            aws s3 cp --recursive --only-show-errors apk "s3://$BUCKET/downloads/"
+          else
+            echo "Chưa có release apk, bỏ qua"
+          fi
+
+      - name: Deploy trên EC2
+        env:
+          INSTANCE: ${{ vars.AWS_INSTANCE_ID }}
+          SEED: ${{ inputs.seed && 'yes' || 'no' }}
+        run: |
+          id="$(aws ssm send-command --document-name ticketbus-deploy --instance-ids "$INSTANCE" \
+            --parameters "Sha=$GITHUB_SHA,Seed=$SEED" --query Command.CommandId --output text)"
+          status=Pending
+          for _ in $(seq 130); do
+            sleep 10
+            status="$(aws ssm get-command-invocation --command-id "$id" --instance-id "$INSTANCE" --query Status --output text || echo Pending)"
+            case "$status" in Pending|InProgress|Delayed) ;; *) break ;; esac
+          done
+          aws ssm get-command-invocation --command-id "$id" --instance-id "$INSTANCE" \
+            --query '[StandardOutputContent,StandardErrorContent]' --output text
+          [ "$status" = Success ] || { echo "::error::Deploy kết thúc với trạng thái $status"; exit 1; }
+
+      - name: Kiểm từ ngoài Internet
+        env:
+          SITE: ${{ vars.SITE_URL }}
+        run: |
+          # Lần đầu Caddy cần thời gian xin chứng chỉ HTTPS
+          curl -fsS --retry 12 --retry-delay 5 --retry-all-errors -o health.json "$SITE/api/v1/health"
+          jq -e '.db == "ok" and .env == "demo"' health.json
+          curl -fsS "$SITE/" | grep -q '<div id="root">'
+          code="$(curl -s -o /dev/null -w '%{http_code}' "$SITE/api/v1/dev/otps")"
+          [ "$code" = 401 ] || { echo "::error::Trang OTP trả $code, phải là 401"; exit 1; }

@@ -12,14 +12,15 @@
     "icons": "node scripts/build-icons.mjs"
   },
   "dependencies": {
-    "@ticketbus/tokens": "*",
     "@expo-google-fonts/be-vietnam-pro": "^0.4.1",
-    "@expo-google-fonts/saira-semi-condensed": "^0.4.2"
+    "@expo-google-fonts/saira-semi-condensed": "^0.4.2",
+    "@ticketbus/tokens": "*",
+    "qrcode-generator": "^1.5.2"
   },
   "peerDependencies": {
+    "expo-font": "*",
     "react": ">=18",
     "react-native": ">=0.74",
-    "expo-font": "*",
     "react-native-svg": "*"
   }
 }

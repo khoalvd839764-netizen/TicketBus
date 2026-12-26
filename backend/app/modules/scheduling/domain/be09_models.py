@@ -1,0 +1,63 @@
+from __future__ import annotations
+
+import uuid
+from datetime import date, datetime
+from typing import Any, Literal
+
+from pydantic import BaseModel, Field
+
+
+class CreateTimetableBody(BaseModel):
+    route_id: uuid.UUID
+    direction: Literal["OUT", "BACK"]
+    day_type: Literal["WEEKDAY", "SATURDAY", "SUNDAY_HOLIDAY"]
+    mode: Literal["HEADWAY", "LIST"]
+    headway_rules: dict[str, Any] = Field(default_factory=dict)
+    departure_times: list[str] | None = None
+    duration_min: int = Field(default=60, ge=5, le=300)
+    valid_from: date
+
+
+class GenerateShiftsBody(BaseModel):
+    route_id: uuid.UUID
+    work_date: date
+    num_vehicles: int = Field(ge=1, le=50)
+    vehicle_plates: list[str] | None = None
+    duty: Literal["DRIVER", "ATTENDANT"] = "ATTENDANT"
+
+
+class MoveShiftTripsBody(BaseModel):
+    planned_trip_ids: list[uuid.UUID] = Field(min_length=1)
+
+
+class AssignShiftBody(BaseModel):
+    user_id: uuid.UUID
+    vehicle_plate: str | None = None
+    start_at: datetime | None = None
+    end_at: datetime | None = None
+    override_reason: str | None = None
+
+
+class MarkAbsentBody(BaseModel):
+    reason: str | None = None
+
+
+class ReplaceShiftBody(BaseModel):
+    user_id: uuid.UUID
+    override_reason: str | None = None
+
+
+class ReviewAbsenceBody(BaseModel):
+    decision: Literal["APPROVED", "REJECTED"]
+    reject_reason: str | None = None
+
+
+class CreatePayRateBody(BaseModel):
+    duty: Literal["DRIVER", "ATTENDANT", "CASHIER"]
+    unit: Literal["TRIP", "HOUR"]
+    rate: int = Field(ge=0, le=50_000_000)
+    valid_from: date
+
+
+class UpdateOpsSettingsBody(BaseModel):
+    settings: dict[str, str]

@@ -31,12 +31,12 @@ Thứ tự 7 bước, giá trị mặc định, nơi tính (online / offline): [
 | Lượt xuống có `stop_seq_off <= stop_seq_on` (quên kết thúc chuyến chạy ngược chiều hoặc sai GPS) | Không tính số trạm âm; giữ giá đã trừ khi lên và đánh dấu nghi vấn để kiểm tra |
 | Xác nhận xuống | Ghép với lượt lên chưa ghép gần nhất của cùng tài khoản trong 3 giờ trước đó (đầu đọc cửa ra: thêm điều kiện cùng biển số, trừ chuyến lên bị sự cố; app: trạm xuống phải thuộc tuyến và chiều của lượt lên); số trạm = `seq` xuống − `seq` lên; chạy lại bước 1–6 với bậc thực đi, ghi bút toán hoàn chênh (không sửa lượt lên) |
 | Xác nhận xuống không ghép được | Không hoàn, chỉ ghi lượt |
-| Trạm POS báo lệch trạm theo GPS quá 3 trạm | Vẫn tính theo GPS, đánh dấu nghi vấn cho Quản lý Trung tâm |
+| Trạm POS báo lệch trạm theo GPS quá 3 trạm | Vẫn tính theo GPS, đánh dấu nghi vấn cho Quản lý Trung tâm (Vé và khách hàng) |
 | Không có GPS | Dùng `stop_seq` POS gửi |
 | Tài khoản đang nợ được hoàn chênh | Tiền hoàn trừ vào nợ trước |
 | Tuyến theo số trạm, online, số dư < giá bậc cao nhất sau ưu đãi | Từ chối (bước 7), kể cả khi khách định đi ngắn; App Hành khách cảnh báo trước ([đặc tả mục 4](../00-dac-ta-tong-quan.md)) |
 | Bảng giá đổi trong ngày | Mỗi lượt dùng bảng giá có hiệu lực tại thời điểm lượt đó |
-| Lượt offline về muộn làm đổi thứ tự lịch sử | Server tính lại các lượt sau nó trong cùng ngày/tuần (chuyển tuyến, trần), ghi bút toán chênh lệch |
+| Lượt offline về muộn làm đổi thứ tự lịch sử | Server tính lại các lượt sau nó (chuyển tuyến, trần, kích hoạt vé kỳ), ghi bút toán chênh lệch; kết quả không phụ thuộc thứ tự đồng bộ, trừ lượt đã được 0đ nhờ vé kỳ thì giữ 0đ ([pass-purchase](pass-purchase.md)). Xác nhận xuống cũng tính lại các lượt sau theo cách này |
 | Ưu đãi HSSV hết hạn 30/9 | Từ 1/10 tính giá thường |
 | Giá sau giảm % ra số lẻ | Làm tròn xuống đến 1.000đ (vd 5.600đ → 5.000đ) |
 | Kỳ tính trần | Trần ngày: 0h–24h; trần tuần: thứ Hai – Chủ nhật. Đi nhiều nhóm giá: mục "Trần giá" |
@@ -60,7 +60,7 @@ Ví dụ trần ngày 3 lượt, khách thường:
 | 5, tuyến 15.000đ | 15.000đ | 45.000đ | 18.000đ | 15.000đ |
 | 6, tuyến 15.000đ | 15.000đ | 45.000đ | 33.000đ | 12.000đ |
 
-**Cấu hình:** Quản lý Trung tâm soạn, Admin duyệt ([change-approval](change-approval.md)); Quản lý đơn vị không chỉnh được, vì giá áp cho toàn mạng.
+**Cấu hình:** Quản lý Trung tâm (Khai thác) soạn, Admin duyệt ([change-approval](change-approval.md)); Quản lý đơn vị không chỉnh được, vì giá áp cho toàn mạng.
 
 | Tham số ở `FarePolicies` | Mặc định |
 |---|---|

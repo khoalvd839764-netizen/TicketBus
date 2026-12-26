@@ -8,6 +8,7 @@ Nguồn chuẩn: [../00-dac-ta-tong-quan.md – mục 4](../00-dac-ta-tong-quan.
 - Số màn từng app: xem đặc tả mục 4 (link ở trên).
 - App Quầy hiện trạng thái NFC (đang bật / tắt / có thẻ áp vào).
 - Màn hình quét: Xanh/Đỏ/Vàng ("Đã quẹt", đặc tả 8.10) + âm thanh, hiện trạng thái Online/Offline, nút bán vé lẻ (in biên lai) / lượt thủ công.
+- Màn tìm đường và dải "khách xuống" trên POS **chưa có khung Figma**: đã dựng theo component sẵn có (2026-12-24).
 - Bản đồ dùng Leaflet, tile MapTiler, dự phòng tile OSM. Demo hiện có: `demo/index.html`, `demo/all-routes.html`, `demo/metro.html`.
 
 ## Prototype 17 màn (bản cũ, không dùng nữa)
@@ -34,9 +35,13 @@ Nguồn chuẩn: [../00-dac-ta-tong-quan.md – mục 4](../00-dac-ta-tong-quan.
   - Ý tưởng: mỗi màn là đầu xe buýt trong logo. Thân xanh, một mặt kính viền đồng chứa điều quan trọng nhất, phần nhiều chữ nằm trên tấm ngà.
   - Quy tắc màu, chữ, bo góc: trang `02 · Foundations`. Component: trang `03 · Components`.
   - Trang `09 · Hướng thiết kế` giữ 2 hướng đã so sánh; hướng B "Đường tuyến" không dùng.
-- **Phân biệt vai trò trên Web Admin (2026-12-22):** Admin nền menu `#06281C`, Quản lý Trung tâm nền `#075B3C`, Quản lý đơn vị và IT đơn vị nền sáng; dưới logo có nhãn vai trò và phạm vi. Không cho mỗi vai trò một màu riêng, vì Xanh, Đỏ, Vàng dành cho kết quả quét.
+- **Phân biệt vai trò trên Web Admin (2026-12-22):** Admin nền menu `#06281C`, Quản lý Trung tâm nền `#075B3C`, Quản lý đơn vị và IT đơn vị nền sáng; dưới logo có nhãn vai trò và phạm vi (Trung tâm: Khai thác, Vé và khách hàng, hoặc cả hai với menu gộp). Không cho mỗi vai trò một màu riêng, vì Xanh, Đỏ, Vàng dành cho kết quả quét.
   - Mục chỉ được xem nằm trong nhóm "Chỉ xem" ở cuối menu; trên màn có component `Dải chỉ xem` ghi ai là người sửa được.
   - Trang `07 · Web Admin` chia 4 khu theo vai trò; mỗi hàng là một mục menu, màn bên trong mục đó nằm cùng hàng. Không vẽ, không liệt kê màn mà vai trò không dùng (người dùng yêu cầu).
+- **Màn chờ (người dùng duyệt 2026-12-24, chưa vẽ trên Figma; bản mẫu [loading.html](../../demo/loading.html)):** ý "xe nổ máy", dùng logo và trống đồng nguyên bản, không xoay, không vẽ lại. Mới áp cho App Hành khách; app nhân viên chỉ nên dùng cần gạt nước.
+  - Mở app: đèn bật, ánh sáng dâng lên kính khoảng 0,7 giây, bảng trên nóc chạy tới khi sẵn sàng. Dữ liệu tải song song, tải xong thì vào ngay sau khi sáng đủ.
+  - Trang chủ: hiện đủ khung và nút bấm được ngay, để trống chỗ số dư (không hiện 0đ), ánh đèn lướt qua mặt kính thẻ số dư.
+  - Chờ trong màn: cần gạt nước; quá 5 giây thì báo vẫn đang chờ. Máy bật giảm chuyển động thì đứng yên.
 - **App Nhân viên theo vai trò (2026-12-22):** trang `08 · Nhân viên` chia khu Nhân viên xe (nền xanh, tuyến, xe, lương theo chuyến), Thu ngân (nền sáng, quầy, bàn giao, lương theo giờ), Kiêm hai vai trò (đổi kiểu theo vai trò của từng ca). Đây là app duy nhất có nhiều vai trò.
 - **Phiên theo đơn vị:** component `Thẻ phiên làm việc` cho biết ai, vai trò, đơn vị, máy; dùng ở POS (A2), Quầy (U1), App Nhân viên (R13, R14). Màn sai đơn vị: A5, U6, R15, AG10. Quy tắc: [08-security](../08-security/README.md).
 - **Prototype:** mỗi trang app bấm Present rồi chọn flow (Web Admin có 4 flow theo người dùng). Màn chỉ hiện khi có tình huống thì mở bằng phím số, vì giao diện thật không có nút cho chúng:
@@ -47,6 +52,46 @@ Nguồn chuẩn: [../00-dac-ta-tong-quan.md – mục 4](../00-dac-ta-tong-quan.
   - Đầu đọc, ở P2: phím 1–5 ra Q1–Q5, phím 6, 7 ra P4, P5.
   - Nhân viên: có flow riêng cho từng vai trò; ở R1 phím 2 vào Thu ngân (qua R14), phím 3 vào kiêm hai vai trò. Quầy: X1 phím 2 ra X2; V1 phím 3 ra X3.
 - Màu kết quả quét (Xanh, Đỏ, Vàng) và mã QR không đổi theo thương hiệu. Bộ màu, font của mục "Prototype 17 màn" ở trên là bản cũ.
+
+## App Hành khách: Trang chủ và phần thêm ngoài khung
+Người dùng chốt 2026-12-24, chưa vẽ trên Figma. Thanh dưới giữ 5 tab.
+- **Trang chủ thay khung H1** (chọn "hướng A", tham khảo Moovit, SimplyGo): nền sáng; đầu trang xanh có lời chào, chuông, "Hôm nay bạn đi đâu?" và ô tìm đường; thẻ số dư giữ mặt kính trống đồng (người dùng yêu cầu); 4 nút tròn (Mã lên xe, Mua vé, Tra tuyến, Xem giá); vé kỳ, đối tượng ưu tiên, "Tuyến của bạn", "Chuyến gần đây", "Các tuyến xe buýt". Thẻ NFC và Vé cho con vào từ Tài khoản. Trạng thái H3, J1, J2 giữ nội dung cũ.
+- Rộng từ 600dp chia hai cột; danh sách tuyến trải cả hai cột. Máy cao dưới 740dp thì thẻ số dư thấp lại.
+- **Kính mờ cho cả App Hành khách** (người dùng yêu cầu 2026-12-24; App Nhân viên đã áp, xem mục dưới; POS, Quầy chưa áp): nền `Backdrop` gồm trống đồng hơi mờ và vài quầng sáng, tấm trắng bán trong suốt (`FROSTED`). Màn đã có trống riêng (Trang chủ, mã QR, đăng nhập) thì nền không thêm trống. Ô nhập, mã QR, thanh dưới giữ nền đặc. Không làm mờ theo thời gian thực (nặng trên Android): ảnh làm mờ một lần lúc nạp, file trống giữ nguyên. Màn bản đồ tuyến giữ nền trắng.
+- Đối tượng ưu tiên (thay N5): [concession-application](../04-functions/concession-application.md).
+  - Chuyển tab: miếng kính trượt theo tab, nội dung trượt và hiện dần 260ms, chỉ đổi vị trí và độ mờ (native driver); máy bật giảm chuyển động thì đứng yên.
+- Tài khoản (N1): thẻ "Hoạt động" (trạng thái, ngày kích hoạt tài khoản, điện thoại đang dùng, thông báo chưa đọc) và "Thông tin cá nhân" phía trên menu.
+
+## App Nhân viên: đồng bộ cách thiết kế với App Hành khách
+Người dùng yêu cầu 2026-12-24, **người dùng đã duyệt 2026-12-24**; khác khung R/S/T/TA trên Figma, chưa vẽ lại.
+
+- Dùng chung `Backdrop`, `FROSTED`, `MessageView` (`packages/ui-mobile/src/surfaces.tsx`); thẻ kính mờ, hàng nút tròn, bảng số tuyến, thẻ kính có trống đồng.
+- Điện thoại một cột, từ 600dp hai cột, nội dung không quá 960dp; biểu mẫu và chi tiết nằm trên tấm bo góc rộng tối đa 720dp.
+- Khác App Hành khách vì nhu cầu nhân viên: 4 tab không có nút QR nổi; thu ngân giữ nền sáng; nút báo lỗi, xin nghỉ ngay màn đầu.
+- Đổi tab thì hiện dần; không làm miếng kính trượt theo tab như App Hành khách.
+
+| Học được | Nguồn | Áp vào màn |
+|---|---|---|
+| Màn đầu là ca đang chạy và ca sắp tới, chạm là mở cả tuần | [Busable](https://busable.app/platform/busable-hub) (trang quảng cáo), [Deputy](https://help.deputy.com/hc/en-au/articles/10713672481423-Work-a-shift-with-micro-scheduling) | Lịch: một thẻ ca chính có vạch thời gian đã qua; ca khác trong ngày thu gọn; thẻ "Sắp tới" |
+| Tuần Thứ Hai–Chủ nhật, nổi ngày hôm nay, có số ca | Busable | Lịch tuần |
+| Việc hay làm đặt ngay màn đầu, không giấu trong menu | [Connecteam đánh giá FindMyShift](https://connecteam.com/reviews/findmyshift/) (đối thủ viết) | Lịch: 4 nút tròn; giữ thanh tab dưới |
+| Thông báo đổi ca, kết quả đơn phải thấy được ngay | [Connecteam](https://connecteam.com/online-employee-scheduling-apps/) (hãng tự viết) | Lịch: thẻ "Thông báo mới", chuông có số |
+| Đơn nghỉ xếp theo trạng thái, nút xin mới luôn sẵn | Busable | Xin nghỉ: "Đang chờ duyệt", "Đã trả lời" |
+| Báo lỗi có ngày và theo dõi được trạng thái | Busable | Báo lỗi (giữ tiến độ cũ) |
+| Không để màn trống: nói rõ đang tải, lỗi hay chưa có gì, kèm nút làm tiếp | [NN/g](https://www.nngroup.com/articles/empty-state-interface-design/) | Mọi danh sách: `MessageView`, cần gạt nước khi tải |
+
+- Lương: không tìm được nguồn đủ tin cậy; làm theo thẻ số dư của App Hành khách (một số lớn, từng ca bên dưới, luôn kèm câu tạm tính).
+- Số ngày phép còn lại (Busable có) không làm: đặc tả đã loại.
+
+## SOS (chưa vẽ trên Figma)
+Người dùng yêu cầu 2026-12-24; hành vi ở [sos-incident](../04-functions/sos-incident.md).
+- POS: nút đỏ "SOS, giữ 2 giây" ở màn quét và bắt đầu chuyến, có vạch chạy khi đang giữ. Màn SOS nền đỏ khi chưa gửi được.
+- Web Admin: hộp thoại kèm tiếng báo; báo động đã nhận thu thành thẻ ở góc dưới phải.
+
+## Nhập tiền và tham số giá
+Người dùng yêu cầu 2026-12-24.
+- Mọi ô gõ số tiền hiện dấu chấm hàng nghìn ngay khi gõ (Web Admin `MoneyInput`, app Hành khách, App Quầy).
+- Màn "Giá và chính sách": tham số hiện tên và giải thích tiếng Việt (`web/admin/src/features/policies.ts`), bật/tắt chọn từ danh sách; tab Bảng giá chọn được nhóm giá, nhóm nhiều tuyến đứng đầu; nút "Thêm nhóm giá" mở form ngay trong tab ([quy tắc](../04-functions/change-approval.md)), chưa có khung Figma.
 
 ## Logo
 - File: [logo/](logo/); trên Figma: trang `00b · Logo` của file khung mẫu. Trạng thái: người dùng đã chốt (2026-12-22).

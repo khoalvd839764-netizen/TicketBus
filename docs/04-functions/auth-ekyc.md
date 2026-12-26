@@ -14,7 +14,7 @@ Nguồn chuẩn: [đặc tả mục 3, 4, 8.2, 8.24](../00-dac-ta-tong-quan.md),
 - Thông tin phiên hiện tại: `user_id`, vai trò (`UserRoles`), `company_id` (lấy từ tài khoản, không có ô chọn đơn vị), thông tin thiết bị (nếu có).
 - Khách đăng ký mới: bản ghi `Users` (`status = ACTIVE`, `ekyc_verified = false`), vai trò `PASSENGER`, ví `Wallets` rỗng.
 - Bản ghi `AuditLogs` cho đăng nhập quản trị, đổi mật khẩu, đăng xuất từ xa, eKYC.
-- Bản demo không gửi SMS: mã OTP chỉ hiện trong log/response ở môi trường dev.
+- Không gửi SMS; cách xem mã OTP ở bản dev và demo: [08-security](../08-security/README.md).
 
 ## Luồng chính
 ### 1. Khách hàng đăng ký / đăng nhập bằng OTP

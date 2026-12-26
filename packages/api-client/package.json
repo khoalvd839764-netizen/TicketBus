@@ -8,6 +8,7 @@
     ".": "./src/index.ts"
   },
   "scripts": {
-    "typecheck": "tsc --noEmit -p tsconfig.json"
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "rm -rf dist && tsc -p tsconfig.test.json && node --test dist/packages/api-client/tests/*.test.js && rm -rf dist"
   }
 }

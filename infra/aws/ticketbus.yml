@@ -1,0 +1,240 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  TicketBus demo: ECR, S3, quyen cho GitHub Actions va EC2, lenh deploy qua SSM.
+  EC2 va role ticketbus-ec2 da tao tay, khong nam trong file nay.
+
+Parameters:
+  InstanceId:
+    Type: AWS::EC2::Instance::Id
+    Default: i-0a4056c6eaeef0bc2
+  InstanceRoleName:
+    Type: String
+    Default: ticketbus-ec2
+  GitHubSubject:
+    Type: String
+    Description: Repo tao sau 15/07/2026 nen sub co kem ID; xem bang gh api repos/<owner>/<repo>/actions/oidc/customization/sub
+    Default: repo:khoalvd839764-netizen@279492614/TicketBus@1507179085:ref:refs/heads/main
+  ParamPath:
+    Type: String
+    Default: /ticketbus/demo
+  CreateOidcProvider:
+    Type: String
+    Description: Chon "no" neu tai khoan da co provider token.actions.githubusercontent.com
+    AllowedValues: ["yes", "no"]
+    Default: "yes"
+
+Conditions:
+  MakeOidc: !Equals [!Ref CreateOidcProvider, "yes"]
+
+Resources:
+  BackendRepo:
+    Type: AWS::ECR::Repository
+    Properties:
+      RepositoryName: ticketbus/backend
+      ImageTagMutability: IMMUTABLE
+      ImageScanningConfiguration:
+        ScanOnPush: true
+      LifecyclePolicy:
+        LifecyclePolicyText: >-
+          {"rules":[{"rulePriority":1,"selection":{"tagStatus":"any","countType":"imageCountMoreThan","countNumber":10},"action":{"type":"expire"}}]}
+  DbRepo:
+    Type: AWS::ECR::Repository
+    Properties:
+      RepositoryName: ticketbus/db
+      ImageTagMutability: IMMUTABLE
+      ImageScanningConfiguration:
+        ScanOnPush: true
+      LifecyclePolicy:
+        LifecyclePolicyText: >-
+          {"rules":[{"rulePriority":1,"selection":{"tagStatus":"any","countType":"imageCountMoreThan","countNumber":10},"action":{"type":"expire"}}]}
+  WebRepo:
+    Type: AWS::ECR::Repository
+    Properties:
+      RepositoryName: ticketbus/web
+      ImageTagMutability: IMMUTABLE
+      ImageScanningConfiguration:
+        ScanOnPush: true
+      LifecyclePolicy:
+        LifecyclePolicyText: >-
+          {"rules":[{"rulePriority":1,"selection":{"tagStatus":"any","countType":"imageCountMoreThan","countNumber":10},"action":{"type":"expire"}}]}
+
+  # releases/: goi cau hinh moi commit; backups/: ban sao luu; downloads/: file APK
+  Bucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketName: !Sub ticketbus-${AWS::AccountId}-${AWS::Region}
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      VersioningConfiguration:
+        Status: Enabled
+      LifecycleConfiguration:
+        Rules:
+          - Id: backups
+            Status: Enabled
+            Prefix: backups/
+            ExpirationInDays: 30
+          - Id: releases
+            Status: Enabled
+            Prefix: releases/
+            ExpirationInDays: 90
+          - Id: ban-cu
+            Status: Enabled
+            NoncurrentVersionExpiration:
+              NoncurrentDays: 7
+            AbortIncompleteMultipartUpload:
+              DaysAfterInitiation: 1
+  BucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref Bucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: ChiHttps
+            Effect: Deny
+            Principal: "*"
+            Action: s3:*
+            Resource: [!GetAtt Bucket.Arn, !Sub "${Bucket.Arn}/*"]
+            Condition:
+              Bool:
+                aws:SecureTransport: "false"
+
+  InstancePolicy:
+    Type: AWS::IAM::ManagedPolicy
+    Properties:
+      Description: Quyen them cho may EC2 TicketBus
+      Roles: [!Ref InstanceRoleName]
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Action: ecr:GetAuthorizationToken
+            Resource: "*"
+          - Effect: Allow
+            Action: [ecr:BatchGetImage, ecr:GetDownloadUrlForLayer, ecr:BatchCheckLayerAvailability]
+            Resource: [!GetAtt BackendRepo.Arn, !GetAtt DbRepo.Arn, !GetAtt WebRepo.Arn]
+          - Effect: Allow
+            Action: [ssm:GetParametersByPath, ssm:GetParameters, ssm:GetParameter]
+            Resource:
+              - !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${ParamPath}
+              - !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${ParamPath}/*
+          - Effect: Allow
+            Action: s3:GetObject
+            Resource: [!Sub "${Bucket.Arn}/releases/*", !Sub "${Bucket.Arn}/downloads/*"]
+          - Effect: Allow
+            Action: s3:ListBucket
+            Resource: !GetAtt Bucket.Arn
+            Condition:
+              StringLike:
+                s3:prefix: downloads/*
+          # Chi them ban sao luu, khong doc hay xoa duoc
+          - Effect: Allow
+            Action: s3:PutObject
+            Resource: !Sub "${Bucket.Arn}/backups/*"
+
+  GitHubOidc:
+    Type: AWS::IAM::OIDCProvider
+    Condition: MakeOidc
+    Properties:
+      Url: https://token.actions.githubusercontent.com
+      ClientIdList: [sts.amazonaws.com]
+
+  DeployRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: ticketbus-github-deploy
+      MaxSessionDuration: 3600
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Action: sts:AssumeRoleWithWebIdentity
+            Principal:
+              Federated: !If
+                - MakeOidc
+                - !Ref GitHubOidc
+                - !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:oidc-provider/token.actions.githubusercontent.com
+            Condition:
+              StringEquals:
+                token.actions.githubusercontent.com:aud: sts.amazonaws.com
+                token.actions.githubusercontent.com:sub: !Ref GitHubSubject
+      Policies:
+        - PolicyName: deploy
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: ecr:GetAuthorizationToken
+                Resource: "*"
+              - Effect: Allow
+                Action:
+                  - ecr:BatchCheckLayerAvailability
+                  - ecr:BatchGetImage
+                  - ecr:CompleteLayerUpload
+                  - ecr:DescribeImages
+                  - ecr:GetDownloadUrlForLayer
+                  - ecr:InitiateLayerUpload
+                  - ecr:PutImage
+                  - ecr:UploadLayerPart
+                Resource: [!GetAtt BackendRepo.Arn, !GetAtt DbRepo.Arn, !GetAtt WebRepo.Arn]
+              - Effect: Allow
+                Action: s3:PutObject
+                Resource: [!Sub "${Bucket.Arn}/releases/*", !Sub "${Bucket.Arn}/downloads/*"]
+              - Effect: Allow
+                Action: ssm:SendCommand
+                Resource:
+                  - !Sub arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:instance/${InstanceId}
+                  - !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:document/ticketbus-deploy
+              - Effect: Allow
+                Action: ssm:GetCommandInvocation
+                Resource: "*"
+
+  # GitHub chi goi duoc lenh nay, khong chay duoc lenh tuy y tren may
+  DeployDocument:
+    Type: AWS::SSM::Document
+    Properties:
+      Name: ticketbus-deploy
+      DocumentType: Command
+      UpdateMethod: NewVersion
+      Content:
+        schemaVersion: "2.2"
+        description: Deploy mot commit TicketBus
+        parameters:
+          Sha:
+            type: String
+            allowedPattern: "^[0-9a-f]{40}$"
+          Seed:
+            type: String
+            default: "no"
+            allowedValues: ["yes", "no"]
+        mainSteps:
+          - action: aws:runShellScript
+            name: deploy
+            inputs:
+              timeoutSeconds: "1200"
+              runCommand:
+                - "#!/bin/bash"
+                - set -euo pipefail
+                - export HOME=/root PATH="$PATH:/snap/bin"
+                - umask 022
+                - dir=/opt/ticketbus/releases/{{ Sha }}
+                - !Sub aws s3 cp --region ${AWS::Region} --only-show-errors s3://${Bucket}/releases/{{ Sha }}.tar.gz /opt/ticketbus/release.tar.gz
+                - mkdir -p "$dir"
+                - tar -xzf /opt/ticketbus/release.tar.gz --no-same-owner -C "$dir"
+                - bash "$dir/scripts/aws/deploy.sh" {{ Sha }} {{ Seed }}
+
+Outputs:
+  BucketName:
+    Value: !Ref Bucket
+  DeployRoleArn:
+    Description: Dat vao bien AWS_DEPLOY_ROLE cua repo GitHub
+    Value: !GetAtt DeployRole.Arn

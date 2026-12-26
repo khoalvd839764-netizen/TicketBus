@@ -1,0 +1,86 @@
+import type { Direction, ScanMethod } from "@ticketbus/api-client";
+import type { SalePlan } from "./sale";
+
+/** Sổ của ca trên máy: để mở lại app giữa ca vẫn còn trạm, số lượt, số tiền. */
+export interface TripLog {
+  id: string;
+  direction: Direction;
+  startedAt: string;
+  stopIndex: number;
+  /** Tiếp viên đã chỉnh trạm bằng tay. */
+  adjusted: boolean;
+  count: number;
+  /** Chủ thể đã lên trong chuyến (băm) -> giờ quét, dùng khi mất mạng. */
+  subjects: Record<string, number>;
+}
+
+export interface Counted {
+  method: ScanMethod;
+  cash: number;
+  tripId: string;
+}
+
+export interface ShiftLog {
+  shiftId: string;
+  /** false: app không theo dõi từ lúc mở ca, số liệu thiếu. */
+  complete: boolean;
+  cash: number;
+  counts: Partial<Record<ScanMethod, number>>;
+  trips: number;
+  trip: TripLog | null;
+  /** Lượt đã tính nhưng server chưa xác nhận. */
+  unconfirmed: Record<string, Counted>;
+  sale: SalePlan | null;
+}
+
+export const newLog = (shiftId: string, complete: boolean): ShiftLog => ({
+  shiftId,
+  complete,
+  cash: 0,
+  counts: {},
+  trips: 0,
+  trip: null,
+  unconfirmed: {},
+  sale: null,
+});
+
+export function startTrip(log: ShiftLog, trip: { id: string; direction: Direction; startedAt: string }): ShiftLog {
+  return { ...log, trips: log.trips + 1, sale: null, trip: { ...trip, stopIndex: 0, adjusted: false, count: 0, subjects: {} } };
+}
+
+export const endTrip = (log: ShiftLog): ShiftLog => ({ ...log, trip: null, sale: null });
+
+function add(log: ShiftLog, c: Counted, sign: 1 | -1): ShiftLog {
+  const trip = log.trip && log.trip.id === c.tripId ? { ...log.trip, count: log.trip.count + sign } : log.trip;
+  return { ...log, trip, cash: log.cash + sign * c.cash, counts: { ...log.counts, [c.method]: (log.counts[c.method] ?? 0) + sign } };
+}
+
+/** Tính một lượt cho lên. Gọi lại cùng event_id không tính thêm. */
+export function countEvent(log: ShiftLog, eventId: string, c: Counted, confirmed: boolean): ShiftLog {
+  if (log.unconfirmed[eventId]) return confirmed ? confirmEvent(log, eventId, true) : log;
+  const next = add(log, c, 1);
+  return confirmed ? next : { ...next, unconfirmed: { ...next.unconfirmed, [eventId]: c } };
+}
+
+/** Server trả lời muộn cho lượt đã tính: từ chối thì trừ lại. */
+export function confirmEvent(log: ShiftLog, eventId: string, accepted: boolean): ShiftLog {
+  const c = log.unconfirmed[eventId];
+  if (!c) return log;
+  const unconfirmed = { ...log.unconfirmed };
+  delete unconfirmed[eventId];
+  const next = { ...log, unconfirmed };
+  return accepted ? next : add(next, c, -1);
+}
+
+export function summaryRows(counts: ShiftLog["counts"], trips: number): Array<[string, number]> {
+  const n = (m: ScanMethod) => counts[m] ?? 0;
+  return [
+    ["Vé lẻ", n("CASH")],
+    ["QR", n("QR")],
+    ["Thẻ NFC", n("NFC")],
+    ["CCCD", n("CCCD")],
+    ["Trẻ em", n("CHILD_QR") + n("COMPANION")],
+    ["Lượt thủ công", n("MANUAL_FREE")],
+    ["Số chuyến", trips],
+  ];
+}

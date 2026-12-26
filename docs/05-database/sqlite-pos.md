@@ -1,6 +1,6 @@
 # SQLite trên App Soát vé và đầu đọc cửa ra
 
-Trạng thái: đặc tả đã viết (2026-12-22), chưa có code. Gói làm: [FE04](../../handoff-docs/frontend/FE04-app-soat-ve-sqlite-mat-mang.md).
+Trạng thái: phần POS đã có code (2026-12-23), đầu đọc cửa ra chưa. Gói làm: [FE04](../../handoff-docs/frontend/FE04-app-soat-ve-sqlite-mat-mang.md).
 
 Dữ liệu nào tải xuống, khi nào gửi lên: [online-offline](../00-architecture/online-offline.md) mục Đồng bộ, [offline-sync](../04-functions/offline-sync.md). File này chỉ nói lưu vào bảng nào.
 
@@ -45,7 +45,9 @@ CREATE TABLE routes (                -- POS: tuyến của ca; đầu đọc: c�
   name         TEXT NOT NULL,
   fare_mode    TEXT NOT NULL CHECK (fare_mode IN ('FLAT','STOP_COUNT')),
   exit_methods TEXT NOT NULL,        -- cách xuống đang bật, đã áp mặc định
-  ticket_price INTEGER               -- giá vé lẻ niêm yết; đầu đọc để trống
+  ticket_price INTEGER,              -- giá vé lẻ niêm yết (chiều cao hơn); đầu đọc để trống
+  ticket_price_out INTEGER,          -- giá vé lẻ theo chiều; NULL thì dùng ticket_price
+  ticket_price_back INTEGER
 );
 CREATE TABLE route_stops (
   route_id  TEXT NOT NULL REFERENCES routes(id) ON DELETE CASCADE,
@@ -80,7 +82,8 @@ CREATE TABLE device_state (          -- đúng một dòng
   last_seq        INTEGER NOT NULL DEFAULT 0,
   last_hmac       BLOB,              -- rỗng khi chưa có sự kiện nào
   clock_offset_ms INTEGER NOT NULL DEFAULT 0,
-  clock_synced_at INTEGER
+  clock_synced_at INTEGER,
+  migrated_at     INTEGER            -- đã chuyển dữ liệu của bản cũ (secure-store); chỉ chuyển một lần
 );
 CREATE TABLE current_shift (         -- POS, tối đa một dòng; đầu đọc không dùng
   id            INTEGER PRIMARY KEY CHECK (id = 1),
@@ -89,7 +92,11 @@ CREATE TABLE current_shift (         -- POS, tối đa một dòng; đầu đọ
   user_name     TEXT NOT NULL,
   route_id      TEXT NOT NULL REFERENCES routes(id),
   vehicle_plate TEXT NOT NULL,
-  opened_at     INTEGER NOT NULL
+  opened_at     INTEGER NOT NULL,
+  shift_json    TEXT NOT NULL,       -- ca và phân công đầy đủ, để mở lại app khi mất mạng
+  complete      INTEGER NOT NULL DEFAULT 1,  -- 0 = máy không theo dõi từ đầu ca, số liệu thiếu
+  base_json     TEXT,                -- số đã đếm của bản cũ, chỉ có sau khi chuyển dữ liệu
+  sale_json     TEXT                 -- đợt bán vé đang dở
 );
 CREATE TABLE trips (                 -- mã do POS sinh, vì bấm bắt đầu chuyến được lúc mất mạng
   id           TEXT PRIMARY KEY,
@@ -122,19 +129,29 @@ CREATE TABLE events (                -- mọi sự kiện, chỉ thêm; chỉ c�
   send_state   TEXT NOT NULL CHECK (send_state IN ('SENDING','QUEUED','ACKED')),
   attempts     INTEGER NOT NULL DEFAULT 0,
   acked_at     INTEGER,
-  server_result TEXT                 -- kết quả cuối của server, nếu khác lúc hiện
+  server_result TEXT,                -- kết quả của server: GREEN | RED | YELLOW hoặc mã từ chối; rỗng = chưa trả lời
+  shift_id     TEXT,                 -- để dựng sổ ca và dọn theo ca
+  user_id      TEXT NOT NULL DEFAULT '',   -- người ghi; chỉ người đó gửi (trừ máy đã thu hồi)
+  shown        INTEGER NOT NULL DEFAULT 0, -- máy đã hiện Xanh
+  comp_of      TEXT,                 -- lượt bù: event_id của lượt gốc
+  in_base      INTEGER NOT NULL DEFAULT 0  -- đã đếm trong base_json
 );
+CREATE INDEX events_shift ON events (shift_id);
+CREATE INDEX events_comp ON events (comp_of) WHERE comp_of IS NOT NULL;
 CREATE INDEX events_to_send ON events (seq) WHERE send_state <> 'ACKED';
 CREATE INDEX events_duplicate ON events (trip_id, subject_key, tap);
 ```
 
 ## Quy tắc ghi
 - **Ghi trước, gửi sau.** Tăng `last_seq`, tính HMAC, thêm dòng `events` và cập nhật `last_hmac` trong **một giao dịch**, rồi mới gọi server. Tắt app giữa chừng thì hoặc có đủ, hoặc không có gì.
+- **Một kết nối duy nhất**, mọi lệnh (cả đọc) xếp hàng; giao dịch tự `BEGIN IMMEDIATE`/`COMMIT`. Không dùng `withExclusiveTransactionAsync` vì nó mở kết nối khác.
+- **Chuyến và sổ ca:** `TRIP_START`, `TRIP_END` ghi `events` và `trips` trong cùng giao dịch. Số lượt, tiền, danh sách đã quẹt không lưu riêng mà dựng từ `trips` + `events`.
+- **Lượt bù:** máy đã hiện Xanh mà server trả `INSUFFICIENT_BALANCE` hoặc `IN_DEBT` thì ghi thêm một `SCAN` mới (`mode = PENDING`, cùng giờ quét) trong cùng giao dịch đánh dấu `ACKED` lượt cũ, để server ghi nợ.
 - **`send_state`:** lượt online ghi `SENDING`, server trả lời thì `ACKED`; quá hạn thì `QUEUED`. Lượt offline ghi thẳng `QUEUED`. Mở lại app thì mọi dòng `SENDING` chuyển thành `QUEUED`.
 - **Hàng đợi** là các dòng `QUEUED`, gửi theo `seq` tăng dần. Đủ 50.000 dòng thì không nhận lượt offline mới.
 - **Bắt đầu, kết thúc chuyến cũng là sự kiện** trong cùng chuỗi, vì lượt quét cần chuyến có trước ở server.
-- **Lượt trùng:** POS tìm theo `trip_id` + `subject_key`; đầu đọc cửa ra tìm theo `subject_key` trong 10 phút gần nhất. Đổi trạm chỉ sửa `trips`, không tạo sự kiện.
-- **Dọn dữ liệu:** kết ca thành công (mọi dòng `ACKED`) thì xóa `events`, `trips`, `current_shift`; giữ `device_state` để chuỗi băm nối tiếp sang ca sau. Đầu đọc xóa dòng `ACKED` cũ quá 7 ngày.
+- **Lượt trùng:** POS tìm theo `trip_id` + `subject_key`, tính lượt server cho Xanh hoặc chưa trả lời; đầu đọc cửa ra tìm theo `subject_key` trong 10 phút gần nhất. Đổi trạm chỉ sửa `trips`, không tạo sự kiện.
+- **Dọn dữ liệu:** kết ca thành công (mọi dòng `ACKED`) thì xóa `events`, `trips`, `current_shift`; giữ `device_state` để chuỗi băm nối tiếp sang ca sau. Ca còn lượt chờ thì giữ `events`, `trips` của ca đó; máy đã thu hồi gửi bù xong thì dọn. Đầu đọc xóa dòng `ACKED` cũ quá 7 ngày.
 - **Riêng tư:** không lưu số CCCD, tên khách, số dư. CCCD chỉ là mã băm và năm sinh.
 
 ## Nâng phiên bản

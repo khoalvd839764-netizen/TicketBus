@@ -7,6 +7,7 @@ Quy tắc thẻ (bắt buộc đăng ký, cọc, trả thẻ, báo mất): [đ�
 ## Điều kiện chung
 - Ca `CASHIER` đang mở trên máy quầy đã đăng ký; mọi thao tác dưới đây cần online.
 - Thu ngân chọn lý do phục vụ trước khi tìm khách; không thao tác trên tài khoản của chính mình ([03-rbac](../03-rbac/README.md)).
+- Một mã OTP dùng đúng một lần cho mỗi thao tác, đúng mục đích (phát thẻ, báo mất, đổi thẻ lỗi, tra cứu); thao tác hỏng thì mã còn dùng được. Báo mất rồi làm lại thẻ bằng cùng mã báo mất là hợp lệ.
 - App Quầy chỉ đọc mã thẻ; mọi thao tác gửi server kèm mã thao tác (idempotency key), gửi lại không ghi sổ hai lần.
 
 ## Phát hành thẻ
@@ -25,7 +26,7 @@ Chỉ phát khi khách yêu cầu; người cao tuổi và trẻ em không cần
 ## Tra cứu
 - Cách tìm khách, lý do bắt buộc và phần được xem: [03-rbac](../03-rbac/README.md) mục "Tra cứu khách có ngữ cảnh". Tìm được thì hiện số dư, nợ, vé kỳ, ưu đãi + hạn, trạng thái; 20 lượt gần nhất chỉ hiện khi lý do là khiếu nại.
 - Lượt hiển thị theo chuyến, ghép lượt lên và xuống như App Hành khách ([đặc tả mục 4](../00-dac-ta-tong-quan.md)); chi tiết có 2 mốc và bút toán. Từ đây gửi khiếu nại hộ ([complaint](complaint.md)).
-- Quầy **không** hoàn tiền hay sửa lượt tại chỗ, kể cả khách quên xác nhận xuống; mọi điều chỉnh đi qua khiếu nại, Quản lý Trung tâm duyệt.
+- Quầy **không** hoàn tiền hay sửa lượt tại chỗ, kể cả khách quên xác nhận xuống; mọi điều chỉnh đi qua khiếu nại, Quản lý Trung tâm (Vé và khách hàng) duyệt.
 
 ## Báo mất / khóa thẻ
 1. Khách báo qua App Hành khách hoặc tại quầy (xác nhận OTP số điện thoại).
@@ -38,7 +39,7 @@ Thẻ tự hỏng (chip không đọc được), không do khách:
 1. Tìm khách theo số điện thoại (thẻ hỏng không áp được) → xác nhận OTP → chọn thẻ cũ.
 2. Chọn lý do "Lỗi thẻ (không do khách)", ghi chú bắt buộc → áp thẻ mới.
 3. Miễn phí, giữ nguyên cọc cũ (`deposit_amount` chuyển sang thẻ mới), không thu chi tiền mặt. Thẻ cũ sang `RETURNED`, vào blacklist lý do `REPLACED`. Số dư, ưu đãi, vé kỳ thuộc tài khoản nên không đổi.
-4. Ghi audit log (người làm, thẻ cũ/mới, ghi chú) để Quản lý Trung tâm kiểm tra; đây là chỗ nhân viên có thể lạm dụng để tránh thu cọc.
+4. Ghi audit log (người làm, thẻ cũ/mới, ghi chú) để Quản lý Trung tâm (Vé và khách hàng) kiểm tra; đây là chỗ nhân viên có thể lạm dụng để tránh thu cọc.
 - Thẻ hỏng do khách (nứt, cong) → không dùng luồng này: làm thẻ mới có thu cọc như báo mất.
 
 ## Phiếu hướng dẫn (2026-12-21)

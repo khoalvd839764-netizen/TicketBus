@@ -18,3 +18,9 @@ __pycache__/
 *.pyc
 .pytest_cache/
 .idea/
+.codegraph/
+/data/raw/overture/
+/data/raw/toidi/
+# File APK do scripts/apk.sh tạo
+/downloads/*
+!/downloads/.gitkeep

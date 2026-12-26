@@ -1,0 +1,435 @@
+import type { CompanyRef, DeviceKind, DeviceStatus, Direction, Page, RoleGrant, RouteRef, ScanMethod, SessionInfo, PageQuery } from "./common";
+
+export interface AdminMe {
+  session: SessionInfo;
+  company: CompanyRef | null;
+  /** Số nhân viên của đơn vị, để đối chiếu ở AG3, AG4; null với người của Trung tâm. */
+  staff_count: number | null;
+}
+
+// ---------- Tài khoản ----------
+export type UserStatus = "PENDING" | "ACTIVE" | "LOCKED" | "DELETED";
+
+export interface AdminUser {
+  id: string;
+  full_name: string | null;
+  username: string | null;
+  /** Đã che ở server, chỉ còn 3 số cuối. */
+  phone: string;
+  pending_phone: string | null;
+  /** Người đề nghị đổi số và lúc đề nghị (AD5). */
+  pending_phone_requested_by_name: string | null;
+  pending_phone_requested_at: string | null;
+  company_id: string | null;
+  company_name: string | null;
+  roles: RoleGrant[];
+  status: UserStatus;
+  created_at: string;
+  created_by: string | null;
+  last_login_at: string | null;
+  /** Tên máy của lần đăng nhập gần nhất (AD5, AF5). */
+  last_login_device: string | null;
+  /** Giờ làm tuần này (AD4, AF3); null với tài khoản cấp quản lý. */
+  week_hours: number | null;
+}
+
+/** Admin thấy tài khoản cấp quản lý; vai trò khác thấy nhân viên trong phạm vi. */
+export interface UserQuery extends PageQuery {
+  q?: string;
+  status?: UserStatus;
+}
+
+export interface CreateUserRequest {
+  phone: string;
+  full_name: string;
+  username?: string;
+  /** Chỉ Admin gửi, khi tạo Quản lý đơn vị hoặc IT đơn vị. */
+  company_id?: string;
+  roles: RoleGrant[];
+}
+
+export interface UpdateUserRequest {
+  full_name?: string;
+  roles?: RoleGrant[];
+}
+
+export interface OffboardCheck {
+  can_offboard: boolean;
+  conditions: Array<{ code: "NO_OPEN_SHIFT" | "SHIFTS_SETTLED" | "SIGNED_OUT_OF_DEVICES"; ok: boolean; detail: string | null }>;
+}
+
+export interface AdminSession extends SessionInfo {
+  company_name: string | null;
+  created_at: string;
+  /** Cùng người có phiên trên hai máy. */
+  multi_device: boolean;
+  is_current: boolean;
+  /** Ca hôm nay khớp với phiên trên POS, máy quầy (AF9). */
+  shift_match: { start_at: string; route_ref: string | null; counter_location: string | null } | null;
+}
+
+// ---------- Thiết bị ----------
+export interface AdminDevice {
+  id: string;
+  kind: DeviceKind;
+  name: string | null;
+  status: DeviceStatus;
+  /** Chỉ có khi chờ duyệt. */
+  pairing_code: string | null;
+  attached_to: string | null;
+  suspicious: boolean;
+  enrolled_at: string;
+  last_used_at: string | null;
+  last_user_name: string | null;
+  /** Ca hôm nay của người đăng nhập đầu tiên, chỉ có khi chờ duyệt. */
+  requested_shift: { start_at: string; route_ref: string | null; counter_location: string | null } | null;
+  approved_in_emergency: boolean;
+  decision_note: string | null;
+  /** Lần máy liên lạc với server gần nhất. */
+  last_contact_at?: string | null;
+  app_version?: string | null;
+  battery_pct?: number | null;
+  /** Số lượt chưa đồng bộ lúc máy báo; không kèm tiền. */
+  pending_count?: number | null;
+}
+
+export interface UnitAuditLog {
+  id: string;
+  at: string;
+  action: string;
+  entity: string;
+  actor_name: string | null;
+  target_name: string | null;
+  reason: string | null;
+  reference: string | null;
+}
+
+export interface DeviceStatusReport {
+  app_version: string;
+  pending_count: number;
+  battery_pct?: number;
+}
+
+export interface DeviceQuery extends PageQuery {
+  status?: DeviceStatus;
+  kind?: DeviceKind;
+}
+
+export interface DevicePage extends Page<AdminDevice> {
+  /** Đếm toàn đơn vị, không theo bộ lọc (AE1, AF6). */
+  counts: { POS: number; EXIT_READER: number; COUNTER: number; PENDING: number };
+}
+
+export interface ApproveDevicesRequest {
+  items: Array<{ device_id: string; name: string }>;
+  /** Bắt buộc khi Quản lý đơn vị duyệt khẩn cấp. */
+  emergency_reason?: string;
+}
+
+export interface ApproveDevicesResponse {
+  results: Array<{ device_id: string; ok: boolean; error_code: string | null }>;
+}
+
+// ---------- Phân ca ----------
+export interface AdminAssignment {
+  id: string;
+  user_id: string;
+  user_name: string;
+  role: "CREW" | "CASHIER";
+  duty: "DRIVER" | "ATTENDANT" | null;
+  pos_holder: boolean;
+  route: RouteRef | null;
+  vehicle_plate: string | null;
+  counter_location: string | null;
+  start_at: string;
+  end_at: string;
+  status: "DRAFT" | "PUBLISHED" | "OPEN" | "DONE" | "NEEDS_REPLACEMENT" | "CANCELLED";
+}
+
+export interface AssignmentQuery extends PageQuery {
+  /** YYYY-MM-DD của thứ Hai đầu tuần. */
+  week_start?: string;
+}
+
+export interface CreateAssignmentRequest {
+  user_id: string;
+  role: "CREW" | "CASHIER";
+  duty?: "DRIVER" | "ATTENDANT";
+  pos_holder: boolean;
+  route_id?: string;
+  vehicle_plate?: string;
+  counter_location?: string;
+  start_at: string;
+  end_at: string;
+}
+
+// ---------- Đối soát ca ----------
+interface AdminShiftBase {
+  id: string;
+  slip_code: string;
+  user_id: string;
+  user_name: string;
+  role: "CREW" | "CASHIER";
+  duty: "DRIVER" | "ATTENDANT" | null;
+  company_id: string;
+  route: RouteRef | null;
+  vehicle_plate: string | null;
+  device_name: string;
+  opened_at: string;
+}
+
+export interface OpenAdminShift extends AdminShiftBase {
+  status: "OPEN";
+  device_last_seen_at: string | null;
+}
+
+/** Chờ nhập tiền: cố ý không có số phải nộp hay số vé lẻ. */
+export interface AwaitingCashShift extends AdminShiftBase {
+  status: "CLOSED";
+  closed_at: string;
+  overdue: boolean;
+  force_closed: boolean;
+}
+
+export type Resolution = "PAID_BACK" | "MISCOUNT" | "COMPANY_BEARS";
+
+export interface SettledShift extends AdminShiftBase {
+  status: "RECONCILED" | "DISCREPANCY";
+  closed_at: string;
+  force_closed: boolean;
+  ticket_count: number;
+  expected_cash: number;
+  received_cash: number;
+  /** Thực nhận trừ phải nộp. */
+  difference: number;
+  received_by_name: string;
+  received_at: string;
+  received_note: string | null;
+  /** Số vé in lại (AE2); null khi server chưa có dữ liệu in. */
+  reprint_count: number | null;
+  resolution: Resolution | null;
+  discrepancy_reason: string | null;
+  resolved_by_name: string | null;
+  /** false khi bạn là người nộp hoặc người nhận tiền ca này (AE14). */
+  can_resolve: boolean;
+}
+
+export type AdminShift = OpenAdminShift | AwaitingCashShift | SettledShift;
+
+export interface ShiftQuery extends PageQuery {
+  status: AdminShift["status"];
+  /** YYYY-MM-DD; bỏ trống = mọi ngày. */
+  date?: string;
+  /** Chỉ với DISCREPANCY: false = chưa xử lý. */
+  resolved?: boolean;
+}
+
+export type ShiftCounts = Record<"open" | "awaiting_cash" | "discrepancy" | "reconciled", number>;
+
+export interface ForceCloseRequest {
+  reason_code: "DEVICE_BROKEN" | "DEVICE_LOST" | "OTHER";
+  note: string;
+  /** Gửi true sau khi người dùng đọc cảnh báo DEVICE_RECENTLY_SEEN. */
+  confirm_recent_contact?: boolean;
+}
+
+export interface ReasonRequest {
+  reason: string;
+}
+
+export interface PhoneChangeRequest {
+  new_phone: string;
+  reason: string;
+}
+
+export interface ReceiveCashRequest {
+  received_cash: number;
+  note?: string;
+}
+
+export interface ResolveShiftRequest {
+  resolution: Resolution;
+  reason: string;
+}
+
+export interface ResolveReviewFlagRequest {
+  status: "DISMISSED" | "CONFIRMED";
+  conclusion: string;
+}
+
+// ---------- Thẻ, chặn, nợ ----------
+export interface BlockedItem {
+  id: string;
+  target_type: "CARD" | "USER" | "DEVICE" | "CHILD_PASS";
+  target_id: string;
+  /** Vd "Thẻ 4821", số điện thoại đã che. */
+  label: string;
+  reason: "LOST" | "DEBT" | "SUSPECTED_CLONE" | "RETURNED" | "REPLACED" | "LOCKED_BY_OWNER";
+  debt: number;
+  blocked_at: string;
+  state: "BLOCKED" | "UNDER_REVIEW" | "LOCKED";
+}
+
+export interface DebtAccount {
+  user_id: string;
+  phone_masked: string;
+  debt: number;
+  scan_count: number;
+  routes: RouteRef[];
+  since: string;
+}
+
+export interface DebtPage {
+  items: DebtAccount[];
+  next_cursor: string | null;
+  total_accounts: number;
+  total_debt: number;
+}
+
+export interface AdminCard {
+  id: string;
+  /** 4 ký tự cuối của mã thẻ. */
+  uid_suffix: string;
+  owner_phone_masked: string;
+  manager_phone_masked: string | null;
+  card_type: "STANDARD" | "CONCESSION";
+  status: "ACTIVE" | "LOCKED" | "RETURNED";
+  under_review: boolean;
+  /** null: thẻ cũ không rõ ngày phát. */
+  issued_at: string | null;
+}
+
+export interface ScanEvidence {
+  scan_id: string | null;
+  device_seq: number | null;
+  scanned_at: string | null;
+  method: ScanMethod | null;
+  route: RouteRef | null;
+  vehicle_plate: string | null;
+  direction: Direction | null;
+  stop_name: string | null;
+  /** Ghi chú của hệ thống, vd "Cách lượt trước 2 phút, khác xe" (AC8). */
+  note: string | null;
+  /** true: server chưa nhận được sự kiện mang số thứ tự này. */
+  missing: boolean;
+}
+
+export interface AdminCardDetail extends AdminCard {
+  locked_at: string | null;
+  lock_reason: BlockedItem["reason"] | null;
+  balance: number;
+  suspicious_scans: ScanEvidence[];
+}
+
+// ---------- Nghi vấn ----------
+export interface ReviewFlag {
+  id: string;
+  kind:
+    | "CARD_TWO_BUSES"
+    | "QR_TWO_BUSES"
+    | "CCCD_TWO_BUSES"
+    | "CHILD_TWO_BUSES"
+    | "CHILD_OVER_LIMIT"
+    | "MANUAL_HIGH"
+    | "CHAIN_GAP"
+    | "EXIT_NOT_ON_ROUTE"
+    | "MOCK_LOCATION";
+  target_type: "CARD" | "USER" | "DEVICE" | "SHIFT" | "CHILD_PASS";
+  target_label: string;
+  scan_count: number;
+  occurred_at: string;
+  status: "OPEN" | "DISMISSED" | "CONFIRMED";
+  conclusion: string | null;
+}
+
+/**
+ * `evidence` của cờ MANUAL_HIGH khi tỷ lệ lượt thủ công và CCCD của ca vượt ngưỡng.
+ * Số lượt là null khi ca chưa nhận tiền, vì suy ra được số vé lẻ.
+ */
+export interface ManualHighRatioEvidence {
+  reason: "HIGH_RATIO";
+  total_scans: number | null;
+  manual_scans: number | null;
+  cccd_scans: number | null;
+  percent: number;
+  min_scans: number;
+  max_percent: number;
+}
+
+export interface ReviewFlagDetail extends ReviewFlag {
+  evidence?: ManualHighRatioEvidence | null;
+  company: CompanyRef | null;
+  user_name: string | null;
+  /** Số lượt thiếu và tổng lượt của ca (AC10); null khi không áp dụng. */
+  missing_count: number | null;
+  shift_scan_count: number | null;
+  scans: ScanEvidence[];
+}
+
+// ---------- Tổng quan, báo cáo ----------
+/** Phạm vi lấy từ phiên. Số liệu của mốc 2 bổ sung ở FE08. */
+export interface Dashboard {
+  date: string;
+  revenue: number;
+  rides: number;
+  free_rides: number;
+  offline_ratio: number;
+  open_shifts: number;
+  discrepancy_shifts: number;
+  /** null với Quản lý đơn vị: nợ và nghi vấn thuộc Trung tâm. */
+  debt: { total: number; accounts: number } | null;
+  open_review_flags: number | null;
+  /** Doanh thu cùng thứ tuần trước (AA1). */
+  revenue_prev_week: number | null;
+  /** Tuyến có tỷ lệ lượt mất mạng cao nhất. */
+  top_offline_route: RouteRef | null;
+  rides_by_hour: Array<{ hour: number; rides: number }>;
+  /** Theo đơn vị với Trung tâm và Admin, theo tuyến với Quản lý đơn vị. */
+  breakdown: Array<{ key: string; label: string; rides: number; revenue: number; offline_ratio: number; open_shifts: number }>;
+}
+
+export interface ReportRows {
+  revenue: { paid_rides: number; free_rides: number; revenue: number; trips: number; offline_ratio: number };
+  debt: { incurred: number; collected: number; outstanding: number; accounts: number };
+  reconciliation: { closed_shifts: number; expected_cash: number; received_cash: number; difference: number; discrepancy_shifts: number; forced_closures: number };
+  offline: { rides: number; offline_rides: number; offline_ratio: number };
+}
+export type ReportKind = keyof ReportRows;
+
+export interface ReportQuery {
+  /** YYYY-MM-DD, tính cả hai đầu. */
+  from: string;
+  to: string;
+  group_by: "company" | "route";
+}
+
+export interface Report<K extends ReportKind> extends ReportQuery {
+  kind: K;
+  totals: ReportRows[K];
+  rows: Array<{ key: string; label: string } & ReportRows[K]>;
+}
+
+// ---------- Lọc, tìm kiếm ----------
+/** `q`: số thẻ hoặc số điện thoại. */
+export interface SearchQuery extends PageQuery {
+  q?: string;
+}
+
+export interface CardQuery extends SearchQuery {
+  status?: AdminCard["status"];
+}
+
+export interface ReviewFlagQuery extends PageQuery {
+  status?: ReviewFlag["status"];
+}
+
+// ---------- Đơn vị ----------
+export interface AdminCompany extends CompanyRef {
+  status: "PENDING" | "ACTIVE" | "SUSPENDED" | "TERMINATED";
+  /** Số Quản lý đơn vị đang hoạt động; chỉ Admin nhận. */
+  manager_count: number | null;
+}
+
+export interface ReportWrongCompanyRequest {
+  claimed_company_id: string;
+}

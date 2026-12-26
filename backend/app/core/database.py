@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Generator
 from contextlib import contextmanager
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import Engine, create_engine
 from sqlalchemy.orm import Session, sessionmaker
@@ -14,11 +15,17 @@ _app_session_factory: sessionmaker[Session] | None = None
 _report_session_factory: sessionmaker[Session] | None = None
 
 
+def _create_engine(url: str) -> Engine:
+    # Đặt múi giờ lúc mở kết nối để CURRENT_DATE đúng ngày làm việc; ZoneInfo chặn tên lạ
+    tz = ZoneInfo(get_settings().business_timezone).key
+    return create_engine(url, pool_pre_ping=True, future=True, connect_args={"options": f"-c timezone={tz}"})
+
+
 def get_app_engine() -> Engine:
     global _app_engine, _app_session_factory
     if _app_engine is None:
         settings = get_settings()
-        _app_engine = create_engine(settings.effective_app_db_url(), pool_pre_ping=True, future=True)
+        _app_engine = _create_engine(settings.effective_app_db_url())
         _app_session_factory = sessionmaker(bind=_app_engine, autoflush=False, expire_on_commit=False)
     return _app_engine
 
@@ -27,7 +34,7 @@ def get_report_engine() -> Engine:
     global _report_engine, _report_session_factory
     if _report_engine is None:
         settings = get_settings()
-        _report_engine = create_engine(settings.effective_report_db_url(), pool_pre_ping=True, future=True)
+        _report_engine = _create_engine(settings.effective_report_db_url())
         _report_session_factory = sessionmaker(bind=_report_engine, autoflush=False, expire_on_commit=False)
     return _report_engine
 

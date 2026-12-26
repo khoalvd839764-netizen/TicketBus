@@ -1,155 +1,229 @@
-import React, { useEffect, useMemo, useState } from "react";
-import { ApiError, createApiClient, type HealthResponse, type TokenResponse } from "@ticketbus/api-client";
-import { colors, fonts } from "@ticketbus/tokens";
+import React, { useCallback, useEffect, useState } from "react";
+import { Sidebar, StateView } from "./components";
+import { AuthProvider, useAuth } from "./features/auth/AuthContext";
+import { centerScopes, getRoleMeta } from "./features/auth/roles";
+import { IncidentAlerts } from "./features/incidents/IncidentAlerts";
+import { resolveRoute, type PageName } from "./features/auth/routing";
+import { AbsencesPage } from "./pages/AbsencesPage";
+import { AdminSessionsPage } from "./pages/AdminSessionsPage";
+import { AdminUserFormPage } from "./pages/AdminUserFormPage";
+import { AdminUsersPage } from "./pages/AdminUsersPage";
+import { AuditLogsPage } from "./pages/AuditLogsPage";
+import { BlockedItemsPage } from "./pages/BlockedItemsPage";
+import { CardDetailPage } from "./pages/CardDetailPage";
+import { ChangeRequestDetailPage } from "./pages/ChangeRequestDetailPage";
+import { ChangeRequestsPage } from "./pages/ChangeRequestsPage";
+import { CompaniesPage } from "./pages/CompaniesPage";
+import { CompanyStaffDetailPage } from "./pages/CompanyStaffDetailPage";
+import { ComplaintDetailPage } from "./pages/ComplaintDetailPage";
+import { ComplaintsPage } from "./pages/ComplaintsPage";
+import { ConcessionsPage } from "./pages/ConcessionsPage";
+import { DashboardPage } from "./pages/DashboardPage";
+import { DispatchPage } from "./pages/DispatchPage";
+import { FaresPoliciesPage } from "./pages/FaresPoliciesPage";
+import { PayrollPage } from "./pages/PayrollPage";
+import { RoutesCenterPage } from "./pages/RoutesCenterPage";
+import { SupportTicketsPage } from "./pages/SupportTicketsPage";
+import { TimetablesPage } from "./pages/TimetablesPage";
+import { VehiclesPage } from "./pages/VehiclesPage";
+import { DeviceApprovePage } from "./pages/DeviceApprovePage";
+import { DeviceBatchApprovePage } from "./pages/DeviceBatchApprovePage";
+import { DeviceRevokePage } from "./pages/DeviceRevokePage";
+import { DevicesPage } from "./pages/DevicesPage";
+import { EmergencyLockUserPage } from "./pages/EmergencyLockUserPage";
+import { ForceCloseShiftPage } from "./pages/ForceCloseShiftPage";
+import { ForgotPasswordPage } from "./pages/ForgotPasswordPage";
+import { ItSessionsPage } from "./pages/ItSessionsPage";
+import { LoginPage } from "./pages/LoginPage";
+import { ForbiddenPage, NotFoundPage } from "./pages/MissingPages";
+import { PayeeAccountPage } from "./pages/PayeeAccountPage";
+import { ReceiveCashPage } from "./pages/ReceiveCashPage";
+import { ReportsPage } from "./pages/ReportsPage";
+import { ReviewFlagDetailPage } from "./pages/ReviewFlagDetailPage";
+import { ReviewFlagsPage } from "./pages/ReviewFlagsPage";
+import { SosPage } from "./pages/SosPage";
+import { SessionConfirmPage } from "./pages/SessionConfirmPage";
+import { ShiftReconciliationPage } from "./pages/ShiftReconciliationPage";
+import { StaffFormPage } from "./pages/StaffFormPage";
+import { StaffListPage } from "./pages/StaffListPage";
+import { StaffOffboardPage } from "./pages/StaffOffboardPage";
+import { WeeklySchedulePage } from "./pages/WeeklySchedulePage";
+import { BankDepositsPage } from "./pages/BankDepositsPage";
+import { FeedbackPage } from "./pages/FeedbackPage";
+import { UnitAuditPage } from "./pages/UnitAuditPage";
+import { WrongCompanyPage } from "./pages/WrongCompanyPage";
 
-export function App() {
-  const mode = (import.meta.env.VITE_API_MODE === "mock" ? "mock" : "real") as "mock" | "real";
-  const baseUrl = import.meta.env.VITE_API_BASE_URL || "";
+type Navigate = (path: string) => void;
 
-  const api = useMemo(() => createApiClient({ baseUrl, mode }), [baseUrl, mode]);
+const PAGES: Record<PageName, (id: string, go: Navigate) => React.ReactElement> = {
+  "admin-dashboard": () => <DashboardPage mode="admin" />,
+  "center-sos": () => <SosPage center />,
+  "company-sos": () => <SosPage center={false} />,
+  "admin-change-requests": (_, go) => <ChangeRequestsPage onNavigate={go} />,
+  "admin-change-request-detail": (id, go) => <ChangeRequestDetailPage requestId={id} onNavigate={go} />,
+  "admin-reports": () => <ReportsPage mode="admin" />,
+  "admin-users": (_, go) => <AdminUsersPage onNavigate={go} />,
+  "admin-user-form": (id, go) => <AdminUserFormPage userId={id || null} onNavigate={go} />,
+  "admin-sessions": (_, go) => <AdminSessionsPage onNavigate={go} />,
+  "admin-audit-logs": () => <AuditLogsPage />,
+  "it-staff": (_, go) => <StaffListPage mode="it" onNavigate={go} />,
+  "it-staff-form": (id, go) => <StaffFormPage userId={id || null} onNavigate={go} />,
+  "it-offboard": (id, go) => <StaffOffboardPage userId={id} onNavigate={go} />,
+  "it-devices": (_, go) => <DevicesPage mode="it" onNavigate={go} />,
+  "it-devices-pending": (_, go) => <DeviceBatchApprovePage onNavigate={go} />,
+  "it-device-approve": (id, go) => <DeviceApprovePage deviceId={id} mode="it" onNavigate={go} />,
+  "it-device-revoke": (id, go) => <DeviceRevokePage deviceId={id} mode="it" onNavigate={go} />,
+  "it-sessions": (_, go) => <ItSessionsPage onNavigate={go} />,
+  "it-support": () => <SupportTicketsPage mode="it" />,
+  "it-audit-logs": () => <UnitAuditPage />,
+  "company-dashboard": () => <DashboardPage mode="company" />,
+  "company-dispatch": () => <DispatchPage />,
+  "company-schedule": () => <WeeklySchedulePage />,
+  "company-absences": () => <AbsencesPage />,
+  "company-payroll": () => <PayrollPage />,
+  "company-vehicles": () => <VehiclesPage />,
+  "company-support": () => <SupportTicketsPage mode="company" />,
+  "company-feedback": () => <FeedbackPage mode="company" />,
+  "company-bank-deposits": () => <BankDepositsPage />,
+  "center-feedback": () => <FeedbackPage mode="center" />,
+  "company-staff": (_, go) => <StaffListPage mode="company" onNavigate={go} />,
+  "company-staff-detail": (id, go) => <CompanyStaffDetailPage userId={id} onNavigate={go} />,
+  "company-staff-lock": (id, go) => <EmergencyLockUserPage userId={id} onNavigate={go} />,
+  "company-devices": (_, go) => <DevicesPage mode="company" onNavigate={go} />,
+  "company-device-approve": (id, go) => (
+    <DeviceApprovePage deviceId={id} mode="company" onNavigate={go} />
+  ),
+  "company-device-revoke": (id, go) => (
+    <DeviceRevokePage deviceId={id} mode="company" onNavigate={go} />
+  ),
+  "company-shifts": (_, go) => <ShiftReconciliationPage onNavigate={go} />,
+  "company-shift-receive": (id, go) => <ReceiveCashPage shiftId={id} onNavigate={go} />,
+  "company-shift-force-close": (_, go) => <ForceCloseShiftPage onNavigate={go} />,
+  "company-reports": () => <ReportsPage mode="company" />,
+  "center-dashboard": () => <DashboardPage mode="center" />,
+  "center-routes": () => <RoutesCenterPage />,
+  "center-fares": () => <FaresPoliciesPage />,
+  "center-payee": () => <PayeeAccountPage />,
+  "center-timetables": () => <TimetablesPage />,
+  "center-blocked": (_, go) => <BlockedItemsPage onNavigate={go} />,
+  "center-card-detail": (id) => <CardDetailPage cardId={id} />,
+  "center-concessions": () => <ConcessionsPage />,
+  "center-complaints": (_, go) => <ComplaintsPage onNavigate={go} />,
+  "center-complaint-detail": (id, go) => <ComplaintDetailPage complaintId={id} onNavigate={go} />,
+  "center-review-flags": (_, go) => <ReviewFlagsPage onNavigate={go} />,
+  "center-review-flag-detail": (id, go) => <ReviewFlagDetailPage flagId={id} onNavigate={go} />,
+  "center-reports": () => <ReportsPage mode="center" />,
+  "center-staff": (_, go) => <StaffListPage mode="center" onNavigate={go} />,
+  "center-devices": (_, go) => <DevicesPage mode="center" onNavigate={go} />,
+  "center-companies": () => <CompaniesPage />,
+};
 
-  const [health, setHealth] = useState<HealthResponse | null>(null);
-  const [healthErr, setHealthErr] = useState<string | null>(null);
-  const [username, setUsername] = useState("admin1");
-  const [password, setPassword] = useState("");
-  const [otpChallengeId, setOtpChallengeId] = useState<string | null>(null);
-  const [otpCode, setOtpCode] = useState("");
-  const [devOtp, setDevOtp] = useState<string | null>(null);
-  const [session, setSession] = useState<TokenResponse["session"] | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+function Redirect({
+  to,
+  onNavigate,
+}: {
+  to: string;
+  onNavigate: (path: string, replace?: boolean) => void;
+}) {
+  useEffect(() => onNavigate(to, true), [to, onNavigate]);
+  return null;
+}
 
-  async function checkHealth() {
-    setHealthErr(null);
-    try {
-      const h = await api.health();
-      setHealth(h);
-    } catch (err) {
-      setHealth(null);
-      setHealthErr(err instanceof Error ? err.message : "Không kết nối được backend");
+function RouterView() {
+  const { adminMe, primaryRole, sessionConfirmed, restoring, logout } = useAuth();
+  const [pathname, setPathname] = useState(() => window.location.pathname || "/");
+
+  const navigate = useCallback((next: string, replace = false) => {
+    if (window.location.pathname !== next) {
+      window.history[replace ? "replaceState" : "pushState"]({}, "", next);
     }
-  }
-
-  useEffect(() => {
-    void checkHealth();
+    setPathname(next);
+    window.scrollTo({ top: 0 });
   }, []);
 
-  async function handleLogin(e: React.FormEvent) {
-    e.preventDefault();
-    setError(null);
-    setBusy(true);
-    try {
-      const res = await api.staffLogin(
-        "admin",
-        username,
-        password,
-        otpChallengeId ? otpCode : undefined,
-        otpChallengeId ?? undefined,
-      );
-      if ("otp_required" in res && res.otp_required) {
-        setOtpChallengeId(res.challenge_id);
-        setDevOtp(res.dev_otp ?? null);
-        if (res.dev_otp) setOtpCode(res.dev_otp);
-      } else {
-        setSession((res as TokenResponse).session);
-        setOtpChallengeId(null);
-        setDevOtp(null);
-      }
-    } catch (err) {
-      setError(err instanceof ApiError ? `${err.problem.code}: ${err.problem.detail}` : String(err));
-    } finally {
-      setBusy(false);
-    }
+  useEffect(() => {
+    const onPop = () => setPathname(window.location.pathname || "/");
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
+
+  if (restoring) return <StateView kind="loading" />;
+
+  if (!adminMe || !primaryRole) {
+    return pathname === "/forgot-password" ? (
+      <ForgotPasswordPage onNavigate={navigate} />
+    ) : (
+      <LoginPage onNavigate={navigate} onAuthenticated={() => navigate("/session-confirm")} />
+    );
   }
 
+  const scopes = centerScopes(adminMe.session.roles);
+  const meta = getRoleMeta(primaryRole, adminMe.company?.name ?? null, scopes);
+  const companyRole = primaryRole === "MANAGER_COMPANY" || primaryRole === "IT";
+
+  if (!sessionConfirmed || pathname === "/session-confirm" || pathname === "/wrong-company") {
+    if (pathname === "/wrong-company" && companyRole) {
+      return (
+        <WrongCompanyPage
+          onBack={() => navigate("/session-confirm")}
+          onLoggedOut={() => navigate("/login")}
+        />
+      );
+    }
+    return (
+      <SessionConfirmPage
+        onEnter={() => navigate(meta.defaultPath)}
+        onWrongCompany={() => navigate("/wrong-company")}
+      />
+    );
+  }
+
+  // Kiểm vai trò trước khi dựng màn, nên màn của vai khác không gọi API nào.
+  const route = resolveRoute(primaryRole, pathname, meta.defaultPath, scopes);
+  if (route.kind === "redirect") return <Redirect to={route.to} onNavigate={navigate} />;
+
+  const goHome = () => navigate(meta.defaultPath);
+
   return (
-    <main className="tb-shell">
-      <section className="tb-card" style={{ borderColor: colors.vangDong }}>
-        <h1 className="tb-brand">TicketBus</h1>
-        <p className="tb-subtitle">
-          Web Admin — Khung Đợt 1 · Font: {fonts.body} · Chế độ API: <strong>{mode}</strong>
-        </p>
-
-        <div className="tb-status">
-          <span>Trạng thái backend</span>
-          {health ? (
-            <span className="tb-badge tb-badge-ok">
-              {health.status.toUpperCase()} · DB {health.db}
-            </span>
+    <div className="tb-app-shell">
+      <a className="tb-skip-link" href="#main-content">
+        Chuyển tới nội dung chính
+      </a>
+      <Sidebar
+        theme={meta.theme}
+        roleTitle={meta.roleTitle}
+        scopeLabel={meta.scopeLabel}
+        userName={adminMe.session.full_name || adminMe.session.phone_masked}
+        items={meta.navItems}
+        currentPath={pathname}
+        onNavigate={navigate}
+        onLogout={() => {
+          void logout().then(() => navigate("/login"));
+        }}
+      />
+      <main id="main-content" className="tb-main" tabIndex={-1}>
+        {/* key: đổi bản ghi thì dựng màn mới, không giữ dữ liệu của bản ghi trước */}
+        <React.Fragment key={pathname}>
+          {route.kind === "page" ? (
+            PAGES[route.page](route.id ?? "", navigate)
+          ) : route.kind === "forbidden" ? (
+            <ForbiddenPage onGoHome={goHome} />
           ) : (
-            <span className="tb-badge tb-badge-err">{healthErr ? "Mất kết nối" : "Đang kiểm..."}</span>
+            <NotFoundPage onGoHome={goHome} />
           )}
-        </div>
+        </React.Fragment>
+      </main>
+      {primaryRole === "MANAGER_COMPANY" || primaryRole === "MANAGER_CENTER" ? (
+        <IncidentAlerts center={primaryRole === "MANAGER_CENTER"} onNavigate={navigate} hideDock={pathname.endsWith("/sos")} />
+      ) : null}
+    </div>
+  );
+}
 
-        {session ? (
-          <div className="tb-msg tb-msg-ok">
-            <div>
-              <strong>Đăng nhập thành công (Xác nhận phiên)</strong>
-            </div>
-            <div>Người dùng: {session.full_name || session.phone_masked}</div>
-            <div>
-              Vai trò: {session.roles.map((r) => (r.scope ? `${r.role} (${r.scope})` : r.role)).join(", ")}
-            </div>
-            <div>Mã phiên: {session.session_id}</div>
-            <button
-              type="button"
-              className="tb-btn tb-btn-secondary"
-              onClick={() => setSession(null)}
-            >
-              Đóng màn phiên
-            </button>
-          </div>
-        ) : (
-          <form onSubmit={handleLogin}>
-            <div className="tb-field">
-              <label htmlFor="username">Tài khoản</label>
-              <input
-                id="username"
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                autoComplete="username"
-              />
-            </div>
-            <div className="tb-field">
-              <label htmlFor="password">Mật khẩu</label>
-              <input
-                id="password"
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="Nhập mật khẩu nhân viên"
-                autoComplete="current-password"
-              />
-            </div>
-            {otpChallengeId ? (
-              <div className="tb-field">
-                <label htmlFor="otp">
-                  Mã OTP xác thực {devOtp ? `(dev: ${devOtp})` : ""}
-                </label>
-                <input
-                  id="otp"
-                  value={otpCode}
-                  onChange={(e) => setOtpCode(e.target.value)}
-                  placeholder="6 chữ số"
-                />
-              </div>
-            ) : null}
-            <button type="submit" className="tb-btn" disabled={busy}>
-              {busy ? "Đang xử lý..." : otpChallengeId ? "Xác nhận OTP" : "Đăng nhập Web Admin"}
-            </button>
-            <button type="button" className="tb-btn tb-btn-secondary" onClick={checkHealth}>
-              Kiểm lại kết nối backend
-            </button>
-          </form>
-        )}
-
-        {error ? <div className="tb-msg tb-msg-err">{error}</div> : null}
-
-        <div className="tb-meta">
-          <span>Không có ô chọn đơn vị</span>
-          <span>@ticketbus/tokens</span>
-        </div>
-      </section>
-    </main>
+export function App() {
+  return (
+    <AuthProvider>
+      <RouterView />
+    </AuthProvider>
   );
 }

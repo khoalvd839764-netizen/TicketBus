@@ -12,7 +12,7 @@ Quyết định: [đặc tả 8.21](../00-dac-ta-tong-quan.md). Mức giá từn
 | Từ 6 đến dưới 16, đi một mình | Mã QR in do phụ huynh tạo | `CHILD_QR` |
 
 ## Cấu hình
-Quản lý Trung tâm soạn, Admin duyệt ([change-approval](change-approval.md)), có ngày hiệu lực. Bảng trên và các số trong file này là giá trị mặc định.
+Quản lý Trung tâm (Khai thác) soạn, Admin duyệt ([change-approval](change-approval.md)), có ngày hiệu lực. Bảng trên và các số trong file này là giá trị mặc định.
 
 | Tham số | Mặc định |
 |---|---|
@@ -23,6 +23,8 @@ Quản lý Trung tâm soạn, Admin duyệt ([change-approval](change-approval.m
 | Mã QR in cho trẻ | bật |
 | Số lượt mỗi ngày của mã QR in | 4 |
 | Ví phụ huynh thiếu tiền | vẫn cho trẻ lên, ghi nợ (đổi được thành từ chối) |
+| `MANUAL_HIGH_MIN_SCANS`: số lượt tối thiểu của ca để xét tỷ lệ | 20 |
+| `MANUAL_HIGH_PERCENT`: ngưỡng tỷ lệ thủ công + CCCD (%) | 30 |
 
 - Nhóm trẻ em đặt **miễn phí**: nhân viên xe nhìn và bấm lượt thủ công như trẻ nhỏ, không cần mã QR in hay thêm trẻ vào lượt phụ huynh; mã đã in vẫn quét được, 0đ.
 - POS tải cấu hình khi mở ca, nên chạy đúng cả khi offline.
@@ -47,9 +49,14 @@ Sau khi QR phụ huynh Xanh, nhân viên xe bấm "Thêm trẻ em", chọn số 
 Mã cố định nên chụp lại dùng được. Giới hạn thiệt hại: tối đa 4 lượt mỗi ngày (chỉnh được), giá thấp, khóa được ngay.
 
 ## Chống khai khống
-Đơn vị vận tải được trả tiền theo lượt, nên server đánh dấu nghi vấn cho Quản lý Trung tâm khi:
+Đơn vị vận tải được trả tiền theo lượt, nên server đánh dấu nghi vấn cho Quản lý Trung tâm (Vé và khách hàng) khi:
 - Cùng mã băm CCCD hoặc cùng mã trẻ em xuất hiện trên hai xe gần như cùng lúc.
-- Tỷ lệ lượt thủ công hoặc lượt CCCD của một ca cao bất thường so với tuyến.
+- Tỷ lệ lượt thủ công cộng CCCD của một ca cao bất thường (`MANUAL_HIGH`):
+  - Gắn cờ khi `tổng ≥ MANUAL_HIGH_MIN_SCANS` và `(thủ công + CCCD) / tổng > MANUAL_HIGH_PERCENT %` (đúng bằng ngưỡng thì không gắn).
+  - `tổng`: mọi lượt lên hợp lệ (`tap = ON`, `pos_result = GREEN`) của các chuyến trong ca; `thủ công`: `MANUAL_FREE`; `CCCD`: method `CCCD`.
+  - Lượt chuyển xe do sự cố (`VEHICLE_TRANSFER`) có chuyến sự cố thật thì bỏ khỏi cả `tổng` lẫn `thủ công`. Không có chuyến sự cố thì tính như lượt thủ công.
+  - Ngưỡng đọc theo ngày mở ca. Xét khi ca đóng (kể cả đóng cưỡng bức) và khi lượt offline của ca đã đóng về muộn. Mỗi ca tối đa một cờ loại này đang mở; độc lập với cờ `MANUAL_HIGH` của lượt chuyển xe không có chuyến sự cố.
+- Vượt số lượt mỗi ngày của mã trẻ em, hoặc vượt số trẻ đi kèm (lượt đã cho lên khi offline): cờ `CHILD_OVER_LIMIT`.
 
 ## Trường hợp lỗi
 | Tình huống | Xử lý |
@@ -58,6 +65,8 @@ Mã cố định nên chụp lại dùng được. Giới hạn thiệt hại: t
 | QR CCCD mờ, không đọc được | Nhân viên xe xem thẻ thật, ghi lượt thủ công kèm lý do |
 | Ví phụ huynh thiếu tiền khi trẻ đi một mình | Theo cấu hình; mặc định vẫn cho lên, ghi nợ vào ví phụ huynh, để không bỏ trẻ lại trạm; mã trẻ em không bị chặn vì nợ |
 | Vượt số lượt trong ngày | Online: Đỏ "Hết lượt hôm nay". Offline: vẫn ghi nhận; phần vượt không trừ phụ huynh, đánh dấu nghi vấn |
+| POS offline đã cho lên nhưng mã đã khóa hoặc đổi trước giờ đi, hết hạn, không hợp lệ, hoặc vượt số trẻ đi kèm | Không trừ ai, ghi thất thu (`loss_reason`). Khóa hoặc đổi sau giờ đi thì vẫn tính tiền |
+| Quét lại cùng mã trẻ em trong một chuyến | Vàng, không trừ thêm |
 | Trẻ đủ 16 tuổi | Mã hết hạn; app nhắc trước 30 ngày để tạo tài khoản riêng |
 
 ## Tiêu chí nghiệm thu

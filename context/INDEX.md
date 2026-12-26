@@ -5,6 +5,7 @@
 | Khi cần | Đọc |
 |---|---|
 | **Đặc tả đã chốt (nguồn chuẩn)** | `docs/00-dac-ta-tong-quan.md` |
+| Tìm code, xem hàm nào gọi hàm nào | CodeGraph, cách dùng ở `AGENTS.md` mục "Tìm và hiểu code" |
 | Cấu trúc thư mục repo | `README.md` (mục Cây thư mục) |
 | Hiểu dự án làm gì, thuật ngữ | `docs/01-overview/` |
 | Công nghệ, kiến trúc, quyết định đã chốt | `docs/00-architecture/` |
@@ -16,12 +17,16 @@
 | Bản cho báo cáo: phân quyền · ngoại lệ, ràng buộc · dữ liệu · kiến trúc | `docs/03-rbac/duoc-lam-khong-duoc-lam.md` · `docs/02-requirements/ngoai-le-rang-buoc.md` · `docs/05-database/mo-hinh-cot-loi.md` · `docs/00-architecture/kien-truc-tech-stack.md` |
 | Logo, icon, màu, hình dùng khi code | `docs/07-ui-ux/README.md` mục "Tài nguyên đã xuất từ Figma" |
 | Chi tiết từng chức năng | `docs/04-functions/` |
+| Tìm địa điểm, gợi ý tuyến; khách bấm xuống thì POS kêu (mốc 4) | `docs/04-functions/journey-planning.md`, `docs/04-functions/exit-confirm.md`, `docs/06-api/moc-4.md` |
+| Nút SOS trên POS, cảnh báo trên Web Admin | `docs/04-functions/sos-incident.md` |
+| Phản ánh dịch vụ của khách (thái độ, bỏ trạm, để quên đồ) | `docs/04-functions/service-feedback.md` |
 | Bảng, quan hệ, từ điển dữ liệu, SQLite trên POS | `docs/05-database/`, ERD ở `docs/diagrams/erd/erd.md` |
 | Endpoint, hợp đồng dữ liệu | `docs/06-api/` |
 | **Ảnh và số đo từng khung Figma, xếp theo gói** | `docs/07-ui-ux/figma/README.md` |
 | Màn hình, luồng người dùng, prototype Figma | `docs/07-ui-ux/` |
 | Xác thực, dữ liệu nhạy cảm | `docs/08-security/` |
 | Môi trường, deploy, vận hành; **kế hoạch Docker** | `docs/09-deployment/`, `docs/09-deployment/docker.md` |
+| AWS, CI/CD: đã tạo gì, cách deploy, khôi phục | `docs/09-deployment/aws.md` |
 | Sơ đồ UML, ERD, kiến trúc | `docs/diagrams/` (usecase, erd, sequence, architecture) |
 | Nguồn báo chí, tham khảo | `docs/tham-khao.md` |
 | Bản đề xuất PDF hiện hành và script build | `~/Downloads/TicketBus-De-xuat-2026-12-22.pdf` (đã chuyển ra ngoài repo), dựng lại vào `docs/` bằng `docs/src/build_de_xuat_2026_12_22.py` |
@@ -32,6 +37,8 @@
 | **Nhận việc, thứ tự làm, đợt nào tiếp theo** | `context/handoffs/2026-12-22-timeline-cong-viec.md` |
 | Yêu cầu (FR, NFR) nào do gói nào làm, kiểm ở đâu | `handoff-docs/do-phu.md` |
 | Việc đang làm, ai làm tới đâu | `context/PACKAGES.md`, `context/handoffs/README.md` |
+| Đề xuất bổ sung App Nhân viên (chưa chốt) | `context/plan-app-nhan-vien.md` |
+| Đề xuất nâng cấp theo tác nhân, gồm IT đơn vị | `context/plan-nang-cap-tac-nhan.md` |
 | Kỹ năng theo lĩnh vực | `skills/README.md` |
 
 Quan hệ giữa đặc tả và `docs/0x-*`: đặc tả là bản tóm tắt đã chốt; các mục số chứa chi tiết và link về đặc tả, không chép lại. Đổi quyết định đã chốt thì sửa đặc tả trước.
@@ -41,7 +48,15 @@ Quan hệ giữa đặc tả và `docs/0x-*`: đặc tả là bản tóm tắt �
 | Việc | Lệnh |
 |---|---|
 | Nhập MapTiler key vào `config.js` | `bash setup.sh` |
-| Tạo `.env`, rồi bật database | `bash scripts/tb.sh init`, `bash scripts/tb.sh dev` |
+| Tạo `.env`, bật dev / demo | `bash scripts/tb.sh init`, `bash scripts/tb.sh dev`, `bash scripts/tb.sh demo` |
+| Sao lưu / khôi phục (gồm cả ảnh) | `bash scripts/tb.sh backup`, `bash scripts/tb.sh restore backups/<file>.dump` |
+| Xem mã OTP ở bản demo | `bash scripts/tb.sh otp` |
+| Tải địa điểm Overture (cần `duckdb`), rồi nạp vào database | `python3 data/etl/fetch_overture_places.py`, `bash scripts/tb.sh load-places` |
+| Dựng, nạp mọi tuyến OSM ngoài 5 tuyến mẫu | `python3 data/etl/build_more_routes.py`, `bash scripts/tb.sh load-routes` |
+| Dựng lại đường tuyến từ OSM | `python3 data/etl/build_route_shapes.py` |
+| Build 4 APK cho nút tải ở màn đăng nhập Web Admin | `bash scripts/apk.sh build <địa chỉ máy chủ>` |
+| Kiểm cấu hình nginx, Caddy, Compose, script | `bash scripts/check-config.sh` |
+| Build APK cài độc lập qua LAN | Xem mục "Build APK cài độc lập" ở `docs/09-deployment/docker.md` |
 | Xem mọi lệnh Docker của dự án | `bash scripts/tb.sh help` |
 | Mở lại App Hành khách khi đã cài | `cd mobile/passenger && npx expo start`, bấm `a` |
 | Chạy demo bản đồ | `python3 -m http.server 8000` rồi mở `http://localhost:8000/demo/` |

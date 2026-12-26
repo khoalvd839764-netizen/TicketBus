@@ -13,8 +13,21 @@
       }
     },
     "plugins": [
+      "../plugins/with-lan-http.js",
       "expo-router",
       "expo-font",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Dùng vị trí để xác nhận bạn đã xuống xe và hoàn chênh lệch giá vé."
+        }
+      ],
+      [
+        "react-native-vision-camera",
+        {
+          "cameraPermissionText": "Dùng camera để chụp thẻ học sinh, sinh viên hoặc giấy xác nhận."
+        }
+      ],
       [
         "react-native-edge-to-edge",
         {
@@ -22,6 +35,14 @@
             "parentTheme": "Light",
             "enforceNavigationBarContrast": false
           }
+        }
+      ],
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#06281C",
+          "image": "./assets/splash-trong.png",
+          "imageWidth": 100
         }
       ]
     ]

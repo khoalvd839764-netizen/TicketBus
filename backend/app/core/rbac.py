@@ -4,7 +4,7 @@ import uuid
 from collections.abc import Iterable
 
 from app.core.errors import ProblemException
-from app.core.security import DataScope, RoleGrant
+from app.core.security import CENTER_SCOPES, DataScope, RoleGrant
 
 ALLOWED_DUAL_ROLES = {"CREW", "CASHIER"}
 
@@ -48,7 +48,7 @@ def assert_company_access(scope: DataScope, target_company_id: uuid.UUID | None,
 
 
 def validate_role_combination(roles: Iterable[RoleGrant]) -> list[RoleGrant]:
-    role_list = list(roles)
+    role_list = list(dict.fromkeys(roles))
     if not role_list:
         raise ProblemException(
             status=400,
@@ -65,12 +65,12 @@ def validate_role_combination(roles: Iterable[RoleGrant]) -> list[RoleGrant]:
             detail="Chỉ được phép kiêm vai trò CREW và CASHIER.",
         )
     for r in role_list:
-        if r.role == "MANAGER" and r.scope not in {"COMPANY", "CENTER"}:
+        if r.role == "MANAGER" and r.scope not in {"COMPANY", *CENTER_SCOPES}:
             raise ProblemException(
                 status=400,
                 code="INVALID_MANAGER_SCOPE",
                 title="Thiếu phạm vi quản lý",
-                detail="Vai trò MANAGER bắt buộc có phạm vi COMPANY hoặc CENTER.",
+                detail="Vai trò MANAGER bắt buộc có phạm vi COMPANY, CENTER_OPS hoặc CENTER_CARE.",
             )
         if r.role != "MANAGER" and r.scope is not None:
             raise ProblemException(
@@ -79,6 +79,14 @@ def validate_role_combination(roles: Iterable[RoleGrant]) -> list[RoleGrant]:
                 title="Phạm vi không hợp lệ",
                 detail="Chỉ vai trò MANAGER mới có scope.",
             )
+    manager_scopes = {r.scope for r in role_list if r.role == "MANAGER"}
+    if "COMPANY" in manager_scopes and len(manager_scopes) > 1:
+        raise ProblemException(
+            status=400,
+            code="INVALID_ROLE_COMBINATION",
+            title="Tổ hợp vai trò không hợp lệ",
+            detail="Quản lý đơn vị không kiêm Quản lý Trung tâm.",
+        )
     return role_list
 
 

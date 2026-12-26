@@ -1,0 +1,104 @@
+import React, { useCallback, useState } from "react";
+import { ScrollView, StyleSheet, View } from "react-native";
+import { Redirect, useFocusEffect, useRouter } from "expo-router";
+import { colors } from "@ticketbus/tokens";
+import { Alert, Button, GlassPanel, SessionCard, Txt } from "@ticketbus/ui-mobile";
+import { CounterShell } from "../features/common/CounterShell";
+import { NumPad } from "../features/common/NumPad";
+import { useCounterApi } from "../lib/counterApi";
+import { appendKeypad, formatCounterError, formatTimeVn, formatVnd, parseVndInput } from "../lib/counterLogic";
+
+/** U1: mở ca quầy, nhập tiền mặt đầu ca. */
+export default function OpenShiftScreen() {
+  const router = useRouter();
+  const { api, online, session, device, shift, assignment, setShift, refreshShift } = useCounterApi();
+  const [cashRaw, setCashRaw] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useFocusEffect(
+    useCallback(() => {
+      void refreshShift();
+    }, [refreshShift]),
+  );
+
+  if (shift) return <Redirect href="/home" />;
+
+  const openingCash = parseVndInput(cashRaw);
+
+  const open = async () => {
+    if (busy || !online) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const opened = await api.openCounterShift({ opening_cash: openingCash, device_time: Date.now() });
+      setShift(opened);
+      void refreshShift();
+      router.replace("/home");
+    } catch (err) {
+      setError(formatCounterError(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <CounterShell
+      title="Mở ca"
+      subtitle={
+        assignment
+          ? `Ca của bạn hôm nay: ${assignment.counter_location ?? "quầy"}, ${formatTimeVn(assignment.start_at)} đến ${formatTimeVn(assignment.end_at)}`
+          : "Nhập tiền mặt đầu ca"
+      }
+      footer={
+        <View style={{ flex: 1 }}>
+          <Button
+            label={openingCash > 0 ? `Mở ca với ${formatVnd(openingCash)}` : "Mở ca"}
+            loading={busy}
+            disabled={!online || busy}
+            onPress={() => void open()}
+          />
+        </View>
+      }
+    >
+      {error ? <Alert tone="chan" title="Không mở được ca" message={error} /> : null}
+      <ScrollView contentContainerStyle={styles.columns}>
+        <View style={styles.left}>
+          <GlassPanel style={styles.hero}>
+            <Txt size={15} color={colors.trangNga}>
+              Tiền mặt đầu ca
+            </Txt>
+            <Txt weight="number" size={52} color={colors.vangDong}>
+              {formatVnd(openingCash)}
+            </Txt>
+            <Txt size={14} color={colors.trangNga}>
+              Tiền lẻ để thối cho khách
+            </Txt>
+          </GlassPanel>
+          <SessionCard
+            userName={session?.full_name || session?.username || "Thu ngân"}
+            unitLine={device?.company_name ? `Thu ngân, ${device.company_name}` : "Thu ngân"}
+            deviceName={[device?.name ? `Máy ${device.name}` : "Máy quầy", assignment?.counter_location]
+              .filter(Boolean)
+              .join(", ")}
+          />
+        </View>
+        <View style={{ flex: 1 }}>
+          <NumPad
+            disabled={busy}
+            onKey={(k) => {
+              setCashRaw((cur) => appendKeypad(cur, k, 9));
+              setError(null);
+            }}
+          />
+        </View>
+      </ScrollView>
+    </CounterShell>
+  );
+}
+
+const styles = StyleSheet.create({
+  columns: { flexDirection: "row", gap: 24 },
+  left: { flex: 1.2, gap: 16 },
+  hero: { minHeight: 260, justifyContent: "center", gap: 14, paddingHorizontal: 28 },
+});

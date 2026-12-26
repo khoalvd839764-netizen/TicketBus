@@ -52,13 +52,14 @@ Quy tắc chuyển Online/Offline, ghi nhận khi offline, thẻ NFC: [online-of
 - Vị trí theo GPS (trạm gần nhất theo chiều chạy). GPS chậm thì tiếp viên bấm "Đã đến ✓": tiến 1 trạm, hiện "Đã tới <trạm> · Hoàn tác" trong 5 giây, khóa nút 2 giây chống bấm đúp. Sơ đồ lộ trình có "Lùi 1 trạm" / "Tới trạm kế".
 - Ở trạm cuối: ẩn "Đã đến", nhắc "Kết thúc chuyến" (không tự kết thúc). Nếu GPS thấy xe đã rời trạm cuối chạy ngược chiều mà chưa kết thúc chuyến thì bật cảnh báo nổi bật (banner + âm nhắc) để tiếp viên kết thúc chuyến ngay, không chờ mốc 3 giờ.
 - Gửi vị trí xe lên server khi có mạng để đối chiếu khách xuống: [exit-confirm](exit-confirm.md) mục "So ba vị trí".
+- Khách bấm xuống trên app thì POS kêu và hiện dải báo: [exit-confirm](exit-confirm.md) mục "Báo lên POS".
 - Đổi trạm không tạo lượt, không vào hàng đợi; trạm hiện tại chỉ được ghi vào `stop_seq` của các lượt quét sau đó (`stop_source = MANUAL` nếu đã chỉnh tay).
 
 ## Hướng dẫn đưa mã vào camera
 Áp dụng cho QR trên POS và đầu đọc cửa ra (chốt 2026-12-22). Cần nhất ở đầu đọc, vì khách tự đưa mã, không có nhân viên hướng dẫn.
 
 - **Mức cơ bản (bắt buộc):** khung ngắm cố định và một dòng chữ luôn hiện "Đưa mã QR hoặc CCCD vào khung" (khung B1). Không hẹn giờ, vì ở mức này máy không biết khách đã đưa mã vào hay chưa.
-- **Mức đầy đủ (chỉ làm khi thư viện quét báo được vị trí mã chưa đọc được):** khung bám theo mã; thấy mã quá 0,8 giây mà chưa đọc được thì nhắc theo bảng dưới. Thư viện không hỗ trợ thì giữ mức cơ bản, không viết thêm phần native.
+- **Mức đầy đủ (chỉ làm khi thư viện quét báo được vị trí mã chưa đọc được):** khung bám theo mã; thấy mã quá 0,8 giây mà chưa đọc được thì nhắc theo bảng dưới. Thư viện không hỗ trợ thì giữ mức cơ bản, không viết thêm phần native. Ngoại lệ (2026-12-24): vá thư viện camera để quét ở 1080p, `scripts/patch-vision-camera.mjs`. Camera sau phóng 2 lần và lấy nét vào giữa khung, vì QR trên CCCD chỉ khoảng 2 cm.
 
 | Thấy gì | Câu nhắc |
 |---|---|
@@ -67,13 +68,14 @@ Quy tắc chuyển Online/Offline, ghi nhận khi offline, thẻ NFC: [online-of
 | Mã đủ lớn mà vẫn không đọc được | "Giữ yên, tăng độ sáng màn hình" |
 
 - Không nhắc trước 0,8 giây để chữ không nhấp nháy với mọi khách; mỗi lúc chỉ một câu. Ngưỡng to, nhỏ và 0,8 giây chỉnh khi đo thật.
-- Khung bám dùng màu trắng, **không dùng Xanh, Đỏ, Vàng** (kể cả màu đồng của thương hiệu, vì gần giống Vàng), vì "đã thấy mã" chưa phải "vé hợp lệ".
+- **Khung bám mã đọc được (chốt 2026-12-23):** POS vẽ khung quanh mã vừa đọc được; không thấy khung nghĩa là máy chưa đọc được. Dùng màu xanh dương viền tối (trắng bị chìm vào nền mã), **không dùng Xanh lá, Đỏ, Vàng** (kể cả màu đồng của thương hiệu, vì gần giống Vàng), vì "đã thấy mã" chưa phải "vé hợp lệ".
+- **Không trừ nhầm khách đứng cạnh (2026-12-23):** chỉ đọc mã vé nằm đè lên tâm khung ngắm (cho lệch thêm 10% khung), vì mã bên cạnh đang mờ thì thư viện không báo là có hai mã. QR trên CCCD không trừ tiền nên đọc ở mọi chỗ trong khung (2026-12-24). Đọc được từ hai mã khác nhau trong khung thì không nhận mã nào, nhắc "Chỉ đưa một mã vào khung"; mã lệch tâm thì nhắc "Đưa mã vào giữa khung".
 - Không được làm chậm việc đọc mã; chỉ tiêu dưới 1 giây giữ nguyên.
 
 ## Đầu đọc cửa ra
 Tùy chọn, trên xe chạy tuyến theo số trạm ([đặc tả 8.13, 8.20](../00-dac-ta-tong-quan.md)). Cùng app POS, chạy chế độ tự phục vụ theo `Devices.kind = EXIT_READER`: không đăng nhập, không ca, không bán vé, không lượt thủ công.
 
-1. Bật xe → đầu đọc dùng lịch phân công của xe trong ngày để biết tuyến và chiều. Xe đang chạy tuyến đồng giá, hoặc tuyến đã tắt `READER` → màn nghỉ "Không cần quẹt xuống".
+1. Bật xe → đầu đọc dùng lịch phân công của xe trong ngày để biết tuyến và chiều. Xe đang chạy tuyến đồng giá, hoặc tuyến đã tắt `READER` → màn nghỉ "Không cần quẹt xuống". Tắt giữa ngày thì đầu đọc còn nhận quẹt hết thời hạn ghép (`EXIT_MATCH_HOURS`), vì khách lên trước lúc tắt vẫn được hoàn; khách lên sau đó quẹt thì báo không cần quẹt.
 2. Khách quẹt QR/thẻ → kiểm chữ ký QR (để biết tài khoản), anti-passback lượt xuống trong 10 phút (mặc định ban đầu, chỉnh khi đo) → ghi `ScanLogs` `tap = OFF`, `trip_id` rỗng, kèm `lat/lng`, `stop_seq`.
 3. Online: server ghép với lượt lên, trả số trạm đã đi và tiền hoàn. Offline: vào hàng đợi, server ghép khi đồng bộ.
 

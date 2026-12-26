@@ -1,3 +1,4 @@
+import { Backdrop, FROSTED } from "../common/ui";
 import React, { useEffect, useRef, useState } from "react";
 import { Keyboard, KeyboardAvoidingView, ScrollView, StyleSheet, View } from "react-native";
 import { SystemBars } from "react-native-edge-to-edge";
@@ -41,6 +42,7 @@ export function PhoneScreen({ phone, onChangePhone, error, sending, onSubmit, on
       enabled={typing}
       keyboardVerticalOffset={-insets.bottom}
     >
+      <Backdrop drum={false} />
       <SystemBars style={{ statusBar: "light", navigationBar: "dark" }} />
       <ScrollView ref={scroll} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" bounces={false}>
         <View style={[styles.brand, { paddingTop: Math.max(insets.top, 24) + 20 }]}>
@@ -86,7 +88,7 @@ const styles = StyleSheet.create({
     flexGrow: 1,
     paddingTop: 24,
     paddingHorizontal: 22,
-    backgroundColor: colors.trangNga,
+    backgroundColor: FROSTED,
     borderTopLeftRadius: radii.sheet,
     borderTopRightRadius: radii.sheet,
   },

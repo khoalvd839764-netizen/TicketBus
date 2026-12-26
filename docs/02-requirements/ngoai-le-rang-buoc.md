@@ -15,7 +15,7 @@ Chi tiết: [scan-ticket](../04-functions/scan-ticket.md), [online-offline](../0
 | Khách hết tiền đi lúc mất mạng | Vẫn cho lên; khi đồng bộ thì ghi nợ và chặn tới khi trả |
 | Quẹt hai lần trong một chuyến | Màu Vàng, không trừ tiền |
 | Chụp màn hình QR gửi người khác | Mã quá 90 giây bị từ chối; dùng trong 90 giây thì trừ vào chủ tài khoản và đánh dấu nghi vấn |
-| Một thẻ quẹt trên hai xe gần như cùng lúc | Khóa thẻ, chuyển Quản lý Trung tâm xem xét |
+| Một thẻ quẹt trên hai xe gần như cùng lúc | Khóa thẻ, chuyển Quản lý Trung tâm (Vé và khách hàng) xem xét |
 | Có người xóa bớt lượt trong máy POS | Server thấy đứt chuỗi, đánh dấu máy nghi vấn, không tự đối soát ca đó |
 | Máy POS hỏng trước khi gửi hết | Mất các lượt chưa gửi (**chấp nhận rủi ro**); Quản lý đơn vị đóng ca cưỡng bức để nhân viên mở ca mới trên máy dự phòng; tiền vẫn phải nộp và luôn được Quản lý đơn vị xem lại |
 
@@ -39,6 +39,7 @@ Chi tiết: [exit-confirm](../04-functions/exit-confirm.md), [card-lifecycle](..
 | Quên xác nhận xuống xe | Giữ mức đã thu khi lên, không phạt |
 | GPS yếu hoặc đã rời trạm | Không hoàn, cho thử lại |
 | Bấm xuống xe khi vẫn ngồi trên xe | Vị trí điện thoại không tách khỏi xe thì không hoàn |
+| Bấm xuống xe khi POS mất mạng | POS không kêu, app báo "Chưa báo được tới xe"; tiền hoàn vẫn xét như thường |
 | Xe mất mạng hoặc không có GPS | Chỉ dùng GPS điện thoại; **chấp nhận rủi ro** |
 | Mất thẻ | Khóa thẻ; tiền vẫn còn trong ví |
 | Trả thẻ mà số tiền hoàn vượt quỹ ca quầy hoặc hạn mức hoàn tiền mặt | Chặn chi âm quỹ; hoàn tại quầy trong hạn mức (mặc định 200.000đ), phần vượt giữ trong ví của khách |

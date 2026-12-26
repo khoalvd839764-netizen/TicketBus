@@ -19,6 +19,7 @@ Bản tổng hợp cho báo cáo PTTKHT. Quy tắc chi tiết của từng chứ
 | FR10 | Nộp hồ sơ ưu đãi học sinh, sinh viên |
 | FR11 | Gửi khiếu nại trừ tiền sai |
 | FR12 | Xem thông báo trong app |
+| FR50 | Tìm địa điểm, xem gợi ý tuyến kèm giá (không cần đăng nhập) |
 
 ### Nhân viên xe
 | Mã | Chức năng |
@@ -28,6 +29,7 @@ Bản tổng hợp cho báo cáo PTTKHT. Quy tắc chi tiết của từng chứ
 | FR15 | Soát vé khi mất mạng và tự đồng bộ sau |
 | FR16 | Bán vé lẻ tiền mặt |
 | FR17 | Ghi lượt miễn vé, thêm trẻ em đi cùng |
+| FR51 | Nghe tiếng báo và thấy số khách, trạm khi khách bấm xuống xe trên app |
 
 ### Thu ngân
 | Mã | Chức năng |
@@ -64,6 +66,8 @@ Bản tổng hợp cho báo cáo PTTKHT. Quy tắc chi tiết của từng chứ
 | FR35 | Xử lý yêu cầu hỗ trợ kỹ thuật |
 
 ### Quản lý Trung tâm
+
+Phạm vi Khai thác: tuyến, giá, chính sách, lịch chạy, đơn vị vận tải. Phạm vi Vé và khách hàng: hồ sơ ưu đãi, khiếu nại, thẻ, nợ, lượt nghi vấn ([03-rbac](../03-rbac/README.md)).
 | Mã | Chức năng |
 |---|---|
 | FR36 | Lập hồ sơ, tạm ngừng, chấm dứt đơn vị vận tải |
@@ -88,6 +92,7 @@ Bản tổng hợp cho báo cáo PTTKHT. Quy tắc chi tiết của từng chứ
 | FR47 | Tính giá, trừ ví, ghi nợ, chặn và gỡ chặn |
 | FR48 | Phát hiện lượt nghi vấn |
 | FR49 | Đầu đọc cửa ra ghi nhận khách xuống xe |
+| FR52 | Nhân viên xe báo khẩn cấp từ POS; Quản lý đơn vị nhận và đóng báo động |
 
 ## 2. Yêu cầu phi chức năng (Non-functional Requirements)
 
@@ -111,6 +116,8 @@ Bản tổng hợp cho báo cáo PTTKHT. Quy tắc chi tiết của từng chứ
 | NFR16 | Bảo trì | Module chỉ gọi nhau theo một chiều | Kiểm thử tự động |
 | NFR17 | Tương thích | App chạy trên Android; Web Admin chạy trên trình duyệt | Chạy thử |
 | NFR18 | Triển khai | Một lệnh chạy đủ hệ thống | Chạy trên máy sạch |
+| NFR19 | Hiệu năng | POS có mạng kêu trong 5 giây từ lúc khách bấm xuống | Hai máy, bấm giờ |
+| NFR20 | Riêng tư | Điểm đi, điểm đến, từ khóa tìm không được lưu và không nằm trong nhật ký | Tìm rồi xem nhật ký nginx, backend |
 
 ## 3. Đặc tả cần có trong môn PTTKHT
 

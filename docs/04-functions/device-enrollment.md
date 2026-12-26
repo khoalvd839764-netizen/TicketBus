@@ -45,3 +45,9 @@ Tính năng: F1, F5 · Gói: P03, P08, P10 (máy quầy: P09) · Trạng thái: 
 - IT đơn vị A không thấy, không duyệt được máy của đơn vị B.
 - Nhân viên không có ca hôm nay: không vào được màn soát vé, máy không được ghi nhận, gọi thẳng API cũng bị từ chối.
 - Thu hồi máy: lần đăng nhập và sự kiện mới tiếp theo từ khóa đó bị từ chối.
+- App Soát vé đang đăng nhập và có mạng hỏi server mỗi 5 giây, nên về màn đăng nhập trong khoảng 5 giây sau khi máy hoặc phiên bị thu hồi (chốt 2026-12-24); đầu đọc cửa ra phát hiện trong khoảng 30 giây.
+
+## Tình trạng máy (2026-12-24)
+- Lần liên lạc cuối (mọi máy), phiên bản app, pin, số lượt chưa đồng bộ (POS tự báo mỗi phút khi có mạng). Không có số tiền.
+- Máy POS, máy quầy đang dùng mà quá 24 giờ không liên lạc thì Web Admin cảnh báo.
+- Pin để trống tới khi app POS có thư viện đọc pin.
