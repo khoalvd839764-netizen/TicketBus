@@ -260,9 +260,9 @@ test("ngày tuần, đếm ngược và định dạng", () => {
   assert.equal(formatPairing("A7K92M"), "A7K 92M");
   assert.equal(ensureMaskedPhone("0900000104"), "*******104");
   assert.equal(ensureMaskedPhone("*******104"), "*******104");
-  const now = new Date(2026, 11, 22, 12);
-  assert.equal(formatRecent(new Date(2026, 11, 22, 8, 10).toISOString(), now), "Hôm nay 08:10");
-  assert.equal(formatRecent(new Date(2026, 11, 21, 17, 45).toISOString(), now), "Hôm qua 17:45");
+  const now = new Date("2026-12-22T12:00:00+07:00");
+  assert.equal(formatRecent("2026-12-22T08:10:00+07:00", now), "Hôm nay 08:10");
+  assert.equal(formatRecent("2026-12-21T17:45:00+07:00", now), "Hôm qua 17:45");
   assert.equal(formatRecent(null, now), "Chưa đăng nhập");
 });
 
