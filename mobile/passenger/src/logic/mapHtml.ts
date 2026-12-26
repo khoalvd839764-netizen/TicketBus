@@ -136,11 +136,11 @@ try {
   if (DATA.pickEnabled) {
     map.on("click", (e) => notify({ type: "pick_point", lat: e.latlng.lat, lng: e.latlng.lng }));
   }
-  const bounds = [];
+  const bounds = [], lines = {};
   (DATA.polylines || []).forEach(pl => {
     if (!pl.points || pl.points.length < 2) return;
     pl.points.forEach(pt => bounds.push(pt));
-    L.polyline(pl.points, {
+    lines[pl.id] = L.polyline(pl.points, {
       color: pl.color || "#075B3C",
       weight: pl.dashed ? 4 : 5,
       dashArray: pl.dashed ? "6,8" : null,

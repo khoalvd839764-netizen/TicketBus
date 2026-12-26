@@ -27,9 +27,10 @@ POLICY_INT_KEYS = {
     "MANUAL_HIGH_MIN_SCANS", "MANUAL_HIGH_PERCENT", "DEVICE_PENDING_HOURS",
     "CROWDING_LOW_PCT", "CROWDING_HIGH_PCT", "CROWDING_DEFAULT_SEATS",
 }
-# Tham số gợi ý tuyến: số dương; vận tốc được phép có phần thập phân
+# Tham số gợi ý tuyến, báo xe đón: số dương; vận tốc được phép có phần thập phân
 POLICY_POSITIVE_INT_KEYS = {
     "JOURNEY_WALK_MAX_M", "JOURNEY_TRANSFER_WALK_M", "JOURNEY_WAIT_MIN", "JOURNEY_TRANSFER_PENALTY_MIN",
+    "PICKUP_TTL_MIN", "PICKUP_SHOW_STOPS", "PICKUP_RADIUS_M", "PICKUP_MAX_PER_HOUR",
 }
 POLICY_SPEED_KEYS = {"JOURNEY_WALK_KMH", "JOURNEY_BUS_KMH"}
 _POLICY_KEY = re.compile(r"[A-Z][A-Z0-9_]*")

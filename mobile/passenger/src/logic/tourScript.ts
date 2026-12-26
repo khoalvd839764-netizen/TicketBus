@@ -30,16 +30,20 @@ export const TOUR_JS = `
 (function(){
   const ART = { WALK: ${JSON.stringify(WALKER)}, BUS: ${JSON.stringify(BUS)} };
   const legs = (DATA.tour || []).map((leg, index) => {
-    const cum = [0];
-    for (let i = 1; i < leg.path.length; i++) cum.push(cum[i-1] + map.distance(leg.path[i-1], leg.path[i]));
-    const total = cum[cum.length-1] || 0;
-    const ms = leg.mode === "BUS" ? Math.min(7000, Math.max(3000, total / 1.6)) : Math.min(4000, Math.max(1800, total * 6));
-    return { index, mode: leg.mode, label: leg.label, path: leg.path, cum, total, ms };
+    return measure({ index, mode: leg.mode, label: leg.label }, leg.path);
   }).filter(l => l.total > 1);
+  function measure(leg, path){
+    const cum = [0];
+    for (let i = 1; i < path.length; i++) cum.push(cum[i-1] + map.distance(path[i-1], path[i]));
+    leg.path = path; leg.cum = cum; leg.total = cum[cum.length-1] || 0;
+    leg.ms = leg.mode === "BUS" ? Math.min(7000, Math.max(3000, leg.total / 1.6)) : Math.min(4000, Math.max(1800, leg.total * 6));
+    return leg;
+  }
   const calm = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
   let raf = 0, timer = 0, rider = null, trail = null, seg = 0, camera = true;
   // Khách tự kéo, phóng bản đồ thì thôi tự chuyển khung nhìn
   map.getContainer().addEventListener("touchstart", () => { camera = false; }, { passive: true });
+  map.on("dragstart", () => notify({ type: "map_drag" }));
 
   function clear(){
     cancelAnimationFrame(raf); clearTimeout(timer);
@@ -95,16 +99,19 @@ export const TOUR_JS = `
     timer = setTimeout(() => { raf = requestAnimationFrame(frame); }, fly ? 950 : 350);
   }
   /* which: null cả lộ trình, số thì chỉ chặng đó, -1 dừng. waiting: đứng chờ xe ở đầu chặng */
-  let scene = "WALK", onRoute = false, only = null;
+  let scene = "WALK", onRoute = false, only = null, following = false;
   window.tbPlay = function(which, waiting){
     clear();
     only = which;
     camera = true;
     const list = which === null ? legs : legs.filter(l => l.index === which);
-    if (which !== null && list.length) map.fitBounds(L.latLngBounds(list[0].path), { padding: [56, 56], maxZoom: 17 });
+    // Đang bám vị trí khách thì không chuyển khung nhìn sang cả chặng
+    const stay = following && onRoute && me;
+    if (stay) map.setView(me.getLatLng(), Math.max(map.getZoom(), 17), { animate: false });
+    else if (which !== null && list.length) map.fitBounds(L.latLngBounds(list[0].path), { padding: [56, 56], maxZoom: 17 });
     if (!list.length) { scene = "DOT"; dress(); return; }
     scene = waiting ? "WAIT" : list[0].mode;
-    if (waiting) map.setView(list[0].path[0], 17);
+    if (waiting && !stay) map.setView(list[0].path[0], 17);
     dress();
     if (only !== null && onRoute) return;
     if (!waiting) { run(list, 0); return; }
@@ -129,8 +136,21 @@ export const TOUR_JS = `
       if (only !== null && near) { clear(); }
       else if (only !== null && scene !== "DOT") window.tbPlay(only, scene === "WAIT");
     }
-    if (follow) map.setView(at, Math.max(map.getZoom(), 16));
+    // Vừa bật bám thì không chạy hiệu ứng: đang phóng dở thì Leaflet bỏ qua lệnh sau
+    if (follow) map.setView(at, Math.max(map.getZoom(), 17), { animate: following });
+    following = follow;
   };
+  /* Thay đường thẳng của một chặng đi bộ bằng đường theo phố. replay: đường mới, hoạt ảnh xem thử chạy lại theo đó */
+  window.tbPath = function(index, path, replay){
+    const line = lines["leg-" + index];
+    if (line) line.setLatLngs(path);
+    const leg = legs.find(l => l.index === index);
+    if (!replay || !leg || path.length < 2) return;
+    measure(leg, path);
+    if (only === index && !onRoute && scene === "WALK") window.tbPlay(index, false);
+  };
+  /* Tấm chỉ dẫn cao thấp theo từng bước nên khung bản đồ đổi cỡ */
+  map.on("resize", () => { if (following && me) map.setView(me.getLatLng(), map.getZoom(), { animate: false }); });
   notify({ type: "tour_ready" });
 })();
 `;

@@ -72,6 +72,10 @@ class Settings(BaseSettings):
     shift_overdue_hours: int = 12  # ca CLOSED chờ nộp tiền quá thời gian này đánh dấu overdue
     revoked_sync_token_ttl_seconds: int = 300  # token gửi nốt hàng đợi cho máy bị thu hồi
 
+    # Đường đi bộ theo phố (OSRM nội bộ); để trống thì app chỉ hướng thẳng
+    osrm_url: str = ""
+    osrm_timeout_seconds: float = 1.5
+
     # Lưu tệp ảnh (volume Docker)
     uploads_dir: str = "/app/uploads"
     concession_document_max_bytes: int = 5 * 1024 * 1024

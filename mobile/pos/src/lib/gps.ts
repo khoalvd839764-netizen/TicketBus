@@ -53,6 +53,36 @@ export function findNearestStop(
   return bestDist <= MAX_STOP_DISTANCE_M ? bestIdx : clamped;
 }
 
+const RESUME_RADIUS_M = 60;
+const RESUME_MAX_ACCURACY_M = 50;
+/** Hai trạm có khi chỉ cách nhau 50 m: phải gần trạm sau hơn trạm đang đứng rõ rệt mới tiến. */
+const RESUME_MARGIN_M = 15;
+
+/**
+ * Sau khi nhân viên chỉnh tay: chỉ tiến khi GPS chắc chắn xe đã tới một trạm phía sau, để không ghi đè ngay số
+ * vừa chỉnh. Chỉ xét vài trạm kế (thêm một trạm mỗi phút không đổi) vì tuyến vòng có trạm xa nằm sát bên.
+ * Trả null là giữ nguyên.
+ */
+export function resumeStop(
+  stops: GeoStop[],
+  fix: GeoPoint & { accuracy: number | null },
+  currentIndex: number,
+  sinceChangeMs: number,
+): number | null {
+  if (fix.accuracy === null || fix.accuracy > RESUME_MAX_ACCURACY_M) return null;
+  const last = Math.min(stops.length - 1, currentIndex + 3 + Math.floor(Math.max(0, sinceChangeMs) / 60_000));
+  let best: number | null = null;
+  let bestDist = Math.min(RESUME_RADIUS_M, haversineMeters(fix, stops[currentIndex]) - RESUME_MARGIN_M);
+  for (let i = currentIndex + 1; i <= last; i += 1) {
+    const d = haversineMeters(fix, stops[i]);
+    if (d < bestDist) {
+      best = i;
+      bestDist = d;
+    }
+  }
+  return best;
+}
+
 /**
  * Cảnh báo chạy ngược chiều (B8): đang ở trạm cuối (chưa kết thúc chuyến)
  * mà xe rời xa trạm cuối và lại gần trạm trước đó quá ngưỡng.

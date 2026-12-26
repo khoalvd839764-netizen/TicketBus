@@ -18,6 +18,7 @@
 | Logo, icon, màu, hình dùng khi code | `docs/07-ui-ux/README.md` mục "Tài nguyên đã xuất từ Figma" |
 | Chi tiết từng chức năng | `docs/04-functions/` |
 | Tìm địa điểm, gợi ý tuyến; khách bấm xuống thì POS kêu (mốc 4) | `docs/04-functions/journey-planning.md`, `docs/04-functions/exit-confirm.md`, `docs/06-api/moc-4.md` |
+| Khách báo xe đón, dẫn đường đi bộ theo phố (OSRM) | `docs/04-functions/pickup-request.md`, `docs/04-functions/journey-planning.md` |
 | Nút SOS trên POS, cảnh báo trên Web Admin | `docs/04-functions/sos-incident.md` |
 | Phản ánh dịch vụ của khách (thái độ, bỏ trạm, để quên đồ) | `docs/04-functions/service-feedback.md` |
 | Bảng, quan hệ, từ điển dữ liệu, SQLite trên POS | `docs/05-database/`, ERD ở `docs/diagrams/erd/erd.md` |
@@ -54,6 +55,7 @@ Quan hệ giữa đặc tả và `docs/0x-*`: đặc tả là bản tóm tắt �
 | Xem mã OTP ở bản demo | `bash scripts/tb.sh otp` |
 | Tải địa điểm Overture (cần `duckdb`), rồi nạp vào database | `python3 data/etl/fetch_overture_places.py`, `bash scripts/tb.sh load-places` |
 | Dựng, nạp mọi tuyến OSM ngoài 5 tuyến mẫu | `python3 data/etl/build_more_routes.py`, `bash scripts/tb.sh load-routes` |
+| Làm mới dữ liệu đi bộ OpenStreetMap cho dịch vụ `osrm` | `bash data/etl/fetch_walk_osm.sh` |
 | Dựng lại đường tuyến từ OSM | `python3 data/etl/build_route_shapes.py` |
 | Build 4 APK cho nút tải ở màn đăng nhập Web Admin | `bash scripts/apk.sh build <địa chỉ máy chủ>` |
 | Kiểm cấu hình nginx, Caddy, Compose, script | `bash scripts/check-config.sh` |

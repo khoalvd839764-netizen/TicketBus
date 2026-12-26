@@ -24,7 +24,11 @@ start() { # chạy trong thư mục của bản cần bật
   # Luôn tạo lại gateway và caddy: chúng không tự đọc file cấu hình mới
   compose up -d --no-deps --wait --wait-timeout 120 backend web &&
     compose up -d --no-deps --force-recreate --wait --wait-timeout 60 gateway &&
-    compose up -d --no-deps --force-recreate --wait --wait-timeout 60 caddy
+    compose up -d --no-deps --force-recreate --wait --wait-timeout 60 caddy || return 1
+  # Thiếu dịch vụ đi bộ thì app vẫn chạy, nên không quay về bản cũ. Bản cũ chưa có dịch vụ này
+  if [[ " $(compose config --services | xargs) " == *" osrm "* ]]; then
+    compose up -d --no-deps osrm || echo "Cảnh báo: chưa bật được dịch vụ đi bộ (osrm)." >&2
+  fi
 }
 
 rollback() {

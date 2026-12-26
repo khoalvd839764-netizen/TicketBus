@@ -125,3 +125,62 @@ export interface RouteShapeResponse {
   direction: "OUT" | "BACK";
   path: Array<[number, number]>;
 }
+
+// --- Mốc 4 mục 3: Báo xe đón ---
+
+export interface PickupCreateRequest {
+  request_id: string;
+  route_id: string;
+  direction: "OUT" | "BACK";
+  from_seq: number;
+  to_seq: number;
+  lat: number;
+  lng: number;
+  accuracy_m: number;
+  is_mocked?: boolean;
+}
+
+export type PickupCloseReason = "CANCELLED" | "LEFT_STOP" | "BOARDED";
+export type PickupStatus = "OPEN" | "EXPIRED" | "REPLACED" | PickupCloseReason;
+
+export interface PickupResponse {
+  request_id: string;
+  status: PickupStatus;
+  stop: { seq: number; name: string };
+  /** Số tuyến được báo, tuyến khách chọn đứng đầu. */
+  routes: string[];
+  expires_at: string;
+  /** Đang hiện trên máy soát vé của ít nhất một xe. */
+  delivered: boolean;
+  nearest_bus: { route_ref: string; stops_away: number } | null;
+  /** Xe còn cách tối đa bấy nhiêu trạm thì nhân viên mới thấy. */
+  show_stops: number;
+}
+
+export interface PosPickupItem {
+  stop: { seq: number; name: string };
+  stops_away: number;
+  waiting: number;
+}
+
+export interface PosPickupsResponse {
+  items: PosPickupItem[];
+}
+
+// --- Mốc 4 mục 4: Đường đi bộ ---
+
+export interface WalkStep {
+  text: string;
+  /** Hướng rẽ của OSRM: "left", "slight right", "uturn", "straight", "depart", "arrive"… */
+  turn: string;
+  /** Mét từ chỗ này tới chỉ dẫn kế. */
+  distance_m: number;
+  lat: number;
+  lng: number;
+}
+
+export interface WalkRouteResponse {
+  distance_m: number;
+  path: Array<[number, number]>;
+  steps: WalkStep[];
+}

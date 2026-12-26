@@ -22,6 +22,10 @@ interface RoutesMapProps {
   /** Vị trí GPS đang cập nhật; không dựng lại bản đồ mỗi lần đổi. */
   live?: { lat: number; lng: number; accuracy: number; onRoute?: boolean } | null;
   follow?: boolean;
+  /** Đường theo phố của một chặng đi bộ; `ahead` là phần còn phải đi. */
+  walk?: { leg: number; path: Array<[number, number]>; ahead?: Array<[number, number]> | null } | null;
+  /** Khách tự kéo bản đồ. */
+  onDrag?: () => void;
   onTourLeg?: (index: number) => void;
   /** Bỏ trống thì cao 340; "fill" thì chiếm hết chỗ của khung cha. */
   height?: number | "fill";
@@ -43,6 +47,8 @@ export function RoutesMap({
   waiting = false,
   live,
   follow = false,
+  walk,
+  onDrag,
   onTourLeg,
   height = 340,
   onSelectRoute,
@@ -76,6 +82,16 @@ export function RoutesMap({
     }
   }, [ready, live, follow]);
 
+  const walkLeg = walk?.leg;
+  const walkPath = walk?.path;
+  const walkAhead = walk?.ahead;
+  useEffect(() => {
+    if (ready && walkPath) web.current?.injectJavaScript(`window.tbPath && window.tbPath(${walkLeg}, ${JSON.stringify(walkPath)}, true); true;`);
+  }, [ready, walkLeg, walkPath]);
+  useEffect(() => {
+    if (ready && walkAhead) web.current?.injectJavaScript(`window.tbPath && window.tbPath(${walkLeg}, ${JSON.stringify(walkAhead)}, false); true;`);
+  }, [ready, walkLeg, walkAhead]);
+
   return (
     <View style={[styles.wrap, height === "fill" ? styles.fill : { height }]}>
       <WebView
@@ -98,6 +114,7 @@ export function RoutesMap({
               index?: number;
             };
             if (msg.type === "tour_ready") setReady((n) => n + 1);
+            else if (msg.type === "map_drag") onDrag?.();
             else if (msg.type === "tour_leg" && typeof msg.index === "number") onTourLeg?.(msg.index);
             else if (msg.type === "select_route" && msg.routeId && onSelectRoute) {
               onSelectRoute(msg.routeId);

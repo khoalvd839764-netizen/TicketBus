@@ -218,7 +218,7 @@ export default function JourneyRoute() {
 
   const startGuide = () => {
     if (!selected || !dest) return;
-    setGuidePlan({ option: selected, destName: dest.name });
+    setGuidePlan({ option: selected, destName: dest.name, dest: dest.point });
     router.push("/routes/guide");
   };
 
@@ -416,8 +416,8 @@ export default function JourneyRoute() {
 
             {selected ? (
               <View style={styles.card}>
-                <Button label="Bắt đầu đi" onPress={startGuide} />
-                <Txt size={13} color={colors.chuPhu}>Bật GPS và hướng dẫn từng bước: đi bộ tới trạm nào, lên xe nào, khi nào xuống.</Txt>
+                <Button label="Bắt đầu" onPress={startGuide} />
+                <Txt size={13} color={colors.chuPhu}>Bật GPS và dẫn đường từng chặng: đi bộ theo phố tới trạm, báo xe đón, nhắc khi sắp xuống.</Txt>
                 <Txt weight="bold" size={16}>Chi tiết chặng</Txt>
                 <Txt size={13} color={colors.chuPhu}>Chạm một chặng để xem riêng chặng đó trên bản đồ, chạm lại để xem cả lộ trình.</Txt>
                 {selected.legs.map((leg, i) =>

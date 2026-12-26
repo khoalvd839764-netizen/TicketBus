@@ -33,6 +33,11 @@ erDiagram
     Trips |o--o{ VehiclePositions : "vị trí xe"
     Trips ||--o{ ExitSignals : "khách báo xuống"
     ScanLogs ||--o| ExitSignals : "của lượt lên"
+    Users ||--o{ PickupRequests : "báo xe đón"
+    PickupRequests ||--o{ PickupRequestLines : "tuyến được báo"
+    Routes ||--o{ PickupRequestLines : ""
+    PickupRequests ||--o{ PickupRequestBuses : "xe chưa qua trạm"
+    Trips ||--o{ PickupRequestBuses : ""
     Routes ||--o{ RouteShapes : "đường chạy"
     Shifts |o--o{ WalletTransactions : "thu chi tiền mặt"
     PhysicalCards |o--o{ ScanLogs : ""
@@ -164,6 +169,28 @@ erDiagram
         int stop_seq "trạm gần khách lúc bấm; rỗng nếu không rõ"
         timestamptz created_at "xóa sau 35 ngày"
         timestamptz delivered_at "lúc POS nhận lần đầu; rỗng = chưa nhận"
+    }
+    PickupRequests {
+        uuid id PK "UUIDv7 từ app hành khách"
+        uuid user_id FK "mỗi người tối đa một yêu cầu chưa đóng"
+        timestamptz created_at "xóa sau 35 ngày"
+        timestamptz expires_at
+        timestamptz closed_at "rỗng = chưa đóng"
+        string close_reason "BOARDED | CANCELLED | LEFT_STOP | REPLACED | EXPIRED"
+    }
+    PickupRequestLines {
+        uuid request_id PK, FK
+        uuid route_id PK, FK
+        string direction PK "OUT | BACK"
+        int line_no "0 = tuyến khách đã chọn"
+        int stop_seq "trạm lên của tuyến này"
+        string stop_name
+    }
+    PickupRequestBuses {
+        uuid request_id PK, FK
+        uuid trip_id PK, FK
+        int stops_away "xe còn cách mấy trạm"
+        timestamptz seen_at "lần POS hỏi gần nhất"
     }
     Places {
         uuid id PK
@@ -568,7 +595,7 @@ erDiagram
     }
     FarePolicies {
         uuid id PK
-        string key "TRANSFER_MINUTES | CAP_DAY_ENABLED | CAP_WEEK_ENABLED | CAP_DAY_RIDES | CAP_WEEK_RIDES | PASS_ACTIVATE_DAYS | STUDENT_PERCENT | CARD_DEPOSIT | CARD_CASH_REFUND_LIMIT | MIN_TOPUP | REFUND_APPROVAL_LIMIT | CHILD_FARE | ELDERLY_FARE | INFANT_MAX_AGE | CHILD_MAX_AGE | ELDERLY_MIN_AGE | CHILD_QR_ENABLED | CHILD_DAILY_LIMIT | CHILD_NO_BALANCE_ACTION | EXIT_METHODS | EXIT_WAIT_SECONDS | EXIT_RADIUS_M | EXIT_MAX_ACCURACY_M | EXIT_SECOND_MEASURE_S | EXIT_COUNTDOWN_S | EXIT_LEAVE_DISTANCE_M | EXIT_POLL_INTERVAL_S | EXIT_BUS_VISIT_WINDOW_MIN | EXIT_BUS_STALE_SECONDS | VEHICLE_POS_RETENTION_DAYS | POS_GPS_INTERVAL_S | EXIT_MATCH_HOURS | EXIT_SIGNAL_TTL_S | JOURNEY_WALK_MAX_M | JOURNEY_TRANSFER_WALK_M | JOURNEY_WALK_KMH | JOURNEY_BUS_KMH | JOURNEY_WAIT_MIN | JOURNEY_TRANSFER_PENALTY_MIN | STOP_MISMATCH_THRESHOLD | OFFLINE_EXIT_MAX_HOURS | STUDENT_EXPIRE_REMIND_DAYS | CHILD_EXPIRE_REMIND_DAYS | COMPANION_MAX_CHILDREN | MANUAL_HIGH_MIN_SCANS | MANUAL_HIGH_PERCENT"
+        string key "TRANSFER_MINUTES | CAP_DAY_ENABLED | CAP_WEEK_ENABLED | CAP_DAY_RIDES | CAP_WEEK_RIDES | PASS_ACTIVATE_DAYS | STUDENT_PERCENT | CARD_DEPOSIT | CARD_CASH_REFUND_LIMIT | MIN_TOPUP | REFUND_APPROVAL_LIMIT | CHILD_FARE | ELDERLY_FARE | INFANT_MAX_AGE | CHILD_MAX_AGE | ELDERLY_MIN_AGE | CHILD_QR_ENABLED | CHILD_DAILY_LIMIT | CHILD_NO_BALANCE_ACTION | EXIT_METHODS | EXIT_WAIT_SECONDS | EXIT_RADIUS_M | EXIT_MAX_ACCURACY_M | EXIT_SECOND_MEASURE_S | EXIT_COUNTDOWN_S | EXIT_LEAVE_DISTANCE_M | EXIT_POLL_INTERVAL_S | EXIT_BUS_VISIT_WINDOW_MIN | EXIT_BUS_STALE_SECONDS | VEHICLE_POS_RETENTION_DAYS | POS_GPS_INTERVAL_S | EXIT_MATCH_HOURS | EXIT_SIGNAL_TTL_S | JOURNEY_WALK_MAX_M | JOURNEY_TRANSFER_WALK_M | JOURNEY_WALK_KMH | JOURNEY_BUS_KMH | JOURNEY_WAIT_MIN | JOURNEY_TRANSFER_PENALTY_MIN | PICKUP_TTL_MIN | PICKUP_SHOW_STOPS | PICKUP_RADIUS_M | PICKUP_MAX_PER_HOUR | STOP_MISMATCH_THRESHOLD | OFFLINE_EXIT_MAX_HOURS | STUDENT_EXPIRE_REMIND_DAYS | CHILD_EXPIRE_REMIND_DAYS | COMPANION_MAX_CHILDREN | MANUAL_HIGH_MIN_SCANS | MANUAL_HIGH_PERCENT"
         string value
         date valid_from
         date valid_to

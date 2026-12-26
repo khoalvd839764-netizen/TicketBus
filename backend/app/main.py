@@ -24,11 +24,13 @@ from app.modules.pos_ops.api.exit_reader_router import router as exit_reader_rou
 from app.modules.pos_ops.api.exit_signal_router import router as exit_signal_router
 from app.modules.pos_ops.api.deposit_router import router as deposit_router
 from app.modules.pos_ops.api.incident_router import router as incident_router
+from app.modules.pos_ops.api.pickup_router import router as pickup_router
 from app.modules.pos_ops.api.router import router as pos_ops_router
 from app.modules.pos_ops.application.exit_signal_service import (
     run_exit_signal_cleanup_job,
     run_vehicle_positions_cleanup_job,
 )
+from app.modules.pos_ops.application.pickup_service import run_pickup_cleanup_job
 from app.modules.reporting.api.feedback_router import router as feedback_router
 from app.modules.reporting.api.router import router as reporting_router
 from app.modules.reporting.application.change_notice import run_change_jobs
@@ -48,6 +50,7 @@ def create_app() -> FastAPI:
     scheduler.register("company_jobs", 300, run_company_jobs)
     scheduler.register("absence_expiry_jobs", 300, run_absence_expiry_job)
     scheduler.register("exit_signal_cleanup", 3600, run_exit_signal_cleanup_job)
+    scheduler.register("pickup_cleanup", 3600, run_pickup_cleanup_job)
     scheduler.register("vehicle_positions_cleanup", 3600, run_vehicle_positions_cleanup_job)
 
     @asynccontextmanager
@@ -111,6 +114,7 @@ def create_app() -> FastAPI:
     app.include_router(pos_ops_router)
     app.include_router(exit_reader_router)
     app.include_router(exit_signal_router)
+    app.include_router(pickup_router)
     app.include_router(incident_router)
     app.include_router(deposit_router)
     app.include_router(feedback_router)

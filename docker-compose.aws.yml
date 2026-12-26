@@ -18,6 +18,10 @@ services:
     image: ${IMAGE_PREFIX:?}/backend:${IMAGE_TAG:?}
     build: !reset null
 
+  osrm:
+    image: ${IMAGE_PREFIX:?}/osrm:${IMAGE_TAG:?}
+    build: !reset null
+
   web:
     image: ${IMAGE_PREFIX:?}/web:${IMAGE_TAG:?}
     build: !reset null

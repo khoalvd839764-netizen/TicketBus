@@ -49,11 +49,12 @@ Quy tắc chuyển Online/Offline, ghi nhận khi offline, thẻ NFC: [online-of
 
 **Vị trí trạm ([đặc tả 8.15](../00-dac-ta-tong-quan.md)):**
 - Bảng LED màn quét có dòng "Trạm kế · <tên> · còn N trạm"; bấm tên trạm mở màn Sơ đồ lộ trình.
-- Vị trí theo GPS (trạm gần nhất theo chiều chạy). GPS chậm thì tiếp viên bấm "Đã đến ✓": tiến 1 trạm, hiện "Đã tới <trạm> · Hoàn tác" trong 5 giây, khóa nút 2 giây chống bấm đúp. Sơ đồ lộ trình có "Lùi 1 trạm" / "Tới trạm kế".
+- Vị trí theo GPS (trạm gần nhất theo chiều chạy), xin mức chính xác cao vì mức thường của Android không bật chip GPS. GPS chậm thì tiếp viên bấm "Đã đến ✓": tiến 1 trạm, hiện "Đã tới <trạm> · Hoàn tác" trong 5 giây, khóa nút 2 giây chống bấm đúp. Sau khi chỉnh tay (gồm cả "Hoàn tác"), GPS **vẫn chạy tiếp** nhưng thận trọng tới hết chuyến: chỉ tiến khi sai số không quá 50 m và xe ở trong 60 m của một trạm phía sau và gần trạm đó hơn trạm đang đứng ít nhất 15 m, xét 3 trạm kế (thêm một trạm mỗi phút không đổi) để không nhảy nhầm ở tuyến vòng (đổi 2026-12-26). Sơ đồ lộ trình có "Lùi 1 trạm" / "Tới trạm kế".
 - Ở trạm cuối: ẩn "Đã đến", nhắc "Kết thúc chuyến" (không tự kết thúc). Nếu GPS thấy xe đã rời trạm cuối chạy ngược chiều mà chưa kết thúc chuyến thì bật cảnh báo nổi bật (banner + âm nhắc) để tiếp viên kết thúc chuyến ngay, không chờ mốc 3 giờ.
 - Gửi vị trí xe lên server khi có mạng để đối chiếu khách xuống: [exit-confirm](exit-confirm.md) mục "So ba vị trí".
 - Khách bấm xuống trên app thì POS kêu và hiện dải báo: [exit-confirm](exit-confirm.md) mục "Báo lên POS".
-- Đổi trạm không tạo lượt, không vào hàng đợi; trạm hiện tại chỉ được ghi vào `stop_seq` của các lượt quét sau đó (`stop_source = MANUAL` nếu đã chỉnh tay).
+- Khách báo xe đón thì hiện số khách chờ ở trạm phía trước: [pickup-request](pickup-request.md).
+- Đổi trạm không tạo lượt, không vào hàng đợi; trạm hiện tại chỉ được ghi vào `stop_seq` của các lượt quét sau đó (`stop_source = MANUAL` nếu trạm đang hiện là do chỉnh tay).
 
 ## Hướng dẫn đưa mã vào camera
 Áp dụng cho QR trên POS và đầu đọc cửa ra (chốt 2026-12-22). Cần nhất ở đầu đọc, vì khách tự đưa mã, không có nhân viên hướng dẫn.

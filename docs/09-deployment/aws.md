@@ -53,6 +53,8 @@ Chi phí khoảng 8 USD/tháng (IP, ổ đĩa, lưu trữ), trừ vào credit; h
 - **Migration không tự hạ**: thay đổi bảng phải chạy được với bản code trước.
 - Sửa trust policy nếu job deploy dùng `environment:`; `sub` của repo này có kèm ID.
 
+- **Thêm dịch vụ có image riêng** (như `osrm`, 2026-12-26): phải cập nhật stack CloudFormation `ticketbus` từ `infra/aws/ticketbus.yml` để có kho ECR và quyền **trước** khi đẩy lên `main`; không thì bước đẩy image của deploy hỏng, máy chủ giữ bản cũ.
+
 ## Vận hành
 - Mật khẩu nhân viên mẫu, token trang OTP: Parameter Store, `/ticketbus/demo/SEED_STAFF_PASSWORD`, `/ticketbus/demo/DEV_OTP_TOKEN`.
 - Đổi `*_PASSWORD` ở Parameter Store không đổi mật khẩu trong PostgreSQL đã có dữ liệu. Mất `HMAC_ENC_KEY`, `CCCD_HASH_KEY` thì bản sao lưu không dùng được trọn vẹn.

@@ -15,6 +15,7 @@ Trạng thái: các dịch vụ dưới đây đã có (2026-12-22); còn lại 
 | `migrate` | Chạy Alembic bằng tài khoản migration rồi thoát | `db` khỏe | |
 | `seed` | Nạp dữ liệu mẫu rồi thoát; chạy lại không tạo trùng, ngày ca luôn là hôm nay | `migrate` xong | |
 | `backend` | FastAPI, **đúng một tiến trình** vì có bộ hẹn giờ; ảnh giấy tờ ở volume `uploads` | `migrate` xong | |
+| `osrm` | Tính đường đi bộ (OSRM), dữ liệu nằm sẵn trong image; hỏng thì app khách chỉ hướng thẳng. Đo 2026-12-26: khoảng 14 MB RAM riêng cộng bộ nhớ đệm file, p95 3 ms | | |
 | `web` | File tĩnh của Web Admin | | |
 | `gateway` | nginx: `/api` tới `backend`, còn lại tới `web` (không chạy `web` thì trả 503 JSON); giới hạn số lần gọi API công khai | `backend` khỏe | `8080`, cho trình duyệt và điện thoại cùng Wi-Fi |
 | `db_test` | PostgreSQL lưu trong RAM, dùng cho test, tắt là mất | | `127.0.0.1:5433`, chỉ bật khi test |
@@ -31,6 +32,7 @@ Trạng thái: các dịch vụ dưới đây đã có (2026-12-22); còn lại 
 | `.env.example` | Chỉ tên biến, có commit |
 | `.env` | Giá trị thật, không commit; `tb.sh init` sinh mật khẩu và khóa ngẫu nhiên |
 | `backend/Dockerfile`, `web/admin/Dockerfile`, `gateway/nginx.conf` | Từng dịch vụ |
+| `routing/Dockerfile` | Dựng `osrm` từ `data/processed/walk_hcm.osm.pbf`; làm mới dữ liệu: `bash data/etl/fetch_walk_osm.sh` |
 | `db/init/` | Tạo ba tài khoản database ([05-database](../05-database/README.md)); chỉ chạy khi volume còn trống |
 | `scripts/tb.sh` | Lệnh gọn bên dưới |
 
@@ -64,7 +66,7 @@ Làm cả 4 app và đưa vào nút "Tải app Android" ở màn đăng nhập W
 
 File APK xuất ra tại `android/app/build/outputs/apk/release/app-release.apk`. Cài bằng `adb install -r <file.apk>`.
 
-**Force Update:** server từ chối đăng nhập từ bản app thấp hơn bản tối thiểu (header `X-App-Version`, không có thì coi là bản cũ; `426 APP_UPDATE_REQUIRED`); App Hành khách, Nhân viên bản không gửi header (`0.1.0`) bị đăng xuất luôn (`401`), trừ gửi xác nhận xuống xe. POS và Quầy bản cũ vẫn kết ca, gửi nốt lượt. Phát hành bản mới thì tăng `version` trong 4 `app.json`. `GET /api/v1/app-version` đọc `downloads/apps.json` (backend gắn `DOWNLOADS_DIR` chỉ đọc). Chưa có APK tải được thì không khóa ai. Mặc định bản tối thiểu là bản đang phát hành; đổi bằng `APP_MIN_VERSION` (riêng từng app: `APP_MIN_VERSION_POS`… nếu truyền vào container) và `APP_FORCE_UPDATE` trong `.env`.
+**Force Update:** server từ chối đăng nhập từ bản app thấp hơn bản tối thiểu (header `X-App-Version`, không có thì coi là bản cũ; `426 APP_UPDATE_REQUIRED`); App Hành khách, Nhân viên bản không gửi header (`0.1.0`) bị đăng xuất luôn (`401`), trừ gửi xác nhận xuống xe. POS và Quầy bản cũ vẫn kết ca, gửi nốt lượt. Phát hành bản mới thì tăng `version` trong `app.json` của app có thay đổi; bản tối thiểu tính riêng từng app nên app không đổi thì không phải cập nhật. `GET /api/v1/app-version` đọc `downloads/apps.json` (backend gắn `DOWNLOADS_DIR` chỉ đọc). Chưa có APK tải được thì không khóa ai. Mặc định bản tối thiểu là bản đang phát hành; đổi bằng `APP_MIN_VERSION` (riêng từng app: `APP_MIN_VERSION_POS`… nếu truyền vào container) và `APP_FORCE_UPDATE` trong `.env`.
 
 - Bản debug dựng từ máy ảo thiếu thư viện cho chip máy thật, mở lên là văng. Dựng đủ cả hai: `./gradlew :app:assembleDebug -PreactNativeArchitectures=arm64-v8a,x86_64`.
 - Android chặn `http://` ở bản release; `mobile/plugins/with-lan-http.js` chỉ mở khi `EXPO_PUBLIC_API_BASE_URL` là `http://`, nên phải đặt biến này ở **cả** bước `prebuild`. Đổi địa chỉ máy chủ thì build lại APK.

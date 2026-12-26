@@ -63,11 +63,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Build 3 image
+      - name: Build 4 image
         run: |
           docker build -q -f backend/Dockerfile -t ticketbus/backend:ci .
           docker build -q -f db/Dockerfile -t ticketbus/db:ci .
           docker build -q -f web/admin/Dockerfile -t ticketbus/web:ci .
+          docker build -q -f routing/Dockerfile -t ticketbus/osrm:ci .
       - name: Backend khởi động được trên ARM
         run: docker run --rm ticketbus/backend:ci python -c "import app.main"
       - name: Kiểm cấu hình nginx, Caddy, Compose

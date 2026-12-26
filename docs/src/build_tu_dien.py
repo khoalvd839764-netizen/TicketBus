@@ -33,7 +33,7 @@ GROUPS = [
         "Vehicles": "Xe của đơn vị", "Timetables": "Lịch chạy theo tuyến, chiều, loại ngày", "PlannedTrips": "Chuyến dự kiến",
         "ShiftAssignments": "Ca được phân", "ShiftAssignmentTrips": "Chuyến dự kiến của ca", "StaffAbsences": "Đơn xin nghỉ", "PayRates": "Đơn giá lương", "OpsSettings": "Ngưỡng vận hành"}),
     ("Ca, lượt đi, khiếu nại (`pos_ops`)", {
-        "Shifts": "Ca thực tế trên POS hoặc quầy", "Trips": "Chuyến đã chạy", "VehiclePositions": "Vị trí xe, giữ 35 ngày", "ExitSignals": "Khách bấm xuống xe, để POS kêu báo; không dùng tính tiền", "ScanLogs": "Từng lượt lên, xuống xe; chỉ thêm",
+        "Shifts": "Ca thực tế trên POS hoặc quầy", "Trips": "Chuyến đã chạy", "VehiclePositions": "Vị trí xe, giữ 35 ngày", "ExitSignals": "Khách bấm xuống xe, để POS kêu báo; không dùng tính tiền", "PickupRequests": "Khách ở trạm báo xe đón; không lưu tọa độ", "PickupRequestLines": "Tuyến được báo của một yêu cầu", "PickupRequestBuses": "Xe chưa qua trạm và còn cách mấy trạm", "ScanLogs": "Từng lượt lên, xuống xe; chỉ thêm",
         "PosEvents": "Sự kiện POS gửi lên, kể cả bị từ chối; chỉ thêm", "PendingExitRequests": "Yêu cầu xuống xe chờ lượt lên đồng bộ", "ScanFareStates": "Cách tính hiện hành của lượt sau khi tính lại", "ReviewFlags": "Dấu hiệu nghi vấn cần xem", "Incidents": "Báo động SOS từ POS", "ServiceFeedback": "Phản ánh dịch vụ của khách", "BankDeposits": "Lần nộp tiền ca vào ngân hàng; chỉ thêm", "BankDepositShifts": "Ca nằm trong một lần nộp", "BankDepositVoids": "Phiếu nộp đã hủy; chỉ thêm", "SupportTicketMessages": "Trao đổi trong yêu cầu hỗ trợ; chỉ thêm", "Complaints": "Khiếu nại trừ tiền sai", "ComplaintScans": "Lượt bị khiếu nại"}),
     ("Dùng chung (`core`)", {"ChangeRequests": "Thay đổi chờ Admin duyệt", "AuditLogs": "Nhật ký thao tác, chỉ thêm", "ExpiryReminders": "Chống gửi trùng nhắc hết hạn"}),
 ]
@@ -96,6 +96,7 @@ OWN = {
     "PendingExitRequests.lat1": "Vĩ độ lần đo 1", "PendingExitRequests.lng1": "Kinh độ lần đo 1", "PendingExitRequests.accuracy1_m": "Sai số GPS lần đo 1, mét", "PendingExitRequests.measured_at1": "Giờ đo lần 1",
     "PendingExitRequests.lat2": "Vĩ độ lần đo 2", "PendingExitRequests.lng2": "Kinh độ lần đo 2", "PendingExitRequests.accuracy2_m": "Sai số GPS lần đo 2, mét", "PendingExitRequests.measured_at2": "Giờ đo lần 2",
     "PendingExitRequests.is_mocked": "Cờ vị trí giả lập từ thiết bị", "PendingExitRequests.offline_samples": "Các lần đo bổ sung khi chờ xe rời trạm", "PendingExitRequests.result_json": "Kết quả xử lý cuối cùng",
+    "PickupRequestLines.request_id": "Yêu cầu báo xe", "PickupRequestLines.stop_name": "Tên trạm lên lúc báo", "PickupRequestBuses.request_id": "Yêu cầu báo xe",
     "PendingExitRequests.matched_scan_on_id": "Lượt lên đã ghép", "PendingExitRequests.processed_at": "Lúc xử lý xong",
     "ExpiryReminders.target_id": "Mã đối tượng nhắc hết hạn", "ExpiryReminders.expiry_date": "Ngày hết hạn tương ứng", "ExpiryReminders.sent_at": "Lúc đã gửi nhắc",
     "ScanFareStates.updated_at": "Lúc tính lại gần nhất",
@@ -119,12 +120,12 @@ NULLABLE = {
     "BankDeposits": "note",
     "ServiceFeedback": "vehicle_plate reply replied_by replied_at",
     "Incidents": "trip_id lat lng acked_by acked_at resolved_by resolved_at resolution_note",
-    "ExitSignals": "stop_seq delivered_at", "Places": "address address_search category", "RouteShapes": "valid_to",
+    "ExitSignals": "stop_seq delivered_at", "PickupRequests": "closed_at close_reason", "Places": "address address_search category", "RouteShapes": "valid_to",
     "PendingExitRequests": "scan_on_id signature result_json matched_scan_on_id processed_at",
 }
 
 # Khóa ngoại không suy được từ tên cột
-FK = {"change_request": "ChangeRequests", "deposit": "BankDeposits", "ticket": "SupportTickets", "author": "Users", "user": "Users", "device": "Devices", "company": "TransportCompanies", "route": "Routes", "stop": "Stops", "wallet": "Wallets", "trip": "Trips", "shift": "Shifts", "pass": "Passes",
+FK = {"request": "PickupRequests", "change_request": "ChangeRequests", "deposit": "BankDeposits", "ticket": "SupportTickets", "author": "Users", "user": "Users", "device": "Devices", "company": "TransportCompanies", "route": "Routes", "stop": "Stops", "wallet": "Wallets", "trip": "Trips", "shift": "Shifts", "pass": "Passes",
       "contract": "CompanyContracts", "complaint": "Complaints", "scan_log": "ScanLogs", "timetable": "Timetables", "fare_group": "FareGroups", "shift_assignment": "ShiftAssignments",
       "planned_trip": "PlannedTrips", "card": "PhysicalCards", "payment_order": "PaymentOrders", "child_pass": "ChildPasses", "matched_on": "ScanLogs", "matched_scan_on": "ScanLogs", "scan_on": "ScanLogs", "companion_of": "ScanLogs",
       "received_in_shift": "Shifts", "guardian_user": "Users", "owner_user": "Users", "managed_by_user": "Users", "actor": "Users", "enrolled_by_user": "Users"}

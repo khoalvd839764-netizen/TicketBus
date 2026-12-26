@@ -1626,6 +1626,7 @@ class PosOpsService:
 
         # BE07: lượt offline về muộn -> tính lại các lượt sau trong tuần & xử lý yêu cầu xuống xe chờ ghép
         if method in ("QR", "NFC") and user_id is not None:
+            self.repo.close_pickup_on_boarding(user_id, occurred_at)
             if self.repo.has_later_boarding_scan(user_id, occurred_at, exclude=event_id):
                 self.fare_svc.recalculate_week_scans_in_tx(user_id, occurred_at)
             self.fare_svc.process_pending_exits_for_user(user_id)

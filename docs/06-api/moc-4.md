@@ -46,6 +46,33 @@ Quy tắc: [journey-planning](../04-functions/journey-planning.md). Công khai, 
 - `GET /routes/{route_id}/shape`: trả `{ route_id, direction, path }`; bản đang hiệu lực.
 - `fare_wallet` nhận phương án từ `route_crowding` rồi gắn giá, vì module chỉ gọi theo một chiều ([00-architecture](../00-architecture/README.md)).
 
+## 3. Báo xe đón
+Quy tắc: [pickup-request](../04-functions/pickup-request.md). Module: `pos_ops`.
+
+| Phương thức | Đường dẫn | Vai trò | Mã lỗi |
+|---|---|---|---|
+| POST | `/api/v1/passenger/pickup-requests` | `PASSENGER` | `PICKUP_TOO_FAR`, `PICKUP_LOCATION_UNSURE`, `PICKUP_ROUTE_CHANGED`, `PICKUP_RATE_LIMITED`, `VALIDATION_ERROR` |
+| GET | `/api/v1/passenger/pickup-requests/{request_id}` | `PASSENGER` | `NOT_FOUND` |
+| POST | `/api/v1/passenger/pickup-requests/{request_id}/close` | `PASSENGER` | `NOT_FOUND` |
+| GET | `/api/v1/pos/pickup-requests?trip_id=&stop_seq=` | `CREW` | `TRIP_NOT_FOUND` |
+
+- `POST /passenger/pickup-requests`: thân `{ request_id, route_id, direction, from_seq, to_seq, lat, lng, accuracy_m, is_mocked? }`. Trùng `request_id` trả yêu cầu cũ; mã khác thì thay yêu cầu đang mở. Mã HTTP: 409 cho ba mã đầu, 429 cho `PICKUP_RATE_LIMITED`.
+- Ba endpoint của khách cùng trả `{ request_id, status, stop: { seq, name }, routes: [ref], expires_at, delivered, nearest_bus: { route_ref, stops_away } | null, show_stops }`.
+  - `status`: `OPEN`, `BOARDED`, `CANCELLED`, `LEFT_STOP`, `REPLACED`, `EXPIRED`.
+  - `delivered`: ngay lúc này có xe đang hiện yêu cầu, không phải "đã từng". `nearest_bus` chỉ tính xe vừa hỏi trong 20 giây.
+- `close`: thân `{ reason: "CANCELLED" | "LEFT_STOP" | "BOARDED" }`; đã đóng thì giữ lý do cũ.
+- `GET /pos/pickup-requests`: `stop_seq` là trạm POS đang ở, server ghi lại để tính xe còn mấy trạm. Trả `{ items: [{ stop: { seq, name }, stops_away, waiting }] }`, không có mã yêu cầu hay thông tin khách. POS hỏi mỗi 5 giây khi có mạng và đang trong chuyến, ở mọi tuyến.
+
+## 4. Đường đi bộ
+Công khai, giới hạn số lần gọi ở nginx. Module: `route_crowding`.
+
+| Phương thức | Đường dẫn | Mã lỗi |
+|---|---|---|
+| POST | `/api/v1/passenger/public/walk-route` | `WALK_ROUTE_UNAVAILABLE`, `OUT_OF_SERVICE_AREA`, `VALIDATION_ERROR` |
+
+- Thân `{ from: { lat, lng }, to: { lat, lng } }`, tối đa 5 km. Trả `{ distance_m, path: [[lat, lng]], steps: [{ text, turn, distance_m, lat, lng }] }`; `text` là tiếng Việt, `turn` theo OSRM.
+- 503 `WALK_ROUTE_UNAVAILABLE` khi dịch vụ tắt, quá 1,5 giây hoặc không có lối đi: app chỉ hướng thẳng.
+
 ## Báo khẩn cấp
 Hành vi: [sos-incident](../04-functions/sos-incident.md).
 

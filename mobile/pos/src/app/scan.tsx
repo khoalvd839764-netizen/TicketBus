@@ -9,6 +9,7 @@ import { SosButton } from "../features/common/SosButton";
 import { goRoot, useBack, useLock } from "../features/common/ui";
 import { EndTripSheet } from "../features/scan/EndTripSheet";
 import { ExitSignalStrip } from "../features/scan/ExitSignalStrip";
+import { PickupStrip } from "../features/scan/PickupStrip";
 import { ResultView } from "../features/scan/ResultView";
 import { Viewfinder } from "../features/scan/Viewfinder";
 import { plannedTrips } from "../features/trip/schedule";
@@ -43,6 +44,7 @@ export default function ScanRoute() {
     setFlash,
     lastCard,
     exitBanner,
+    pickups,
     devFlags,
     reverseWarn,
     setReverseWarn,
@@ -231,6 +233,7 @@ export default function ScanRoute() {
               </Pressable>
             ) : null}
           </View>
+          <PickupStrip pickups={pickups} currentSeq={view.current?.seq ?? null} stops={stops} />
         </View>
 
         <View style={[styles.content, { paddingBottom: insets.bottom + 12 }]}>

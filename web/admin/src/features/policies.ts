@@ -66,6 +66,10 @@ export const POLICIES: Record<string, Policy> = {
   JOURNEY_BUS_KMH: n("Tìm đường: tốc độ xe buýt", "km/giờ", "Để ước tính thời gian."),
   JOURNEY_WAIT_MIN: n("Tìm đường: chờ xe mỗi lần lên", "phút", "Cộng vào thời gian dự kiến."),
   JOURNEY_TRANSFER_PENALTY_MIN: n("Tìm đường: điểm trừ cho mỗi lần chuyển", "phút", "Chỉ để xếp hạng phương án."),
+  PICKUP_TTL_MIN: n("Báo xe đón: tự hết hạn sau", "phút", "Quá hạn thì máy soát vé không hiện nữa, khách báo lại được."),
+  PICKUP_SHOW_STOPS: n("Báo xe đón: hiện khi xe còn cách tối đa", "trạm", "Xe ở xa hơn chưa thấy khách chờ."),
+  PICKUP_RADIUS_M: n("Báo xe đón: khách phải ở gần trạm trong", "mét", "Ngoài khoảng này thì không báo được."),
+  PICKUP_MAX_PER_HOUR: n("Báo xe đón: mỗi khách tối đa mỗi giờ", "lần", "Chặn báo khống."),
 };
 
 export const policyName = (key: string) => POLICIES[key]?.name ?? key;

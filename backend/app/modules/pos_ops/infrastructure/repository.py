@@ -235,6 +235,43 @@ class PosOpsRepository:
         )
         return dict(row) if row else None
 
+    def close_pickup_on_boarding(self, user_id: uuid.UUID, boarded_at: datetime) -> None:
+        """Khách đã lên xe, kể cả lượt offline về sau. Lượt đi trước lúc báo xe thì không gỡ yêu cầu đang mở."""
+        self.db.execute(
+            text(
+                "UPDATE pickup_requests SET closed_at = now(), close_reason = 'BOARDED' "
+                "WHERE user_id = :uid AND closed_at IS NULL AND created_at <= :at"
+            ),
+            # Dư một phút cho đồng hồ POS lệch
+            {"uid": user_id, "at": boarded_at + timedelta(minutes=1)},
+        )
+
+    def get_line_stops(self, route_id: uuid.UUID, direction: str, at_date: date) -> list[dict[str, Any]]:
+        return self._stops_at("rs.route_id = :rid AND rs.direction = :dir", at_date, rid=route_id, dir=direction)
+
+    def get_stops_near(self, points: list[dict[str, Any]], at_date: date) -> list[dict[str, Any]]:
+        """Trạm của mọi tuyến trong khoảng 50 m quanh các điểm."""
+        near = " OR ".join(
+            f"(abs(s.lat - :lat{i}) < 0.0005 AND abs(s.lng - :lng{i}) < 0.0005)" for i in range(len(points))
+        )
+        params = {f"{k}{i}": float(p[k]) for i, p in enumerate(points) for k in ("lat", "lng")}
+        return self._stops_at(f"({near})", at_date, **params)
+
+    def _stops_at(self, where: str, at_date: date, **params: Any) -> list[dict[str, Any]]:
+        # where chỉ ghép từ chuỗi cố định trong file này
+        rows = self.db.execute(
+            text(
+                f"""
+                SELECT rs.route_id, rs.direction, rs.seq, s.id AS stop_id, s.name, s.lat, s.lng
+                FROM route_stops rs JOIN stops s ON s.id = rs.stop_id
+                WHERE {where}
+                  AND rs.valid_from <= :d AND (rs.valid_to IS NULL OR rs.valid_to >= :d)
+                """
+            ),
+            {**params, "d": at_date},
+        )
+        return [dict(r) for r in rows.mappings()]
+
     def get_trip(self, trip_id: uuid.UUID) -> dict[str, Any] | None:
         row = (
             self.db.execute(

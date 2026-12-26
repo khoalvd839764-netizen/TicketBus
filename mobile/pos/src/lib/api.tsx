@@ -26,11 +26,12 @@ import { checkHealth, probeHealth } from "./connectivity";
 import { migrateDb } from "./db";
 import { openExpoSqliteDb } from "./expoDb";
 import { ageFromBirthYear } from "./format";
-import { detectReverseDirection, findNearestStop, type GeoPoint, type GeoStop } from "./gps";
+import { detectReverseDirection, findNearestStop, resumeStop, type GeoPoint, type GeoStop } from "./gps";
 import { cccdHash } from "./hmac";
 import { delLong, readJson, serial, writeJson } from "./kv";
 import type { Outcome } from "./outcome";
 import { createExitSignalMonitor, EXIT_POLL_MS, type ExitBannerState } from "./exitSignals";
+import { createPickupMonitor, PICKUP_POLL_MS, type PickupStop } from "./pickups";
 import { loadReference, type RefBundle } from "./reference";
 import { drainQueue, retryDelayMs } from "./revokedSync";
 import { warmUpQrVerify } from "./qrVerify";
@@ -144,6 +145,8 @@ function usePosState() {
   const [flash, setFlash] = useState<Flash | null>(null);
   /** Dải "N khách xuống", hiện ở mọi màn. */
   const [exitBanner, setExitBanner] = useState<ExitBannerState | null>(null);
+  /** Trạm phía trước có khách báo xe đón, gần nhất đứng đầu. */
+  const [pickups, setPickups] = useState<PickupStop[]>([]);
   const [lastCard, setLastCard] = useState<LastCard | null>(null);
   /** Đang hỏi kết thúc chuyến trên màn quét; "close" = xong thì sang kết ca. */
   const [endAsk, setEndAsk] = useState<null | "trip" | "close">(null);
@@ -276,11 +279,15 @@ function usePosState() {
     [db, persist, setLogNow],
   );
 
+  /** Lần đổi trạm gần nhất. `byHand`: chuyến này đã có lần chỉnh tay, từ đó GPS chỉ tiến khi chắc chắn. */
+  const stopChangeRef = useRef({ tripId: "", at: 0, byHand: false });
   const setStop = useCallback(
     (stopIndex: number, adjusted: boolean) => {
       const log = logRef.current;
       if (!log?.trip) return;
       const tripId = log.trip.id;
+      const last = stopChangeRef.current;
+      stopChangeRef.current = { tripId, at: Date.now(), byHand: adjusted || (last.tripId === tripId && last.byHand) };
       setLogNow({ ...log, trip: { ...log.trip, stopIndex, adjusted } });
       void persist(() => db().setTripStop(tripId, stopIndex, adjusted));
     },
@@ -530,7 +537,8 @@ function usePosState() {
         const { status } = await askPermission(() => askIfNeeded(Location.getForegroundPermissionsAsync, Location.requestForegroundPermissionsAsync));
         if (cancelled || status !== "granted") return;
         const watching = await Location.watchPositionAsync(
-          { accuracy: Location.Accuracy.Balanced, timeInterval: 5000, distanceInterval: 0, mayShowUserSettingsDialog: false },
+          // Balanced không bật chip GPS, chỉ đoán theo Wi-Fi và trạm phát sóng: không đủ để biết xe tới trạm nào
+          { accuracy: Location.Accuracy.High, timeInterval: 5000, distanceInterval: 0, mayShowUserSettingsDialog: false },
           (loc) => {
             const { latitude: lat, longitude: lng } = loc.coords;
             gpsRef.current = { lat, lng };
@@ -540,10 +548,12 @@ function usePosState() {
             if (!trip || !rawStops?.length) return;
             const geoStops = rawStops.filter((s): s is GeoStop => typeof s.lat === "number" && typeof s.lng === "number");
             if (!geoStops.length) return;
-            if (!trip.adjusted) {
-              const idx = findNearestStop(geoStops, lat, lng, trip.stopIndex);
-              if (idx !== trip.stopIndex) setStop(idx, false);
-            }
+            const last = stopChangeRef.current;
+            const careful = trip.adjusted || (last.tripId === trip.id && last.byHand);
+            const idx = careful
+              ? resumeStop(geoStops, { lat, lng, accuracy: loc.coords.accuracy ?? null }, trip.stopIndex, last.tripId === trip.id ? Date.now() - last.at : 0)
+              : findNearestStop(geoStops, lat, lng, trip.stopIndex);
+            if (idx !== null && idx !== trip.stopIndex) setStop(idx, false);
             if (detectReverseDirection(geoStops, lat, lng, trip.stopIndex)) setReverseWarn(true);
           },
         );
@@ -631,6 +641,26 @@ function usePosState() {
   useEffect(() => {
     if (!flash) exitMonitorRef.current?.resultClosed();
   }, [flash]);
+
+  // Hỏi số khách báo xe đón ở các trạm phía trước, mọi tuyến; mất mạng thì tự ẩn
+  useEffect(() => {
+    if (!session || !activeTripId) return;
+    const here = () => {
+      const trip = logRef.current?.trip;
+      return trip ? (refRef.current?.stops[trip.direction]?.[trip.stopIndex]?.seq ?? null) : null;
+    };
+    const monitor = createPickupMonitor({
+      stopSeq: () => (offlineRef.current ? null : here()),
+      fetch: async (seq) => (await api.listPosPickups(activeTripId, seq)).items,
+      onChange: setPickups,
+    });
+    void monitor.poll();
+    const timer = setInterval(() => void monitor.poll(), PICKUP_POLL_MS);
+    return () => {
+      clearInterval(timer);
+      monitor.dispose();
+    };
+  }, [session, activeTripId, api]);
 
   const newId = useCallback(() => uuid7(randomRef.current), []);
 
@@ -979,6 +1009,7 @@ function usePosState() {
     flash,
     setFlash,
     exitBanner,
+    pickups,
     lastCard,
     endAsk,
     setEndAsk,

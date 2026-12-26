@@ -72,6 +72,7 @@ jobs:
           push backend backend/Dockerfile
           push db db/Dockerfile
           push web web/admin/Dockerfile
+          push osrm routing/Dockerfile
 
       - name: Gửi gói cấu hình lên S3
         env:

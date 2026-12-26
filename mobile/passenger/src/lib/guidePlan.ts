@@ -1,8 +1,9 @@
-import type { JourneyOption } from "@ticketbus/api-client";
+import type { JourneyOption, LatLngPoint } from "@ticketbus/api-client";
 
 export interface GuidePlan {
   option: JourneyOption;
   destName: string;
+  dest: LatLngPoint;
 }
 
 // Chỉ giữ trong bộ nhớ: điểm đi, điểm đến không lưu lại sau khi tắt app

@@ -22,7 +22,7 @@ Lý do chia: [đặc tả 8.23](../00-dac-ta-tong-quan.md).
 | `route_crowding` | `Routes`, `RouteVersions`, `Stops`, `RouteStops`, `CompanyContracts`, `ContractRoutes`, `TripOccupancy`, `TripRatings`, `Places`, `RouteShapes` | `identity` |
 | `fare_wallet` | `Wallets`, `WalletTransactions`, `PaymentOrders`, `PhysicalCards`, `Passes`, `PassRoutes`, `ChildPasses`, `CardApplications`, `FareGroups`, `FareGroupPrices`, `FareStopBands`, `PassPrices`, `TimeBands`, `FarePolicies`, `Blacklist` | `identity`, `route_crowding` |
 | `scheduling` | `Vehicles`, `Timetables`, `PlannedTrips`, `ShiftAssignments`, `ShiftAssignmentTrips`, `StaffAbsences`, `PayRates`, `OpsSettings` | `identity`, `route_crowding` |
-| `pos_ops` | `Shifts`, `Trips`, `VehiclePositions`, `ExitSignals`, `ScanLogs`, `ReviewFlags`, `Complaints`, `ComplaintScans` | cả 4 module trên |
+| `pos_ops` | `Shifts`, `Trips`, `VehiclePositions`, `ExitSignals`, `PickupRequests`, `PickupRequestLines`, `PickupRequestBuses`, `ScanLogs`, `ReviewFlags`, `Complaints`, `ComplaintScans` | cả 4 module trên |
 | `reporting` | (không có) | chỉ đọc bảng của mọi module bằng SQL |
 
 - Chỉ gọi theo chiều trong bảng, qua tầng `application`, không gọi ngược. `reporting` là ngoại lệ duy nhất được đọc bảng của module khác, và không được ghi.

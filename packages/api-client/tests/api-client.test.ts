@@ -289,5 +289,10 @@ test("mock moc 4: hoi lai tin hieu, duong tuyen va loc dia diem theo tu khoa kho
   const rider = await passenger();
   const sent = await rider.createExitSignal({ signal_id: "sig-test", scan_on_id: "scan-test" });
   assert.equal((await rider.getExitSignal(sent.signal_id)).signal_id, sent.signal_id);
+  const at = { lat: 10.77, lng: 106.7 };
+  const asked = await rider.createPickup({ request_id: "p1", route_id: "r", direction: "OUT", from_seq: 1, to_seq: 2, ...at, accuracy_m: 5 });
+  assert.equal((await rider.getPickup(asked.request_id)).status, "OPEN");
+  assert.equal((await rider.closePickup(asked.request_id, "BOARDED")).status, "BOARDED");
+  assert.equal((await api.getWalkRoute({ from: at, to: { lat: 10.771, lng: 106.701 } })).steps.at(-1)!.turn, "arrive");
   assert.equal((await api.getRouteShape("route-150", "OUT")).route_id, "route-150");
 });

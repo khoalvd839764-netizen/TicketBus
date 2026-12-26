@@ -15,6 +15,7 @@ Sau đó thêm một dòng vào bảng dưới (mới nhất ở trên).
 
 | Ngày | Gói | Tóm tắt một dòng | File |
 |---|---|---|---|
+| 2026-12-26 | P02, P05–P08 | Khách báo xe đón lên POS, dẫn đường đi bộ theo phố (OSRM tự chạy); POS chuyển sang GPS chính xác cao; DB 13, BE 533, JS/TS 310 pass; APK Hành khách, POS `0.2.3` | `2026-12-26-bao-xe-don.md` |
 | 2026-12-26 | P02–P11, P13 | Review BigUpdate: sửa lỗi 500, quyền, eKYC, lương, tiền; đính chính bug ghi nhầm "xong"; APK `0.2.1`, ngưng bản cũ; DB 13, BE 508, JS/TS 297 pass | `2026-12-26-bigupdate-trien-khai.md` |
 | 2026-12-26 | P02–P11, P13 | BigUpdate QA 300 TC + Force Update 4 app (`v0.2.0`) + eKYC CCCD tự điền/auto-approve/hậu kiểm thu hồi (`0031`–`0032`) + build 4 APK (`downloads/apps.json`); DB 13, BE 493, JS/TS 288 pass | `2026-12-26-bigupdate-trien-khai.md` |
 | 2026-12-26 | P01–P13 | Phân tích QA 300 TC (201 Pass, 94 Fail / 86 bug, 5 Blocked) và lập kế hoạch BigUpdate 6 đợt (`context/plan-bigupdate-qa-300tc.md`) | `2026-12-26-bigupdate-qa-300tc.md` |

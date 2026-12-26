@@ -12,7 +12,7 @@ import { directionName } from "../lib/stops";
 export default function StopsRoute() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { session, log, ref, loadRef, shift, moveStopBy } = usePosApi();
+  const { session, log, pickups, ref, loadRef, shift, moveStopBy } = usePosApi();
   const scroll = useRef<ScrollView>(null);
   const scrolled = useRef(false);
 
@@ -38,6 +38,7 @@ export default function StopsRoute() {
           {stops.map((s, i) => {
             const here = i === trip.stopIndex;
             const passed = i < trip.stopIndex;
+            const waiting = passed ? 0 : (pickups.find((p) => p.stop.seq === s.seq)?.waiting ?? 0);
             return (
               <View
                 key={s.seq}
@@ -58,6 +59,11 @@ export default function StopsRoute() {
                   <Txt weight={here ? "bold" : "medium"} size={here ? 18 : 16} color={here ? colors.trangNga : passed ? colors.chuPhu : colors.muc} style={styles.flex}>
                     {s.name}
                   </Txt>
+                  {waiting ? (
+                    <Txt weight="semibold" size={14} color={here ? colors.vangDong : colors.xanhXeBuyt}>
+                      {waiting} khách chờ
+                    </Txt>
+                  ) : null}
                   <Txt size={14} color={here ? colors.vangDong : colors.chuPhu}>
                     {here ? "Đang ở đây" : passed ? "Đã qua" : i === trip.stopIndex + 1 ? "Trạm kế" : ""}
                   </Txt>

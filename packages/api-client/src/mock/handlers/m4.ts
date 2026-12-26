@@ -1,16 +1,23 @@
 import type {
   ExitSignalRequest,
   ExitSignalResponse,
+  JourneySearchRequest,
   JourneySearchResponse,
+  PickupCreateRequest,
+  PickupResponse,
   PlaceSearchItem,
   PlaceSearchRequest,
   PlaceSearchResponse,
   PosExitSignalsResponse,
+  PosPickupsResponse,
   RouteShapeResponse,
+  WalkRouteResponse,
 } from "../../types";
 import { fail, type Endpoint } from "../core";
 
 const mockSignals = new Map<string, { id: string; scanOnId: string; stop: { seq: number; name: string } | null; createdAt: string; delivered: boolean }>();
+
+let mockPickup: PickupResponse | null = null;
 
 const plain = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/gi, "d").toLowerCase();
 
@@ -64,6 +71,72 @@ export const m4Endpoints: Endpoint[] = [
           return { id: s.id, stop: s.stop, created_at: s.createdAt };
         });
       return { items } satisfies PosExitSignalsResponse;
+    },
+  },
+  {
+    method: "POST",
+    pattern: "/api/v1/passenger/pickup-requests",
+    roles: ["PASSENGER"],
+    handle: ({ body }) => {
+      const b = body as unknown as PickupCreateRequest;
+      if (!b?.request_id) fail(422, "VALIDATION_ERROR", "Thiếu request_id.");
+      mockPickup = {
+        request_id: b.request_id,
+        status: "OPEN",
+        stop: { seq: b.from_seq, name: "Bến Thành" },
+        routes: ["01"],
+        expires_at: new Date(Date.now() + 15 * 60_000).toISOString(),
+        delivered: false,
+        nearest_bus: null,
+        show_stops: 5,
+      };
+      return mockPickup;
+    },
+  },
+  {
+    method: "GET",
+    pattern: "/api/v1/passenger/pickup-requests/{request_id}",
+    roles: ["PASSENGER"],
+    handle: ({ params }) => {
+      if (mockPickup?.request_id !== params.request_id) fail(404, "NOT_FOUND", "Không tìm thấy yêu cầu.");
+      return mockPickup!;
+    },
+  },
+  {
+    method: "POST",
+    pattern: "/api/v1/passenger/pickup-requests/{request_id}/close",
+    roles: ["PASSENGER"],
+    handle: ({ params, body }) => {
+      if (mockPickup?.request_id !== params.request_id) fail(404, "NOT_FOUND", "Không tìm thấy yêu cầu.");
+      mockPickup = { ...mockPickup!, status: (body as { reason: PickupResponse["status"] }).reason, delivered: false, nearest_bus: null };
+      return mockPickup;
+    },
+  },
+  {
+    method: "GET",
+    pattern: "/api/v1/pos/pickup-requests",
+    roles: ["CREW"],
+    handle: () => {
+      if (mockPickup?.status !== "OPEN") return { items: [] } satisfies PosPickupsResponse;
+      mockPickup = { ...mockPickup, delivered: true, nearest_bus: { route_ref: "01", stops_away: 2 } };
+      return { items: [{ stop: mockPickup.stop, stops_away: 2, waiting: 1 }] } satisfies PosPickupsResponse;
+    },
+  },
+  {
+    method: "POST",
+    pattern: "/api/v1/passenger/public/walk-route",
+    roles: [],
+    handle: ({ body }) => {
+      const { from, to } = body as unknown as JourneySearchRequest;
+      return {
+        distance_m: 150,
+        path: [[from.lat, from.lng], [from.lat, to.lng], [to.lat, to.lng]],
+        steps: [
+          { text: "Đi theo Lê Lợi", turn: "depart", distance_m: 100, lat: from.lat, lng: from.lng },
+          { text: "Rẽ phải", turn: "right", distance_m: 50, lat: from.lat, lng: to.lng },
+          { text: "Tới nơi", turn: "arrive", distance_m: 0, lat: to.lat, lng: to.lng },
+        ],
+      } satisfies WalkRouteResponse;
     },
   },
   {

@@ -57,6 +57,16 @@ Resources:
       LifecyclePolicy:
         LifecyclePolicyText: >-
           {"rules":[{"rulePriority":1,"selection":{"tagStatus":"any","countType":"imageCountMoreThan","countNumber":10},"action":{"type":"expire"}}]}
+  OsrmRepo:
+    Type: AWS::ECR::Repository
+    Properties:
+      RepositoryName: ticketbus/osrm
+      ImageTagMutability: IMMUTABLE
+      ImageScanningConfiguration:
+        ScanOnPush: true
+      LifecyclePolicy:
+        LifecyclePolicyText: >-
+          {"rules":[{"rulePriority":1,"selection":{"tagStatus":"any","countType":"imageCountMoreThan","countNumber":10},"action":{"type":"expire"}}]}
 
   # releases/: goi cau hinh moi commit; backups/: ban sao luu; downloads/: file APK
   Bucket:
@@ -121,7 +131,7 @@ Resources:
             Resource: "*"
           - Effect: Allow
             Action: [ecr:BatchGetImage, ecr:GetDownloadUrlForLayer, ecr:BatchCheckLayerAvailability]
-            Resource: [!GetAtt BackendRepo.Arn, !GetAtt DbRepo.Arn, !GetAtt WebRepo.Arn]
+            Resource: [!GetAtt BackendRepo.Arn, !GetAtt DbRepo.Arn, !GetAtt WebRepo.Arn, !GetAtt OsrmRepo.Arn]
           - Effect: Allow
             Action: [ssm:GetParametersByPath, ssm:GetParameters, ssm:GetParameter]
             Resource:
@@ -185,7 +195,7 @@ Resources:
                   - ecr:InitiateLayerUpload
                   - ecr:PutImage
                   - ecr:UploadLayerPart
-                Resource: [!GetAtt BackendRepo.Arn, !GetAtt DbRepo.Arn, !GetAtt WebRepo.Arn]
+                Resource: [!GetAtt BackendRepo.Arn, !GetAtt DbRepo.Arn, !GetAtt WebRepo.Arn, !GetAtt OsrmRepo.Arn]
               - Effect: Allow
                 Action: s3:PutObject
                 Resource: [!Sub "${Bucket.Arn}/releases/*", !Sub "${Bucket.Arn}/downloads/*"]

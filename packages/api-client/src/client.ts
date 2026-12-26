@@ -75,6 +75,11 @@ import type {
   JourneySearchRequest,
   JourneySearchResponse,
   RouteShapeResponse,
+  PickupCloseReason,
+  PickupCreateRequest,
+  PickupResponse,
+  PosPickupsResponse,
+  WalkRouteResponse,
   AdminAssignment,
   AdminCard,
   AdminCompany,
@@ -1660,6 +1665,27 @@ export function createApiClient(config: ApiClientConfig) {
 
     listPosExitSignals(tripId: string): Promise<PosExitSignalsResponse> {
       return request<PosExitSignalsResponse>(`/api/v1/pos/exit-signals${buildQuery({ trip_id: tripId })}`);
+    },
+
+    // --- Mốc 4: Báo xe đón ---
+    createPickup(body: PickupCreateRequest): Promise<PickupResponse> {
+      return post<PickupResponse>("/api/v1/passenger/pickup-requests", body);
+    },
+
+    getPickup(requestId: string): Promise<PickupResponse> {
+      return request<PickupResponse>(`/api/v1/passenger/pickup-requests/${encodeURIComponent(requestId)}`);
+    },
+
+    closePickup(requestId: string, reason: PickupCloseReason): Promise<PickupResponse> {
+      return post<PickupResponse>(`/api/v1/passenger/pickup-requests/${encodeURIComponent(requestId)}/close`, { reason });
+    },
+
+    listPosPickups(tripId: string, stopSeq: number): Promise<PosPickupsResponse> {
+      return request<PosPickupsResponse>(`/api/v1/pos/pickup-requests${buildQuery({ trip_id: tripId, stop_seq: stopSeq })}`);
+    },
+
+    getWalkRoute(body: JourneySearchRequest): Promise<WalkRouteResponse> {
+      return post<WalkRouteResponse>("/api/v1/passenger/public/walk-route", body);
     },
 
     // --- Mốc 4: Tìm địa điểm, gợi ý tuyến, đường tuyến ---

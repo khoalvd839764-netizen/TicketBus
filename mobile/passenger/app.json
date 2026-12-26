@@ -2,7 +2,7 @@
   "expo": {
     "name": "TicketBus Hành khách",
     "slug": "ticketbus-passenger",
-    "version": "0.2.2",
+    "version": "0.2.3",
     "scheme": "ticketbus-passenger",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
@@ -19,7 +19,7 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "Dùng vị trí để xác nhận bạn đã xuống xe và hoàn chênh lệch giá vé."
+          "locationWhenInUsePermission": "Dùng vị trí để dẫn đường, báo xe đón và xác nhận bạn đã xuống xe để hoàn chênh lệch giá vé."
         }
       ],
       [

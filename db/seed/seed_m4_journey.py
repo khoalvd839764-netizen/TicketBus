@@ -47,6 +47,10 @@ def seed_m4_journey(engine) -> None:
         ("JOURNEY_BUS_KMH", "18"),
         ("JOURNEY_WAIT_MIN", "10"),
         ("JOURNEY_TRANSFER_PENALTY_MIN", "10"),
+        ("PICKUP_TTL_MIN", "15"),
+        ("PICKUP_SHOW_STOPS", "5"),
+        ("PICKUP_RADIUS_M", "100"),
+        ("PICKUP_MAX_PER_HOUR", "6"),
     ]
     shapes_data = json.loads(resolve_shapes_path().read_text(encoding="utf-8"))
 

@@ -17,6 +17,8 @@ export interface GuideFix {
   accuracy: number;
   /** m/s; máy không đo được thì null. */
   speed: number | null;
+  /** Android báo vị trí giả lập. */
+  mocked?: boolean;
 }
 
 export interface GuideView {
