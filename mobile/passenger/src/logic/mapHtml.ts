@@ -50,6 +50,14 @@ export function safeJsonForScript(value: unknown): string {
     .replace(/\u2029/g, "\\u2029");
 }
 
+export const OSM_TILES = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
+
+/** Máy chủ của mình lấy hộ ảnh, dùng khi mạng của khách không tới được OpenStreetMap. */
+export const tileSources = (baseUrl: string, preferBackup: boolean): string[] => {
+  const own = `${baseUrl}/tiles/{z}/{x}/{y}.png`;
+  return preferBackup ? [own, OSM_TILES] : [OSM_TILES, own];
+};
+
 export function buildMapHtml(opts: {
   center: [number, number];
   user: [number, number] | null;
@@ -59,6 +67,8 @@ export function buildMapHtml(opts: {
   leafletJs: string;
   pickEnabled?: boolean;
   tour?: MapTourLeg[];
+  /** Nguồn ảnh nền theo thứ tự thử; nguồn đầu không tải được thì chuyển sang nguồn kế. */
+  tiles?: string[];
 }): string {
   const safeMarkers = opts.markers.map((m) => ({
     ...m,
@@ -71,6 +81,7 @@ export function buildMapHtml(opts: {
     markers: safeMarkers,
     polylines: opts.polylines ?? [],
     pickEnabled: !!opts.pickEnabled,
+    tiles: opts.tiles?.length ? opts.tiles : [OSM_TILES],
     tour: (opts.tour ?? []).map((l) => ({ ...l, label: escapeHtml(l.label) })),
   });
   const safeCss = opts.leafletCss.replace(/<\/style/gi, "<\\/style");
@@ -132,7 +143,21 @@ try {
   if (!window.L) throw new Error("no L");
   document.getElementById("fallback").style.display = "none";
   const map = L.map("map", { zoomControl: false, attributionControl: false }).setView(DATA.center, 13);
-  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 18 }).addTo(map);
+  // Chưa tải được ảnh nào mà đã lỗi, hoặc chờ quá lâu, thì đổi nguồn
+  (function useTiles(i){
+    const layer = L.tileLayer(DATA.tiles[i], { maxZoom: 18 });
+    let settled = false;
+    const next = () => {
+      if (settled || i + 1 >= DATA.tiles.length) return;
+      settled = true;
+      map.removeLayer(layer);
+      useTiles(i + 1);
+    };
+    layer.on("tileload", () => { if (!settled) { settled = true; notify({ type: "tiles_ok", url: DATA.tiles[i] }); } });
+    layer.on("tileerror", next);
+    setTimeout(next, 4000);
+    layer.addTo(map);
+  })(0);
   if (DATA.pickEnabled) {
     map.on("click", (e) => notify({ type: "pick_point", lat: e.latlng.lat, lng: e.latlng.lng }));
   }
@@ -140,12 +165,16 @@ try {
   (DATA.polylines || []).forEach(pl => {
     if (!pl.points || pl.points.length < 2) return;
     pl.points.forEach(pt => bounds.push(pt));
-    lines[pl.id] = L.polyline(pl.points, {
-      color: pl.color || "#075B3C",
-      weight: pl.dashed ? 4 : 5,
-      dashArray: pl.dashed ? "6,8" : null,
-      opacity: 0.9,
-    }).addTo(map);
+    // Viền trắng để vạch nổi trên nền phố
+    lines[pl.id] = [
+      L.polyline(pl.points, { color: "#FFFFFF", weight: 10, opacity: 0.9, interactive: false }).addTo(map),
+      L.polyline(pl.points, {
+        color: pl.color || "#075B3C",
+        weight: 6,
+        dashArray: pl.dashed ? "2,10" : null,
+        interactive: false,
+      }).addTo(map),
+    ];
   });
   if (DATA.user) {
     L.marker(DATA.user, { icon: L.divIcon({ className: "", html: '<div class="user-dot"></div>', iconSize: [14,14] }) }).addTo(map);

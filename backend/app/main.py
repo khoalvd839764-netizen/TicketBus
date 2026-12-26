@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import asyncio
+import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
@@ -35,10 +37,24 @@ from app.modules.reporting.api.feedback_router import router as feedback_router
 from app.modules.reporting.api.router import router as reporting_router
 from app.modules.reporting.application.change_notice import run_change_jobs
 from app.modules.route_crowding.api.router import router as route_router
+from app.modules.route_crowding.application.journey_service import warm_journey_graph
 from app.modules.scheduling.api.be09_router import router as be09_router
 from app.modules.scheduling.api.router import router as scheduling_router
 from app.modules.scheduling.api.staff_router import router as staff_router
 from app.modules.scheduling.application.be09_service import run_absence_expiry_job
+
+
+logger = logging.getLogger(__name__)
+
+
+async def _keep_journey_graph_warm() -> None:
+    # Bộ nhớ riêng của tiến trình này nên không dùng bộ hẹn giờ có khóa chung
+    while True:
+        try:
+            await asyncio.to_thread(warm_journey_graph)
+        except Exception:
+            logger.exception("Không dựng sẵn được sơ đồ tuyến")
+        await asyncio.sleep(300)
 
 
 def create_app() -> FastAPI:
@@ -55,7 +71,7 @@ def create_app() -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
-        tasks = scheduler.start()
+        tasks = [*scheduler.start(), asyncio.create_task(_keep_journey_graph_warm())]
         try:
             yield
         finally:

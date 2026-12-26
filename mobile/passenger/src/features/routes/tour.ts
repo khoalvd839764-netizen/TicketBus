@@ -9,3 +9,6 @@ export const tourOf = (legs: JourneyLeg[]): MapTourLeg[] =>
     label: leg.mode === "BUS" ? `Tuyến ${leg.route.ref}` : formatDistance(leg.distance_m),
     path: leg.path,
   }));
+
+/** Vạch đi bộ: xanh dương để không chìm vào màu đường phố và phân biệt với vạch xe buýt. */
+export const WALK_LINE = "#1D4ED8";

@@ -635,8 +635,9 @@ class FareWalletService:
         from_seq: int | None = None,
         to_seq: int | None = None,
         user_id: uuid.UUID | None = None,
+        now: datetime | None = None,
     ) -> dict[str, Any]:
-        now = datetime.now(timezone.utc)
+        now = now or datetime.now(timezone.utc)
         trip_date = self.business_date_of(now)
         route_info = self.repo.get_route_fare_at(route_id, trip_date)
         if not route_info or route_info.get("base_fare") is None:

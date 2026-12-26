@@ -454,8 +454,13 @@ def plan_journey_options(
     def near(point: tuple[float, float]) -> dict[tuple[str, str], dict[int, float]]:
         """{(tuyến, chiều): {chỉ số trạm: số phút đi bộ}} cho các trạm trong bán kính."""
         found: dict[tuple[str, str], dict[int, float]] = {}
+        # Loại nhanh trạm nằm ngoài ô vuông bao bán kính (dư 1%) trước khi tính khoảng cách thật
+        d_lat = policy.walk_max_m * 1.01 / 111_000.0
+        d_lng = d_lat / math.cos(math.radians(abs(point[0]) + d_lat))
         for key, line in lines.items():
             for i, s in enumerate(line.stops):
+                if abs(s.lat - point[0]) > d_lat or abs(s.lng - point[1]) > d_lng:
+                    continue
                 d = haversine_m(point[0], point[1], s.lat, s.lng)
                 if d <= policy.walk_max_m:
                     found.setdefault(key, {})[i] = d * ROAD_FACTOR / walk_speed

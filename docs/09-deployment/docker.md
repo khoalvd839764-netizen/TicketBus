@@ -17,7 +17,7 @@ Trạng thái: các dịch vụ dưới đây đã có (2026-12-22); còn lại 
 | `backend` | FastAPI, **đúng một tiến trình** vì có bộ hẹn giờ; ảnh giấy tờ ở volume `uploads` | `migrate` xong | |
 | `osrm` | Tính đường đi bộ (OSRM), dữ liệu nằm sẵn trong image; hỏng thì app khách chỉ hướng thẳng. Đo 2026-12-26: khoảng 14 MB RAM riêng cộng bộ nhớ đệm file, p95 3 ms | | |
 | `web` | File tĩnh của Web Admin | | |
-| `gateway` | nginx: `/api` tới `backend`, còn lại tới `web` (không chạy `web` thì trả 503 JSON); giới hạn số lần gọi API công khai | `backend` khỏe | `8080`, cho trình duyệt và điện thoại cùng Wi-Fi |
+| `gateway` | nginx: `/api` tới `backend`, còn lại tới `web` (không chạy `web` thì trả 503 JSON); giới hạn số lần gọi API công khai; `/tiles/` lấy hộ và lưu đệm ảnh nền OpenStreetMap cho App Hành khách | `backend` khỏe | `8080`, cho trình duyệt và điện thoại cùng Wi-Fi |
 | `db_test` | PostgreSQL lưu trong RAM, dùng cho test, tắt là mất | | `127.0.0.1:5433`, chỉ bật khi test |
 
 - Chỉ `gateway` nhận kết nối từ mạng ngoài. `db` và `backend` nằm trong mạng nội bộ của Docker.
@@ -77,6 +77,7 @@ COMPOSE_PROJECT_NAME=tb_clean GATEWAY_PORT=8082 bash scripts/tb.sh demo
 ```
 
 ## Điều dễ vướng
+- `/tiles/` dùng máy chủ ảnh miễn phí của OpenStreetMap, phải theo [quy định của họ](https://operations.osmfoundation.org/policies/tiles/): nêu tên ứng dụng, lưu đệm, không tải hàng loạt. Không dùng CARTO vì nay bắt đăng ký khóa (kiểm 2026-12-26). Đổi nguồn thì sửa ở `gateway/nginx.conf`, không phải phát hành lại app.
 - Tài khoản database: `tb_migrate`, `tb_app`, `tb_report`. `postgres` chỉ để khởi tạo và sao lưu, không dùng trong code. Bảng mới không ai đọc được cho tới khi migration cấp quyền.
 - `db` tự bật lại khi khởi động máy, trừ khi đã `stop`.
 - Đổi mật khẩu database trong `.env` không có tác dụng khi volume đã có dữ liệu; phải đổi trong database hoặc `reset`.

@@ -11,6 +11,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
+from app.core.database import get_app_engine
 from app.core.errors import ProblemException
 from app.core.rbac import not_found
 from app.modules.route_crowding.domain.journey_models import (
@@ -375,3 +376,10 @@ class JourneyService:
             )
         lines, pairs = self._load_graph(on_date)
         return plan_journey_options(origin=origin, dest=dest, lines=lines, policy=policy, pair_cache=pairs)
+
+
+def warm_journey_graph() -> None:
+    """Dựng sẵn sơ đồ tuyến để khách đầu tiên sau khi bật máy chủ, hoặc sang ngày mới, không phải chờ."""
+    with Session(get_app_engine()) as db:
+        svc = JourneyService(db)
+        svc._load_graph(svc.today_business_date())

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import math
 import uuid
+from datetime import datetime, timezone
 from typing import Any
 
 from sqlalchemy.orm import Session
@@ -16,10 +17,32 @@ from app.modules.route_crowding.domain.journey_models import (
 )
 
 
+class _MemoRepo:
+    """Nhớ kết quả các hàm đọc trong một lần tìm đường: hàng chục phương án hỏi đi hỏi lại cùng tuyến, cùng ngày."""
+
+    def __init__(self, repo: Any) -> None:
+        self._repo = repo
+        self._seen: dict[Any, Any] = {}
+
+    def __getattr__(self, name: str) -> Any:
+        fn = getattr(self._repo, name)
+        if not name.startswith("get_"):
+            return fn
+
+        def cached(*args: Any, **kwargs: Any) -> Any:
+            key = (name, args, tuple(sorted(kwargs.items())))
+            if key not in self._seen:
+                self._seen[key] = fn(*args, **kwargs)
+            return self._seen[key]
+
+        return cached
+
+
 class JourneyFareService:
     def __init__(self, db: Session) -> None:
         self.db = db
         self.fare_svc = FareWalletService(db)
+        self.fare_svc.repo = _MemoRepo(self.fare_svc.repo)  # type: ignore[assignment]
         self.journey_svc = JourneyService(db)
 
     def _policy_float(self, policies: dict[str, str], key: str, default: float) -> float:
@@ -31,6 +54,8 @@ class JourneyFareService:
         return value if math.isfinite(value) and 0.1 <= value <= 1_000_000 else default
 
     def search_journeys(self, body: JourneySearchRequest) -> dict[str, Any]:
+        # Mọi phương án tính giá ở cùng một thời điểm
+        now = datetime.now(timezone.utc)
         today = self.fare_svc.today_business_date()
         policies = self.fare_svc.repo.get_policies_at(today)
         j_policy = JourneyPolicy(
@@ -65,6 +90,7 @@ class JourneyFareService:
                     from_seq=from_seq,
                     to_seq=to_seq,
                     user_id=None,
+                    now=now,
                 )
             return previews[key]
 

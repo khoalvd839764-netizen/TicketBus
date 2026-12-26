@@ -66,6 +66,7 @@ Chưa số nào được đo thực tế.
 | Chưa cấp quyền vị trí | Khách tự chọn điểm đi |
 | Điểm nằm ngoài khu vực dữ liệu | Từ chối, báo khu vực phục vụ |
 | Dịch vụ đi bộ tắt hoặc chậm quá 1,5 giây | Chỉ hướng thẳng, thử lại mỗi 15 giây |
+| Mạng của khách không tới được OpenStreetMap (có nhà mạng không phân giải được tên miền này) | App tự lấy ảnh nền qua máy chủ của mình (`/tiles/`), nhớ lựa chọn tới khi tắt app |
 | Nền bản đồ không tải được | Vẫn hiện danh sách phương án, trạm và đường tuyến |
 | Địa điểm đã đóng cửa hoặc sai chỗ | Chấp nhận: nguồn gần như không có trạng thái đóng cửa; khách chấm điểm trên bản đồ |
 

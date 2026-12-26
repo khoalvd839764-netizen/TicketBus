@@ -8,7 +8,7 @@ import type { JourneyBusLeg, RouteDetail } from "@ticketbus/api-client";
 import { colors, radii } from "@ticketbus/tokens";
 import { Button, RouteBadge, Txt } from "@ticketbus/ui-mobile";
 import { Backdrop, Header } from "../../features/common/ui";
-import { tourOf } from "../../features/routes/tour";
+import { tourOf, WALK_LINE } from "../../features/routes/tour";
 import { RoutesMap, type MapMarker, type MapPolyline } from "../../features/routes/RoutesMap";
 import { PickupCard } from "../../features/routes/PickupCard";
 import { usePickup } from "../../features/routes/usePickup";
@@ -174,7 +174,7 @@ export default function GuideRoute() {
     (): MapPolyline[] =>
       legs.map((leg, i) => ({
         id: `leg-${i}`,
-        color: leg.mode === "BUS" ? colors.xanhXeBuyt : colors.vangDong,
+        color: leg.mode === "BUS" ? colors.xanhXeBuyt : WALK_LINE,
         dashed: leg.mode === "WALK",
         points: leg.path,
       })),
@@ -293,7 +293,7 @@ function titleOf(step: GuideStep, view: GuideView | null): string {
 function walkNote(step: GuideStep, view: GuideView | null, walk: WalkView | null, hasRoute: boolean, rerouting: boolean): string {
   if (rerouting) return "Bạn đi lệch, đang tìm đường lại…";
   if (walk) return `Tới ${step.targetName}, còn ${metres(walk.remaining)}`;
-  if (hasRoute) return "Đi theo đường nét đứt trên bản đồ";
+  if (hasRoute) return "Đi theo đường chấm xanh trên bản đồ";
   const straight = "Chưa có đường theo phố, bản đồ chỉ hướng thẳng";
   return view ? `${straight}. Còn khoảng ${formatDistance(view.remaining)}` : straight;
 }

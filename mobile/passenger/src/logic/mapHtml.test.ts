@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { buildMapHtml, escapeHtml, safeJsonForScript } from "./mapHtml";
+import { buildMapHtml, escapeHtml, OSM_TILES, safeJsonForScript, tileSources } from "./mapHtml";
 
 test("thoat ky tu HTML va chan </script> tu ten dia diem ngoai", () => {
   const xss = 'Chợ </script><script>alert("xss")</script> & <b>test</b>';
@@ -27,4 +27,13 @@ test("thoat ky tu HTML va chan </script> tu ten dia diem ngoai", () => {
   // Ghi nguồn đầy đủ
   assert.ok(html.includes("Overture Maps"));
   assert.ok(html.includes("OpenStreetMap"));
+});
+
+test("nguon anh: OSM truoc, may chu minh du phong; lan truoc phai dung du phong thi dao lai", () => {
+  const own = "https://x.vn/tiles/{z}/{x}/{y}.png";
+  assert.deepEqual(tileSources("https://x.vn", false), [OSM_TILES, own]);
+  assert.deepEqual(tileSources("https://x.vn", true), [own, OSM_TILES]);
+  const base = { center: [10.77, 106.69] as [number, number], user: null, markers: [], leafletCss: "", leafletJs: "" };
+  assert.ok(buildMapHtml({ ...base, tiles: tileSources("https://x.vn", false) }).includes(own));
+  assert.ok(buildMapHtml(base).includes(OSM_TILES));
 });

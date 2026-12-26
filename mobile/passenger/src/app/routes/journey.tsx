@@ -13,7 +13,7 @@ import { colors, radii } from "@ticketbus/tokens";
 import { Button, RouteBadge, StatusBadge, TextInput, Txt } from "@ticketbus/ui-mobile";
 import { Header, LoadingView, SheetScreen } from "../../features/common/ui";
 import { formatMoney } from "../../features/home/money";
-import { tourOf } from "../../features/routes/tour";
+import { tourOf, WALK_LINE } from "../../features/routes/tour";
 import { RoutesMap, type MapMarker, type MapPolyline } from "../../features/routes/RoutesMap";
 import { formatApiError, usePassengerApi } from "../../lib/api";
 import { setGuidePlan } from "../../lib/guidePlan";
@@ -255,7 +255,7 @@ export default function JourneyRoute() {
     if (!selected) return [];
     return selected.legs.map((leg, idx) => ({
       id: `leg-${idx}`,
-      color: leg.mode === "BUS" ? colors.xanhXeBuyt : colors.vangDong,
+      color: leg.mode === "BUS" ? colors.xanhXeBuyt : WALK_LINE,
       dashed: leg.mode === "WALK",
       points: leg.path,
     }));

@@ -142,8 +142,7 @@ export const TOUR_JS = `
   };
   /* Thay đường thẳng của một chặng đi bộ bằng đường theo phố. replay: đường mới, hoạt ảnh xem thử chạy lại theo đó */
   window.tbPath = function(index, path, replay){
-    const line = lines["leg-" + index];
-    if (line) line.setLatLngs(path);
+    (lines["leg-" + index] || []).forEach(line => line.setLatLngs(path));
     const leg = legs.find(l => l.index === index);
     if (!replay || !leg || path.length < 2) return;
     measure(leg, path);

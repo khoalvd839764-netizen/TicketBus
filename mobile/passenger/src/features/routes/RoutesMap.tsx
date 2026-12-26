@@ -2,11 +2,15 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { WebView } from "react-native-webview";
 import { colors } from "@ticketbus/tokens";
-import { buildMapHtml, type MapMarkerData, type MapPolylineData, type MapTourLeg } from "../../logic/mapHtml";
+import { usePassengerApi } from "../../lib/api";
+import { buildMapHtml, OSM_TILES, tileSources, type MapMarkerData, type MapPolylineData, type MapTourLeg } from "../../logic/mapHtml";
 import { LEAFLET_CSS, LEAFLET_JS } from "./leafletAssets";
 
 export type MapMarker = MapMarkerData;
 export type MapPolyline = MapPolylineData;
+
+/** Lần trước phải dùng nguồn dự phòng thì bản đồ sau thử nguồn đó trước, khỏi chờ lại. */
+let preferBackup = false;
 
 interface RoutesMapProps {
   markers: MapMarker[];
@@ -54,6 +58,7 @@ export function RoutesMap({
   onSelectRoute,
   onPickPoint,
 }: RoutesMapProps) {
+  const { api } = usePassengerApi();
   const web = useRef<WebView>(null);
   /** Số lần bản đồ báo đã dựng xong. Đếm chứ không dùng cờ: đổi lộ trình là dựng lại, phải ra lệnh chạy lại. */
   const [ready, setReady] = useState(0);
@@ -69,8 +74,9 @@ export function RoutesMap({
       leafletJs: LEAFLET_JS,
       pickEnabled,
       tour,
+      tiles: tileSources(api.baseUrl, preferBackup),
     });
-  }, [markers, polylines, userLocation, pickEnabled, tour]);
+  }, [markers, polylines, userLocation, pickEnabled, tour, api]);
 
   useEffect(() => {
     if (ready) web.current?.injectJavaScript(`window.tbPlay && window.tbPlay(${playLeg}, ${waiting}); true;`);
@@ -112,8 +118,10 @@ export function RoutesMap({
               lat?: number;
               lng?: number;
               index?: number;
+              url?: string;
             };
             if (msg.type === "tour_ready") setReady((n) => n + 1);
+            else if (msg.type === "tiles_ok") preferBackup = msg.url !== OSM_TILES;
             else if (msg.type === "map_drag") onDrag?.();
             else if (msg.type === "tour_leg" && typeof msg.index === "number") onTourLeg?.(msg.index);
             else if (msg.type === "select_route" && msg.routeId && onSelectRoute) {
