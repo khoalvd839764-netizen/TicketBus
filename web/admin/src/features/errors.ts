@@ -43,6 +43,7 @@ const MESSAGES: Record<string, string> = {
   SHIFT_CONFLICT: "Trùng giờ với ca đã phân cho người này.",
   ASSIGNMENT_NOT_CANCELLABLE: "Ca đã mở hoặc đã xong, không hủy được.",
   VEHICLE_BADGE_EXPIRED: "Xe đã hết hạn phù hiệu XE BUÝT, không thể phân ca.",
+  EKYC_CHANGED: "Khách vừa gửi lại hồ sơ. Hãy xem ảnh mới rồi duyệt.",
   VEHICLE_BUSY: "Xe đã được phân cho ca khác trùng khung giờ.",
   CONTRACT_NO_EXISTS: "Số hợp đồng này đã có.",
   VEHICLE_NOT_ACTIVE: "Xe đang ngừng hoạt động hoặc bảo dưỡng, không thể phân ca.",

@@ -144,6 +144,11 @@ class ChildPassBody(BaseModel):
     birth_date: date
 
 
+class ApproveEkycBody(BaseModel):
+    # Lần nộp người duyệt đã xem; khách gửi lại giữa chừng thì từ chối duyệt
+    submitted_at: datetime | None = None
+
+
 class ReasonBody(BaseModel):
     reason: str = Field(min_length=1, max_length=500)
 
@@ -669,11 +674,12 @@ def list_admin_ekyc_profiles(
 @router.post("/admin/ekyc-profiles/{user_id}/approve")
 def approve_admin_ekyc(
     user_id: uuid.UUID,
+    body: ApproveEkycBody | None = None,
     scope: DataScope = Depends(require_roles("MANAGER:CENTER_CARE")),
     db: Session = Depends(get_db),
 ):
     from app.modules.identity.application.be13_service import Be13Service
-    return Be13Service(db).approve_ekyc(scope, user_id)
+    return Be13Service(db).approve_ekyc(scope, user_id, submitted_at=body.submitted_at if body else None)
 
 
 @router.post("/admin/ekyc-profiles/{user_id}/revoke")

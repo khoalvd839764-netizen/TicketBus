@@ -118,14 +118,29 @@ export function SheetScreen({
 }
 
 /** Dải cảnh báo trên nền xanh (J1–J4). */
-export function Banner({ tone, title, message }: { tone: "nhac" | "chan" | "dark"; title: string; message?: string }) {
+export function Banner({
+  tone,
+  title,
+  message,
+  onPress,
+}: {
+  tone: "nhac" | "chan" | "dark";
+  title: string;
+  message?: string;
+  onPress?: () => void;
+}) {
   const look = {
     nhac: { bg: badges.cho.bg, mark: badges.cho.fg, title: colors.muc, body: colors.muc },
     chan: { bg: badges.xau.bg, mark: badges.xau.fg, title: alerts.chan.fg, body: colors.muc },
     dark: { bg: colors.xanhDongCo, mark: colors.vangDong, title: colors.trangNga, body: colors.trangNga },
   }[tone];
   return (
-    <View style={[styles.banner, { backgroundColor: look.bg }]} accessibilityRole="alert">
+    <Pressable
+      style={[styles.banner, { backgroundColor: look.bg }]}
+      disabled={!onPress}
+      onPress={onPress}
+      accessibilityRole={onPress ? "button" : "alert"}
+    >
       <View style={styles.mark}>
         {tone === "dark" ? (
           <Icon name="off" size={22} color={look.mark} />
@@ -145,7 +160,8 @@ export function Banner({ tone, title, message }: { tone: "nhac" | "chan" | "dark
           </Txt>
         ) : null}
       </View>
-    </View>
+      {onPress ? <Icon name="chev" size={18} color={look.body} /> : null}
+    </Pressable>
   );
 }
 

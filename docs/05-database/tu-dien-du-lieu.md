@@ -2,7 +2,7 @@
 
 Sinh từ [ERD](../diagrams/erd/erd.md) bằng `python3 docs/src/build_tu_dien.py`; không sửa tay. Sai kiểu, khóa, ghi chú thì sửa ERD; sai ý nghĩa thì sửa trong script.
 
-63 bảng, 598 cột. PK: khóa chính (nhiều cột PK là khóa ghép). FK: khóa ngoại. UK: không trùng. Cột "Trống": có được để trống không.
+63 bảng, 599 cột. PK: khóa chính (nhiều cột PK là khóa ghép). FK: khóa ngoại. UK: không trùng. Cột "Trống": có được để trống không.
 
 ## Đơn vị, người, thiết bị (`identity`)
 
@@ -47,6 +47,7 @@ Mọi người dùng: khách, nhân viên, quản lý.
 | `ekyc_revoked_reason` | text |  | có | Lý do thu hồi. giữ tới khi được duyệt lại |
 | `ekyc_reviewed_by` | uuid | FK → `Users` | có | Người duyệt hoặc thu hồi |
 | `ekyc_reviewed_at` | timestamptz |  | có | Lúc duyệt hoặc thu hồi |
+| `ekyc_submitted_at` | timestamptz |  | có | Lúc khách nộp gần nhất |
 | `birth_date` | date |  | có | Ngày sinh theo CCCD |
 | `hometown` | text |  | có | Quê quán theo CCCD |
 | `cccd_front_image_url` | text |  | có | Ảnh mặt trước CCCD. tên tệp, chỉ tải qua API |

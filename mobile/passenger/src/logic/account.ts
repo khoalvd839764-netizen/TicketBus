@@ -81,3 +81,27 @@ export function ekycStatusLabel(p: Pick<PassengerProfile, "ekyc_verified" | "eky
   if (p.ekyc_status === "REVOKED") return "Bị thu hồi";
   return p.ekyc_verified ? "Đã xác thực" : "Chưa xác thực";
 }
+
+type EkycState = Pick<PassengerProfile, "ekyc_verified" | "ekyc_status" | "ekyc_revoked_reason">;
+
+/** Cảnh báo ở Trang chủ khi Trung tâm thu hồi hoặc yêu cầu bổ sung hồ sơ danh tính. */
+export function ekycAlert(p: EkycState): { title: string; message: string } | null {
+  if (p.ekyc_status !== "REVOKED") return null;
+  const reason = p.ekyc_revoked_reason?.trim().replace(/[.\s]+$/, "");
+  return { title: "Cần xác minh lại danh tính", message: `${reason ? `${reason}. ` : ""}Chạm để bổ sung.` };
+}
+
+/** Phần đầu màn Xác minh danh tính. `open` = hiện luôn biểu mẫu, không cần bấm sửa. */
+export function ekycIntro(p: EkycState): { title: string; message: string; open: boolean } {
+  if (p.ekyc_status === "REVOKED")
+    return {
+      title: "Cần xác minh lại",
+      message: `${p.ekyc_revoked_reason ? `Lý do: ${p.ekyc_revoked_reason}. ` : ""}Quét lại QR, chụp lại ảnh rồi gửi. Trung tâm sẽ duyệt lại.`,
+      open: true,
+    };
+  if (p.ekyc_status === "PENDING_REVIEW")
+    return { title: "Đang chờ duyệt", message: "Trung tâm đang đối chiếu hồ sơ. Gửi nhầm thì sửa được, bản mới thay bản cũ.", open: false };
+  if (p.ekyc_verified)
+    return { title: "Đã xác thực", message: "Thông tin thay đổi hoặc đổi CCCD thì gửi lại, có thể phải chờ duyệt lại.", open: false };
+  return { title: "Chưa xác thực", message: "Quét QR trên CCCD để tự điền, chụp ảnh rồi gửi.", open: true };
+}

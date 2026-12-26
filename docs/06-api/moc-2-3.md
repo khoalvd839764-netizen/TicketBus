@@ -101,9 +101,9 @@ Quy tắc chính:
 | GET | `/api/v1/admin/concession-applications/{id}/document` | `MANAGER:CENTER_CARE`, `ADMIN` | FE09 | `NOT_FOUND` |
 | POST | `/api/v1/admin/concession-applications/{id}/review` | `MANAGER:CENTER_CARE` | FE09 | `NOT_FOUND`, `SELF_REVIEW_FORBIDDEN`, `VALIDATION_ERROR` |
 | GET | `/api/v1/admin/concession-applications/{id}/cccd-document` | `MANAGER:CENTER_CARE` | Web: duyệt hồ sơ | `NOT_FOUND` |
-| GET | `/api/v1/admin/ekyc-profiles?status=` | `MANAGER:CENTER_CARE` | Web: định danh | — |
+| GET | `/api/v1/admin/ekyc-profiles?status=` | `MANAGER:CENTER_CARE` | Web: định danh (`status=RESUBMITTED`: đã bổ sung, chờ duyệt lại) | — |
 | GET | `/api/v1/admin/ekyc-profiles/{user_id}/images/{front\|back}` | `MANAGER:CENTER_CARE` | Web: định danh | `NOT_FOUND` |
-| POST | `/api/v1/admin/ekyc-profiles/{user_id}/approve` | `MANAGER:CENTER_CARE` | Web: định danh | `NOT_FOUND`, `EKYC_NOT_PENDING` |
+| POST | `/api/v1/admin/ekyc-profiles/{user_id}/approve` `{submitted_at?}` | `MANAGER:CENTER_CARE` | Web: định danh | `NOT_FOUND`, `EKYC_NOT_PENDING`, `EKYC_CHANGED` |
 | POST | `/api/v1/admin/ekyc-profiles/{user_id}/revoke` `{reason}` | `MANAGER:CENTER_CARE` | Web: định danh | `NOT_FOUND`, `EKYC_ALREADY_REVOKED`, `REASON_REQUIRED` |
 
 Quy tắc chính:

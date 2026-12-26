@@ -20,6 +20,7 @@ const KIND_ICON: Record<string, IconName> = {
   CHILD_EXPIRE: "kid",
   STUDENT_EXPIRE: "ticket",
   CONCESSION_REVIEW: "ticket",
+  EKYC_REVIEW: "user",
   FARE_CHANGE: "money",
   ROUTE_CHANGE: "bus",
   FEEDBACK_REPLY: "bus",
@@ -77,7 +78,16 @@ export default function NotificationsRoute() {
           title={n.title}
           note={`${n.body} ${dayTimeLabel(n.created_at)}`}
           right={n.read_at ? null : <View style={styles.dot} accessibilityLabel="Chưa đọc" />}
-          onPress={n.read_at ? undefined : () => void markRead(n)}
+          onPress={
+            n.kind === "EKYC_REVIEW"
+              ? () => {
+                  if (!n.read_at) void markRead(n);
+                  router.push("/ekyc");
+                }
+              : n.read_at
+                ? undefined
+                : () => void markRead(n)
+          }
         />
       ))}
     </SheetScreen>

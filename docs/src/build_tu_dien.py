@@ -76,7 +76,7 @@ OWN = {
     "CompanyContracts.contract_no": "Số hợp đồng", "CompanyContracts.starts_on": "Ngày bắt đầu", "CompanyContracts.ends_on": "Ngày kết thúc", "Vehicles.seats": "Số chỗ", "Vehicles.badge_expires_on": "Ngày hết hạn phù hiệu",
     "PayRates.rate": "Đơn giá, đồng", "Users.pending_phone_by": "Người nhập số mới", "Users.full_name": "Họ tên; rỗng khi quầy chỉ tạo bằng số điện thoại", "Users.birth_year": "Năm sinh, để tính ưu đãi", "Users.ekyc_verified": "Đã xác thực danh tính (giả lập)",
     "Users.ekyc_status": "Trạng thái hồ sơ định danh", "Users.ekyc_revoked_reason": "Lý do thu hồi", "Users.ekyc_reviewed_by": "Người duyệt hoặc thu hồi",
-    "Users.ekyc_reviewed_at": "Lúc duyệt hoặc thu hồi", "Users.birth_date": "Ngày sinh theo CCCD", "Users.hometown": "Quê quán theo CCCD",
+    "Users.ekyc_reviewed_at": "Lúc duyệt hoặc thu hồi", "Users.ekyc_submitted_at": "Lúc khách nộp gần nhất", "Users.birth_date": "Ngày sinh theo CCCD", "Users.hometown": "Quê quán theo CCCD",
     "Users.cccd_front_image_url": "Ảnh mặt trước CCCD", "Users.cccd_back_image_url": "Ảnh mặt sau CCCD", "Users.cccd_selfie_image_url": "Ảnh khuôn mặt",
     "CardApplications.cccd_document_url": "Ảnh CCCD kèm hồ sơ",
     "Devices.approved_at": "Lúc duyệt", "Devices.enrolled_at": "Lúc máy gửi khóa công khai", "Devices.last_used_at": "Lần dùng gần nhất", "Devices.cert_expires_at": "Hạn chứng chỉ; rỗng khi chưa duyệt",
@@ -103,7 +103,7 @@ OWN = {
 
 # Cột được để trống
 NULLABLE = {
-    "TransportCompanies": "status_reason", "Users": "username password_hash pending_phone pending_phone_by pending_phone_requested_at full_name company_id cccd_hash birth_year birth_date hometown cccd_front_image_url cccd_back_image_url cccd_selfie_image_url ekyc_revoked_reason ekyc_reviewed_by ekyc_reviewed_at concession_until concession_since created_by approved_by",
+    "TransportCompanies": "status_reason", "Users": "username password_hash pending_phone pending_phone_by pending_phone_requested_at full_name company_id cccd_hash birth_year birth_date hometown cccd_front_image_url cccd_back_image_url cccd_selfie_image_url ekyc_revoked_reason ekyc_reviewed_by ekyc_reviewed_at ekyc_submitted_at concession_until concession_since created_by approved_by",
     "UserRoles": "scope", "Devices": "status_reported_at app_version battery_pct pending_count name approved_by approved_at decision_note last_used_at hmac_key_enc user_id company_id vehicle_plate counter_location cert_expires_at revoked_at last_seq last_hmac revoke_version pairing_code attached_to enrolled_by_user_id enrollment_expires_at enrollment_claimed_at",
     "DeviceChallenges": "user_id used_at",
     "Sessions": "device_id device_label refresh_hash revoked_at revoked_by", "OtpChallenges": "user_id used_at", "Notifications": "data read_at", "SupportTickets": "device_id handled_by resolution resolved_at",

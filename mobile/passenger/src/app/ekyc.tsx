@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { Alert, Image, Linking, StyleSheet, View } from "react-native";
+import { Alert, BackHandler, Image, Linking, StyleSheet, View } from "react-native";
 import * as FileSystem from "expo-file-system";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import {
@@ -10,10 +10,11 @@ import {
   useCodeScanner,
 } from "react-native-vision-camera";
 import { colors, radii } from "@ticketbus/tokens";
-import { parseCccdQr } from "@ticketbus/api-client";
+import { parseCccdQr, type PassengerProfile } from "@ticketbus/api-client";
 import { Button, GlassPanel, Icon, TextInput, Txt } from "@ticketbus/ui-mobile";
 import { discardPhoto } from "../features/common/DocumentCamera";
-import { Header, SheetScreen } from "../features/common/ui";
+import { Header, InfoRow, SheetScreen } from "../features/common/ui";
+import { ekycIntro } from "../logic/account";
 import { ekycError, isoBirthDate } from "../logic/forms";
 import { formatApiError, usePassengerApi } from "../lib/api";
 
@@ -23,7 +24,7 @@ type CameraMode = null | "qr" | "front" | "back";
  * G3, G5, G6 · Xác thực người dùng bằng CCCD (BUG-067 + định danh tạo tên, tuổi, ngày sinh, quê quán).
  * - Quét QR CCCD tự điền Họ tên, Ngày sinh, Năm sinh, Quê quán, Số CCCD (không cần gõ tay).
  * - Chụp ảnh mặt trước & mặt sau CCCD gửi về server để đối chiếu.
- * - Có thể làm ngay khi tạo tài khoản lần đầu (?onboarding=1) hoặc bổ sung sau ở mục Tài khoản.
+ * - Làm lúc tạo tài khoản (?onboarding=1), hoặc bất kỳ lúc nào ở Tài khoản: bổ sung, sửa, xác minh lại khi bị thu hồi.
  */
 export default function EkycRoute() {
   const router = useRouter();
@@ -50,7 +51,32 @@ export default function EkycRoute() {
   const [backPhoto, setBackPhoto] = useState<{ uri: string; base64: string } | null>(null);
   const [busy, setBusy] = useState(false);
 
+  const [profile, setProfile] = useState<PassengerProfile | null>(null);
+  const [editing, setEditing] = useState(false);
+  /** Chưa biết trạng thái thì chưa hiện biểu mẫu; tải lỗi vẫn cho gửi. */
+  const [loaded, setLoaded] = useState(isOnboarding);
+
   useFocusEffect(useCallback(() => () => setCameraMode(null), []));
+  // Nút Back đóng camera, không bỏ cả biểu mẫu đang điền
+  useEffect(() => {
+    if (!cameraMode) return;
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+      setCameraMode(null);
+      return true;
+    });
+    return () => sub.remove();
+  }, [cameraMode]);
+  useEffect(() => {
+    api.getPassengerMe().then(
+      (me) => {
+        setProfile(me);
+        // Điền sẵn cho khỏi gõ lại; quét QR thì ghi đè
+        setFullName((v) => v || (me.full_name ?? ""));
+        setBirthYear((v) => v || (me.birth_year ? String(me.birth_year) : ""));
+      },
+      () => undefined,
+    ).finally(() => setLoaded(true));
+  }, [api]);
   // Ảnh giấy tờ nhạy cảm: xóa tệp tạm khi chụp lại, gửi xong hoặc rời màn
   useEffect(() => () => void (frontPhoto && discardPhoto(frontPhoto)), [frontPhoto]);
   useEffect(() => () => void (backPhoto && discardPhoto(backPhoto)), [backPhoto]);
@@ -215,30 +241,45 @@ export default function EkycRoute() {
     );
   }
 
+  const intro = ekycIntro(profile ?? { ekyc_verified: false });
+  const showForm = loaded && (intro.open || editing);
+
   return (
     <SheetScreen
       header={
         <Header
-          title="Xác thực CCCD"
+          title="Xác minh danh tính"
           onBack={isOnboarding ? undefined : () => router.back()}
           right={isOnboarding ? { label: "Bổ sung sau", onPress: () => router.replace("/home") } : undefined}
         />
       }
       top={
         <View style={styles.top}>
-          <Txt size={14} color={colors.trangNga}>
-            Quét QR trên CCCD để tự điền Họ tên, Ngày sinh, Quê quán và chụp ảnh CCCD gửi đối chiếu.
-            Hồ sơ người cao tuổi phải chờ Trung tâm duyệt rồi mới được ưu đãi.
+          <Txt weight="bold" size={18} color={colors.vangDong}>
+            {loaded ? intro.title : "Đang tải…"}
           </Txt>
+          <Txt size={14} color={colors.trangNga}>
+            {loaded ? intro.message : " "}
+          </Txt>
+          {showForm ? (
+            <Txt size={13} color={colors.trangNga}>
+              Hồ sơ người cao tuổi phải chờ Trung tâm duyệt rồi mới được ưu đãi.
+            </Txt>
+          ) : null}
         </View>
       }
       footer={
+        !loaded ? null : !showForm ? (
+          <Button label="Sửa hoặc gửi lại hồ sơ" onPress={() => setEditing(true)} />
+        ) : (
         <>
           <Button label="Xác nhận & gửi ảnh CCCD" loading={busy} onPress={() => void submit()} />
           <Button label="Để sau" variant="soft" onPress={goAfter} />
         </>
+        )
       }
     >
+      {showForm ? (
       <View style={styles.steps}>
         <GlassPanel radius={28} style={styles.scanCard}>
           <Icon name="qr" size={34} color={colors.vangDong} />
@@ -320,12 +361,18 @@ export default function EkycRoute() {
           placeholder="Phường Bến Nghé, Quận 1, TP.HCM"
         />
       </View>
+      ) : profile ? (
+        <View>
+          <InfoRow label="Họ tên" value={profile.full_name || "Chưa có"} />
+          <InfoRow label="Năm sinh" value={profile.birth_year ? String(profile.birth_year) : "Chưa có"} />
+        </View>
+      ) : null}
     </SheetScreen>
   );
 }
 
 const styles = StyleSheet.create({
-  top: { paddingHorizontal: 18, paddingBottom: 14 },
+  top: { paddingHorizontal: 18, paddingBottom: 14, gap: 4 },
   steps: { gap: 12 },
   scanCard: { padding: 18, alignItems: "center", gap: 10 },
   photoRow: { flexDirection: "row", gap: 10 },

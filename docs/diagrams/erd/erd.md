@@ -392,6 +392,7 @@ erDiagram
         string ekyc_revoked_reason "giữ tới khi được duyệt lại"
         uuid ekyc_reviewed_by FK
         timestamptz ekyc_reviewed_at
+        timestamptz ekyc_submitted_at
         date birth_date
         string hometown
         string cccd_front_image_url "tên tệp, chỉ tải qua API"

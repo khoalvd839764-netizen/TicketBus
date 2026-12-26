@@ -201,6 +201,37 @@ def test_ekyc_does_not_trust_client():
     ) == 1
 
 
+def _ekyc_row(care: dict, pax: dict, status: str = "") -> dict | None:
+    items = client.get("/api/v1/admin/ekyc-profiles", params={"status": status}, headers=care).json()["items"]
+    return next((i for i in items if i["user_id"] == str(pax["id"])), None)
+
+
+def test_ekyc_resubmit_is_flagged_until_approved():
+    pax = _passenger(client, money=0, phone_device=False)
+    care = _care()
+    base = f"/api/v1/admin/ekyc-profiles/{pax['id']}"
+    titles = "SELECT string_agg(title, '|' ORDER BY created_at) FROM notifications WHERE user_id = :u AND kind = 'EKYC_REVIEW'"
+    number = _cccd()
+    assert _verify(pax, number=number, cccd_front_base64=JPEG, qr_verified=True).json()["ekyc_status"] == "AUTO_APPROVED"
+    assert _ekyc_row(care, pax)["resubmitted"] is False
+    assert client.post(f"{base}/revoke", headers=care, json={"reason": "Ảnh bị mờ"}).status_code == 200
+    me = _me(pax)
+    assert (me["ekyc_status"], me["ekyc_revoked_reason"]) == ("REVOKED", "Ảnh bị mờ")
+    assert _ekyc_row(care, pax, "RESUBMITTED") is None
+
+    # Quét QR lại đúng vẫn chờ người duyệt, web thấy là đã bổ sung kèm lý do lần trước
+    assert _verify(pax, number=number, cccd_front_base64=JPEG, qr_verified=True).json()["ekyc_status"] == "PENDING_REVIEW"
+    row = _ekyc_row(care, pax, "RESUBMITTED")
+    assert row and row["resubmitted"] and row["ekyc_revoked_reason"] == "Ảnh bị mờ" and row["submitted_at"]
+    # Bổ sung chưa đạt thì yêu cầu tiếp, chữ báo khác với thu hồi
+    assert client.post(f"{base}/revoke", headers=care, json={"reason": "Thiếu mặt sau"}).status_code == 200
+    assert _one(titles, u=pax["id"]) == "Xác minh danh tính bị thu hồi|Hồ sơ danh tính cần bổ sung"
+    assert _verify(pax, number=number, cccd_front_base64=JPEG).status_code == 200
+    assert client.post(f"{base}/approve", headers=care).status_code == 200
+    row = _ekyc_row(care, pax)
+    assert row["ekyc_status"] == "APPROVED" and row["resubmitted"] is False and row["ekyc_revoked_reason"] is None
+
+
 def test_ekyc_review_revoke_and_images():
     pax = _passenger(client, money=0, phone_device=False)
     care, ops = _care(), _ops()
@@ -227,7 +258,11 @@ def test_ekyc_review_revoke_and_images():
     assert _one("SELECT count(*) FROM audit_logs WHERE action = 'EKYC_IMAGE_VIEW' AND entity_id = :u", u=pax["id"]) == 1
 
     assert client.post(f"{base}/approve", headers=ops).status_code == 403
-    ok = client.post(f"{base}/approve", headers=care)
+    seen = {"submitted_at": _ekyc_row(care, pax)["submitted_at"]}
+    assert _verify(pax, birth_year=1950, cccd_front_base64=JPEG).status_code == 200
+    stale = client.post(f"{base}/approve", headers=care, json=seen)
+    assert (stale.status_code, stale.json()["code"]) == (409, "EKYC_CHANGED")
+    ok = client.post(f"{base}/approve", headers=care, json={"submitted_at": _ekyc_row(care, pax)["submitted_at"]})
     assert ok.status_code == 200 and ok.json()["concession"] == "ELDERLY", ok.text
     again = client.post(f"{base}/approve", headers=care)
     assert again.status_code == 409 and again.json()["code"] == "EKYC_NOT_PENDING"

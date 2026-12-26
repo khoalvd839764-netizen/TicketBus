@@ -975,14 +975,17 @@ export function createApiClient(config: ApiClientConfig) {
         has_front_image: boolean;
         has_back_image: boolean;
         concession: string;
+        /** Từng bị thu hồi, khách đã gửi lại và đang chờ duyệt. */
+        resubmitted: boolean;
+        submitted_at: string | null;
         reviewed_at: string | null;
       }>;
     }> {
       return request(`/api/v1/admin/ekyc-profiles${buildQuery(query)}`);
     },
 
-    approveAdminEkyc(userId: string): Promise<{ user_id: string; ekyc_status: string; concession: string }> {
-      return post(`/api/v1/admin/ekyc-profiles/${userId}/approve`);
+    approveAdminEkyc(userId: string, submittedAt?: string | null): Promise<{ user_id: string; ekyc_status: string; concession: string }> {
+      return post(`/api/v1/admin/ekyc-profiles/${userId}/approve`, { submitted_at: submittedAt ?? null });
     },
 
     revokeAdminEkyc(userId: string, reason: string): Promise<{ user_id: string; ekyc_status: string; concession: string }> {

@@ -8,7 +8,7 @@ import { useWaitedLong } from "@ticketbus/ui-mobile";
 import { Banner, ErrorView, TabBar } from "../features/common/ui";
 import { HomeScreen, type HomeAction, type HomeData } from "../features/home/HomeScreen";
 import { formatMoney } from "../features/home/money";
-import { concessionBenefit, concessionName, concessionTerm, currentPass, passSummary } from "../logic/account";
+import { concessionBenefit, concessionName, concessionTerm, currentPass, ekycAlert, passSummary } from "../logic/account";
 import { describeTrip } from "../logic/history";
 import { pickParams } from "../logic/exit";
 import { dayLabel, dayTimeLabel, timeOf } from "../logic/time";
@@ -33,6 +33,7 @@ export default function HomeRoute() {
   const [extra, setExtra] = useState<Extra>({});
   const [activeTrip, setActiveTrip] = useState<ActiveTrip | null>(null);
   const [more, setMore] = useState<Pick<HomeData, "pass" | "priority" | "recentTrips" | "unread" | "browseRoutes">>({});
+  const [identity, setIdentity] = useState<ReturnType<typeof ekycAlert>>(null);
   /** Lần đi gần nhất theo số tuyến, cho mục "Tuyến của bạn". */
   const [lastRide, setLastRide] = useState<Record<string, string>>({});
   const [refreshing, setRefreshing] = useState(false);
@@ -46,6 +47,7 @@ export default function HomeRoute() {
     Promise.all([api.getPassengerMe(), api.listConcessionApplications().then((r) => r.items, () => [])]).then(
       ([me, apps]) => {
         const c = me.concession;
+        setIdentity(ekycAlert(me));
         const pending = apps.some((a) => a.status === "SUBMITTED");
         setMore((prev) => ({
           ...prev,
@@ -238,6 +240,15 @@ export default function HomeRoute() {
           title={`Chưa đủ đi tuyến ${low.route.ref}`}
           message={`Cần ít nhất ${formatMoney(low.required)} khi lên xe.${extra.refundsEarlyExit ? " Xuống sớm được hoàn lại." : ""}`}
         />
+      </>
+    );
+  }
+
+  if (identity) {
+    banner = (
+      <>
+        {banner}
+        <Banner tone="chan" title={identity.title} message={identity.message} onPress={() => router.push("/ekyc")} />
       </>
     );
   }

@@ -13,6 +13,7 @@ import {
 import { useAuth } from "../features/auth/AuthContext";
 import { useAsyncAction } from "../features/auth/useAsyncAction";
 import { errorText } from "../features/errors";
+import { formatRecent } from "../features/format";
 import { useResource } from "../features/list/useResource";
 import { useBlobUrl } from "../features/useBlobUrl";
 
@@ -23,8 +24,9 @@ const STATUS_META: Record<EkycRow["ekyc_status"], { label: string; tone: BadgeTo
   AUTO_APPROVED: { label: "Xác minh nhanh (QR)", tone: "tot" },
   PENDING_REVIEW: { label: "Chờ duyệt", tone: "cho" },
   APPROVED: { label: "Đã duyệt", tone: "tot" },
-  REVOKED: { label: "Đã thu hồi", tone: "xau" },
+  REVOKED: { label: "Chờ khách bổ sung", tone: "xau" },
 };
+const RESUBMITTED: { label: string; tone: BadgeTone } = { label: "Đã bổ sung, chờ duyệt lại", tone: "cho" };
 
 /** Màn hậu kiểm định danh CCCD: duyệt hồ sơ chờ duyệt & thu hồi hồ sơ xác minh nhanh sai lệch. */
 export function EkycReviewsPage() {
@@ -44,7 +46,7 @@ export function EkycReviewsPage() {
     setMsg(null);
     await run(async () => {
       try {
-        await api.approveAdminEkyc(row.user_id);
+        await api.approveAdminEkyc(row.user_id, row.submitted_at);
         setMsg({ tone: "ok", text: `Đã duyệt hồ sơ định danh của ${row.full_name || row.phone_masked}.` });
         setViewing(null);
         await res.reload();
@@ -58,14 +60,18 @@ export function EkycReviewsPage() {
 
   async function onRevoke() {
     if (!revoking || reason.trim().length < 5) {
-      setMsg({ tone: "error", text: "Vui lòng nhập lý do thu hồi (tối thiểu 5 ký tự)." });
+      setMsg({ tone: "error", text: "Vui lòng nhập lý do (tối thiểu 5 ký tự)." });
       return;
     }
     setMsg(null);
     await run(async () => {
       try {
         await api.revokeAdminEkyc(revoking.user_id, reason.trim());
-        setMsg({ tone: "ok", text: `Đã thu hồi xác minh CCCD của ${revoking.full_name || revoking.phone_masked}.` });
+        const who = revoking.full_name || revoking.phone_masked;
+        setMsg({
+          tone: "ok",
+          text: asking ? `Đã báo ${who} bổ sung hồ sơ.` : `Đã thu hồi xác minh CCCD của ${who}. App đã báo khách gửi lại.`,
+        });
         setRevoking(null);
         setReason("");
         await res.reload();
@@ -75,6 +81,7 @@ export function EkycReviewsPage() {
     });
   }
 
+  const asking = revoking?.ekyc_status === "PENDING_REVIEW";
   const items = res.data?.items ?? [];
 
   return (
@@ -91,10 +98,11 @@ export function EkycReviewsPage() {
           aria-label="Lọc trạng thái eKYC"
         >
           <option value="">Tất cả trạng thái</option>
-          <option value="PENDING_REVIEW">Chờ duyệt</option>
+          <option value="PENDING_REVIEW">Mọi hồ sơ chờ duyệt</option>
+          <option value="RESUBMITTED">Đã bổ sung, chờ duyệt lại</option>
           <option value="AUTO_APPROVED">Xác minh nhanh (QR)</option>
           <option value="APPROVED">Đã duyệt</option>
-          <option value="REVOKED">Đã thu hồi</option>
+          <option value="REVOKED">Chờ khách bổ sung</option>
         </select>
       </PageHeader>
 
@@ -124,7 +132,7 @@ export function EkycReviewsPage() {
           </thead>
           <tbody>
             {items.map((r) => {
-              const meta = STATUS_META[r.ekyc_status] ?? STATUS_META.NONE;
+              const meta = r.resubmitted ? RESUBMITTED : STATUS_META[r.ekyc_status] ?? STATUS_META.NONE;
               return (
                 <tr key={r.user_id}>
                   <td>
@@ -142,7 +150,13 @@ export function EkycReviewsPage() {
                   </td>
                   <td>
                     <Badge tone={meta.tone}>{meta.label}</Badge>
-                    {r.ekyc_revoked_reason ? <div className="tb-muted">{r.ekyc_revoked_reason}</div> : null}
+                    {r.ekyc_revoked_reason ? (
+                      <div className="tb-muted">
+                        {r.resubmitted ? "Lần trước: " : "Lý do: "}
+                        {r.ekyc_revoked_reason}
+                      </div>
+                    ) : null}
+                    {r.submitted_at ? <div className="tb-muted">Gửi {formatRecent(r.submitted_at)}</div> : null}
                   </td>
                   <td>
                     <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
@@ -164,7 +178,7 @@ export function EkycReviewsPage() {
                             setReason("");
                           }}
                         >
-                          Thu hồi
+                          {r.ekyc_status === "PENDING_REVIEW" ? "Yêu cầu bổ sung" : "Thu hồi"}
                         </Button>
                       ) : null}
                     </div>
@@ -182,16 +196,16 @@ export function EkycReviewsPage() {
 
       {revoking ? (
         <Modal
-          title={`Thu hồi xác minh CCCD: ${revoking.full_name || revoking.phone_masked}`}
+          title={`${asking ? "Yêu cầu bổ sung hồ sơ" : "Thu hồi xác minh CCCD"}: ${revoking.full_name || revoking.phone_masked}`}
           busy={busy}
           onClose={() => {
             if (!busy) setRevoking(null);
           }}
         >
           <p className="tb-muted" style={{ marginBottom: 12 }}>
-            Thu hồi sẽ đặt lại trạng thái chưa xác thực và gỡ ưu đãi người cao tuổi (nếu có). Thao tác được ghi vào Audit Log.
+            Khách thấy lý do này trên Trang chủ của app và gửi lại hồ sơ. Ưu đãi người cao tuổi (nếu có) bị gỡ tới khi duyệt lại.
           </p>
-          <FormField id="revoke-ekyc-reason" label="Lý do thu hồi *">
+          <FormField id="revoke-ekyc-reason" label={asking ? "Cần khách bổ sung gì *" : "Lý do thu hồi *"}>
             <textarea
               id="revoke-ekyc-reason"
               className="tb-input"
@@ -206,7 +220,7 @@ export function EkycReviewsPage() {
               Hủy
             </Button>
             <Button variant="primary" disabled={busy || reason.trim().length < 5} onClick={() => void onRevoke()}>
-              Xác nhận thu hồi
+              {asking ? "Gửi yêu cầu" : "Xác nhận thu hồi"}
             </Button>
           </div>
         </Modal>
@@ -255,6 +269,9 @@ function EkycImagesModal({
           )}
         </div>
       ))}
+      {row.resubmitted ? (
+        <AlertBanner tone="warn">Khách đã bổ sung. Lý do lần trước: {row.ekyc_revoked_reason}</AlertBanner>
+      ) : null}
       <div className="tb-action-bar" style={{ justifyContent: "flex-end" }}>
         <Button variant="secondary" disabled={busy} onClick={onClose}>
           Đóng

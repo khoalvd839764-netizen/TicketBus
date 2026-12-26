@@ -11,7 +11,8 @@ import { Backdrop, Header, IconBox, InfoRow, TabBar, FROSTED } from "../features
 import { accountStatusLabel, concessionName, concessionTerm, dateLabel, ekycStatusLabel } from "../logic/account";
 import { usePassengerApi, useSingleAction } from "../lib/api";
 
-const ITEMS: Array<{ label: string; icon: IconName; path: "/cards" | "/children" | "/concession" | "/notifications" | "/help" }> = [
+const ITEMS: Array<{ label: string; icon: IconName; path: "/ekyc" | "/cards" | "/children" | "/concession" | "/notifications" | "/help" }> = [
+  { label: "Xác minh danh tính", icon: "user", path: "/ekyc" },
   { label: "Thẻ NFC", icon: "nfc", path: "/cards" },
   { label: "Vé cho con", icon: "kid", path: "/children" },
   { label: "Đối tượng ưu tiên", icon: "ticket", path: "/concession" },
@@ -99,6 +100,12 @@ export default function AccountRoute() {
 
   const markOf = (path: (typeof ITEMS)[number]["path"]): Mark | undefined => {
     if (path === "/notifications" && profile?.unread_notifications) return { text: `${profile.unread_notifications} mới`, tone: "tot" };
+    if (path === "/ekyc" && profile) {
+      const text = ekycStatusLabel(profile);
+      if (profile.ekyc_status === "REVOKED") return { text, tone: "xau" };
+      if (profile.ekyc_status === "PENDING_REVIEW") return { text, tone: "cho" };
+      return profile.ekyc_verified ? { text, tone: "tot" } : { text };
+    }
     if (path === "/concession") return marks[path] ?? (concession ? { text: "Đã duyệt", tone: "tot" } : undefined);
     return marks[path];
   };

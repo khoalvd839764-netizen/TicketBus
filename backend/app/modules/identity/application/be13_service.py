@@ -208,6 +208,7 @@ class Be13Service:
                             cccd_selfie_image_url = :si,
                             ekyc_verified = :ev,
                             ekyc_status = :es,
+                            ekyc_submitted_at = clock_timestamp(),
                             full_name = COALESCE(:fn, full_name)
                         WHERE id = :uid
                         """
@@ -235,6 +236,15 @@ class Be13Service:
                 title="CCCD đã gắn tài khoản khác",
                 detail="Số CCCD này đã được liên kết với một tài khoản khác.",
             ) from exc
+        write_audit_log(
+            self.db,
+            actor_id=scope.user_id,
+            action="SUBMIT_EKYC",
+            entity="users",
+            entity_id=scope.user_id,
+            before={"ekyc_status": user["ekyc_status"]},
+            after={"ekyc_status": ekyc_status},
+        )
         label = (
             "Người cao tuổi"
             if concession == "ELDERLY"
@@ -300,7 +310,10 @@ class Be13Service:
             "EXISTS (SELECT 1 FROM user_roles ur WHERE ur.user_id = users.id AND ur.role = 'PASSENGER')",
         ]
         params: dict[str, Any] = {}
-        if status:
+        if status == "RESUBMITTED":
+            # Bị thu hồi hoặc yêu cầu bổ sung, khách đã gửi lại: lý do còn giữ tới khi duyệt
+            clauses.append("ekyc_status = 'PENDING_REVIEW' AND ekyc_revoked_reason IS NOT NULL")
+        elif status:
             clauses.append("ekyc_status = :st")
             params["st"] = status
         rows = (
@@ -310,11 +323,12 @@ class Be13Service:
                     SELECT id, full_name, phone, birth_year, birth_date, hometown,
                            ekyc_verified, ekyc_status, ekyc_revoked_reason,
                            cccd_front_image_url, cccd_back_image_url,
-                           concession, ekyc_reviewed_at
+                           concession, ekyc_reviewed_at, ekyc_submitted_at
                     FROM users
                     WHERE {' AND '.join(clauses)}
                     ORDER BY CASE ekyc_status WHEN 'PENDING_REVIEW' THEN 0 WHEN 'AUTO_APPROVED' THEN 1 ELSE 2 END,
-                             ekyc_reviewed_at DESC NULLS LAST, created_at DESC
+                             CASE WHEN ekyc_status = 'PENDING_REVIEW' THEN ekyc_submitted_at END ASC NULLS LAST,
+                             COALESCE(ekyc_reviewed_at, ekyc_submitted_at) DESC NULLS LAST, created_at DESC
                     LIMIT 100
                     """
                 ),
@@ -338,21 +352,27 @@ class Be13Service:
                     "has_front_image": bool(r["cccd_front_image_url"]),
                     "has_back_image": bool(r["cccd_back_image_url"]),
                     "concession": r["concession"],
+                    "resubmitted": r["ekyc_status"] == "PENDING_REVIEW" and r["ekyc_revoked_reason"] is not None,
+                    "submitted_at": r["ekyc_submitted_at"].isoformat() if r["ekyc_submitted_at"] else None,
                     "reviewed_at": r["ekyc_reviewed_at"].isoformat() if r["ekyc_reviewed_at"] else None,
                 }
                 for r in rows
             ]
         }
 
-    def approve_ekyc(self, scope: DataScope, user_id: uuid.UUID) -> dict[str, Any]:
+    def approve_ekyc(
+        self, scope: DataScope, user_id: uuid.UUID, *, submitted_at: datetime | None = None
+    ) -> dict[str, Any]:
         u = self.db.execute(
-            text("SELECT id, birth_year, birth_date, concession, ekyc_status FROM users WHERE id = :id FOR UPDATE"),
+            text("SELECT id, birth_year, birth_date, concession, ekyc_status, ekyc_submitted_at FROM users WHERE id = :id FOR UPDATE"),
             {"id": user_id},
         ).mappings().first()
         if not u or u["ekyc_status"] == "NONE":
             raise ProblemException(status=404, code="NOT_FOUND", title="Không tìm thấy hồ sơ định danh", detail="Người dùng chưa nộp hồ sơ CCCD.")
         if u["ekyc_status"] != "PENDING_REVIEW":
             raise ProblemException(status=409, code="EKYC_NOT_PENDING", title="Hồ sơ không chờ duyệt", detail="Chỉ duyệt được hồ sơ đang chờ duyệt.")
+        if submitted_at is not None and u["ekyc_submitted_at"] != submitted_at:
+            raise ProblemException(status=409, code="EKYC_CHANGED", title="Hồ sơ vừa thay đổi", detail="Khách vừa gửi lại hồ sơ. Hãy xem ảnh mới rồi duyệt.")
         today = _today()
         elderly_min = _policy_int(self.db, "ELDERLY_MIN_AGE", 60)
         if u["birth_date"] is not None:
@@ -437,7 +457,12 @@ class Be13Service:
             before={"ekyc_status": u["ekyc_status"], "concession": u["concession"]},
             after={"ekyc_status": "REVOKED", "concession": new_conc},
         )
-        self._notify_ekyc(user_id, "REVOKED", "Hồ sơ định danh bị thu hồi", f"Lý do: {clean}")
+        self._notify_ekyc(
+            user_id,
+            "REVOKED",
+            "Hồ sơ danh tính cần bổ sung" if u["ekyc_status"] == "PENDING_REVIEW" else "Xác minh danh tính bị thu hồi",
+            f"Lý do: {clean}. Vào Tài khoản, mục Xác minh danh tính để gửi lại.",
+        )
         self.db.commit()
         return {"user_id": str(user_id), "ekyc_status": "REVOKED", "concession": new_conc}
 

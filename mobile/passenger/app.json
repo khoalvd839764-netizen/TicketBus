@@ -2,7 +2,7 @@
   "expo": {
     "name": "TicketBus Hành khách",
     "slug": "ticketbus-passenger",
-    "version": "0.2.1",
+    "version": "0.2.2",
     "scheme": "ticketbus-passenger",
     "orientation": "portrait",
     "userInterfaceStyle": "light",

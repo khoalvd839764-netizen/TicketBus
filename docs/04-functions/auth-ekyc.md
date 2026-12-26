@@ -46,6 +46,10 @@ Nguồn chuẩn: [đặc tả mục 3, 4, 8.2, 8.24](../00-dac-ta-tong-quan.md),
 1. Khách (đã đăng nhập) chọn xác thực danh tính, gửi số CCCD, ngày hoặc năm sinh và ảnh CCCD.
 2. Server băm số CCCD (`cccd_hash`), lưu thông tin nhân thân và ảnh của lần nộp mới (thay hẳn lần cũ), đặt trạng thái theo [đặc tả, đoạn "Đăng ký và eKYC"](../00-dac-ta-tong-quan.md).
 3. `CENTER_CARE` xem ảnh, duyệt hoặc thu hồi; đủ `ELDERLY_MIN_AGE` (mặc định 60) thì ưu đãi gắn lúc duyệt.
+4. **Thu hồi và bổ sung (chốt 2026-12-26):** thu hồi hồ sơ đã duyệt, hoặc yêu cầu bổ sung hồ sơ đang chờ, đều phải ghi lý do (`REVOKED`, web hiện "Chờ khách bổ sung"). App nhắc trên Trang chủ kèm lý do tới khi khách gửi lại.
+   - Khách gửi lại ở Tài khoản, mục "Xác minh danh tính" (vẫn quét QR). Hồ sơ luôn về `PENDING_REVIEW`; web hiện "Đã bổ sung, chờ duyệt lại" kèm lý do lần trước, tới khi duyệt.
+   - Khách tự sửa được bất kỳ lúc nào ở cùng mục đó; sửa thì áp lại luật duyệt như lần nộp mới.
+   - Khách gửi lại đúng lúc đang được duyệt: từ chối duyệt (`EKYC_CHANGED`), người duyệt xem lại ảnh mới.
 
 ## Trường hợp lỗi
 | Tình huống | Xử lý |
