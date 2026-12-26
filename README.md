@@ -1,4 +1,17 @@
 # TicketBus
+
+> [!IMPORTANT]
+> **Bản quyền © 2026 Lê Võ Đăng Khoa. Giữ toàn bộ bản quyền (All rights reserved).**
+>
+> Repo này công khai **để xem**, không phải mã nguồn mở.
+> - **Được:** đọc trên GitHub, dẫn link; giảng viên được tải về chạy để chấm; cài thử file APK demo.
+> - **Không được**, nếu chưa có sự đồng ý bằng văn bản: sao chép, sửa, phân phối lại, dùng để kiếm tiền, **nộp thành bài của mình**, dùng tên hoặc logo TicketBus.
+> - Dữ liệu bản đồ © OpenStreetMap contributors (ODbL), theo giấy phép riêng.
+>
+> Toàn văn: [LICENSE](LICENSE) · Xin phép: mở một Issue.
+>
+> *View only. No copying, modification, redistribution, commercial use, or academic submission without written permission.*
+
 Hệ thống bán vé và xác thực hành khách xe buýt công cộng TP.HCM (vé QR online + thẻ NFC offline). Đồ án môn Phân tích Thiết kế Hệ thống.
 
 ## Bắt đầu đọc
@@ -16,6 +29,7 @@ Ký hiệu: ✅ đã có nội dung · ⬜ khung rỗng (chỉ có `.gitkeep`) �
 ```
 TicketBus/
 ├── README.md                  ✅ file này
+├── LICENSE                    ✅ giấy phép: chỉ cho xem, giữ toàn bộ bản quyền
 ├── AGENTS.md, CLAUDE.md       ✅ quy trình cho AI (CLAUDE.md chỉ trỏ tới AGENTS.md)
 ├── .gitignore                 ✅ bỏ qua config.js, .env
 ├── config.js                  ✅ MapTiler key cho demo (gitignore, tạo bằng setup.sh)
