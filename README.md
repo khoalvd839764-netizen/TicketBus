@@ -8,7 +8,7 @@
 > - **Không được**, nếu chưa có sự đồng ý bằng văn bản: sao chép, sửa, phân phối lại, dùng để kiếm tiền, **nộp thành bài của mình**, dùng tên hoặc logo TicketBus.
 > - Dữ liệu bản đồ © OpenStreetMap contributors (ODbL), theo giấy phép riêng.
 >
-> Toàn văn: [LICENSE](LICENSE) · Xin phép: mở một Issue.
+> Toàn văn: [LICENSE.md](LICENSE.md) · Xin phép: mở một Issue.
 >
 > *View only. No copying, modification, redistribution, commercial use, or academic submission without written permission.*
 
@@ -29,7 +29,7 @@ Ký hiệu: ✅ đã có nội dung · ⬜ khung rỗng (chỉ có `.gitkeep`) �
 ```
 TicketBus/
 ├── README.md                  ✅ file này
-├── LICENSE                    ✅ giấy phép: chỉ cho xem, giữ toàn bộ bản quyền
+├── LICENSE.md                 ✅ giấy phép: chỉ cho xem, giữ toàn bộ bản quyền
 ├── AGENTS.md, CLAUDE.md       ✅ quy trình cho AI (CLAUDE.md chỉ trỏ tới AGENTS.md)
 ├── .gitignore                 ✅ bỏ qua config.js, .env
 ├── config.js                  ✅ MapTiler key cho demo (gitignore, tạo bằng setup.sh)
