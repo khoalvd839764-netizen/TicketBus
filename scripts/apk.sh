@@ -3,7 +3,7 @@
 #   bash scripts/apk.sh build <địa chỉ máy chủ> [app...]   build bản release rồi đưa vào downloads/
 #   bash scripts/apk.sh collect [app...]                   chỉ gom bản release đã build sẵn
 #   bash scripts/apk.sh upload                             đưa lên GitHub Release "apk"; lần Deploy sau sẽ chuyển lên AWS
-# app: passenger pos counter staff passenger-x86 (mặc định cả năm)
+# app: passenger pos counter staff passenger-x86 (mặc định cả năm, collect thì bốn bản đầu)
 # passenger-x86 là App Hành khách cho máy ảo như LDPlayer; các bản khác chỉ chạy trên điện thoại thật (chip ARM)
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
@@ -27,14 +27,15 @@ case "$action" in
   *) sed -n '2,6s/^# \{0,1\}//p' "$0"; exit 1 ;;
 esac
 
-if [ "$action" = build ]; then
-  export ANDROID_HOME="${ANDROID_HOME:-$HOME/Android/Sdk}"
-  [ -d "$ANDROID_HOME" ] || die "không thấy Android SDK ở $ANDROID_HOME, đặt biến ANDROID_HOME."
-  tools="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 | sort -V | tail -1)"
-  command -v zip > /dev/null || die "chưa cài zip."
-fi
+export ANDROID_HOME="${ANDROID_HOME:-$HOME/Android/Sdk}"
+[ -d "$ANDROID_HOME" ] || die "không thấy Android SDK ở $ANDROID_HOME, đặt biến ANDROID_HOME."
+tools="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 | sort -V | tail -1)"
+command -v zip > /dev/null || die "chưa cài zip."
 
-[ $# -gt 0 ] || set -- passenger pos counter staff passenger-x86
+if [ $# = 0 ]; then
+  set -- passenger pos counter staff
+  [ "$action" = collect ] || set -- "$@" passenger-x86
+fi
 mkdir -p downloads
 for app in "$@"; do
   dir="$app"; abis="arm64-v8a armeabi-v7a"; other="x86 x86_64"
@@ -65,22 +66,20 @@ for app in "$@"; do
     # So số lần xuất hiện, không dùng grep -q: unzip bị ngắt giữa chừng sẽ làm pipefail báo lỗi
     found="$(unzip -p "$apk" assets/index.android.bundle | grep -aoF "$url" | wc -l)"
     [ "$found" -gt 0 ] || die "APK $app không chứa địa chỉ $url, không đưa vào downloads/."
-    # Thư viện dựng sẵn luôn kèm đủ bốn loại chip: bỏ loại không dịch, nếu không máy chip đó mở là văng
-    trimmed="$(mktemp -d)"
-    cp "$apk" "$trimmed/a.apk"
-    zip -qd "$trimmed/a.apk" "lib/${other% *}/*" "lib/${other#* }/*"
-    "$tools/zipalign" -P 16 4 "$trimmed/a.apk" "$trimmed/b.apk"
-    "$tools/apksigner" sign --ks "mobile/$dir/android/app/debug.keystore" --ks-pass pass:android \
-      --key-pass pass:android --ks-key-alias androiddebugkey "$trimmed/b.apk"
-    got="$(unzip -Z1 "$trimmed/b.apk" 'lib/*' | cut -d/ -f2 | sort | uniq -c)"
-    [ "$(awk '{print $2}' <<< "$got" | xargs)" = "$(xargs -n1 <<< "$abis" | sort | xargs)" ] ||
-      die "APK $app có sai loại chip: $(xargs <<< "$got")"
-    [ "$(awk '{print $1}' <<< "$got" | sort -u | wc -l)" = 1 ] || die "APK $app thiếu thư viện: $(xargs <<< "$got")"
-    mv "$trimmed/b.apk" "downloads/ticketbus-$app.apk"
-    rm -rf "$trimmed"
-    continue
   fi
-  cp "$apk" "downloads/ticketbus-$app.apk"
+  # Thư viện dựng sẵn luôn kèm đủ bốn loại chip: bỏ loại không dịch, nếu không máy chip đó mở là văng
+  trimmed="$(mktemp -d)"
+  cp "$apk" "$trimmed/a.apk"
+  zip -qd "$trimmed/a.apk" "lib/${other% *}/*" "lib/${other#* }/*"
+  "$tools/zipalign" -P 16 4 "$trimmed/a.apk" "$trimmed/b.apk"
+  "$tools/apksigner" sign --ks "mobile/$dir/android/app/debug.keystore" --ks-pass pass:android \
+    --key-pass pass:android --ks-key-alias androiddebugkey "$trimmed/b.apk"
+  got="$(unzip -Z1 "$trimmed/b.apk" 'lib/*' | cut -d/ -f2 | sort | uniq -c)"
+  [ "$(awk '{print $2}' <<< "$got" | xargs)" = "$(xargs -n1 <<< "$abis" | sort | xargs)" ] ||
+    die "APK $app có sai loại chip: $(xargs <<< "$got")"
+  [ "$(awk '{print $1}' <<< "$got" | sort -u | wc -l)" = 1 ] || die "APK $app thiếu thư viện: $(xargs <<< "$got")"
+  mv "$trimmed/b.apk" "downloads/ticketbus-$app.apk"
+  rm -rf "$trimmed"
 done
 
 python3 - <<'PY'
