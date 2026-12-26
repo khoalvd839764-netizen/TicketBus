@@ -472,6 +472,7 @@ def test_app_version_never_locks_without_downloadable_apk(tmp_path, monkeypatch)
 
 
 def test_old_app_cannot_sign_in_but_pos_can_still_finish(tmp_path, monkeypatch):
+    pax = _passenger(client)
     monkeypatch.setattr(app_version, "APPS_JSON_PATHS", (tmp_path / "apps.json",))
     monkeypatch.setenv("APP_MIN_VERSION", "")
     monkeypatch.setenv("APP_FORCE_UPDATE", "")
@@ -484,8 +485,19 @@ def test_old_app_cannot_sign_in_but_pos_can_still_finish(tmp_path, monkeypatch):
         headers = {"X-App-Version": version} if version else {}
         return client.post(f"/api/v1/{path}", json={}, headers=headers).status_code
 
-    for path in ("passenger/auth/otp/request", "passenger/auth/refresh", "staff/auth/login", "staff/auth/refresh",
-                 "pos/auth/login", "counter/auth/login"):
+    # 0.1.0 không gửi phiên bản: 401 để app tự đăng xuất; bản sau đã có màn bắt cập nhật nên không bị đăng xuất
+    for path in ("passenger/auth/refresh", "staff/auth/refresh"):
+        assert (code(path, None), code(path, "0.2.0")) == (401, 426), path
+    me = "/api/v1/passenger/me"
+    kicked = client.get(me, headers=pax["headers"])
+    assert (kicked.status_code, kicked.json()["code"]) == (401, "APP_UPDATE_REQUIRED")
+    assert client.get(me, headers={**pax["headers"], "X-App-Version": "0.2.0"}).status_code == 200
+    # Khách đang đi vẫn gửi được xác nhận xuống xe; xem tuyến không cần đăng nhập
+    late = client.post("/api/v1/passenger/exit-confirm", json={}, headers=pax["headers"])
+    assert late.json().get("code") != "APP_UPDATE_REQUIRED"
+    assert client.get("/api/v1/passenger/public/routes").status_code == 200
+
+    for path in ("passenger/auth/otp/request", "staff/auth/login", "pos/auth/login", "counter/auth/login"):
         assert code(path, None) == code(path, "0.2.0") == 426, path
         assert code(path, "0.2.1") != 426 and code(path, "0.10.0") != 426, path
     # Máy đang mở ca còn phải kết ca, gửi nốt lượt; web không bị ảnh hưởng

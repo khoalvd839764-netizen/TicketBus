@@ -59,6 +59,9 @@ _GATED = re.compile(
     r"|(staff)/auth/(?:login|refresh)|(pos|counter)/auth/login)/?$"
 )
 
+# Bản 0.1.0 không có màn bắt cập nhật và chỉ tự đăng xuất khi gặp 401. Chừa gửi xác nhận xuống xe để khách không mất tiền hoàn.
+_KICKED = re.compile(r"^/api/v1/(passenger|staff)/(?!public/|exit-confirm|auth/(?!refresh))")
+
 
 def _parts(version: str) -> tuple[int, ...]:
     nums = [int(n) for n in re.findall(r"\d{1,6}", version)[:3]]
@@ -67,14 +70,16 @@ def _parts(version: str) -> tuple[int, ...]:
 
 def reject_old_app(request: Request) -> None:
     """Từ chối bản app đã ngưng hỗ trợ. Bản 0.1.0 không gửi X-App-Version nên coi như 0.0.0."""
-    match = _GATED.match(request.url.path)
+    sent = request.headers.get("x-app-version", "")
+    kicked = None if sent else _KICKED.match(request.url.path)
+    match = kicked or _GATED.match(request.url.path)
     if not match:
         return
     app_name = next(g for g in match.groups() if g)
     _latest, min_version, force, apk_file = _requirement(app_name)
-    if force and _parts(request.headers.get("x-app-version", "")) < _parts(min_version):
+    if force and _parts(sent) < _parts(min_version):
         raise ProblemException(
-            status=426,
+            status=401 if kicked else 426,
             code="APP_UPDATE_REQUIRED",
             title="Cần cập nhật ứng dụng",
             detail=f"Phiên bản này đã ngừng hỗ trợ. Tải bản {min_version} trở lên tại "

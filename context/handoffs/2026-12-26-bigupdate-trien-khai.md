@@ -51,5 +51,5 @@
 - DB 13, BE 508 pass; frontend 297 pass, typecheck, lint, `web:build` qua. Đã mở 25 trang web bằng dữ liệu thật (4 vai trò), chưa thử nút ghi dữ liệu và chưa thử trên điện thoại.
 
 ### Còn lại, rủi ro, câu hỏi mở
-- APK `0.2.1` đã build lại; server từ chối đăng nhập từ bản cũ hơn ([docker.md](../../docs/09-deployment/docker.md) mục Force Update). Bốn app đã mở được trên máy ảo (POS, Nhân viên, Quầy bằng bản x86 build riêng), chưa cài trên máy thật.
+- Bản `0.1.0` của App Hành khách, Nhân viên bị đăng xuất ngay cả khi đang có phiên. APK `0.2.1` đã build lại; server từ chối đăng nhập từ bản cũ hơn ([docker.md](../../docs/09-deployment/docker.md) mục Force Update). Bốn app đã mở được trên máy ảo (POS, Nhân viên, Quầy bằng bản x86 build riêng), chưa cài trên máy thật.
 - Nộp lại eKYC không xóa tệp ảnh CCCD cũ trên đĩa; chưa có thời hạn lưu ảnh.
