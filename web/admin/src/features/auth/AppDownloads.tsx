@@ -7,6 +7,11 @@ const APPS = [
   { id: "pos", name: "App Soát vé (POS)", note: "Máy cầm tay trên xe, đầu đọc cửa ra" },
   { id: "counter", name: "App Quầy vé", note: "Bán thẻ, nạp tiền tại quầy" },
   { id: "staff", name: "App Nhân viên", note: "Lịch làm, xin nghỉ, lương" },
+  {
+    id: "passenger-x86",
+    name: "App Hành khách (x86)",
+    note: "Chỉ cho máy ảo như LDPlayer, không cài lên điện thoại",
+  },
 ];
 
 const megabytes = (bytes: number) => `${Math.round(bytes / 1_000_000)} MB`;
