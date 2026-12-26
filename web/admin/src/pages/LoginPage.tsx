@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { AlertBanner, Button, FormField } from "../components";
+import { AppDownloads } from "../features/auth/AppDownloads";
 import { AuthShell } from "../features/auth/AuthShell";
 import { useAuth } from "../features/auth/AuthContext";
 import { useAsyncAction } from "../features/auth/useAsyncAction";
@@ -270,6 +271,9 @@ export function LoginPage({
           Nhân viên xe và thu ngân đăng nhập trên máy POS, máy quầy hoặc App Nhân viên.
         </p>
       </form>
+      <div className="tb-auth-apps">
+        <AppDownloads />
+      </div>
     </AuthShell>
   );
 }

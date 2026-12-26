@@ -1,0 +1,72 @@
+#!/usr/bin/env bash
+# Tạo APK của 4 app và danh sách cho nút "Tải app Android" ở màn đăng nhập Web Admin.
+#   bash scripts/apk.sh build <địa chỉ máy chủ> [app...]   build bản release rồi đưa vào downloads/
+#   bash scripts/apk.sh collect [app...]                   chỉ gom bản release đã build sẵn
+#   bash scripts/apk.sh upload <bucket>                    đưa downloads/ lên S3 cho máy chủ AWS
+# app: passenger pos counter staff (mặc định cả bốn)
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+die() { echo "Lỗi: $*" >&2; exit 1; }
+
+action="${1:-}"; shift || true
+url=""
+case "$action" in
+  build)
+    url="${1:-}"; shift || true
+    [[ "$url" =~ ^https?://[A-Za-z0-9.-]+(:[0-9]+)?$ ]] || die "địa chỉ phải dạng https://ten-mien.com, không có / ở cuối."
+    ;;
+  collect) ;;
+  upload)
+    [ -n "${1:-}" ] || die "thiếu tên bucket."
+    aws s3 sync --delete --exclude .gitkeep downloads/ "s3://$1/downloads/"
+    exit 0
+    ;;
+  *) sed -n '2,6s/^# \{0,1\}//p' "$0"; exit 1 ;;
+esac
+
+if [ "$action" = build ]; then
+  export ANDROID_HOME="${ANDROID_HOME:-$HOME/Android/Sdk}"
+  [ -d "$ANDROID_HOME" ] || die "không thấy Android SDK ở $ANDROID_HOME, đặt biến ANDROID_HOME."
+fi
+
+[ $# -gt 0 ] || set -- passenger pos counter staff
+mkdir -p downloads
+for app in "$@"; do
+  case "$app" in passenger|pos|counter|staff) ;; *) die "không có app: $app" ;; esac
+  apk="mobile/$app/android/app/build/outputs/apk/release/app-release.apk"
+  if [ "$action" = build ]; then
+    echo "== Build $app -> $url"
+    rm -f "$apk"
+    (
+      cd "mobile/$app"
+      # Biến phải có ở cả hai bước: prebuild quyết định có cho http:// không, gradle đóng gói mã JS
+      export EXPO_PUBLIC_API_MODE=real EXPO_PUBLIC_API_BASE_URL="$url"
+      # Gradle và Metro không nhận ra địa chỉ đã đổi, dễ đóng gói lại mã JS cũ: bỏ bản cũ, dùng cache riêng
+      rm -rf android/app/build/generated/assets/createBundleReleaseJsAndAssets
+      TMPDIR="$(mktemp -d)"; export TMPDIR
+      trap 'rm -rf "$TMPDIR"' EXIT
+      npx expo prebuild --platform android --no-install
+      # Mã của app chỉ dịch cho chip điện thoại thật, cho nhanh
+      cd android && ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a,armeabi-v7a
+    )
+  fi
+  [ -f "$apk" ] || die "chưa có $apk, chạy: bash scripts/apk.sh build <địa chỉ> $app"
+  if [ "$action" = build ]; then
+    # So số lần xuất hiện, không dùng grep -q: unzip bị ngắt giữa chừng sẽ làm pipefail báo lỗi
+    found="$(unzip -p "$apk" assets/index.android.bundle | grep -aoF "$url" | wc -l)"
+    [ "$found" -gt 0 ] || die "APK $app không chứa địa chỉ $url, không đưa vào downloads/."
+  fi
+  cp "$apk" "downloads/ticketbus-$app.apk"
+done
+
+python3 - <<'PY'
+import json, pathlib
+out = []
+for app in ("passenger", "pos", "counter", "staff"):
+    f = pathlib.Path(f"downloads/ticketbus-{app}.apk")
+    if f.exists():
+        version = json.loads(pathlib.Path(f"mobile/{app}/app.json").read_text())["expo"]["version"]
+        out.append({"id": app, "file": f.name, "version": version, "size": f.stat().st_size})
+pathlib.Path("downloads/apps.json").write_text(json.dumps(out, indent=2) + "\n")
+print("downloads/apps.json:", ", ".join(a["id"] for a in out))
+PY

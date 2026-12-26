@@ -58,3 +58,20 @@ export function createAdminApi(
 }
 
 export type AdminApi = ReturnType<typeof createAdminApi>;
+
+/** Một file APK trong thư mục `downloads/` của máy chủ. */
+export interface AppBuild {
+  id: string;
+  file: string;
+  version: string;
+  size: number;
+}
+
+/** Danh sách APK đang có. File tĩnh, không qua API; chưa đưa app nào lên thì trả rỗng. */
+export async function fetchAppDownloads(): Promise<AppBuild[]> {
+  const res = await fetch("/downloads/apps.json", { cache: "no-store" });
+  if (res.status === 404) return [];
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const data: unknown = await res.json();
+  return Array.isArray(data) ? (data as AppBuild[]) : [];
+}
