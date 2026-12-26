@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { Sidebar, StateView } from "./components";
+import { Sidebar, Splash } from "./components";
 import { AuthProvider, useAuth } from "./features/auth/AuthContext";
 import { centerScopes, getRoleMeta } from "./features/auth/roles";
 import { IncidentAlerts } from "./features/incidents/IncidentAlerts";
@@ -141,13 +141,20 @@ function RouterView() {
     window.scrollTo({ top: 0 });
   }, []);
 
+  // Giữ màn chờ đủ cho xe chạy một lượt.
+  const [lit, setLit] = useState(false);
+  useEffect(() => {
+    const id = setTimeout(() => setLit(true), 2200);
+    return () => clearTimeout(id);
+  }, []);
+
   useEffect(() => {
     const onPop = () => setPathname(window.location.pathname || "/");
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
   }, []);
 
-  if (restoring) return <StateView kind="loading" />;
+  if (restoring || !lit) return <Splash />;
 
   if (!adminMe || !primaryRole) {
     return pathname === "/forgot-password" ? (

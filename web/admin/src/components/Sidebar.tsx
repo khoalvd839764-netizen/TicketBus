@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useLayoutEffect, useRef } from "react";
 import { Icon, type IconName } from "./Icon";
 
 export type SidebarTheme = "admin" | "center" | "light";
@@ -36,6 +36,26 @@ export function Sidebar({
   const mainItems = items.filter((i) => i.group !== "readonly");
   const readonlyItems = items.filter((i) => i.group === "readonly");
 
+  // Miếng kính trượt tới mục đang mở.
+  const nav = useRef<HTMLElement>(null);
+  const pill = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    const place = () => {
+      const el = nav.current?.querySelector<HTMLElement>(".tb-nav-item--active");
+      const mark = pill.current;
+      if (!mark) return;
+      mark.style.opacity = el ? "1" : "0";
+      if (!el) return;
+      mark.style.height = `${el.offsetHeight}px`;
+      mark.style.transform = `translateY(${el.offsetTop}px)`;
+    };
+    place();
+    // Phông tải xong hay menu đổi bề rộng thì mục đổi chiều cao, đặt lại vị trí.
+    const watch = new ResizeObserver(place);
+    if (nav.current) watch.observe(nav.current);
+    return () => watch.disconnect();
+  }, [currentPath, items]);
+
   const renderItem = (item: NavItem) => {
     const active = [item.path, ...(item.also ?? [])].some(
       (p) => currentPath === p || currentPath.startsWith(`${p}/`),
@@ -70,7 +90,8 @@ export function Sidebar({
         </div>
       </div>
 
-      <nav className="tb-nav" aria-label="Điều hướng">
+      <nav className="tb-nav" aria-label="Điều hướng" ref={nav}>
+        <span className="tb-nav-pill" aria-hidden="true" ref={pill} />
         {mainItems.map(renderItem)}
         {readonlyItems.length > 0 ? (
           <>

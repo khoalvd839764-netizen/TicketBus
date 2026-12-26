@@ -1,7 +1,11 @@
 name: Deploy
 
-# Bấm tay: Actions > Deploy > Run workflow, chọn nhánh main
+# Tự chạy khi CI của lần push lên main xanh. Bấm tay khi cần nạp dữ liệu mẫu hoặc deploy lại.
 on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
   workflow_dispatch:
     inputs:
       seed:
@@ -20,10 +24,16 @@ concurrency:
 
 env:
   AWS_REGION: ap-southeast-2
+  # Chạy tự động thì deploy đúng commit mà CI vừa kiểm, không phải đầu nhánh
+  SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
 
 jobs:
   deploy:
-    if: github.ref == 'refs/heads/main'
+    if: >-
+      github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_sha == github.sha))
+    # CI của commit cũ xong muộn thì bỏ qua (head_sha khác đầu nhánh), để không deploy lùi
     # Cùng kiến trúc với máy EC2
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 40
@@ -32,11 +42,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          ok="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&event=push&status=success" --jq .total_count)"
+          ok="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$SHA&event=push&status=success" --jq .total_count)"
           [ "$ok" -gt 0 ] || { echo "::error::CI của commit này chưa xanh."; exit 1; }
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ env.SHA }}
           persist-credentials: false
 
       - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
@@ -52,11 +63,11 @@ jobs:
           PREFIX: ${{ steps.ecr.outputs.registry }}/ticketbus
         run: |
           push() { # $1: tên repo, $2: Dockerfile. Tag không ghi đè được, nên có rồi thì bỏ qua
-            if aws ecr describe-images --repository-name "ticketbus/$1" --image-ids "imageTag=$GITHUB_SHA" > /dev/null 2>&1; then
+            if aws ecr describe-images --repository-name "ticketbus/$1" --image-ids "imageTag=$SHA" > /dev/null 2>&1; then
               echo "$1 đã có image của commit này"; return
             fi
-            docker build -f "$2" -t "$PREFIX/$1:$GITHUB_SHA" .
-            docker push -q "$PREFIX/$1:$GITHUB_SHA"
+            docker build -f "$2" -t "$PREFIX/$1:$SHA" .
+            docker push -q "$PREFIX/$1:$SHA"
           }
           push backend backend/Dockerfile
           push db db/Dockerfile
@@ -66,9 +77,9 @@ jobs:
         env:
           BUCKET: ${{ vars.AWS_BUCKET }}
         run: |
-          git archive --format=tar.gz -o release.tar.gz "$GITHUB_SHA" \
+          git archive --format=tar.gz -o release.tar.gz "$SHA" \
             docker-compose.yml docker-compose.aws.yml gateway db/init scripts
-          aws s3 cp --only-show-errors release.tar.gz "s3://$BUCKET/releases/$GITHUB_SHA.tar.gz"
+          aws s3 cp --only-show-errors release.tar.gz "s3://$BUCKET/releases/$SHA.tar.gz"
 
       - name: Chuyển APK từ GitHub Release lên S3
         env:
@@ -88,7 +99,7 @@ jobs:
           SEED: ${{ inputs.seed && 'yes' || 'no' }}
         run: |
           id="$(aws ssm send-command --document-name ticketbus-deploy --instance-ids "$INSTANCE" \
-            --parameters "Sha=$GITHUB_SHA,Seed=$SEED" --query Command.CommandId --output text)"
+            --parameters "Sha=$SHA,Seed=$SEED" --query Command.CommandId --output text)"
           status=Pending
           for _ in $(seq 130); do
             sleep 10

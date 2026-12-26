@@ -16,7 +16,7 @@ EC2 ──> S3 (sao lưu hằng đêm) ; Parameter Store (mật khẩu, khóa)
 | Máy | Một EC2 chạy Docker Compose, không ECS, ALB, RDS | Backend chỉ chạy được một tiến trình; dữ liệu mẫu nhỏ; rẻ |
 | Cỡ máy | `t4g.small` ARM | Miễn phí 750 giờ/tháng tới 31/12/2027 ([EC2 FAQ](https://aws.amazon.com/ec2/faqs/)), tính chung cả tài khoản |
 | Vào máy, deploy | SSM, không mở cổng 22 | Không phải giữ khóa SSH; GitHub chỉ gọi được document `ticketbus-deploy` |
-| Deploy | Bấm tay từ `main` | Repo private không dùng được "required reviewers" ở gói Free, Pro, Team |
+| Deploy | Tự chạy khi CI của lần push lên `main` xanh; vẫn bấm tay được | Người dùng chọn 2026-12-26. Không có bước duyệt: merge vào `main` là lên server |
 
 ## Đã tạo
 | Thứ | Giá trị |
@@ -49,7 +49,7 @@ Chi phí khoảng 8 USD/tháng (IP, ổ đĩa, lưu trữ), trừ vào credit; h
 ## CI, CD
 - `ci.yml`: mỗi pull request và mỗi lần đẩy lên `main`. Ruff mới chặn lỗi nặng, còn khoảng 350 lỗi kiểu viết có sẵn.
 - Test backend chạy một mạch: đổi thứ tự hoặc chia nhóm file thì `seed_m1.py` hỏng.
-- `deploy.yml`: chỉ chạy khi CI của đúng commit đã xanh. Trên máy: sao lưu > migration > bật bản mới > chờ khỏe; hỏng thì tự về image trước.
+- `deploy.yml`: chỉ chạy khi CI của đúng commit đã xanh. Nạp dữ liệu mẫu thì bấm tay (Run workflow). Trên máy: sao lưu > migration > bật bản mới > chờ khỏe; hỏng thì tự về image trước.
 - **Migration không tự hạ**: thay đổi bảng phải chạy được với bản code trước.
 - Sửa trust policy nếu job deploy dùng `environment:`; `sub` của repo này có kèm ID.
 

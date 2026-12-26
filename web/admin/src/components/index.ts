@@ -17,3 +17,4 @@ export { Tabs } from "./Tabs";
 export { RolePermissionPanel, type PanelSection } from "./RolePermissionPanel";
 export { Sidebar, type NavItem, type SidebarProps, type SidebarTheme } from "./Sidebar";
 export { errorToStateKind, StateView } from "./StateView";
+export * from "./Splash";

@@ -1,5 +1,6 @@
 import React from "react";
 import { Button } from "./Button";
+import { Loading } from "./Loading";
 
 export type StateKind = "loading" | "empty" | "error" | "offline" | "session-expired";
 
@@ -16,8 +17,8 @@ export function StateView({
   onRetry?: () => void;
   onRelogin?: () => void;
 }) {
+  if (kind === "loading") return <Loading />;
   const defaults = {
-    loading: { title: "Đang tải dữ liệu...", message: "Vui lòng chờ trong giây lát." },
     empty: { title: "Chưa có dữ liệu", message: "Không có bản ghi nào phù hợp." },
     error: {
       title: "Không tải được dữ liệu",

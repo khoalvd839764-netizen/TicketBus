@@ -53,6 +53,12 @@ Nguồn chuẩn: [../00-dac-ta-tong-quan.md – mục 4](../00-dac-ta-tong-quan.
   - Nhân viên: có flow riêng cho từng vai trò; ở R1 phím 2 vào Thu ngân (qua R14), phím 3 vào kiêm hai vai trò. Quầy: X1 phím 2 ra X2; V1 phím 3 ra X3.
 - Màu kết quả quét (Xanh, Đỏ, Vàng) và mã QR không đổi theo thương hiệu. Bộ màu, font của mục "Prototype 17 màn" ở trên là bản cũ.
 
+## Chuyển động trên Web Admin (chưa vẽ trên Figma)
+Người dùng yêu cầu 2026-12-26; mã ở `web/admin/src/motion.css`. Máy bật giảm chuyển động thì đứng yên.
+- Màn chờ khi mở web: xe buýt **nhìn bên hông** chạy ngang đường rồi chạy lại, giữ tối thiểu 2,2 giây. Người dùng loại bản xe nhìn đầu (bật đèn, trượt ngang).
+- Chờ trong màn: cần gạt nước; quá 5 giây thì báo vẫn đang tải.
+- Miếng kính trượt theo mục menu; đổi màn trượt 260ms; ánh đèn lướt một lần trên tấm kính; cột biểu đồ mọc lên.
+
 ## App Hành khách: Trang chủ và phần thêm ngoài khung
 Người dùng chốt 2026-12-24, chưa vẽ trên Figma. Thanh dưới giữ 5 tab.
 - **Trang chủ thay khung H1** (chọn "hướng A", tham khảo Moovit, SimplyGo): nền sáng; đầu trang xanh có lời chào, chuông, "Hôm nay bạn đi đâu?" và ô tìm đường; thẻ số dư giữ mặt kính trống đồng (người dùng yêu cầu); 4 nút tròn (Mã lên xe, Mua vé, Tra tuyến, Xem giá); vé kỳ, đối tượng ưu tiên, "Tuyến của bạn", "Chuyến gần đây", "Các tuyến xe buýt". Thẻ NFC và Vé cho con vào từ Tài khoản. Trạng thái H3, J1, J2 giữ nội dung cũ.
