@@ -20,9 +20,11 @@ import { PAGE_SIZE, useDebounced, usePagedList } from "../features/list/usePaged
 
 export function StaffListPage({
   mode,
+  companyId,
   onNavigate,
 }: {
   mode: "it" | "company" | "center";
+  companyId?: string;
   onNavigate: (path: string) => void;
 }) {
   const { api } = useAuth();
@@ -176,11 +178,11 @@ export function StaffListPage({
       <ListState list={list} emptyTitle="Không có nhân viên nào phù hợp">
         <DataTable
           columns={columns}
-          rows={
-            roleFilter
-              ? list.items.filter((u) => u.roles.some((r) => r.role === roleFilter))
-              : list.items
-          }
+          rows={list.items.filter(
+            (u) =>
+              (!companyId || u.company_id === companyId) &&
+              (!roleFilter || u.roles.some((r) => r.role === roleFilter)),
+          )}
           caption="Danh sách nhân viên"
         />
       </ListState>

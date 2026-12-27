@@ -7,9 +7,9 @@ Vì sao có luồng này: [đặc tả 8.17](../00-dac-ta-tong-quan.md). Ai đư
 ## Loại yêu cầu
 | `kind` | Nội dung |
 |---|---|
-| `FARE` | Nhóm giá, bậc số trạm, giá vé kỳ, khung giờ |
+| `FARE` | Nhóm giá, bậc số trạm (server kiểm bắt đầu từ trạm 1, nối tiếp không hở, không chồng, bậc cuối mở), giá vé kỳ, khung giờ giảm giá (server kiểm không chồng) |
 | `POLICY` | Ưu đãi, trần, chuyển tuyến, cọc thẻ, hạn mức hoàn tiền mặt khi trả thẻ, mức nạp tối thiểu, ngưỡng hoàn tiền, cách xác nhận xuống mặc định và tham số GPS |
-| `ROUTE` | Thêm/đổi tuyến, danh sách trạm, cách tính giá, cách xác nhận xuống của tuyến |
+| `ROUTE` | Đổi tên tuyến, nhóm giá, cách tính giá, cách xác nhận xuống của tuyến (thêm tuyến mới và sửa danh sách trạm trên bản đồ: **chưa làm**, xem `context/plan-sua-tuyen-tren-ban-do.md`) |
 | `COMPANY` | Hồ sơ, hợp đồng, giao tuyến, mở lại, chấm dứt đơn vị vận tải ([company-onboarding](company-onboarding.md)) |
 | `REFUND` | Hoàn tiền khiếu nại vượt ngưỡng |
 | `PAYEE` | Tài khoản nhận tiền nạp ví (ngân hàng, số tài khoản, tên chủ). Không có ngày hiệu lực, áp dụng ngay khi duyệt; bảng `payee_accounts` chỉ thêm dòng |
@@ -20,7 +20,7 @@ Không qua duyệt: lịch chạy, phân ca, điều độ, khóa thẻ, hồ s�
 
 ## Luồng
 1. Quản lý Trung tâm (Khai thác) soạn thay đổi (lưu nháp được, `DRAFT`), ghi lý do và số quyết định của thành phố (bắt buộc với `FARE` của tuyến trợ giá), chọn ngày hiệu lực trong tương lai → `ChangeRequests` `PENDING`. Bảng giá đang chạy chưa đổi.
-2. Admin mở "Chờ duyệt", xem so sánh cũ/mới và các tuyến bị ảnh hưởng → `APPROVED`, hoặc `REJECTED` (bắt buộc ghi lý do).
+2. Admin mở "Chờ duyệt", xem so sánh cũ/mới và các tuyến bị ảnh hưởng → `APPROVED`, hoặc `REJECTED` (bắt buộc ghi lý do). Riêng loại `REFUND`, khi Admin từ chối thì khiếu nại quay về `OPEN`, `refund_amount` về trống, giữ nguyên hạn trả lời và khóa lượt (`is_open`), không báo khách và không ghi lý do của Admin vào trả lời cho khách; Quản lý Trung tâm (Vé và khách hàng) thấy mục "Admin trả lại" kèm lý do để sửa số tiền gửi yêu cầu mới hoặc tự từ chối.
 3. `APPROVED`: hệ thống ghi bản mới với `valid_from`, đóng `valid_to` của bản cũ, ghi audit log. `REFUND` thì ghi bút toán hoàn tiền ngay, không cần ngày hiệu lực. Với `ROUTE`, tên mới lưu chờ theo bản `RouteVersions`; `Routes.name` là tên đang dùng và bộ hẹn giờ của server chỉ đổi khi tới ngày hiệu lực (giờ Việt Nam, server tắt qua ngày thì đổi khi chạy lại). Bật lại cách xuống bị tắt khẩn cấp có hiệu lực ngay khi duyệt ([exit-confirm](exit-confirm.md)). `COMPANY` theo luồng riêng ở [company-onboarding](company-onboarding.md).
 4. Người soạn rút lại được khi còn `PENDING` (`CANCELLED`).
 

@@ -6,6 +6,7 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   CHANGE_REQUEST_CANCEL: "Hủy yêu cầu thay đổi",
   CHANGE_REQUEST_APPROVE: "Duyệt yêu cầu thay đổi",
   CHANGE_REQUEST_REJECT: "Từ chối yêu cầu thay đổi",
+  ROLE_UPDATE: "Đổi vai trò",
   EXIT_METHOD_SUSPEND: "Tắt khẩn cấp cách xuống xe",
   COMPLAINT_REFUND: "Hoàn tiền khiếu nại",
   COMPLAINT_REJECT: "Từ chối khiếu nại",

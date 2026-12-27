@@ -15,9 +15,9 @@ Quyết định và phạm vi code: [đặc tả 8.16](../00-dac-ta-tong-quan.md
 ## 2. Lịch chạy (chỉ Quản lý Trung tâm (Khai thác))
 - Quản lý đơn vị không mở lịch chạy; chỉ nhận chuyến dự kiến khi sinh ca (mục 3).
 - Theo tuyến × chiều (đi/về) × loại ngày (`WEEKDAY`, `SATURDAY`, `SUNDAY_HOLIDAY`).
-- Nhập theo tần suất (giờ đầu, giờ cuối, số phút mỗi chuyến, có thể khác ở khung cao điểm) hoặc danh sách giờ xuất bến. Hệ thống sinh `PlannedTrips` (giờ xuất bến, giờ đến ước tính).
-- Có phiên bản, ngày hiệu lực trong tương lai, so sánh cũ/mới, audit log (như bảng giá).
-- Nhập/xuất GTFS (`trips.txt`, `stop_times.txt`, `calendar.txt`) để dùng công cụ ngoài; dữ liệu OSM chỉ có tuyến và trạm, không có giờ.
+- Nhập theo tần suất (giờ đầu, giờ cuối, số phút mỗi chuyến, có thể khác ở khung cao điểm) hoặc danh sách giờ xuất bến; bắt buộc nhập thời gian chạy một chuyến (5–300 phút). Hệ thống sinh `PlannedTrips` (giờ xuất bến, giờ đến ước tính).
+- Ngày hiệu lực bắt buộc sau hôm nay (`422 EFFECTIVE_DATE_INVALID`); không cho trùng cùng `(tuyến, chiều, loại ngày, ngày hiệu lực)` kể cả khi hai người lưu đồng thời (`409 TIMETABLE_EXISTS`, khóa giao dịch). Lưu xong báo danh sách ngày đã sinh ca theo lịch cũ để Khai thác báo đơn vị, không tự đổi ca. Có phiên bản, so sánh cũ/mới, xem từng chuyến, audit log.
+- Nhập/xuất GTFS (`trips.txt`, `stop_times.txt`, `calendar.txt`) để dùng công cụ ngoài (**chưa làm**); dữ liệu OSM chỉ có tuyến và trạm, không có giờ.
 - Lịch tham khảo cho bản demo (chốt 2026-12-24): `bash scripts/tb.sh load-timetables`, nguồn [mittohoa/toidi-data](https://github.com/mittohoa/toidi-data), không phải lịch chính thức; dữ liệu không commit vì bản quyền thuộc đơn vị công bố ([script](../../db/seed/load_timetables.py)).
 
 ## 3. Ca từ lịch chạy (Quản lý đơn vị)

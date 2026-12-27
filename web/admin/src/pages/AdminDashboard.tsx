@@ -31,7 +31,7 @@ type BreakdownRow = Dashboard["breakdown"][number] & { id: string };
 type TopRouteRow = NonNullable<Dashboard["top_routes"]>[number] & { id: string };
 
 const num = (value: number) => <span className="tb-fig">{formatNumber(value)}</span>;
-const money = (value: number) => <span className="tb-fig">{formatMoney(value)}</span>;
+const money = (value: number | null) => <span className="tb-fig">{formatMoney(value)}</span>;
 
 export function AdminDashboard({ onNavigate }: { onNavigate?: (path: string) => void }) {
   const { api } = useAuth();
@@ -212,7 +212,9 @@ export function AdminDashboard({ onNavigate }: { onNavigate?: (path: string) => 
 
   const rows: BreakdownRow[] = data.breakdown.map((b) => ({ ...b, id: b.key }));
   const topRoutes: TopRouteRow[] = (data.top_routes ?? []).map((r) => ({ ...r, id: r.route_id }));
-  const comparePct = walletComparePercent(data.compare.wallet_today, data.compare.wallet_prev_week);
+  const comparePct = data.compare
+    ? walletComparePercent(data.compare.wallet_today, data.compare.wallet_prev_week)
+    : null;
   const hours = fillHours(data.rides_by_hour);
   const weekday = weekdayName(data.date);
 

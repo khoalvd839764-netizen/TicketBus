@@ -13,6 +13,7 @@ export interface TimetableItem {
   valid_from: string;
   valid_to: string | null;
   trips_count: number;
+  affected_shift_dates?: string[];
 }
 
 export interface CreateTimetablePayload {
@@ -315,8 +316,20 @@ export interface CompanySummaryBe10 {
   readiness: CompanyReadiness | null;
 }
 
+export interface CompanyTerminationBlockers {
+  can_terminate: boolean;
+  active_routes: number;
+  unreconciled_shifts: number;
+  pending_events: number;
+  reasons: string[];
+}
+
 export interface CompanyDetailBe10 extends Omit<CompanySummaryBe10, "active_routes_count" | "readiness"> {
-  license_document_url: string;
+  license_document_url: string | null;
+  has_license_document?: boolean;
+  active_routes_count?: number;
+  open_shifts_count?: number;
+  termination_blockers?: CompanyTerminationBlockers;
   readiness: CompanyReadiness;
   contracts: CompanyContractItem[];
 }

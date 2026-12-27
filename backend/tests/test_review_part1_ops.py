@@ -267,7 +267,7 @@ def test_b15_b16_no_fake_plates_no_overlap_alternate_dir_and_unassigned_reported
                 day_type="WEEKDAY",
                 mode="HEADWAY",
                 headway_rules={"first_time": "06:00", "last_time": "06:30", "headway_min": 30, "duration_min": 60},
-                valid_from=date(2025, 1, 1),
+                valid_from=date.today() + timedelta(days=2),
             ),
         )
         svc.create_timetable(
@@ -278,7 +278,7 @@ def test_b15_b16_no_fake_plates_no_overlap_alternate_dir_and_unassigned_reported
                 day_type="WEEKDAY",
                 mode="HEADWAY",
                 headway_rules={"first_time": "07:00", "last_time": "07:00", "headway_min": 30, "duration_min": 60},
-                valid_from=date(2025, 1, 1),
+                valid_from=date.today() + timedelta(days=2),
             ),
         )
         # B15: No vehicles registered -> NO_VEHICLES_AVAILABLE (NO "XE-01" auto-generation!)

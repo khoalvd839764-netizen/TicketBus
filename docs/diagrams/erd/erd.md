@@ -98,6 +98,9 @@ erDiagram
     Users |o--o{ ChangeRequests : "duyệt"
     ChangeRequests ||--o| PayeeAccounts : "duyệt xong"
     Complaints |o--o| ChangeRequests : "hoàn vượt ngưỡng"
+    Complaints ||--o{ OpsReferrals : "chuyển Khai thác"
+    Routes ||--o{ OpsReferrals : "tuyến liên quan"
+    ReviewFlags |o--o{ SupportTickets : "kiểm tra máy"
     Shifts |o--o{ Shifts : "nhận bàn giao"
 
     Users ||--o{ ChildPasses : "phụ huynh tạo"
@@ -298,6 +301,8 @@ erDiagram
         uuid reviewed_by FK
         timestamptz created_at
         timestamptz reviewed_at
+        uuid company_seen_by FK "Quản lý đơn vị đã xem ca vi phạm"
+        timestamptz company_seen_at "lúc bấm Đã xem"
     }
     ComplaintScans {
         uuid complaint_id PK, FK
@@ -722,6 +727,7 @@ erDiagram
         uuid user_id FK "người gửi"
         uuid company_id FK
         uuid device_id FK "có thể rỗng"
+        uuid review_flag_id FK "lượt nghi vấn dẫn tới yêu cầu kiểm tra máy, có thể rỗng"
         string kind "ACCOUNT | DEVICE | NETWORK | OTHER"
         string description
         bool during_shift "server đánh dấu"
@@ -840,6 +846,19 @@ erDiagram
         uuid handled_by FK
         timestamptz created_at
         timestamptz closed_at
+    }
+    OpsReferrals {
+        uuid id PK
+        uuid complaint_id FK
+        uuid route_id FK
+        string kind "FARE | STOP | SCHEDULE"
+        string note
+        string status "OPEN | ANSWERED"
+        uuid created_by FK
+        timestamptz created_at
+        string answer
+        uuid answered_by FK
+        timestamptz answered_at
     }
     AuditLogs {
         uuid id PK

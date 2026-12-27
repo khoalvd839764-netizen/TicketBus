@@ -42,6 +42,8 @@ export function ReviewFlagDetailPage({ flagId, onNavigate }: ReviewFlagDetailPag
   const state = useResource(load);
 
   const [conclusion, setConclusion] = useState("");
+  const [cardAction, setCardAction] = useState<"HOLD_AND_NOTIFY" | "LOCK_AND_NOTIFY" | "UNLOCK">("HOLD_AND_NOTIFY");
+  const [notifyMessage, setNotifyMessage] = useState("");
   const [err, setErr] = useState<string | null>(null);
   const { busy, run } = useAsyncAction();
 
@@ -50,15 +52,45 @@ export function ReviewFlagDetailPage({ flagId, onNavigate }: ReviewFlagDetailPag
   const flag = state.data;
   if (!flag) return <StateView kind="empty" />;
 
+  const cardIsActive = flag.target_type === "CARD" && flag.card_status === "ACTIVE";
+  const effectiveCardAction =
+    flag.target_type === "CARD"
+      ? cardAction === "HOLD_AND_NOTIFY" && cardIsActive
+        ? "LOCK_AND_NOTIFY"
+        : cardAction
+      : undefined;
+
   const resolve = (status: "DISMISSED" | "CONFIRMED") => {
     if (!conclusion.trim()) {
       setErr("Bắt buộc ghi kết luận xử lý.");
       return;
     }
+    if (status === "CONFIRMED") {
+      if (
+        (flag.target_type === "USER" || flag.target_type === "CHILD_PASS") &&
+        !notifyMessage.trim()
+      ) {
+        setErr("Bắt buộc nhập nội dung thông báo gửi khách hàng hoặc phụ huynh.");
+        return;
+      }
+      if (
+        flag.target_type === "CARD" &&
+        effectiveCardAction !== "UNLOCK" &&
+        !notifyMessage.trim()
+      ) {
+        setErr("Bắt buộc nhập nội dung thông báo gửi khách hàng.");
+        return;
+      }
+    }
     return run(async () => {
       setErr(null);
       try {
-        await api.resolveReviewFlag(flag.id, { status, conclusion: conclusion.trim() });
+        await api.resolveReviewFlag(flag.id, {
+          status,
+          conclusion: conclusion.trim(),
+          card_action: status === "CONFIRMED" ? effectiveCardAction : undefined,
+          notify_message: status === "CONFIRMED" && notifyMessage.trim() ? notifyMessage.trim() : undefined,
+        });
         onNavigate("/center/review-flags");
       } catch (e) {
         setErr(errorText(e, "Không thể ghi nhận kết luận."));
@@ -176,6 +208,73 @@ export function ReviewFlagDetailPage({ flagId, onNavigate }: ReviewFlagDetailPag
               placeholder="Ví dụ: Yêu cầu đơn vị mang máy về kiểm tra"
             />
           </FormField>
+
+          {flag.target_type === "CARD" ? (
+            <div className="tb-field--after" style={{ display: "grid", gap: 12 }}>
+              <FormField id="flag-card-action" label="Việc tiếp theo nếu đánh dấu vi phạm">
+                <select
+                  id="flag-card-action"
+                  className="tb-input"
+                  value={effectiveCardAction}
+                  onChange={(e) =>
+                    setCardAction(e.target.value as "HOLD_AND_NOTIFY" | "LOCK_AND_NOTIFY" | "UNLOCK")
+                  }
+                >
+                  {cardIsActive ? (
+                    <option value="LOCK_AND_NOTIFY">Khóa thẻ và báo khách</option>
+                  ) : (
+                    <option value="HOLD_AND_NOTIFY">Giữ khóa thẻ và báo khách</option>
+                  )}
+                  <option value="UNLOCK">Mở khóa thẻ</option>
+                </select>
+              </FormField>
+              {effectiveCardAction !== "UNLOCK" ? (
+                <FormField id="flag-notify-msg" label="Nội dung thông báo gửi khách (bắt buộc khi giữ/khóa thẻ)">
+                  <input
+                    id="flag-notify-msg"
+                    type="text"
+                    className="tb-input"
+                    value={notifyMessage}
+                    onChange={(e) => setNotifyMessage(e.target.value)}
+                    placeholder="Ví dụ: Thẻ của bạn tạm khóa để xác minh giao dịch trùng giờ."
+                  />
+                </FormField>
+              ) : null}
+            </div>
+          ) : null}
+
+          {flag.target_type === "USER" || flag.target_type === "CHILD_PASS" ? (
+            <FormField
+              id="flag-notify-msg"
+              label={
+                flag.target_type === "CHILD_PASS"
+                  ? "Nội dung thông báo gửi phụ huynh (bắt buộc khi đánh dấu vi phạm)"
+                  : "Nội dung thông báo gửi khách (bắt buộc khi đánh dấu vi phạm)"
+              }
+              className="tb-field--after"
+            >
+              <input
+                id="flag-notify-msg"
+                type="text"
+                className="tb-input"
+                value={notifyMessage}
+                onChange={(e) => setNotifyMessage(e.target.value)}
+                placeholder="Nhập thông báo gửi tới khách hàng..."
+              />
+            </FormField>
+          ) : null}
+
+          {flag.target_type === "DEVICE" ? (
+            <p className="tb-muted" style={{ marginTop: 8 }}>
+              Khi đánh dấu vi phạm, IT của đơn vị nhận ngay yêu cầu kiểm tra máy này.
+            </p>
+          ) : null}
+          {flag.target_type === "SHIFT" ? (
+            <p className="tb-muted" style={{ marginTop: 8 }}>
+              Khi đánh dấu vi phạm, ca này sẽ hiện ở mục Cần xử lý của Quản lý đơn vị cho tới khi họ bấm Đã xem.
+            </p>
+          ) : null}
+
           {err ? <AlertBanner tone="error">{err}</AlertBanner> : null}
           <div className="tb-bottom tb-action-end">
             <Button
@@ -193,11 +292,38 @@ export function ReviewFlagDetailPage({ flagId, onNavigate }: ReviewFlagDetailPag
           </div>
         </>
       ) : (
-        <div className="tb-info-box tb-field--after">
-          <Badge tone={flag.status === "CONFIRMED" ? "xau" : "trung-tinh"}>
-            {flag.status === "CONFIRMED" ? "Đã xác nhận vi phạm" : "Đã bỏ qua"}
-          </Badge>
-          <p>{flag.conclusion ?? "—"}</p>
+        <div className="tb-info-box tb-field--after" style={{ display: "grid", gap: 8 }}>
+          <div>
+            <Badge tone={flag.status === "CONFIRMED" ? "xau" : "trung-tinh"}>
+              {flag.status === "CONFIRMED" ? "Đã xác nhận vi phạm" : "Đã bỏ qua"}
+            </Badge>
+          </div>
+          <p style={{ margin: 0 }}>{flag.conclusion ?? "—"}</p>
+          {flag.support_ticket ? (
+            <div style={{ borderTop: "1px solid var(--mau-duong-ke)", paddingTop: 8 }}>
+              <strong>Yêu cầu kiểm tra máy gửi IT đơn vị:</strong>{" "}
+              <Badge tone={flag.support_ticket.status === "RESOLVED" ? "tot" : "cho"}>
+                {flag.support_ticket.status === "RESOLVED"
+                  ? "IT đã xử lý xong"
+                  : flag.support_ticket.status === "IN_PROGRESS"
+                    ? "IT đang kiểm tra"
+                    : "Chờ IT tiếp nhận"}
+              </Badge>
+              {flag.support_ticket.resolution ? (
+                <p style={{ margin: "6px 0 0" }}>
+                  Cách IT xử lý: {flag.support_ticket.resolution}
+                  {flag.support_ticket.handled_by_name ? ` (${flag.support_ticket.handled_by_name})` : ""}
+                </p>
+              ) : null}
+            </div>
+          ) : null}
+          {flag.target_type === "SHIFT" && flag.status === "CONFIRMED" ? (
+            <p className="tb-muted" style={{ margin: 0 }}>
+              {flag.company_seen_at
+                ? `Quản lý đơn vị đã xác nhận xem (${flag.company_seen_by_name ?? "Quản lý đơn vị"}, ${formatDayTime(flag.company_seen_at)}).`
+                : "Đang chờ Quản lý đơn vị xác nhận đã xem."}
+            </p>
+          ) : null}
         </div>
       )}
     </section>

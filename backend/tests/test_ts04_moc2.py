@@ -62,11 +62,17 @@ def test_ts04_end_to_end_timetable_dispatch_adherence_payroll_and_company_lifecy
             {"i": uuid.uuid4(), "r": rid, "f": fg},
         )
 
+    import base64
+    _png_1x1 = base64.b64encode(
+        b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x02\x00\x00\x00\x90wS\xde"
+    ).decode("ascii")
     bc = f"034{uuid.uuid4().hex[:7]}"
     with Session(get_app_engine()) as db:
+        center_scope = _scope(center, {"MANAGER:CENTER_OPS"}, global_access=True)
+        doc_key = Be10Service(db).upload_company_document(center_scope, _png_1x1)["document_key"]
         # 1. Onboarding đơn vị mới qua ChangeRequests kind=COMPANY
         cr = Be08Service(db).create_change_request(
-            _scope(center, {"MANAGER:CENTER_OPS"}, global_access=True),
+            center_scope,
             kind="COMPANY",
             target_key=f"company:new:{bc}",
             company_id=None,
@@ -78,6 +84,7 @@ def test_ts04_end_to_end_timetable_dispatch_adherence_payroll_and_company_lifecy
                 "license_no": f"GP-TS4-{bc[-5:]}",
                 "license_issued_at": "2025-01-01",
                 "license_issuer": "So GTVT",
+                "license_document_url": doc_key,
                 "has_bus_type": True,
                 "contract": {
                     "contract_no": f"HD-TS4-{bc[-5:]}",
@@ -149,7 +156,7 @@ def test_ts04_end_to_end_timetable_dispatch_adherence_payroll_and_company_lifecy
                 day_type="WEEKDAY",
                 mode="HEADWAY",
                 headway_rules={"first_time": "06:00", "last_time": "08:00", "headway_min": 60, "duration_min": 45},
-                valid_from=today,
+                valid_from=today + timedelta(days=2),
             ),
         )
         gen = Be09Service(db).generate_shifts_from_timetable(

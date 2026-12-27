@@ -26,10 +26,26 @@ const REASON_LABEL: Record<string, string> = {
 };
 
 const TABS: Array<{ value: ComplaintStatus; label: string }> = [
-  { value: "OPEN", label: "Mới (AC9)" },
-  { value: "WAITING_ADMIN", label: "Chờ Admin (AC15)" },
-  { value: "ACCEPTED", label: "Đã xong (AC16)" },
+  { value: "OPEN", label: "Mới" },
+  { value: "WAITING_ADMIN", label: "Chờ Admin" },
+  { value: "ACCEPTED", label: "Đã hoàn" },
+  { value: "REJECTED", label: "Từ chối" },
 ];
+
+function deadlineBadge(dueAt: string | null, status: ComplaintStatus): React.ReactNode {
+  if (!dueAt || status === "ACCEPTED" || status === "REJECTED") return null;
+  const diffMs = Date.parse(dueAt) - Date.now();
+  if (Number.isNaN(diffMs)) return null;
+  if (diffMs < 0) {
+    const hrs = Math.max(1, Math.floor(-diffMs / 3600_000));
+    return <Badge tone="xau">Quá hạn {hrs} giờ</Badge>;
+  }
+  if (diffMs <= 24 * 3600_000) {
+    const hrs = Math.max(1, Math.ceil(diffMs / 3600_000));
+    return <Badge tone="cho">Còn {hrs} giờ</Badge>;
+  }
+  return null;
+}
 
 export function ComplaintsPage({ onNavigate }: ComplaintsPageProps) {
   const { api } = useAuth();
@@ -44,24 +60,56 @@ export function ComplaintsPage({ onNavigate }: ComplaintsPageProps) {
 
   const cols: Column<AdminComplaintSummary>[] = [
     { key: "num", header: "Số", width: 90, render: (r) => <strong className="tb-num">#{r.number}</strong> },
-    { key: "user", header: "Khách", width: 170, render: (r) => r.user_phone_masked },
-    { key: "reason", header: "Lý do", width: 240, render: (r) => REASON_LABEL[r.reason] ?? r.reason },
-    { key: "cnt", header: "Số lượt", width: 90, align: "right", render: (r) => <span className="tb-num">{r.scan_count}</span> },
-    { key: "channel", header: "Gửi qua", width: 110, render: (r) => (r.channel === "COUNTER" ? "Quầy" : "App") },
+    { key: "user", header: "Khách", width: 150, render: (r) => r.user_phone_masked },
+    { key: "reason", header: "Lý do", width: 220, render: (r) => REASON_LABEL[r.reason] ?? r.reason },
+    { key: "cnt", header: "Số lượt", width: 80, align: "right", render: (r) => <span className="tb-num">{r.scan_count}</span> },
+    { key: "channel", header: "Gửi qua", width: 90, render: (r) => (r.channel === "COUNTER" ? "Quầy" : "App") },
     {
       key: "due",
       header: "Hạn trả lời",
-      width: 150,
-      render: (r) => (r.due_at ? formatDayTime(r.due_at) : "—"),
+      width: 170,
+      render: (r) => (
+        <div style={{ display: "grid", gap: 4 }}>
+          <span>{r.due_at ? formatDayTime(r.due_at) : "—"}</span>
+          {deadlineBadge(r.due_at, r.status)}
+        </div>
+      ),
     },
     {
       key: "status",
       header: "Trạng thái",
-      width: 120,
+      width: 160,
       render: (r) => (
-        <Badge tone={r.status === "ACCEPTED" ? "tot" : r.status === "WAITING_ADMIN" ? "cho" : r.status === "REJECTED" ? "xau" : "trung-tinh"}>
-          {r.status === "OPEN" ? "Mới" : r.status === "WAITING_ADMIN" ? "Chờ Admin" : r.status === "ACCEPTED" ? "Đã hoàn" : "Từ chối"}
-        </Badge>
+        <div style={{ display: "grid", gap: 4 }}>
+          <Badge
+            tone={
+              r.admin_returned
+                ? "xau"
+                : r.status === "ACCEPTED"
+                  ? "tot"
+                  : r.status === "WAITING_ADMIN"
+                    ? "cho"
+                    : r.status === "REJECTED"
+                      ? "xau"
+                      : "trung-tinh"
+            }
+          >
+            {r.admin_returned
+              ? "Admin trả lại"
+              : r.status === "OPEN"
+                ? "Mới"
+                : r.status === "WAITING_ADMIN"
+                  ? "Chờ Admin"
+                  : r.status === "ACCEPTED"
+                    ? "Đã hoàn"
+                    : "Từ chối"}
+          </Badge>
+          {r.admin_returned && r.admin_reject_reason ? (
+            <span className="tb-muted" style={{ fontSize: 12 }}>
+              {r.admin_reject_reason}
+            </span>
+          ) : null}
+        </div>
       ),
     },
     {
@@ -78,8 +126,8 @@ export function ComplaintsPage({ onNavigate }: ComplaintsPageProps) {
   ];
 
   return (
-    <section className="tb-page" aria-labelledby="ac9-title">
-      <PageHeader id="ac9-title" title="Khiếu nại" subtitle={`${list.items.length} khiếu nại`}>
+    <section className="tb-page" aria-labelledby="complaints-title">
+      <PageHeader id="complaints-title" title="Khiếu nại" subtitle={`${list.items.length} khiếu nại · sắp theo hạn trả lời`}>
         <Tabs label="Trạng thái khiếu nại" items={TABS} value={status} onChange={setStatus} />
       </PageHeader>
 

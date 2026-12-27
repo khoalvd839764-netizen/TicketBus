@@ -4,7 +4,7 @@ import uuid
 from datetime import date
 from typing import Any, Literal
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Response
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
@@ -13,6 +13,10 @@ from app.core.security import DataScope, require_roles
 from app.modules.identity.application.be10_service import Be10Service
 
 router = APIRouter(prefix="/api/v1/admin", tags=["be10-companies"])
+
+
+class UploadCompanyDocumentBody(BaseModel):
+    document_base64: str = Field(min_length=16, max_length=15_000_000)
 
 
 class SuspendCompanyBody(BaseModel):
@@ -32,6 +36,35 @@ class UpdateVehicleBody(BaseModel):
     badge_expires_on: date | None = None
     status: Literal["ACTIVE", "INACTIVE"] | None = None
     reason: str | None = Field(default=None, max_length=500)
+
+
+@router.post("/company-documents", status_code=201)
+def upload_company_document(
+    body: UploadCompanyDocumentBody,
+    scope: DataScope = Depends(require_roles("MANAGER:CENTER_OPS")),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    return Be10Service(db).upload_company_document(scope, body.document_base64)
+
+
+@router.get("/company-documents/{doc_key:path}")
+def download_company_document(
+    doc_key: str,
+    scope: DataScope = Depends(require_roles("MANAGER:CENTER_OPS", "ADMIN")),
+    db: Session = Depends(get_db),
+) -> Response:
+    data, media = Be10Service(db).get_company_document(scope, doc_key)
+    return Response(content=data, media_type=media)
+
+
+@router.get("/companies/{company_id}/license-document")
+def download_company_license_document(
+    company_id: uuid.UUID,
+    scope: DataScope = Depends(require_roles("MANAGER:CENTER_OPS", "ADMIN", "MANAGER:COMPANY")),
+    db: Session = Depends(get_db),
+) -> Response:
+    data, media = Be10Service(db).get_company_license_document(scope, company_id)
+    return Response(content=data, media_type=media)
 
 
 @router.get("/companies/{company_id}")

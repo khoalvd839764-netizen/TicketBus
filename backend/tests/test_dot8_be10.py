@@ -87,10 +87,16 @@ def test_onboarding_auto_active_suspend_reopen_and_open_shift_blocked():
     ln = f"GP-{uuid.uuid4().hex[:6]}"
     cno = f"HD-{uuid.uuid4().hex[:6]}"
 
-    # 1. Center drafts & submits COMPANY onboarding CR -> Admin approves -> PENDING
+    # 1. Center uploads license image & drafts/submits COMPANY onboarding CR -> Admin approves -> PENDING
+    import base64
+    _png_1x1 = base64.b64encode(
+        b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x02\x00\x00\x00\x90wS\xde"
+    ).decode("ascii")
     with Session(get_app_engine()) as db:
+        center_scope = _scope(center, {"MANAGER:CENTER_OPS"}, global_access=True)
+        doc_key = Be10Service(db).upload_company_document(center_scope, _png_1x1)["document_key"]
         cr = Be08Service(db).create_change_request(
-            _scope(center, {"MANAGER:CENTER_OPS"}, global_access=True),
+            center_scope,
             kind="COMPANY",
             target_key=f"company:new:{bc}",
             company_id=None,
@@ -102,6 +108,7 @@ def test_onboarding_auto_active_suspend_reopen_and_open_shift_blocked():
                 "license_no": ln,
                 "license_issued_at": "2025-01-01",
                 "license_issuer": "So GTVT TP.HCM",
+                "license_document_url": doc_key,
                 "has_bus_type": True,
                 "contract": {
                     "contract_no": cno,

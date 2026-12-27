@@ -147,7 +147,7 @@ export function RoutesCenterPage() {
         </div>
       ) : null}
 
-      <div style={{ display: "grid", gridTemplateColumns: "1.15fr 0.85fr", gap: 24, alignItems: "start" }}>
+      <div className="tb-split-2" style={{ alignItems: "start" }}>
         <div>
           <DataTable
             className="tb-table--r68"
@@ -232,7 +232,7 @@ export function RoutesCenterPage() {
       </div>
 
       {composeOpen && selected ? (
-        <Modal title={`Soạn thay đổi tuyến ${selected.ref} (AB10)`} busy={busy} onClose={() => setComposeOpen(false)}>
+        <Modal title={`Soạn thay đổi tuyến ${selected.ref}`} busy={busy} onClose={() => setComposeOpen(false)}>
           <div style={{ display: "grid", gap: 14 }}>
             <FormField id="ab10-name" label="Tên tuyến (tên mới dùng từ ngày hiệu lực)">
               <input id="ab10-name" className="tb-input" value={formName} onChange={(e) => setFormName(e.target.value)} />

@@ -204,7 +204,7 @@ export function ChangeRequestDetailPage({ requestId, onNavigate }: ChangeRequest
         ))}
       </div>
 
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 24, marginBottom: 24 }}>
+      <div className="tb-form-grid-2" style={{ gap: 24, marginBottom: 24 }}>
         <div>
           <h3 style={{ fontSize: 16, marginBottom: 6 }}>Ảnh hưởng</h3>
           {item.affected_routes && item.affected_routes.length > 0 ? (

@@ -63,6 +63,8 @@ class ResolveShiftRequest(BaseModel):
 class ResolveReviewFlagRequest(BaseModel):
     status: Literal["DISMISSED", "CONFIRMED"]
     conclusion: _text(500, 0)
+    card_action: Literal["HOLD_AND_NOTIFY", "LOCK_AND_NOTIFY", "UNLOCK"] | None = None
+    notify_message: _text(1000, 0) | None = None
 
 
 class CardStatusRequest(BaseModel):

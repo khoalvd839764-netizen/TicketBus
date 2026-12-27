@@ -2,7 +2,7 @@
 
 Sinh từ [ERD](../diagrams/erd/erd.md) bằng `python3 docs/src/build_tu_dien.py`; không sửa tay. Sai kiểu, khóa, ghi chú thì sửa ERD; sai ý nghĩa thì sửa trong script.
 
-68 bảng, 643 cột. PK: khóa chính (nhiều cột PK là khóa ghép). FK: khóa ngoại. UK: không trùng. Cột "Trống": có được để trống không.
+69 bảng, 657 cột. PK: khóa chính (nhiều cột PK là khóa ghép). FK: khóa ngoại. UK: không trùng. Cột "Trống": có được để trống không.
 
 ## Đơn vị, người, thiết bị (`identity`)
 
@@ -173,6 +173,7 @@ Yêu cầu hỗ trợ kỹ thuật.
 | `user_id` | uuid | FK → `Users` | không | Người dùng. người gửi |
 | `company_id` | uuid | FK → `TransportCompanies` | không | Đơn vị vận tải |
 | `device_id` | uuid | FK → `Devices` | có | Máy. có thể rỗng |
+| `review_flag_id` | uuid | FK → `ReviewFlags` | có | Lượt nghi vấn máy dẫn tới yêu cầu kiểm tra. lượt nghi vấn dẫn tới yêu cầu kiểm tra máy, có thể rỗng |
 | `kind` | text |  | không | Loại. ACCOUNT, DEVICE, NETWORK, OTHER |
 | `description` | text |  | không | Mô tả của người gửi |
 | `during_shift` | boolean |  | không | server đánh dấu |
@@ -892,6 +893,8 @@ Dấu hiệu nghi vấn cần xem.
 | `reviewed_by` | uuid | FK → `Users` | có | Người duyệt |
 | `created_at` | timestamptz |  | không | Lúc tạo |
 | `reviewed_at` | timestamptz |  | có | Lúc duyệt hoặc từ chối |
+| `company_seen_by` | uuid | FK → `Users` | có | Quản lý đơn vị xác nhận đã xem. Quản lý đơn vị đã xem ca vi phạm |
+| `company_seen_at` | timestamptz |  | có | Lúc Quản lý đơn vị bấm Đã xem. lúc bấm Đã xem |
 
 ### `Incidents`
 Báo động SOS từ POS.
@@ -1014,6 +1017,23 @@ Lượt bị khiếu nại.
 | `scan_log_id` | uuid | PK, FK → `ScanLogs` | không | Lượt đi |
 | `is_open` | boolean |  | không | đồng bộ trạng thái khiếu nại, unique index khi TRUE |
 
+### `OpsReferrals`
+Việc Vé và khách hàng chuyển Khai thác xác minh từ khiếu nại.
+
+| Cột | Kiểu | Khóa | Trống | Ý nghĩa, giá trị |
+|---|---|---|---|---|
+| `id` | uuid | PK | không | Khóa chính |
+| `complaint_id` | uuid | FK → `Complaints` | không | Khiếu nại |
+| `route_id` | uuid | FK → `Routes` | không | Tuyến |
+| `kind` | text |  | không | Loại. FARE, STOP, SCHEDULE |
+| `note` | text |  | không | Ghi chú không chứa dữ liệu cá nhân gửi Khai thác |
+| `status` | text |  | không | Trạng thái. OPEN, ANSWERED |
+| `created_by` | uuid | FK → `Users` | không | Người tạo hoặc soạn |
+| `created_at` | timestamptz |  | không | Lúc tạo |
+| `answer` | text |  | có | Câu trả lời của Khai thác, ghi một lần |
+| `answered_by` | uuid | FK → `Users` | có | Quản lý Khai thác đã trả lời |
+| `answered_at` | timestamptz |  | có | Lúc Khai thác trả lời |
+
 ## Dùng chung (`core`)
 
 ### `ChangeRequests`
@@ -1090,4 +1110,5 @@ Chống gửi trùng nhắc hết hạn.
 | `ComplaintScans` | Mỗi lượt tối đa một khiếu nại đang mở (kiểm ở code trong cùng giao dịch, vì phụ thuộc trạng thái ở bảng khác) | [complaint](../04-functions/complaint.md) |
 | `PayBonusRules` | `valid_from` là ngày đầu tháng; `threshold > 0`, `amount > 0`; chỉ thêm và đóng `valid_to`, không xóa | [staff-app](../04-functions/staff-app.md) |
 | `PayAdjustments` | `month` là ngày đầu tháng; `reviewed_by` và `voided_by` khác `created_by`; `CORRECTION` âm và bắt buộc `corrects_id`, loại khác dương; chỉ cập nhật cột duyệt và hủy, không xóa | [staff-app](../04-functions/staff-app.md) |
+| `OpsReferrals` | Mỗi khiếu nại tối đa một dòng `OPEN`; `ANSWERED` bắt buộc có `answer`, `answered_by`, `answered_at`; `tb_app` không có quyền xóa và chỉ sửa cột trả lời | [complaint](../04-functions/complaint.md) |
 | Mọi cột tiền | Số nguyên, đồng; chỉ `WalletTransactions.amount` và `PayAdjustments.amount` (`CORRECTION`) được âm | [05-database](README.md) |

@@ -29,6 +29,10 @@ export function listOpenMockFeedback(companyId?: string | null): StaffServiceFee
   });
 }
 
+export function listAllMockFeedback(): StaffServiceFeedback[] {
+  return rows;
+}
+
 export const feedbackEndpoints: Endpoint[] = [
   {
     method: "GET",

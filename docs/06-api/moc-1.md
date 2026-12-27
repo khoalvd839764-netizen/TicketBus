@@ -141,8 +141,8 @@ Mỗi sự kiện là một giao dịch: lỗi giữa lô (vd 422) thì các s�
 | GET | `/api/v1/admin/assignments` | `MANAGER:COMPANY`, `MANAGER:CENTER_OPS` | AD2 | BE03 | — | Đã có |
 | POST | `/api/v1/admin/assignments` | `MANAGER:COMPANY` | AD2 | BE03 | `SHIFT_CONFLICT`, `USER_NOT_ACTIVE`, `NOT_FOUND`, `VALIDATION_ERROR` | Đã có |
 | POST | `/api/v1/admin/assignments/{assignment_id}/cancel` | `MANAGER:COMPANY` | AD2 | BE03 | `NOT_FOUND`, `ASSIGNMENT_NOT_CANCELLABLE` | Đã có |
-| GET | `/api/v1/admin/shifts/counts` | `MANAGER:COMPANY`, `MANAGER:CENTER_OPS`, `MANAGER:CENTER_CARE` | AE2, AE6, AE7, AE14 | BE05 | — | Đã có |
-| GET | `/api/v1/admin/shifts` | `MANAGER:COMPANY`, `MANAGER:CENTER_OPS`, `MANAGER:CENTER_CARE` | AE2, AE6, AE7, AE14, AE18 | BE05 | — | Đã có |
+| GET | `/api/v1/admin/shifts/counts` | `MANAGER:COMPANY`, `MANAGER:CENTER_OPS` | AE2, AE6, AE7, AE14 | BE05 | — | Đã có |
+| GET | `/api/v1/admin/shifts` | `MANAGER:COMPANY`, `MANAGER:CENTER_OPS` | AE2, AE6, AE7, AE14, AE18 | BE05 | — | Đã có |
 | POST | `/api/v1/admin/shifts/{shift_id}/receive-cash` | `MANAGER:COMPANY` | AE15, AE16 | BE05 | `SHIFT_NOT_CLOSED`, `SELF_RECEIVE_FORBIDDEN`, `NOT_FOUND` | Đã có |
 | POST | `/api/v1/admin/shifts/{shift_id}/resolve` | `MANAGER:COMPANY` | AE2, AE14 | BE05 | `SELF_RESOLVE_FORBIDDEN`, `SHIFT_NOT_DISCREPANCY`, `ALREADY_RESOLVED`, `REASON_REQUIRED`, `NOT_FOUND` | Đã có |
 | POST | `/api/v1/admin/shifts/{shift_id}/force-close` | `MANAGER:COMPANY` | AE18 | BE03 | `DEVICE_RECENTLY_SEEN`, `SHIFT_ALREADY_CLOSED`, `REASON_REQUIRED`, `NOT_FOUND` | Đã có |
@@ -157,13 +157,16 @@ Mỗi sự kiện là một giao dịch: lỗi giữa lô (vd 422) thì các s�
 | POST | `/api/v1/admin/review-flags/{flag_id}/resolve` | `MANAGER:CENTER_CARE` | AC4, AC10 | BE05 | `NOT_FOUND`, `ALREADY_RESOLVED`, `REASON_REQUIRED` | Đã có |
 | GET | `/api/v1/admin/dashboard` | `ADMIN`, `MANAGER:CENTER_OPS`, `MANAGER:CENTER_CARE`, `MANAGER:COMPANY` | AA1, AB5, AD7 | BE05 | — | Đã có |
 | GET | `/api/v1/admin/dashboard/attention` | `ADMIN` | Tổng quan Admin, Chờ duyệt, menu | P10 | — | Đã có |
+| GET | `/api/v1/admin/dashboard/center-attention` | `MANAGER:CENTER_OPS`, `MANAGER:CENTER_CARE` | Tổng quan Trung tâm, menu | P10 | — | Đã có |
 | GET | `/api/v1/admin/reports/{kind}` | `ADMIN`, `MANAGER:CENTER_OPS`, `MANAGER:CENTER_CARE`, `MANAGER:COMPANY` | AA7, AA12, AA13, AC5, AC12, AC13, AE3, AE11, AE12 | BE05 | `INVALID_REPORT_KIND`, `VALIDATION_ERROR` | Đã có |
 | GET | `/api/v1/admin/reports/{kind}/export` | `ADMIN`, `MANAGER:CENTER_OPS`, `MANAGER:CENTER_CARE`, `MANAGER:COMPANY` | AA7, AA12, AA13, AC5, AC12, AC13, AE3, AE11, AE12 | BE05 | `INVALID_REPORT_KIND`, `VALIDATION_ERROR` | Đã có |
 
-- `GET /api/v1/admin/dashboard`: trả thêm `as_of` (giờ server tính số liệu), `compare` (`{wallet_today, wallet_prev_week}`, chỉ phần thu qua ví từ sổ cái cùng công thức `query_revenue_rows`, tính tới cùng giờ phút của hôm nay và cùng thứ tuần trước — giữ `revenue_prev_week` cho client cũ), và `top_routes` (chỉ khi phạm vi toàn hệ thống, `null` với Quản lý đơn vị; tối đa 5 tuyến, bỏ tuyến 0 lượt; gồm `{route_id, ref, name, rides, revenue, crowding}`, trong đó `crowding` chỉ là `LOW` | `MEDIUM` | `HIGH` | `UNKNOWN`, không trả số khách hay phần trăm).
+- `GET /api/v1/admin/dashboard`: trả thêm `as_of` (giờ server tính số liệu), `compare` (`{wallet_today, wallet_prev_week}`, chỉ phần thu qua ví từ sổ cái cùng công thức `query_revenue_rows`, tính tới cùng giờ phút của hôm nay và cùng thứ tuần trước — giữ `revenue_prev_week` cho client cũ), và `top_routes` (chỉ khi phạm vi toàn hệ thống, `null` với Quản lý đơn vị; tối đa 5 tuyến, bỏ tuyến 0 lượt; gồm `{route_id, ref, name, rides, revenue, crowding}`, trong đó `crowding` chỉ là `LOW` | `MEDIUM` | `HIGH` | `UNKNOWN`, không trả số khách hay phần trăm). Tách phạm vi Trung tâm theo hợp quyền: người chỉ giữ `CENTER_OPS` nhận `debt`, `open_review_flags` là `null`; người chỉ giữ `CENTER_CARE` nhận `revenue`, `revenue_prev_week`, `compare`, `discrepancy_shifts` (và `revenue` từng dòng) là `null`; người giữ cả hai nhận đủ.
 - `GET /api/v1/admin/dashboard/attention` (chỉ `ADMIN`, đọc qua `get_report_db`): trả `{as_of, open_sos, change_requests: {total, actionable, overdue, nearest_effective_from}, pending_users, pending_phone_changes, discrepancy_shifts, open_review_flags}`.
   - `change_requests.overdue`: yêu cầu `PENDING` không thuộc `REFUND`/`COMPANY`/`PAYEE` có `effective_from` rỗng hoặc `<= hôm nay` (giờ Việt Nam). `actionable` loại yêu cầu quá hạn và yêu cầu do chính Admin đang đăng nhập soạn.
   - `pending_users`, `pending_phone_changes`: khớp đúng quy tắc `confirm_user` và `confirm_phone_change` (tài khoản cấp quản lý, loại đề nghị do chính mình tạo/đề nghị; đổi số loại tài khoản `PENDING` và loại đề nghị không do người giữ vai trò `ADMIN` lập; Admin vẫn được đếm đề nghị đổi số của chính mình nếu do Admin khác lập).
+- `GET /api/v1/admin/dashboard/center-attention` (chỉ `MANAGER:CENTER_OPS`, `MANAGER:CENTER_CARE`): trả `{as_of, ops, care}`; phạm vi nào không giữ thì `null`. Không trả tên, số điện thoại hay nội dung phản ánh.
+- `GET /api/v1/admin/reports/{kind}` và `/export`: kiểm phạm vi theo `kind` (hợp quyền) trong service: `revenue`, `reconciliation`, `offline` cần `ADMIN`, `MANAGER:COMPANY` hoặc `MANAGER:CENTER_OPS`; `debt` cần `ADMIN`, `MANAGER:COMPANY` hoặc `MANAGER:CENTER_CARE` (sai phạm vi trả 403 `FORBIDDEN`).
 
 ## Mã lỗi (RFC 9457)
 

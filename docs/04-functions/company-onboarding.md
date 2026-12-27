@@ -19,7 +19,7 @@ Quyết định: [đặc tả 8.26](../00-dac-ta-tong-quan.md). Quyền: [03-rba
 
 ## Luồng tham gia
 1. Đơn vị trúng thầu hoặc được đặt hàng, ký hợp đồng với Trung tâm (ngoài hệ thống).
-2. Quản lý Trung tâm (Khai thác) lập hồ sơ: tên, mã số doanh nghiệp, địa chỉ, người đại diện, giấy phép, hợp đồng, tuyến → `ChangeRequests` `kind = COMPANY`.
+2. Quản lý Trung tâm (Khai thác) tải ảnh chụp giấy phép kinh doanh vận tải (`POST /api/v1/admin/company-documents`, kiểm định dạng JPEG/PNG theo nội dung tệp và dung lượng như ảnh nộp ngân hàng), rồi lập hồ sơ: tên, mã số doanh nghiệp, địa chỉ, người đại diện, giấy phép (xác nhận có loại hình xe buýt và khóa tệp đã tải lên), hợp đồng (số hợp đồng, hình thức đấu thầu/đặt hàng, số quyết định, thời hạn, ít nhất một tuyến) → `ChangeRequests` `kind = COMPANY`. Không dùng giá trị giả điền sẵn; Khai thác và Admin xem bản chụp qua đường tải kiểm quyền. Hồ sơ cũ chưa có bản chụp thật hiện "Chưa có bản chụp".
 3. Admin duyệt ([change-approval](change-approval.md)) → đơn vị `PENDING`.
 4. Admin tạo ít nhất 2 Quản lý đơn vị và 1 IT đơn vị; họ tự đặt mật khẩu qua link.
 5. Quản lý đơn vị nhập danh sách xe; IT đơn vị thêm nhân viên và máy. Khi đã có xe còn hạn phù hiệu, Quản lý đơn vị được **phân ca trước** cho các ngày nằm trong thời hạn hợp đồng (`starts_on`..`ends_on`), nhưng chưa mở ca được. Quyền với tuyến xét theo `ContractRoutes` **tại ngày của ca**, không theo đơn vị đang khai thác hôm nay, vì tuyến có thể còn thuộc đơn vị cũ; đơn vị cũ cũng không phân ca được từ ngày đó.

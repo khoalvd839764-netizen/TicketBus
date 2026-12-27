@@ -13,7 +13,7 @@ import {
 import { useAuth } from "../features/auth/AuthContext";
 import { useAsyncAction } from "../features/auth/useAsyncAction";
 import { errorText } from "../features/errors";
-import { formatRecent } from "../features/format";
+import { formatRecent, formatVnDate } from "../features/format";
 import { useResource } from "../features/list/useResource";
 import { useBlobUrl } from "../features/useBlobUrl";
 
@@ -142,7 +142,7 @@ export function EkycReviewsPage() {
                       <RevealPhoneButton userId={r.user_id} maskedPhone={r.phone_masked} />
                     </div>
                   </td>
-                  <td className="tb-num">{r.birth_date || r.birth_year || "—"}</td>
+                  <td className="tb-num">{r.birth_date ? formatVnDate(r.birth_date) : r.birth_year || "—"}</td>
                   <td>{r.hometown || "—"}</td>
                   <td>
                     {r.has_front_image ? <Badge tone="tot">Có ảnh trước</Badge> : <span className="tb-muted">Chưa có</span>}{" "}

@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import uuid
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -687,7 +687,7 @@ class ScopedReportRepository:
 
         debt_info = None
         open_flags = None
-        if self.scope.global_access:
+        if self.scope.role_keys & {"ADMIN", "MANAGER:CENTER_CARE"}:
             debt_row = (
                 self.db.execute(
                     text(
@@ -1202,6 +1202,51 @@ class ScopedReportRepository:
                 }
             )
 
+        # 10. Ca bị Trung tâm kết luận vi phạm, chưa bấm "Đã xem"
+        viol_rows = (
+            self.db.execute(
+                text(
+                    """
+                    SELECT rf.id, rf.reviewed_at, rf.conclusion,
+                           s.slip_code, r.ref AS route_ref,
+                           COALESCE(u.full_name, u.username, '') AS staff_name
+                    FROM review_flags rf
+                    JOIN shifts s ON s.id = rf.target_id
+                    LEFT JOIN routes r ON r.id = s.route_id
+                    LEFT JOIN users u ON u.id = s.user_id
+                    WHERE rf.target_type = 'SHIFT'
+                      AND rf.status = 'CONFIRMED'
+                      AND rf.company_seen_at IS NULL
+                      AND s.company_id = :cid
+                    ORDER BY rf.reviewed_at DESC NULLS LAST, rf.created_at DESC
+                    """
+                ),
+                params,
+            )
+            .mappings()
+            .all()
+        )
+        for r in viol_rows:
+            t_vn = (r["reviewed_at"] or now_utc).astimezone(tz).strftime("%d/%m")
+            parts = [
+                f"ca {r['slip_code']}" if r["slip_code"] else "ca làm việc",
+                f"tuyến {r['route_ref']}" if r["route_ref"] else None,
+                r["staff_name"] or None,
+            ]
+            items.append(
+                {
+                    "id": f"shift-viol:{r['id']}",
+                    "kind": "SHIFT_VIOLATION",
+                    "flag_id": str(r["id"]),
+                    "urgent": True,
+                    "time_label": t_vn,
+                    "title": f"Trung tâm kết luận vi phạm: {', '.join(p for p in parts if p)}",
+                    "action_label": "Đã xem",
+                    "action_path": None,
+                    "waiting_other_manager": False,
+                }
+            )
+
         return {
             "counts": {
                 "sos": len(sos_rows),
@@ -1211,4 +1256,725 @@ class ScopedReportRepository:
                 "staff": len(phone_rows),
             },
             "items": items,
+        }
+
+    def query_complaints_report(self, *, from_date: date, to_date: date) -> list[dict[str, Any]]:
+        """Thống kê khiếu nại và số tiền hoàn theo lý do (không trả thông tin cá nhân)."""
+        rows = (
+            self.db.execute(
+                text(
+                    """
+                    SELECT
+                        c.reason,
+                        COUNT(*) AS total,
+                        COUNT(*) FILTER (WHERE c.status = 'OPEN') AS open_count,
+                        COUNT(*) FILTER (WHERE c.status = 'WAITING_ADMIN') AS waiting_admin,
+                        COUNT(*) FILTER (WHERE c.status = 'ACCEPTED') AS accepted,
+                        COUNT(*) FILTER (WHERE c.status = 'REJECTED') AS rejected,
+                        COUNT(*) FILTER (
+                            WHERE c.status IN ('OPEN', 'WAITING_ADMIN')
+                              AND c.due_at IS NOT NULL
+                              AND c.due_at < now()
+                        ) AS overdue,
+                        COALESCE(SUM(c.refund_amount) FILTER (WHERE c.status = 'ACCEPTED'), 0) AS refunded_amount
+                    FROM complaints c
+                    WHERE (c.created_at AT TIME ZONE :tz)::date BETWEEN :d1 AND :d2
+                    GROUP BY c.reason
+                    ORDER BY c.reason ASC
+                    """
+                ),
+                {"d1": from_date, "d2": to_date, "tz": self.tz},
+            )
+            .mappings()
+            .all()
+        )
+        return [dict(r) for r in rows]
+
+    def query_service_quality_report(
+        self,
+        *,
+        from_date: date,
+        to_date: date,
+        company_id: uuid.UUID | None = None,
+    ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+        """Số liệu tổng hợp phản ánh dịch vụ và lượt vi phạm theo đơn vị, tuyến; không lộ nội dung hay người gửi."""
+        fb_params: dict[str, object] = {"d1": from_date, "d2": to_date, "tz": self.tz}
+        fb_cond = "1=1"
+        if company_id is not None:
+            fb_params["cid"] = company_id
+            fb_cond = "sf.company_id = :cid"
+
+        feedback_rows = (
+            self.db.execute(
+                text(
+                    f"""
+                    SELECT
+                        sf.company_id,
+                        tc.name AS company_name,
+                        sf.route_id,
+                        r.ref AS route_ref,
+                        r.name AS route_name,
+                        COUNT(*) AS total_feedback,
+                        COUNT(*) FILTER (WHERE sf.status = 'OPEN') AS open_feedback,
+                        COUNT(*) FILTER (WHERE sf.kind = 'ATTITUDE') AS attitude,
+                        COUNT(*) FILTER (WHERE sf.kind = 'SKIPPED_STOP') AS skipped_stop,
+                        COUNT(*) FILTER (WHERE sf.kind = 'LOST_ITEM') AS lost_item,
+                        COUNT(*) FILTER (WHERE sf.kind = 'OTHER') AS other_kind
+                    FROM service_feedback sf
+                    JOIN transport_companies tc ON tc.id = sf.company_id
+                    JOIN routes r ON r.id = sf.route_id
+                    WHERE (sf.occurred_at AT TIME ZONE :tz)::date BETWEEN :d1 AND :d2
+                      AND {fb_cond}
+                    GROUP BY sf.company_id, tc.name, sf.route_id, r.ref, r.name
+                    ORDER BY tc.name ASC, r.ref ASC
+                    """
+                ),
+                fb_params,
+            )
+            .mappings()
+            .all()
+        )
+
+        rf_params: dict[str, object] = {"d1": from_date, "d2": to_date, "tz": self.tz}
+        rf_cond = "1=1"
+        if company_id is not None:
+            rf_params["cid"] = company_id
+            rf_cond = "rf.company_id = :cid"
+
+        violation_rows = (
+            self.db.execute(
+                text(
+                    f"""
+                    WITH resolved_flags AS (
+                        SELECT
+                            rf.id,
+                            COALESCE(sh_scan.company_id, sh_direct.company_id, dev.company_id) AS company_id,
+                            COALESCE(sh_scan.route_id, sh_direct.route_id) AS route_id
+                        FROM review_flags rf
+                        LEFT JOIN scan_logs sl ON sl.id = rf.scan_log_id
+                        LEFT JOIN trips t ON t.id = sl.trip_id
+                        LEFT JOIN shifts sh_scan ON sh_scan.id = t.shift_id
+                        LEFT JOIN shifts sh_direct ON rf.target_type = 'SHIFT' AND sh_direct.id = rf.target_id
+                        LEFT JOIN devices dev ON rf.target_type = 'DEVICE' AND dev.id = rf.target_id
+                        WHERE rf.status = 'CONFIRMED'
+                          -- Gian lận của khách (thẻ, tài khoản, mã trẻ em) không phải lỗi của đơn vị
+                          AND rf.target_type IN ('DEVICE', 'SHIFT')
+                          AND (rf.created_at AT TIME ZONE :tz)::date BETWEEN :d1 AND :d2
+                    )
+                    SELECT
+                        rf.company_id,
+                        tc.name AS company_name,
+                        rf.route_id,
+                        r.ref AS route_ref,
+                        r.name AS route_name,
+                        COUNT(*) AS confirmed_violations
+                    FROM resolved_flags rf
+                    LEFT JOIN transport_companies tc ON tc.id = rf.company_id
+                    LEFT JOIN routes r ON r.id = rf.route_id
+                    WHERE {rf_cond}
+                    GROUP BY rf.company_id, tc.name, rf.route_id, r.ref, r.name
+                    ORDER BY tc.name ASC NULLS LAST, r.ref ASC NULLS LAST
+                    """
+                ),
+                rf_params,
+            )
+            .mappings()
+            .all()
+        )
+        return [dict(r) for r in feedback_rows], [dict(r) for r in violation_rows]
+
+    def query_center_attention(
+        self,
+        *,
+        today: str,
+        now_utc: datetime,
+        include_ops: bool,
+        include_care: bool,
+        missed_routes: list[dict[str, Any]] | None = None,
+    ) -> dict[str, Any]:
+        """Danh sách việc cần xử lý cho Trung tâm theo phạm vi; không trả tên, SĐT hay nội dung phản ánh."""
+        tz = ZoneInfo(self.tz)
+        today_d = date.fromisoformat(today)
+
+        sos_rows = (
+            self.db.execute(
+                text(
+                    """
+                    SELECT i.id, i.kind, i.vehicle_plate, i.received_at, r.ref AS route_ref
+                    FROM incidents i
+                    LEFT JOIN routes r ON r.id = i.route_id
+                    WHERE i.status <> 'RESOLVED'
+                    ORDER BY i.received_at ASC
+                    """
+                )
+            )
+            .mappings()
+            .all()
+        )
+
+        def _sos_items() -> list[dict[str, Any]]:
+            out: list[dict[str, Any]] = []
+            for r in sos_rows:
+                t_vn = r["received_at"].astimezone(tz).strftime("%H:%M")
+                parts = [
+                    f"Tuyến {r['route_ref']}" if r["route_ref"] else None,
+                    f"xe {r['vehicle_plate']}" if r["vehicle_plate"] else None,
+                ]
+                out.append(
+                    {
+                        "id": f"sos:{r['id']}",
+                        "kind": "SOS",
+                        "urgent": True,
+                        "due_at": None,
+                        "time_label": t_vn,
+                        "title": f"Báo động SOS: {', '.join(p for p in parts if p) or 'khẩn cấp'}",
+                        "action_label": "Xem báo động",
+                        "action_path": "/center/sos",
+                    }
+                )
+            return out
+
+        ops_block: dict[str, Any] | None = None
+        if include_ops:
+            ops_items: list[dict[str, Any]] = _sos_items()
+
+            # 1. Đơn vị đang tạm ngừng
+            susp_rows = (
+                self.db.execute(
+                    text(
+                        """
+                        SELECT id, name
+                        FROM transport_companies
+                        WHERE status = 'SUSPENDED'
+                        ORDER BY name ASC
+                        """
+                    )
+                )
+                .mappings()
+                .all()
+            )
+            for r in susp_rows:
+                ops_items.append(
+                    {
+                        "id": f"comp-susp:{r['id']}",
+                        "kind": "COMPANY_SUSPENDED",
+                        "urgent": True,
+                        "due_at": None,
+                        "time_label": "Tạm ngừng",
+                        "title": f"Đơn vị {r['name']} đang tạm ngừng",
+                        "action_label": "Xem đơn vị",
+                        "action_path": "/center/companies",
+                    }
+                )
+
+            # 2. Hợp đồng còn 90 / 30 ngày
+            exp_cutoff = today_d + timedelta(days=90)
+            contract_rows = (
+                self.db.execute(
+                    text(
+                        """
+                        SELECT cc.id, cc.contract_no, cc.ends_on, tc.name AS company_name
+                        FROM company_contracts cc
+                        JOIN transport_companies tc ON tc.id = cc.company_id
+                        WHERE tc.status IN ('ACTIVE', 'PENDING')
+                          AND cc.ends_on >= :today
+                          AND cc.ends_on <= :cutoff
+                          -- Mọi tuyến đã có hợp đồng nối tiếp (đơn vị nào cũng được) thì không nhắc nữa
+                          AND (
+                              NOT EXISTS (SELECT 1 FROM contract_routes cr WHERE cr.contract_id = cc.id)
+                              OR EXISTS (
+                                  SELECT 1 FROM contract_routes cr
+                                  WHERE cr.contract_id = cc.id AND cr.valid_to = cc.ends_on
+                                    AND NOT EXISTS (
+                                        SELECT 1 FROM contract_routes nx
+                                        WHERE nx.route_id = cr.route_id AND nx.valid_from = cr.valid_to + 1
+                                    )
+                              )
+                          )
+                        ORDER BY cc.ends_on ASC
+                        """
+                    ),
+                    {"today": today_d, "cutoff": exp_cutoff},
+                )
+                .mappings()
+                .all()
+            )
+            for r in contract_rows:
+                days_left = (r["ends_on"] - today_d).days
+                ops_items.append(
+                    {
+                        "id": f"contract-exp:{r['id']}",
+                        "kind": "CONTRACT_EXPIRING",
+                        "urgent": days_left <= 30,
+                        "due_at": r["ends_on"].isoformat(),
+                        "time_label": "Hết hạn hôm nay" if days_left == 0 else f"Còn {days_left} ngày",
+                        "title": f"Hợp đồng {r['contract_no']} ({r['company_name']}) sắp hết hạn",
+                        "action_label": "Xem đơn vị",
+                        "action_path": "/center/companies",
+                    }
+                )
+
+            # 3. Tuyến bỏ chuyến hôm nay
+            missed_list = [m for m in (missed_routes or []) if int(m.get("missed", 0)) > 0]
+            for m in missed_list:
+                cnt = int(m["missed"])
+                ops_items.append(
+                    {
+                        "id": f"missed:{m['route_id']}",
+                        "kind": "ROUTE_MISSED_TRIPS",
+                        "urgent": True,
+                        "due_at": today,
+                        "time_label": f"Bỏ {cnt} chuyến",
+                        "title": f"Tuyến {m['ref']} bỏ {cnt} chuyến hôm nay",
+                        "action_label": "Xem báo cáo",
+                        "action_path": "/center/reports?tab=adherence",
+                    }
+                )
+
+            # 4. Yêu cầu bị Admin từ chối hoặc quá ngày hiệu lực (loại trừ REFUND)
+            cr_kind_label = {
+                "FARE": "đổi giá vé",
+                "POLICY": "đổi chính sách",
+                "ROUTE": "đổi tuyến",
+                "COMPANY": "đơn vị vận tải",
+                "PAYEE": "tài khoản nhận tiền",
+            }
+            cr_path = {
+                "FARE": "/center/fares",
+                "POLICY": "/center/fares",
+                "ROUTE": "/center/routes",
+                "COMPANY": "/center/companies",
+                "PAYEE": "/center/payee-account",
+            }
+            overdue_cr = (
+                self.db.execute(
+                    text(
+                        """
+                        SELECT id, kind, effective_from
+                        FROM change_requests
+                        WHERE status = 'PENDING'
+                          AND kind IN ('FARE', 'POLICY', 'ROUTE')
+                          AND (effective_from IS NULL OR effective_from <= :today)
+                        ORDER BY effective_from ASC NULLS FIRST, created_at ASC
+                        LIMIT 20
+                        """
+                    ),
+                    {"today": today_d},
+                )
+                .mappings()
+                .all()
+            )
+            for r in overdue_cr:
+                k = str(r["kind"])
+                ops_items.append(
+                    {
+                        "id": f"cr-overdue:{r['id']}",
+                        "kind": "CHANGE_REQUEST_OVERDUE",
+                        "urgent": True,
+                        "due_at": r["effective_from"].isoformat() if r["effective_from"] else None,
+                        "time_label": "Quá hạn hiệu lực",
+                        "title": f"Yêu cầu {cr_kind_label.get(k, 'thay đổi')} quá ngày hiệu lực",
+                        "action_label": "Xem yêu cầu",
+                        "action_path": cr_path.get(k, "/center/fares"),
+                    }
+                )
+
+            rejected_cr = (
+                self.db.execute(
+                    text(
+                        """
+                        SELECT cr.id, cr.kind, cr.reviewed_at
+                        FROM change_requests cr
+                        WHERE cr.status = 'REJECTED'
+                          AND cr.kind IN ('FARE', 'POLICY', 'ROUTE', 'COMPANY', 'PAYEE')
+                          -- Đã soạn lại cùng mục hoặc quá 14 ngày thì không nhắc nữa
+                          AND cr.reviewed_at >= :now - interval '14 days'
+                          AND NOT EXISTS (
+                              SELECT 1 FROM change_requests nx
+                              WHERE nx.target_key = cr.target_key AND nx.created_at > cr.created_at
+                                AND nx.status <> 'CANCELLED'
+                          )
+                        ORDER BY cr.reviewed_at DESC, cr.created_at DESC
+                        LIMIT 20
+                        """
+                    ),
+                    {"now": now_utc},
+                )
+                .mappings()
+                .all()
+            )
+            for r in rejected_cr:
+                k = str(r["kind"])
+                ops_items.append(
+                    {
+                        "id": f"cr-rejected:{r['id']}",
+                        "kind": "CHANGE_REQUEST_REJECTED",
+                        "urgent": False,
+                        "due_at": None,
+                        "time_label": "Admin từ chối",
+                        "title": f"Yêu cầu {cr_kind_label.get(k, 'thay đổi')} bị Admin từ chối",
+                        "action_label": "Xem lại",
+                        "action_path": cr_path.get(k, "/center/fares"),
+                    }
+                )
+
+            # 4b. Việc Vé và khách hàng chuyển sang (chỉ hiện số khiếu nại, tuyến, loại — không lộ PII)
+            ref_rows = (
+                self.db.execute(
+                    text(
+                        """
+                        SELECT op.id, op.kind, op.created_at, c.number AS complaint_number, r.ref AS route_ref
+                        FROM ops_referrals op
+                        JOIN complaints c ON c.id = op.complaint_id
+                        JOIN routes r ON r.id = op.route_id
+                        WHERE op.status = 'OPEN'
+                        ORDER BY op.created_at ASC
+                        LIMIT 20
+                        """
+                    )
+                )
+                .mappings()
+                .all()
+            )
+            ref_kind_vi = {"FARE": "giá vé", "STOP": "trạm", "SCHEDULE": "lịch chạy"}
+            for r in ref_rows:
+                t_vn = r["created_at"].astimezone(tz).strftime("%d/%m")
+                ops_items.append(
+                    {
+                        "id": f"ops-ref:{r['id']}",
+                        "kind": "OPS_REFERRAL",
+                        "urgent": False,
+                        "due_at": None,
+                        "time_label": t_vn,
+                        "title": f"Khiếu nại #{r['complaint_number']} chuyển xác minh {ref_kind_vi.get(r['kind'], 'tuyến')} tuyến {r['route_ref']}",
+                        "action_label": "Trả lời",
+                        "action_path": "/center/ops-referrals",
+                    }
+                )
+
+            # 5. Ca lệch chưa xử lý (chỉ xem, không lộ tên nhân viên)
+            disc_total = int(
+                self.db.execute(
+                    text("SELECT COUNT(*) FROM shifts WHERE status = 'DISCREPANCY' AND resolved_by IS NULL")
+                ).scalar_one()
+            )
+            disc_rows = (
+                self.db.execute(
+                    text(
+                        """
+                        SELECT s.id, s.slip_code, s.opened_at, tc.name AS company_name
+                        FROM shifts s
+                        LEFT JOIN transport_companies tc ON tc.id = s.company_id
+                        WHERE s.status = 'DISCREPANCY'
+                          AND s.resolved_by IS NULL
+                        ORDER BY s.opened_at DESC
+                        LIMIT 20
+                        """
+                    )
+                )
+                .mappings()
+                .all()
+            )
+            for r in disc_rows:
+                t_vn = r["opened_at"].astimezone(tz).strftime("%d/%m")
+                slip = f" {r['slip_code']}" if r["slip_code"] else ""
+                comp = f" ({r['company_name']})" if r["company_name"] else ""
+                ops_items.append(
+                    {
+                        "id": f"disc:{r['id']}",
+                        "kind": "DISCREPANCY_SHIFT",
+                        "urgent": False,
+                        "due_at": None,
+                        "time_label": t_vn,
+                        "title": f"Ca lệch tiền{slip}{comp} chưa xử lý",
+                        "action_label": "Xem báo cáo",
+                        "action_path": "/center/reports?tab=reconciliation",
+                    }
+                )
+
+            # Gấp trước; cùng mức thì theo thứ tự việc ở đây (sort giữ thứ tự đã truy vấn)
+            ops_rank = {
+                "SOS": 0,
+                "ROUTE_MISSED_TRIPS": 1,
+                "CHANGE_REQUEST_OVERDUE": 2,
+                "CONTRACT_EXPIRING": 3,
+                "COMPANY_SUSPENDED": 4,
+                "OPS_REFERRAL": 5,
+                "CHANGE_REQUEST_REJECTED": 6,
+                "DISCREPANCY_SHIFT": 7,
+            }
+            ops_items.sort(key=lambda i: (not i["urgent"], ops_rank[i["kind"]]))
+
+            ops_block = {
+                "counts": {
+                    "sos": len(sos_rows),
+                    "companies": len(susp_rows) + len(contract_rows),
+                    "routes": len(missed_list),
+                    "requests": len(overdue_cr) + len(rejected_cr),
+                    "referrals": len(ref_rows),
+                    "discrepancy_shifts": disc_total,
+                },
+                "items": ops_items,
+            }
+
+        care_block: dict[str, Any] | None = None
+        if include_care:
+            care_items: list[dict[str, Any]] = _sos_items()
+
+            # 1. Khiếu nại quá hạn hoặc còn dưới 24 giờ (không lộ tên, SĐT, nội dung)
+            open_complaints_count = int(
+                self.db.execute(
+                    text("SELECT COUNT(*) FROM complaints WHERE status = 'OPEN'")
+                ).scalar_one()
+            )
+            soon_cutoff = now_utc + timedelta(hours=24)
+            urgent_complaints = (
+                self.db.execute(
+                    text(
+                        """
+                        SELECT id, number, due_at
+                        FROM complaints
+                        WHERE status = 'OPEN'
+                          AND due_at IS NOT NULL
+                          AND due_at <= :cutoff
+                        ORDER BY due_at ASC
+                        LIMIT 20
+                        """
+                    ),
+                    {"cutoff": soon_cutoff},
+                )
+                .mappings()
+                .all()
+            )
+            for r in urgent_complaints:
+                due_at = r["due_at"]
+                if due_at < now_utc:
+                    over_h = max(1, int((now_utc - due_at).total_seconds() // 3600))
+                    care_items.append(
+                        {
+                            "id": f"comp-overdue:{r['id']}",
+                            "kind": "COMPLAINT_OVERDUE",
+                            "urgent": True,
+                            "due_at": due_at.isoformat(),
+                            "time_label": f"Quá {over_h} giờ",
+                            "title": f"Khiếu nại #{r['number']} quá hạn xử lý",
+                            "action_label": "Xử lý",
+                            "action_path": "/center/complaints",
+                        }
+                    )
+                else:
+                    left_h = max(1, int((due_at - now_utc).total_seconds() // 3600))
+                    care_items.append(
+                        {
+                            "id": f"comp-soon:{r['id']}",
+                            "kind": "COMPLAINT_DUE_SOON",
+                            "urgent": True,
+                            "due_at": due_at.isoformat(),
+                            "time_label": f"Còn {left_h} giờ",
+                            "title": f"Khiếu nại #{r['number']} sắp đến hạn",
+                            "action_label": "Xử lý",
+                            "action_path": "/center/complaints",
+                        }
+                    )
+
+            # 1b. Khoản hoàn bị Admin trả lại (khiếu nại về OPEN, CR gần nhất REJECTED)
+            returned_complaints = (
+                self.db.execute(
+                    text(
+                        """
+                        SELECT c.id, c.number, c.due_at
+                        FROM complaints c
+                        JOIN LATERAL (
+                            SELECT cr.status, cr.reviewed_at
+                            FROM change_requests cr
+                            WHERE cr.complaint_id = c.id AND cr.kind = 'REFUND'
+                            ORDER BY cr.created_at DESC
+                            LIMIT 1
+                        ) lcr ON TRUE
+                        WHERE c.status = 'OPEN'
+                          AND lcr.status = 'REJECTED'
+                        ORDER BY lcr.reviewed_at DESC NULLS LAST, c.due_at ASC NULLS LAST
+                        LIMIT 20
+                        """
+                    )
+                )
+                .mappings()
+                .all()
+            )
+            # Một khiếu nại chỉ một dòng: đã có "Admin trả lại" thì bỏ dòng quá hạn, sắp đến hạn
+            returned_ids = {str(r["id"]) for r in returned_complaints}
+            care_items = [
+                i
+                for i in care_items
+                if not (i["kind"] in ("COMPLAINT_OVERDUE", "COMPLAINT_DUE_SOON") and i["id"].split(":")[1] in returned_ids)
+            ]
+            for r in returned_complaints:
+                overdue = r["due_at"] is not None and r["due_at"] < now_utc
+                care_items.append(
+                    {
+                        "id": f"comp-returned:{r['id']}",
+                        "kind": "REFUND_RETURNED",
+                        "urgent": True,
+                        "due_at": r["due_at"].isoformat() if r["due_at"] else None,
+                        "time_label": (
+                            f"Quá {max(1, int((now_utc - r['due_at']).total_seconds() // 3600))} giờ"
+                            if overdue
+                            else "Admin trả lại"
+                        ),
+                        "title": f"Khiếu nại #{r['number']}: Admin trả lại khoản hoàn",
+                        "action_label": "Sửa",
+                        "action_path": f"/center/complaints/{r['id']}",
+                    }
+                )
+
+            # 1c. Câu trả lời của Khai thác cho khiếu nại đang OPEN
+            answered_refs = (
+                self.db.execute(
+                    text(
+                        """
+                        SELECT op.id, op.complaint_id, op.answered_at, c.number AS complaint_number, r.ref AS route_ref
+                        FROM ops_referrals op
+                        JOIN complaints c ON c.id = op.complaint_id
+                        JOIN routes r ON r.id = op.route_id
+                        WHERE op.status = 'ANSWERED' AND c.status = 'OPEN'
+                        ORDER BY op.answered_at DESC NULLS LAST
+                        LIMIT 20
+                        """
+                    )
+                )
+                .mappings()
+                .all()
+            )
+            for r in answered_refs:
+                t_vn = (r["answered_at"] or now_utc).astimezone(tz).strftime("%d/%m")
+                care_items.append(
+                    {
+                        "id": f"ops-ans:{r['id']}",
+                        "kind": "OPS_REFERRAL_ANSWERED",
+                        "urgent": False,
+                        "due_at": None,
+                        "time_label": t_vn,
+                        "title": f"Khai thác đã trả lời khiếu nại #{r['complaint_number']} (tuyến {r['route_ref']})",
+                        "action_label": "Xem trả lời",
+                        "action_path": f"/center/complaints/{r['complaint_id']}",
+                    }
+                )
+
+            # 2. Hồ sơ HSSV chờ duyệt (gộp theo số lượng, không lộ tên/SĐT)
+            conc_row = (
+                self.db.execute(
+                    text(
+                        """
+                        SELECT COUNT(*) AS cnt, MIN(created_at) AS oldest
+                        FROM card_applications
+                        WHERE status = 'SUBMITTED'
+                        """
+                    )
+                )
+                .mappings()
+                .one()
+            )
+            conc_cnt = int(conc_row["cnt"])
+            if conc_cnt > 0:
+                care_items.append(
+                    {
+                        "id": "concessions:pending",
+                        "kind": "PENDING_CONCESSION",
+                        "urgent": False,
+                        "due_at": conc_row["oldest"].isoformat() if conc_row["oldest"] else None,
+                        "time_label": f"{conc_cnt} hồ sơ",
+                        "title": f"{conc_cnt} hồ sơ ưu đãi HSSV chờ duyệt",
+                        "action_label": "Duyệt hồ sơ",
+                        "action_path": "/center/concessions",
+                    }
+                )
+
+            # 3. Hồ sơ CCCD chờ duyệt (gộp theo số lượng, không lộ tên/SĐT)
+            ekyc_row = (
+                self.db.execute(
+                    text(
+                        """
+                        SELECT COUNT(*) AS cnt, MIN(COALESCE(ekyc_submitted_at, created_at)) AS oldest
+                        FROM users
+                        WHERE ekyc_status = 'PENDING_REVIEW'
+                        """
+                    )
+                )
+                .mappings()
+                .one()
+            )
+            ekyc_cnt = int(ekyc_row["cnt"])
+            if ekyc_cnt > 0:
+                care_items.append(
+                    {
+                        "id": "ekyc:pending",
+                        "kind": "PENDING_EKYC",
+                        "urgent": False,
+                        "due_at": ekyc_row["oldest"].isoformat() if ekyc_row["oldest"] else None,
+                        "time_label": f"{ekyc_cnt} hồ sơ",
+                        "title": f"{ekyc_cnt} hồ sơ CCCD chờ duyệt",
+                        "action_label": "Duyệt CCCD",
+                        "action_path": "/center/ekyc",
+                    }
+                )
+
+            # 4. Lượt nghi vấn chờ xem (không lộ tên/SĐT)
+            flag_total = int(
+                self.db.execute(text("SELECT COUNT(*) FROM review_flags WHERE status = 'OPEN'")).scalar_one()
+            )
+            flag_rows = (
+                self.db.execute(
+                    text(
+                        """
+                        SELECT id, kind, created_at
+                        FROM review_flags
+                        WHERE status = 'OPEN'
+                        ORDER BY created_at ASC
+                        LIMIT 20
+                        """
+                    )
+                )
+                .mappings()
+                .all()
+            )
+            flag_kind_labels = {
+                "CARD_TWO_BUSES": "Nghi vấn một thẻ trên hai xe",
+                "QR_TWO_BUSES": "Nghi vấn một mã QR trên hai xe",
+                "CCCD_TWO_BUSES": "Nghi vấn một CCCD trên hai xe",
+                "CHILD_TWO_BUSES": "Nghi vấn một mã trẻ em trên hai xe",
+                "CHILD_OVER_LIMIT": "Nghi vấn lượt trẻ em vượt giới hạn",
+                "MANUAL_HIGH": "Nghi vấn lượt thủ công cao bất thường",
+                "CHAIN_GAP": "Nghi vấn thiếu lượt trong chuỗi ghi",
+                "EXIT_NOT_ON_ROUTE": "Nghi vấn xác nhận xuống sai trạm",
+                "MOCK_LOCATION": "Nghi vấn vị trí giả lập khi xuống xe",
+            }
+            for r in flag_rows:
+                t_vn = r["created_at"].astimezone(tz).strftime("%d/%m")
+                care_items.append(
+                    {
+                        "id": f"flag:{r['id']}",
+                        "kind": "OPEN_REVIEW_FLAG",
+                        "urgent": False,
+                        "due_at": None,
+                        "time_label": t_vn,
+                        "title": flag_kind_labels.get(str(r["kind"]), "Lượt nghi vấn chờ xem"),
+                        "action_label": "Xem lượt",
+                        "action_path": f"/center/review-flags/{r['id']}",
+                    }
+                )
+
+            care_block = {
+                "counts": {
+                    "sos": len(sos_rows),
+                    "complaints": open_complaints_count,
+                    "concessions": conc_cnt,
+                    "ekyc": ekyc_cnt,
+                    "review_flags": flag_total,
+                },
+                "items": care_items,
+            }
+
+        return {
+            "ops": ops_block,
+            "care": care_block,
         }

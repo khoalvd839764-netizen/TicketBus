@@ -47,10 +47,11 @@ Nguồn chuẩn về vai trò và lý do: [../00-dac-ta-tong-quan.md – mục 3
 | Nhận, đóng báo động SOS ([sos-incident](../04-functions/sos-incident.md)) | | | | | ✓ đơn vị mình | ✓ (khi nào báo: sos-incident) | ✓ (khi nào báo: sos-incident) | |
 | Lập hồ sơ, hợp đồng, tạm ngừng, chấm dứt đơn vị vận tải | | | | | | ✓ | | duyệt |
 | Danh sách xe, phù hiệu của đơn vị | | | | xem | ✓ | xem | | |
-| Xử lý ca lệch tiền, đóng ca cưỡng bức khi POS hỏng/mất | | | | | ✓ | xem | xem | |
+| Xử lý ca lệch tiền, đóng ca cưỡng bức khi POS hỏng/mất | | | | | ✓ | xem | | |
 | Ghi nhận nộp tiền ngân hàng; hủy phiếu (khác người ghi) | | | | | ✓ đơn vị mình | | | |
 | Lịch chạy, ngưỡng phân ca | | | | | | ✓ | | |
 | Duyệt hồ sơ ưu đãi, Blacklist, nợ, khiếu nại | | | | | | | ✓ | |
+| Chuyển Khai thác xác minh tuyến, giá, trạm, lịch (không kèm thông tin khách) | | | | | | trả lời | gửi | |
 | Xem xét lượt và máy POS nghi vấn | | | | | | | ✓ | |
 | Soạn thay đổi bảng giá, chính sách, tuyến, tài khoản nhận tiền | | | | | | ✓ | | |
 | Tắt khẩn cấp cách xác nhận xuống | | | | | | ✓ | | |
@@ -59,7 +60,9 @@ Nguồn chuẩn về vai trò và lý do: [../00-dac-ta-tong-quan.md – mục 3
 | Đổi số điện thoại của `MANAGER`, `IT`, `ADMIN` (hai người, xem "Quy tắc") | | | | | | | | ✓ |
 | Xem và đăng xuất từ xa phiên `CREW`, `CASHIER` | | | | ✓ | | | | |
 | Xem và đăng xuất từ xa phiên `MANAGER`, `IT`, `ADMIN` | | | | | | | | ✓ |
-| Báo cáo, dashboard | | | | | đơn vị mình | ✓ | ✓ | ✓ |
+| Báo cáo doanh thu, đúng lịch, mất mạng, đối soát tiền, xác nhận xuống chỉ bằng điện thoại; chất lượng phục vụ (chỉ có số) | | | | | đơn vị mình (trừ chất lượng phục vụ, xuống chỉ bằng điện thoại) | ✓ | | ✓ |
+| Báo cáo nợ, thất thu, thu hộ tại quầy; khiếu nại và hoàn tiền | | | | | đơn vị mình (trừ khiếu nại) | | ✓ | ✓ |
+| Dashboard tổng quan | | | | | đơn vị mình | ✓ | ✓ | ✓ |
 | Sửa hoặc xóa lượt khách đã ghi | | | | | | | | |
 
 ## Quy tắc
@@ -72,10 +75,11 @@ Nguồn chuẩn về vai trò và lý do: [../00-dac-ta-tong-quan.md – mục 3
 - **Nhân viên chuyển đơn vị** (chốt 2026-12-22): IT đơn vị cũ cho nghỉ việc, IT đơn vị mới thêm lại theo số điện thoại với vai trò mới. Ví và thẻ cá nhân giữ nguyên.
   - Chỉ cho nghỉ khi không còn ca đang mở, mọi ca đã đối soát xong (lệch thì đã xử lý) và không còn phiên trên POS, máy quầy. Còn vướng thì IT khóa tài khoản trước, cho nghỉ sau.
   - Cho nghỉ thì server đăng xuất mọi phiên còn lại, gỡ vai trò nhân viên, `company_id` và ca sắp tới. Đơn vị mới chỉ thêm được sau bước này; trước đó chỉ được báo "số này đang thuộc đơn vị khác".
-- **Tra cứu khách có ngữ cảnh** (chốt 2026-12-22, thay cho tra cứu tự do):
+- **Tra cứu khách có ngữ cảnh** (chốt 2026-12-22, bổ sung Trung tâm 2026-12-27):
   - Thu ngân tìm bằng chạm thẻ, QR trên app của khách, CCCD hoặc mã khiếu nại. Khách không có thứ nào trong đó (mất thẻ, thẻ hỏng) thì tìm bằng số điện thoại kèm OTP gửi tới số đó.
   - Bắt buộc chọn lý do: nạp tiền, làm hoặc đổi thẻ, báo mất, trả thẻ, hồ sơ ưu đãi, khiếu nại. Lịch sử chuyến chỉ mở với lý do khiếu nại.
   - Thu ngân thấy: tên rút gọn, số điện thoại đầy đủ, số dư, nợ, trạng thái thẻ, vé kỳ, ưu đãi. Nạp tiền theo số điện thoại không cần OTP, nhưng chỉ hiện tên rút gọn.
+  - Quản lý Trung tâm (Vé và khách hàng): bắt buộc chọn lý do (`COMPLAINT` khiếu nại, `CARD` thẻ, `DEBT` nợ, `CONCESSION` hồ sơ ưu đãi, `REVIEW_FLAG` lượt nghi vấn; thiếu trả 422 `REASON_REQUIRED`). Chia hai bước: bước tìm (`GET /admin/center/passengers/lookup`) chỉ trả danh sách gồm tên rút gọn và số đã che (không trả số dư, thẻ, lịch sử); chọn một khách mới mở chi tiết (`GET /admin/center/passengers/{user_id}?reason=`). Lịch sử đi lại chỉ mở với lý do khiếu nại hoặc lượt nghi vấn (kiểm ở server). Không mở chi tiết của chính mình (403 `SELF_ACTION_FORBIDDEN`).
   - Mỗi lần tra cứu ghi nhật ký: ai, lúc nào, khách nào, lý do.
 - **Chống rò dữ liệu giữa các đơn vị** (chốt 2026-12-22): mở bằng mã một bản ghi của đơn vị khác thì trả "Không tìm thấy" (404), không báo thiếu quyền; file Excel, ảnh giấy tờ, thông báo lọc như màn hình; tuyến đổi đơn vị thì số liệu cũ vẫn thuộc đơn vị cũ ([company-onboarding](../04-functions/company-onboarding.md)).
 - **Số điện thoại khách** che ở server, kể cả trong file Excel; xem đủ được chỉ có Thu ngân (của khách đang tra cứu có lý do) và Quản lý Trung tâm phạm vi Vé và khách hàng (mở từng số khi xử lý hồ sơ, khiếu nại, lượt nghi vấn), đều có nhật ký.
@@ -90,6 +94,9 @@ Nguồn chuẩn về vai trò và lý do: [../00-dac-ta-tong-quan.md – mục 3
   - Người chỉ giữ Khai thác (lập hợp đồng đơn vị) không kết luận lượt nghi vấn.
   - Yêu cầu duyệt: Khai thác thấy loại giá, chính sách, tuyến, đơn vị, tài khoản nhận tiền; Vé và khách hàng thấy loại hoàn tiền.
   - Nhật ký thay đổi: cả hai phạm vi và Admin xem.
+  - Ca lệch tiền: trong hai phạm vi Trung tâm, chỉ Khai thác xem (không thao tác hay gửi báo ca lệch `notify-discrepancy`).
+  - Báo cáo (cả xuất Excel): Khai thác xem doanh thu/lượt, đúng lịch, mất mạng, đối soát tiền, xác nhận xuống chỉ bằng điện thoại và chất lượng phục vụ (chỉ số đếm theo đơn vị, tuyến; không thấy mã, nội dung hay người gửi phản ánh); Vé và khách hàng xem nợ/thất thu, thu hộ tại quầy, khiếu nại và hoàn tiền. Người giữ cả hai được hợp quyền; Admin xem toàn bộ.
+  - Tổng quan và việc cần xử lý (`dashboard`, `center-attention`) lọc theo phạm vi: chỉ Khai thác nhận `debt`, `open_review_flags` là `null`; chỉ Vé và khách hàng nhận doanh thu, `discrepancy_shifts` là `null`.
 - **IT đơn vị:** chỉ gán được `CREW`, `CASHIER`, không tự cấp quyền quản lý; không thấy số tiền, lương, lượt khách; không thấy giờ làm tuần của nhân viên (căn cứ tính lương); không đặt, không thấy mật khẩu. Đổi số điện thoại của nhân viên phải có Quản lý đơn vị xác nhận, vì link đặt lại mật khẩu gửi tới số đó.
 - Luôn có ít nhất 2 tài khoản `ADMIN` đang hoạt động; không tự khóa hay tự đổi vai trò của mình.
 

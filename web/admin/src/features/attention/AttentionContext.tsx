@@ -1,5 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
-import type { CompanyAttention, DashboardAttention } from "@ticketbus/api-client";
+import type { CenterAttention, CompanyAttention, DashboardAttention } from "@ticketbus/api-client";
 import { useAuth } from "../auth/AuthContext";
 
 const POLL_MS = 30_000;
@@ -13,6 +13,10 @@ export interface AttentionContextValue {
   companyError: unknown;
   companyLoading: boolean;
   reloadCompany: () => Promise<void>;
+  centerData: CenterAttention | null;
+  centerError: unknown;
+  centerLoading: boolean;
+  reloadCenter: () => Promise<void>;
 }
 
 const EMPTY_VALUE: AttentionContextValue = {
@@ -24,15 +28,20 @@ const EMPTY_VALUE: AttentionContextValue = {
   companyError: null,
   companyLoading: false,
   reloadCompany: async () => {},
+  centerData: null,
+  centerError: null,
+  centerLoading: false,
+  reloadCenter: async () => {},
 };
 
 const AttentionContext = createContext<AttentionContextValue>(EMPTY_VALUE);
 
-/** Nguồn chung cho số việc cần xử lý (Admin & Quản lý đơn vị): hỏi lại 30 giây, tạm ngừng khi tab ẩn. */
+/** Nguồn chung cho số việc cần xử lý (Admin, Quản lý đơn vị, Quản lý Trung tâm): hỏi lại 30 giây, tạm ngừng khi tab ẩn. */
 export function AttentionProvider({ children }: { children: React.ReactNode }) {
   const { api, primaryRole, sessionConfirmed } = useAuth();
   const adminEnabled = primaryRole === "ADMIN" && sessionConfirmed;
   const companyEnabled = primaryRole === "MANAGER_COMPANY" && sessionConfirmed;
+  const centerEnabled = primaryRole === "MANAGER_CENTER" && sessionConfirmed;
 
   const [data, setData] = useState<DashboardAttention | null>(null);
   const [error, setError] = useState<unknown>(null);
@@ -42,8 +51,13 @@ export function AttentionProvider({ children }: { children: React.ReactNode }) {
   const [companyError, setCompanyError] = useState<unknown>(null);
   const [companyLoading, setCompanyLoading] = useState(false);
 
+  const [centerData, setCenterData] = useState<CenterAttention | null>(null);
+  const [centerError, setCenterError] = useState<unknown>(null);
+  const [centerLoading, setCenterLoading] = useState(false);
+
   const seqRef = useRef(0);
   const companySeqRef = useRef(0);
+  const centerSeqRef = useRef(0);
   const mountedRef = useRef(true);
 
   useEffect(() => {
@@ -87,6 +101,23 @@ export function AttentionProvider({ children }: { children: React.ReactNode }) {
     }
   }, [api, companyEnabled]);
 
+  const reloadCenter = useCallback(async () => {
+    if (!centerEnabled) return;
+    const seq = ++centerSeqRef.current;
+    setCenterLoading(true);
+    try {
+      const next = await api.getCenterAttention();
+      if (!mountedRef.current || seq !== centerSeqRef.current) return;
+      setCenterData(next);
+      setCenterError(null);
+    } catch (err) {
+      if (!mountedRef.current || seq !== centerSeqRef.current) return;
+      setCenterError(err);
+    } finally {
+      if (mountedRef.current && seq === centerSeqRef.current) setCenterLoading(false);
+    }
+  }, [api, centerEnabled]);
+
   useEffect(() => {
     if (!adminEnabled) {
       seqRef.current += 1;
@@ -100,11 +131,18 @@ export function AttentionProvider({ children }: { children: React.ReactNode }) {
       setCompanyError(null);
       setCompanyLoading(false);
     }
-    if (!adminEnabled && !companyEnabled) return;
+    if (!centerEnabled) {
+      centerSeqRef.current += 1;
+      setCenterData(null);
+      setCenterError(null);
+      setCenterLoading(false);
+    }
+    if (!adminEnabled && !companyEnabled && !centerEnabled) return;
 
     const trigger = () => {
       if (adminEnabled) void reload();
       if (companyEnabled) void reloadCompany();
+      if (centerEnabled) void reloadCenter();
     };
 
     let timer: ReturnType<typeof setInterval> | null = null;
@@ -140,7 +178,7 @@ export function AttentionProvider({ children }: { children: React.ReactNode }) {
       stop();
       document.removeEventListener("visibilitychange", onVisibility);
     };
-  }, [adminEnabled, companyEnabled, reload, reloadCompany]);
+  }, [adminEnabled, companyEnabled, centerEnabled, reload, reloadCompany, reloadCenter]);
 
   const value: AttentionContextValue = {
     data,
@@ -151,6 +189,10 @@ export function AttentionProvider({ children }: { children: React.ReactNode }) {
     companyError,
     companyLoading,
     reloadCompany,
+    centerData,
+    centerError,
+    centerLoading,
+    reloadCenter,
   };
   return <AttentionContext.Provider value={value}>{children}</AttentionContext.Provider>;
 }

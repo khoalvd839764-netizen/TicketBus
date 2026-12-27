@@ -184,8 +184,15 @@ def _stop_bands(after: dict[str, Any]) -> None:
         parse_int(b.get("fare"), "Giá của bậc")
         spans.append((lo, hi))
     spans.sort()
-    if any(nxt[0] <= prev[1] for prev, nxt in zip(spans, spans[1:])):
-        raise invalid("Các bậc số trạm không được chồng nhau.")
+    if spans[0][0] != 1:
+        raise invalid("Bậc đầu tiên phải bắt đầu từ trạm 1.")
+    for prev, nxt in zip(spans, spans[1:]):
+        if nxt[0] <= prev[1]:
+            raise invalid("Các bậc số trạm không được chồng nhau.")
+        if nxt[0] != prev[1] + 1:
+            raise invalid("Các bậc số trạm phải nối tiếp nhau, không được hở khoảng.")
+    if spans[-1][1] != MAX_INT:
+        raise invalid("Bậc cuối cùng phải để trống 'đến trạm' (áp dụng cho mọi số trạm trở lên).")
 
 
 def validate_after(t: Target, after: dict[str, Any]) -> None:
@@ -204,10 +211,18 @@ def validate_after(t: Target, after: dict[str, Any]) -> None:
     elif t.type == "pass_price":
         parse_int(after.get("price"), "Giá vé kỳ (price)")
     elif t.type == "time_bands":
+        intervals: list[tuple[time, time]] = []
         for b in _dict_list(after.get("time_bands"), "time_bands"):
-            if _clock(b.get("end_time")) <= _clock(b.get("start_time")):
+            st = _clock(b.get("start_time"))
+            et = _clock(b.get("end_time"))
+            if et <= st:
                 raise invalid("Giờ kết thúc phải sau giờ bắt đầu.")
             parse_int(b.get("discount_percent"), "Phần trăm giảm", hi=100)
+            intervals.append((st, et))
+        intervals.sort()
+        for prev, nxt in zip(intervals, intervals[1:]):
+            if nxt[0] < prev[1]:
+                raise invalid("Các khung giờ giảm giá không được chồng nhau.")
     elif t.type == "policy":
         _policy_value(t.name or "", after.get("value"))
     elif t.type == "policies_batch":

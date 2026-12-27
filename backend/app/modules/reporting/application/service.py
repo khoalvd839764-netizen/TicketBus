@@ -14,6 +14,16 @@ from app.core.xlsx import build_xlsx_bytes
 from app.modules.reporting.infrastructure.repository import ScopedReportRepository
 
 VALID_REPORT_KINDS = ("revenue", "debt", "reconciliation", "offline")
+OPS_REPORT_KINDS = ("revenue", "reconciliation", "offline")
+CARE_REPORT_KINDS = ("debt",)
+COMPLAINT_REASON_ORDER = ("DOUBLE_CHARGE", "WRONG_FARE", "NO_EXIT_REFUND", "NOT_MY_TRIP", "OTHER")
+COMPLAINT_REASON_LABELS = {
+    "DOUBLE_CHARGE": "Trừ tiền 2 lần",
+    "WRONG_FARE": "Sai giá vé",
+    "NO_EXIT_REFUND": "Không hoàn chênh khi xuống",
+    "NOT_MY_TRIP": "Không phải lượt của tôi",
+    "OTHER": "Khác",
+}
 
 
 def _validate_date(value: str, field_name: str) -> date:
@@ -56,6 +66,8 @@ class ReportingService:
         today_d = now.date()
         prev_d = today_d - timedelta(days=7)
         prev_as_of = now - timedelta(days=7)
+        can_see_ops_metrics = bool(scope.role_keys & {"ADMIN", "MANAGER:COMPANY", "MANAGER:CENTER_OPS"})
+        can_see_care_metrics = bool(scope.role_keys & {"ADMIN", "MANAGER:CENTER_CARE"})
         repo = self._repo(scope)
         raw = repo.query_dashboard(
             today=today_d.isoformat(),
@@ -91,27 +103,41 @@ class ReportingService:
                     "label": u["label"],
                     "route_name": u.get("route_name"),
                     "rides": rides,
-                    "revenue": rev,
+                    "revenue": rev if can_see_ops_metrics else None,
                     "offline_ratio": (off / rides) if rides else 0.0,
                     "open_shifts": int(sm["open_shifts"]) if sm else 0,
                 }
             )
 
+        raw_top_routes = raw["top_routes"]
+        top_routes = (
+            [
+                {**r, "revenue": r["revenue"] if can_see_ops_metrics else None}
+                for r in raw_top_routes  # type: ignore[union-attr]
+            ]
+            if raw_top_routes is not None
+            else None
+        )
+
         return {
             "date": today_d.isoformat(),
             "as_of": now.isoformat(),
-            "revenue": total_rev,
-            "revenue_prev_week": int(raw["prev_revenue"]) if raw["prev_revenue"] else None,  # type: ignore[arg-type]
-            "compare": raw["compare"],
-            "top_routes": raw["top_routes"],
+            "revenue": total_rev if can_see_ops_metrics else None,
+            "revenue_prev_week": (
+                (int(raw["prev_revenue"]) if raw["prev_revenue"] else None)  # type: ignore[arg-type]
+                if can_see_ops_metrics
+                else None
+            ),
+            "compare": raw["compare"] if can_see_ops_metrics else None,
+            "top_routes": top_routes,
             "rides": total_rides,
             "free_rides": total_free,
             "offline_ratio": (total_offline / total_rides) if total_rides else 0.0,
             "top_offline_route": raw["top_offline_route"],
             "open_shifts": int(raw["open_shifts"]),  # type: ignore[arg-type]
-            "discrepancy_shifts": int(raw["discrepancy_shifts"]),  # type: ignore[arg-type]
-            "debt": raw["debt"],
-            "open_review_flags": raw["open_review_flags"],
+            "discrepancy_shifts": int(raw["discrepancy_shifts"]) if can_see_ops_metrics else None,  # type: ignore[arg-type]
+            "debt": raw["debt"] if can_see_care_metrics else None,
+            "open_review_flags": raw["open_review_flags"] if can_see_care_metrics else None,
             "rides_by_hour": raw["rides_by_hour"],
             "breakdown": breakdown,
         }
@@ -369,6 +395,297 @@ class ReportingService:
             **data,
         }
 
+    def get_center_attention(self, scope: DataScope, *, now: datetime | None = None) -> dict[str, Any]:
+        tz = ZoneInfo(self.settings.business_timezone)
+        now_vn = now.astimezone(tz) if now is not None else datetime.now(tz)
+        today_d = now_vn.date()
+        include_ops = "MANAGER:CENTER_OPS" in scope.role_keys
+        include_care = "MANAGER:CENTER_CARE" in scope.role_keys
+        missed_routes: list[dict[str, Any]] | None = None
+        if include_ops:
+            adherence = self.get_schedule_adherence_report(
+                scope, from_date=today_d, to_date=today_d, now=now_vn
+            )
+            missed_routes = adherence["by_route"]
+        data = self._repo(scope).query_center_attention(
+            today=today_d.isoformat(),
+            now_utc=now_vn.astimezone(ZoneInfo("UTC")),
+            include_ops=include_ops,
+            include_care=include_care,
+            missed_routes=missed_routes,
+        )
+        return {
+            "as_of": now_vn.isoformat(),
+            **data,
+        }
+
+    def get_complaints_report(
+        self, scope: DataScope, *, from_date: date, to_date: date
+    ) -> dict[str, Any]:
+        if from_date > to_date:
+            raise ProblemException(
+                status=422,
+                code="VALIDATION_ERROR",
+                title="Khoảng ngày không hợp lệ",
+                detail="Ngày bắt đầu phải nhỏ hơn hoặc bằng ngày kết thúc.",
+            )
+        rows = self._repo(scope).query_complaints_report(from_date=from_date, to_date=to_date)
+        by_map = {str(r["reason"]): r for r in rows}
+        by_reason: list[dict[str, Any]] = []
+        total = open_c = waiting_c = accepted_c = rejected_c = overdue_c = refunded_total = 0
+        for reason in COMPLAINT_REASON_ORDER:
+            r = by_map.get(reason)
+            if not r:
+                continue
+            t = int(r["total"])
+            o = int(r["open_count"])
+            w = int(r["waiting_admin"])
+            a = int(r["accepted"])
+            rj = int(r["rejected"])
+            ov = int(r["overdue"])
+            rf = int(r["refunded_amount"])
+            total += t
+            open_c += o
+            waiting_c += w
+            accepted_c += a
+            rejected_c += rj
+            overdue_c += ov
+            refunded_total += rf
+            by_reason.append(
+                {
+                    "reason": reason,
+                    "total": t,
+                    "open": o,
+                    "waiting_admin": w,
+                    "accepted": a,
+                    "rejected": rj,
+                    "overdue": ov,
+                    "refunded_amount": rf,
+                }
+            )
+        return {
+            "from_date": from_date.isoformat(),
+            "to_date": to_date.isoformat(),
+            "totals": {
+                "total": total,
+                "open": open_c,
+                "waiting_admin": waiting_c,
+                "accepted": accepted_c,
+                "rejected": rejected_c,
+                "overdue": overdue_c,
+                "refunded_amount": refunded_total,
+            },
+            "by_reason": by_reason,
+        }
+
+    def export_complaints_xlsx(
+        self, scope: DataScope, *, from_date: date, to_date: date
+    ) -> bytes:
+        report = self.get_complaints_report(scope, from_date=from_date, to_date=to_date)
+        headers = [
+            "Lý do khiếu nại",
+            "Tổng số",
+            "Đang mở",
+            "Chờ Admin",
+            "Chấp nhận",
+            "Từ chối",
+            "Quá hạn",
+            "Tổng tiền hoàn (đ)",
+        ]
+        rows = [
+            [
+                COMPLAINT_REASON_LABELS.get(r["reason"], r["reason"]),
+                r["total"],
+                r["open"],
+                r["waiting_admin"],
+                r["accepted"],
+                r["rejected"],
+                r["overdue"],
+                r["refunded_amount"],
+            ]
+            for r in report["by_reason"]
+        ]
+        t = report["totals"]
+        rows.append(
+            [
+                "Tổng cộng",
+                t["total"],
+                t["open"],
+                t["waiting_admin"],
+                t["accepted"],
+                t["rejected"],
+                t["overdue"],
+                t["refunded_amount"],
+            ]
+        )
+        return build_xlsx_bytes("khieu-nai-hoan-tien", headers, rows)
+
+    def get_service_quality_report(
+        self,
+        scope: DataScope,
+        *,
+        from_date: date,
+        to_date: date,
+        company_id: str | None = None,
+    ) -> dict[str, Any]:
+        if from_date > to_date:
+            raise ProblemException(
+                status=422,
+                code="VALIDATION_ERROR",
+                title="Khoảng ngày không hợp lệ",
+                detail="Ngày bắt đầu phải nhỏ hơn hoặc bằng ngày kết thúc.",
+            )
+        cid = _validate_uuid(company_id, "company_id")
+        fb_rows, viol_rows = self._repo(scope).query_service_quality_report(
+            from_date=from_date, to_date=to_date, company_id=cid
+        )
+
+        def _empty_bucket() -> dict[str, Any]:
+            return {
+                "total_feedback": 0,
+                "open_feedback": 0,
+                "by_kind": {"ATTITUDE": 0, "SKIPPED_STOP": 0, "LOST_ITEM": 0, "OTHER": 0},
+                "confirmed_violations": 0,
+            }
+
+        totals = _empty_bucket()
+        companies: dict[str, dict[str, Any]] = {}
+        routes: dict[tuple[str, str], dict[str, Any]] = {}
+
+        for r in fb_rows:
+            comp_id = str(r["company_id"])
+            comp_name = str(r["company_name"])
+            route_id = str(r["route_id"])
+            route_ref = str(r["route_ref"])
+            route_name = str(r["route_name"])
+            tf = int(r["total_feedback"])
+            of = int(r["open_feedback"])
+            att = int(r["attitude"])
+            skip = int(r["skipped_stop"])
+            lost = int(r["lost_item"])
+            oth = int(r["other_kind"])
+
+            cb = companies.setdefault(comp_id, {"company_id": comp_id, "company_name": comp_name, **_empty_bucket()})
+            rb = routes.setdefault(
+                (comp_id, route_id),
+                {
+                    "route_id": route_id,
+                    "ref": route_ref,
+                    "name": route_name,
+                    "company_id": comp_id,
+                    "company_name": comp_name,
+                    **_empty_bucket(),
+                },
+            )
+            for target in (totals, cb, rb):
+                target["total_feedback"] += tf
+                target["open_feedback"] += of
+                target["by_kind"]["ATTITUDE"] += att
+                target["by_kind"]["SKIPPED_STOP"] += skip
+                target["by_kind"]["LOST_ITEM"] += lost
+                target["by_kind"]["OTHER"] += oth
+
+        for r in viol_rows:
+            cnt = int(r["confirmed_violations"])
+            if r["company_id"] is not None:
+                totals["confirmed_violations"] += cnt
+                comp_id = str(r["company_id"])
+                comp_name = str(r["company_name"] or "")
+                cb = companies.setdefault(
+                    comp_id, {"company_id": comp_id, "company_name": comp_name, **_empty_bucket()}
+                )
+                cb["confirmed_violations"] += cnt
+                if r["route_id"] is not None:
+                    route_id = str(r["route_id"])
+                    rb = routes.setdefault(
+                        (comp_id, route_id),
+                        {
+                            "route_id": route_id,
+                            "ref": str(r["route_ref"] or ""),
+                            "name": str(r["route_name"] or ""),
+                            "company_id": comp_id,
+                            "company_name": comp_name,
+                            **_empty_bucket(),
+                        },
+                    )
+                    rb["confirmed_violations"] += cnt
+
+        by_company = sorted(companies.values(), key=lambda x: str(x["company_name"]))
+        # Vi phạm của máy không gắn tuyến nào: thêm một dòng riêng để cộng các dòng khớp dòng tổng
+        for comp_id, cb in companies.items():
+            on_routes = sum(r["confirmed_violations"] for (c, _), r in routes.items() if c == comp_id)
+            rest = cb["confirmed_violations"] - on_routes
+            if rest > 0:
+                routes[(comp_id, "")] = {
+                    "route_id": "",
+                    "ref": "",
+                    "name": "",
+                    "company_id": comp_id,
+                    "company_name": cb["company_name"],
+                    **_empty_bucket(),
+                    "confirmed_violations": rest,
+                }
+        by_route = sorted(routes.values(), key=lambda x: (str(x["company_name"]), str(x["ref"])))
+        return {
+            "from_date": from_date.isoformat(),
+            "to_date": to_date.isoformat(),
+            "totals": totals,
+            "by_company": by_company,
+            "by_route": by_route,
+        }
+
+    def export_service_quality_xlsx(
+        self,
+        scope: DataScope,
+        *,
+        from_date: date,
+        to_date: date,
+        company_id: str | None = None,
+    ) -> bytes:
+        report = self.get_service_quality_report(
+            scope, from_date=from_date, to_date=to_date, company_id=company_id
+        )
+        headers = [
+            "Đơn vị",
+            "Tuyến",
+            "Tổng phản ánh",
+            "Chưa trả lời",
+            "Thái độ",
+            "Bỏ trạm",
+            "Để quên đồ",
+            "Khác",
+            "Lượt vi phạm",
+        ]
+        rows = [
+            [
+                r["company_name"],
+                f"Tuyến {r['ref']} - {r['name']}" if r["ref"] else "Không gắn tuyến",
+                r["total_feedback"],
+                r["open_feedback"],
+                r["by_kind"]["ATTITUDE"],
+                r["by_kind"]["SKIPPED_STOP"],
+                r["by_kind"]["LOST_ITEM"],
+                r["by_kind"]["OTHER"],
+                r["confirmed_violations"],
+            ]
+            for r in report["by_route"]
+        ]
+        t = report["totals"]
+        rows.append(
+            [
+                "Tổng cộng",
+                "",
+                t["total_feedback"],
+                t["open_feedback"],
+                t["by_kind"]["ATTITUDE"],
+                t["by_kind"]["SKIPPED_STOP"],
+                t["by_kind"]["LOST_ITEM"],
+                t["by_kind"]["OTHER"],
+                t["confirmed_violations"],
+            ]
+        )
+        return build_xlsx_bytes("chat-luong-phuc-vu", headers, rows)
+
     def get_report(
         self,
         scope: DataScope,
@@ -384,6 +701,18 @@ class ReportingService:
                 code="INVALID_REPORT_KIND",
                 title="Loại báo cáo không hợp lệ",
                 detail=f"Không hỗ trợ loại báo cáo {kind}.",
+            )
+        allowed_roles = (
+            {"ADMIN", "MANAGER:COMPANY", "MANAGER:CENTER_OPS"}
+            if kind in OPS_REPORT_KINDS
+            else {"ADMIN", "MANAGER:COMPANY", "MANAGER:CENTER_CARE"}
+        )
+        if not (scope.role_keys & allowed_roles):
+            raise ProblemException(
+                status=403,
+                code="FORBIDDEN",
+                title="Không đủ quyền",
+                detail="Bạn không có quyền xem loại báo cáo này.",
             )
         d_from = _validate_date(date_from, "from")
         d_to = _validate_date(date_to, "to")

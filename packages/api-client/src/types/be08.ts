@@ -150,15 +150,54 @@ export interface AdminComplaintSummary {
   due_at: string | null;
   created_at: string;
   closed_at: string | null;
+  admin_returned?: boolean;
+  admin_reject_reason?: string | null;
+}
+
+export type OpsReferralKind = "FARE" | "STOP" | "SCHEDULE";
+
+export interface OpsReferralItem {
+  id: string;
+  complaint_number: number;
+  route_id: string;
+  route_ref: string;
+  route_name: string;
+  kind: OpsReferralKind;
+  note: string;
+  status: "OPEN" | "ANSWERED";
+  created_at: string;
+  answer: string | null;
+  answered_by_name: string | null;
+  answered_at: string | null;
+}
+
+export interface ComplaintReferralItem {
+  id: string;
+  route_id: string;
+  route_ref: string;
+  route_name: string;
+  kind: OpsReferralKind;
+  note: string;
+  status: "OPEN" | "ANSWERED";
+  created_at: string;
+  answer: string | null;
+  answered_by_name: string | null;
+  answered_at: string | null;
 }
 
 export interface AdminComplaintScan {
   scan_log_id: string;
   scanned_at: string | null;
   method: string;
+  route_id?: string | null;
   route_ref: string | null;
   route_name: string | null;
   direction: string | null;
+  stop_seq?: number | null;
+  stop_name?: string | null;
+  exit_stop_seq?: number | null;
+  exit_stop_name?: string | null;
+  exit_scanned_at?: string | null;
   original_fare: number;
   original_rule: string | null;
   fare: number;
@@ -167,6 +206,11 @@ export interface AdminComplaintScan {
   refundable: number;
   gps_check: string | null;
   bus_distance_m: number | null;
+  recalc_status?: "OK" | "UNAVAILABLE";
+  recalculated_fare?: number | null;
+  recalculated_rule?: string | null;
+  recalc_diff?: number | null;
+  recalc_note?: string | null;
 }
 
 export interface AdminComplaintDetail {
@@ -209,7 +253,17 @@ export interface AdminComplaintDetail {
   }>;
   refunded_30d: number;
   refund_approval_limit: number;
-  change_request: { id: string; status: ChangeStatus } | null;
+  admin_returned?: boolean;
+  admin_reject_reason?: string | null;
+  referrals?: ComplaintReferralItem[];
+  change_request: {
+    id: string;
+    status: ChangeStatus;
+    reject_reason?: string | null;
+    reviewed_at?: string | null;
+    reviewed_by_name?: string | null;
+    refund_amount?: number | null;
+  } | null;
 }
 
 export interface ResolveComplaintPayload {

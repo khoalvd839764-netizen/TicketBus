@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, Query
 from fastapi.responses import Response
 from sqlalchemy.orm import Session
 
-from app.core.database import get_report_db
+from app.core.database import get_db, get_report_db
 from app.core.security import DataScope, require_roles
 from app.core.xlsx import XLSX_MEDIA_TYPE
 from app.modules.reporting.api.be08_router import router as be08_router
@@ -34,6 +34,14 @@ def get_company_dashboard_attention(
     return ReportingService(report_db).get_company_attention(scope)
 
 
+@router.get("/api/v1/admin/dashboard/center-attention")
+def get_center_dashboard_attention(
+    scope: DataScope = Depends(require_roles("MANAGER:CENTER_OPS", "MANAGER:CENTER_CARE")),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    return ReportingService(db).get_center_attention(scope)
+
+
 @router.get("/api/v1/admin/dashboard")
 def get_admin_dashboard(
     scope: DataScope = Depends(require_roles("ADMIN", "MANAGER:CENTER_OPS", "MANAGER:CENTER_CARE", "MANAGER:COMPANY")),
@@ -46,7 +54,7 @@ def get_admin_dashboard(
 def get_phone_only_exits_report(
     from_date: date = Query(...),
     to_date: date = Query(...),
-    scope: DataScope = Depends(require_roles("MANAGER:CENTER_OPS", "MANAGER:CENTER_CARE", "ADMIN")),
+    scope: DataScope = Depends(require_roles("MANAGER:CENTER_OPS", "ADMIN")),
     report_db: Session = Depends(get_report_db),
 ) -> dict[str, Any]:
     """BE07: báo cáo tỷ lệ lượt xác nhận xuống PHONE_ONLY theo tuyến."""
@@ -61,7 +69,7 @@ def export_schedule_adherence_report(
     to_date: date = Query(...),
     route_id: str | None = Query(default=None),
     company_id: str | None = Query(default=None),
-    scope: DataScope = Depends(require_roles("ADMIN", "MANAGER:CENTER_OPS", "MANAGER:CENTER_CARE", "MANAGER:COMPANY")),
+    scope: DataScope = Depends(require_roles("ADMIN", "MANAGER:CENTER_OPS", "MANAGER:COMPANY")),
     report_db: Session = Depends(get_report_db),
 ) -> Response:
     content = ReportingService(report_db).export_schedule_adherence_xlsx(
@@ -85,7 +93,7 @@ def get_schedule_adherence_report(
     to_date: date = Query(...),
     route_id: str | None = Query(default=None),
     company_id: str | None = Query(default=None),
-    scope: DataScope = Depends(require_roles("ADMIN", "MANAGER:CENTER_OPS", "MANAGER:CENTER_CARE", "MANAGER:COMPANY")),
+    scope: DataScope = Depends(require_roles("ADMIN", "MANAGER:CENTER_OPS", "MANAGER:COMPANY")),
     report_db: Session = Depends(get_report_db),
 ) -> dict[str, Any]:
     """BE09: báo cáo kế hoạch so với thực tế (lọc theo shifts.company_id, không lộ số liệu khi đổi chủ tuyến)."""
@@ -103,7 +111,7 @@ def export_offline_sync_report(
     from_date: date = Query(...),
     to_date: date = Query(...),
     company_id: str | None = Query(default=None),
-    scope: DataScope = Depends(require_roles("ADMIN", "MANAGER:CENTER_OPS", "MANAGER:CENTER_CARE", "MANAGER:COMPANY")),
+    scope: DataScope = Depends(require_roles("ADMIN", "MANAGER:CENTER_OPS", "MANAGER:COMPANY")),
     report_db: Session = Depends(get_report_db),
 ) -> Response:
     content = ReportingService(report_db).export_offline_sync_xlsx(
@@ -125,7 +133,7 @@ def get_offline_sync_report(
     from_date: date = Query(...),
     to_date: date = Query(...),
     company_id: str | None = Query(default=None),
-    scope: DataScope = Depends(require_roles("ADMIN", "MANAGER:CENTER_OPS", "MANAGER:CENTER_CARE", "MANAGER:COMPANY")),
+    scope: DataScope = Depends(require_roles("ADMIN", "MANAGER:CENTER_OPS", "MANAGER:COMPANY")),
     report_db: Session = Depends(get_report_db),
 ) -> dict[str, Any]:
     """BE09: báo cáo mất mạng và đồng bộ POS (lọc theo shifts.company_id)."""
@@ -134,6 +142,70 @@ def get_offline_sync_report(
         from_date=from_date,
         to_date=to_date,
         company_id=company_id,
+    )
+
+
+@router.get("/api/v1/admin/reports/complaints/export")
+def export_complaints_report(
+    from_date: date = Query(...),
+    to_date: date = Query(...),
+    scope: DataScope = Depends(require_roles("ADMIN", "MANAGER:CENTER_CARE")),
+    report_db: Session = Depends(get_report_db),
+) -> Response:
+    content = ReportingService(report_db).export_complaints_xlsx(
+        scope, from_date=from_date, to_date=to_date
+    )
+    filename = f"ticketbus-complaints-{from_date.isoformat()}-{to_date.isoformat()}.xlsx"
+    return Response(
+        content=content,
+        media_type=XLSX_MEDIA_TYPE,
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+@router.get("/api/v1/admin/reports/complaints")
+def get_complaints_report(
+    from_date: date = Query(...),
+    to_date: date = Query(...),
+    scope: DataScope = Depends(require_roles("ADMIN", "MANAGER:CENTER_CARE")),
+    report_db: Session = Depends(get_report_db),
+) -> dict[str, Any]:
+    """Báo cáo khiếu nại và hoàn tiền (chỉ Vé và khách hàng, Admin)."""
+    return ReportingService(report_db).get_complaints_report(
+        scope, from_date=from_date, to_date=to_date
+    )
+
+
+@router.get("/api/v1/admin/reports/service-quality/export")
+def export_service_quality_report(
+    from_date: date = Query(...),
+    to_date: date = Query(...),
+    company_id: str | None = Query(default=None),
+    scope: DataScope = Depends(require_roles("ADMIN", "MANAGER:CENTER_OPS")),
+    report_db: Session = Depends(get_report_db),
+) -> Response:
+    content = ReportingService(report_db).export_service_quality_xlsx(
+        scope, from_date=from_date, to_date=to_date, company_id=company_id
+    )
+    filename = f"ticketbus-service-quality-{from_date.isoformat()}-{to_date.isoformat()}.xlsx"
+    return Response(
+        content=content,
+        media_type=XLSX_MEDIA_TYPE,
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+@router.get("/api/v1/admin/reports/service-quality")
+def get_service_quality_report(
+    from_date: date = Query(...),
+    to_date: date = Query(...),
+    company_id: str | None = Query(default=None),
+    scope: DataScope = Depends(require_roles("ADMIN", "MANAGER:CENTER_OPS")),
+    report_db: Session = Depends(get_report_db),
+) -> dict[str, Any]:
+    """Báo cáo chất lượng phục vụ theo đơn vị, tuyến (chỉ số đếm, không lộ PII hay nội dung phản ánh)."""
+    return ReportingService(report_db).get_service_quality_report(
+        scope, from_date=from_date, to_date=to_date, company_id=company_id
     )
 
 

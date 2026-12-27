@@ -183,6 +183,8 @@ export function createState() {
     user("user-admin1", "admin1", "Quản trị Hệ thống 1", "0900000001", null, role("ADMIN"), { created_by: null }),
     user("user-admin2", "admin2", "Quản trị Hệ thống 2", "0900000002", null, role("ADMIN")),
     user("user-center", "ql.trungtam", "Quản lý Trung tâm", "0900000003", null, CENTER_BOTH),
+    user("user-center-ops", "ql.khaithac", "Quản lý Khai thác", "0900000005", null, role("MANAGER", "CENTER_OPS")),
+    user("user-center-care", "ql.khachhang", "Quản lý Vé và khách hàng", "0900000006", null, role("MANAGER", "CENTER_CARE")),
     user("user-center-pending", "ql.cho", "Quản lý Trung tâm chờ xác nhận", "0900000004", null, CENTER_BOTH, { status: "PENDING", last_login_at: null }),
     user("user-samco-mgr1", "ql.samco1", "Quản lý SAMCO 1", "0900000101", "comp-samco", role("MANAGER", "COMPANY")),
     user("user-samco-mgr2", "ql.samco2", "Quản lý SAMCO 2", "0900000102", "comp-samco", role("MANAGER", "COMPANY")),
@@ -379,6 +381,26 @@ export function createState() {
       ],
     }),
     flag("flag-003", { kind: "MANUAL_HIGH", target_type: "SHIFT", target_label: "Ca hôm qua, tuyến 19", scan_count: 46, status: "CONFIRMED", conclusion: "Đã nhắc đơn vị" }),
+    flag("flag-004", {
+      kind: "QR_TWO_BUSES",
+      target_type: "USER",
+      target_label: "Khách Trần Gia Bảo, dùng vé tháng trên hai xe",
+      scan_count: 2,
+      occurred_at: vnAt(0, "08:25"),
+      status: "OPEN",
+      user_name: "Trần Gia Bảo",
+    }),
+    flag("flag-005", {
+      kind: "MANUAL_HIGH",
+      target_type: "SHIFT",
+      target_label: "Ca sáng hôm nay, tuyến 19",
+      scan_count: 34,
+      occurred_at: vnAt(0, "09:15"),
+      status: "OPEN",
+      company: { id: "comp-htx", name: COMPANY_NAMES["comp-htx"] },
+      user_name: "Phạm Đức Anh",
+      shift_scan_count: 62,
+    }),
   ];
 
   const sessions = new Map<string, MockSession>();

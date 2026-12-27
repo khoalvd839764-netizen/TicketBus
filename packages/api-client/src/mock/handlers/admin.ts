@@ -1,4 +1,25 @@
-import type { AdminAssignment, AdminDevice, AdminShift, AdminUser, CompanyAttention, CompanyAttentionItem, ReportKind, ReportRows, RoleGrant, SettledShift } from "../../types";
+import type {
+  AdminAssignment,
+  AdminDevice,
+  AdminShift,
+  AdminUser,
+  CenterAttention,
+  CenterCareAttention,
+  CenterOpsAttention,
+  CompanyAttention,
+  CompanyAttentionItem,
+  ComplaintsReport,
+  ComplaintsReportRow,
+  ConcessionApplication,
+  ReportKind,
+  ReportRows,
+  RoleGrant,
+  ServiceQualityBucket,
+  ServiceQualityCompanyRow,
+  ServiceQualityReport,
+  ServiceQualityRouteRow,
+  SettledShift,
+} from "../../types";
 import { created, fail, iso, notFound, now, page, Reply, requireReason, requireValidPhone, str, vnAt, vnDay, type Ctx, type Endpoint } from "../core";
 import { COMPANY_NAMES, companyIdFor, getRouteDetail, getRouteRef, SEED_ROUTES } from "../routes";
 import {
@@ -15,14 +36,15 @@ import {
   type MockUser,
 } from "../state";
 import { sessionInfo } from "./auth";
-import { summarizeMockPendingChanges } from "./be08";
+import { listMockAdminComplaints, listMockChangeRequests, listMockOpsReferrals, summarizeMockPendingChanges } from "./be08";
 import {
   getMockCompanyMeta,
   getMockDispatchForDate,
   getMockPendingAbsences,
   getMockPendingPayAdjustments,
+  listMockCompaniesBe10,
 } from "./dot8";
-import { listOpenMockFeedback } from "./feedback";
+import { listAllMockFeedback, listOpenMockFeedback } from "./feedback";
 import { countOpenMockIncidents, listOpenMockIncidents } from "./incident";
 
 const COMPANY = ["MANAGER:COMPANY"];
@@ -46,7 +68,7 @@ const isStaff = (u: MockUser) => u.roles.some((r) => r.role === "CREW" || r.role
 function visibleUsers(ctx: Ctx): MockUser[] {
   return ctx.state.users.filter((u) => {
     if (ctx.auth.has("ADMIN")) return isManagement(u);
-    if (ctx.auth.has("MANAGER:CENTER_OPS", "MANAGER:CENTER_CARE")) return isStaff(u) || isManagement(u);
+    if (ctx.auth.has("MANAGER:CENTER_OPS", "MANAGER:CENTER_CARE")) return isStaff(u);
     return isStaff(u) && u.company_id === ctx.auth.user.company_id;
   });
 }
@@ -206,8 +228,10 @@ const serializeDevice = ({ company_id: _company, ...d }: MockDevice): AdminDevic
 function listDevices(ctx: Ctx) {
   const all = scopedDevices(ctx);
   const q = ctx.query;
+  const cid = q.get("company_id");
   const found = all.filter(
     (d) =>
+      (!cid || d.company_id === cid) &&
       (!q.get("status") || d.status === q.get("status")) &&
       (!q.get("kind") || d.kind === q.get("kind")) &&
       (matches(q.get("q"), d.name, d.last_user_name) || matches((q.get("q") ?? "").replace(/\s/g, ""), d.pairing_code)),
@@ -536,6 +560,11 @@ function reportRow(ctx: Ctx, kind: ReportKind, unit: Unit, list: Unit[]): Report
 function report(ctx: Ctx) {
   const kind = ctx.params.kind as ReportKind;
   if (!["revenue", "debt", "reconciliation", "offline"].includes(kind)) fail(400, "INVALID_REPORT_KIND", `Không hỗ trợ ${kind}.`);
+  const allowed =
+    kind === "debt"
+      ? ["ADMIN", "MANAGER:COMPANY", "MANAGER:CENTER_CARE"]
+      : ["ADMIN", "MANAGER:COMPANY", "MANAGER:CENTER_OPS"];
+  if (!ctx.auth.has(...allowed)) fail(403, "FORBIDDEN", "Bạn không có quyền xem loại báo cáo này.");
   const from = ctx.query.get("from");
   const to = ctx.query.get("to");
   if (!from || !to) fail(422, "VALIDATION_ERROR", "Thiếu from, to.");
@@ -554,12 +583,149 @@ function report(ctx: Ctx) {
   return { kind, from, to, group_by, totals, rows };
 }
 
+function complaintsReport(ctx: Ctx): ComplaintsReport {
+  const from_date = ctx.query.get("from_date") ?? vnDay(-30);
+  const to_date = ctx.query.get("to_date") ?? vnDay();
+  if (from_date > to_date) fail(422, "VALIDATION_ERROR", "Ngày bắt đầu phải nhỏ hơn hoặc bằng ngày kết thúc.");
+  const all = listMockAdminComplaints();
+  const order: ComplaintsReportRow["reason"][] = [
+    "DOUBLE_CHARGE",
+    "WRONG_FARE",
+    "NO_EXIT_REFUND",
+    "NOT_MY_TRIP",
+    "OTHER",
+  ];
+  const by_reason: ComplaintsReportRow[] = [];
+  const totals = { total: 0, open: 0, waiting_admin: 0, accepted: 0, rejected: 0, overdue: 0, refunded_amount: 0 };
+  const nowMs = now();
+  for (const reason of order) {
+    const matched = all.filter((c) => c.reason === reason);
+    if (!matched.length) continue;
+    const row: ComplaintsReportRow = {
+      reason,
+      total: matched.length,
+      open: matched.filter((c) => c.status === "OPEN").length,
+      waiting_admin: matched.filter((c) => c.status === "WAITING_ADMIN").length,
+      accepted: matched.filter((c) => c.status === "ACCEPTED").length,
+      rejected: matched.filter((c) => c.status === "REJECTED").length,
+      overdue: matched.filter(
+        (c) => (c.status === "OPEN" || c.status === "WAITING_ADMIN") && c.due_at && Date.parse(c.due_at) < nowMs,
+      ).length,
+      refunded_amount: matched
+        .filter((c) => c.status === "ACCEPTED")
+        .reduce((sum, c) => sum + (c.refund_amount ?? 0), 0),
+    };
+    totals.total += row.total;
+    totals.open += row.open;
+    totals.waiting_admin += row.waiting_admin;
+    totals.accepted += row.accepted;
+    totals.rejected += row.rejected;
+    totals.overdue += row.overdue;
+    totals.refunded_amount += row.refunded_amount;
+    by_reason.push(row);
+  }
+  return { from_date, to_date, totals, by_reason };
+}
+
+function emptyQualityBucket(): ServiceQualityBucket {
+  return {
+    total_feedback: 0,
+    open_feedback: 0,
+    by_kind: { ATTITUDE: 0, SKIPPED_STOP: 0, LOST_ITEM: 0, OTHER: 0 },
+    confirmed_violations: 0,
+  };
+}
+
+function serviceQualityReport(ctx: Ctx): ServiceQualityReport {
+  const from_date = ctx.query.get("from_date") ?? vnDay(-30);
+  const to_date = ctx.query.get("to_date") ?? vnDay();
+  if (from_date > to_date) fail(422, "VALIDATION_ERROR", "Ngày bắt đầu phải nhỏ hơn hoặc bằng ngày kết thúc.");
+  const filterCompany = ctx.query.get("company_id");
+
+  const totals = emptyQualityBucket();
+  const byCompanyMap = new Map<string, ServiceQualityCompanyRow>();
+  const byRouteMap = new Map<string, ServiceQualityRouteRow>();
+
+  const ensureCompany = (cid: CompanyId): ServiceQualityCompanyRow => {
+    let row = byCompanyMap.get(cid);
+    if (!row) {
+      row = { company_id: cid, company_name: COMPANY_NAMES[cid], ...emptyQualityBucket() };
+      byCompanyMap.set(cid, row);
+    }
+    return row;
+  };
+  const ensureRoute = (cid: CompanyId, routeId: string, ref: string, name: string): ServiceQualityRouteRow => {
+    const k = `${cid}|${routeId}`;
+    let row = byRouteMap.get(k);
+    if (!row) {
+      row = {
+        route_id: routeId,
+        ref,
+        name,
+        company_id: cid,
+        company_name: COMPANY_NAMES[cid],
+        ...emptyQualityBucket(),
+      };
+      byRouteMap.set(k, row);
+    }
+    return row;
+  };
+
+  for (const fb of listAllMockFeedback()) {
+    const cid = companyIdFor(fb.route.ref);
+    if (filterCompany && cid !== filterCompany) continue;
+    const cb = ensureCompany(cid);
+    const rb = ensureRoute(cid, fb.route.id, fb.route.ref, fb.route.name);
+    for (const target of [totals, cb, rb]) {
+      target.total_feedback += 1;
+      if (fb.status === "OPEN") target.open_feedback += 1;
+      target.by_kind[fb.kind] += 1;
+    }
+  }
+
+  for (const fl of ctx.state.reviewFlags) {
+    if (fl.status !== "CONFIRMED") continue;
+    // Gian lận của khách (thẻ, tài khoản) không phải lỗi của đơn vị
+    if (fl.kind !== "CHAIN_GAP" && fl.kind !== "MANUAL_HIGH") continue;
+    const cid = (fl.company?.id as CompanyId | undefined) ?? "comp-samco";
+    if (filterCompany && cid !== filterCompany) continue;
+    const cb = ensureCompany(cid);
+    totals.confirmed_violations += 1;
+    cb.confirmed_violations += 1;
+    const firstRoute = fl.scans.find((s) => s.route)?.route;
+    if (firstRoute) {
+      const rb = ensureRoute(cid, firstRoute.id, firstRoute.ref, firstRoute.name);
+      rb.confirmed_violations += 1;
+    }
+  }
+
+  for (const cb of byCompanyMap.values()) {
+    const onRoutes = [...byRouteMap.values()]
+      .filter((r) => r.company_id === cb.company_id)
+      .reduce((n, r) => n + r.confirmed_violations, 0);
+    const rest = cb.confirmed_violations - onRoutes;
+    if (rest > 0) ensureRoute(cb.company_id as CompanyId, "", "", "").confirmed_violations = rest;
+  }
+
+  return {
+    from_date,
+    to_date,
+    totals,
+    by_company: [...byCompanyMap.values()].sort((a, b) => a.company_name.localeCompare(b.company_name, "vi")),
+    by_route: [...byRouteMap.values()].sort(
+      (a, b) => a.company_name.localeCompare(b.company_name, "vi") || a.ref.localeCompare(b.ref),
+    ),
+  };
+}
+
 function dashboard(ctx: Ctx) {
   const center = ctx.auth.has("MANAGER:CENTER_OPS", "MANAGER:CENTER_CARE", "ADMIN");
+  const canSeeOps = ctx.auth.has("ADMIN", "MANAGER:COMPANY", "MANAGER:CENTER_OPS");
+  const canSeeCare = ctx.auth.has("ADMIN", "MANAGER:CENTER_CARE");
   const list = units(ctx, center ? "company" : "route");
   const shifts = scopedShifts(ctx);
   // Doanh thu chỉ là số mẫu, không cộng tiền mặt của ca chưa đối soát.
-  const breakdown = list.map((u) => ({
+  const rawBreakdown = list.map((u) => ({
     key: u.key,
     label: u.label,
     route_name: u.route_name,
@@ -568,11 +734,12 @@ function dashboard(ctx: Ctx) {
     offline_ratio: SAMPLE[u.company].offline / (SAMPLE[u.company].paid + SAMPLE[u.company].free),
     open_shifts: shifts.filter((s) => s.status === "OPEN" && (center ? s.company_id === u.key : s.route_id === u.key)).length,
   }));
-  const total = (f: (b: (typeof breakdown)[number]) => number) => breakdown.reduce((n, b) => n + f(b), 0);
-  const debt = debtAccounts(ctx);
+  const total = (f: (b: (typeof rawBreakdown)[number]) => number) => rawBreakdown.reduce((n, b) => n + f(b), 0);
+  const debt = canSeeCare ? debtAccounts(ctx) : null;
   const companies = [...new Set(list.map((u) => u.company))];
   const rides = total((b) => b.rides);
   const totalRevenue = total((b) => b.revenue);
+  const breakdown = rawBreakdown.map((b) => ({ ...b, revenue: canSeeOps ? b.revenue : null }));
   const routeUnits = units(ctx, "route");
   const crowdingLevels = ["HIGH", "MEDIUM", "LOW", "MEDIUM", "UNKNOWN"] as const;
   const top_routes = center
@@ -584,7 +751,7 @@ function dashboard(ctx: Ctx) {
             ref: r.ref,
             name: r.name,
             rides: portion(SAMPLE[u.company].paid + SAMPLE[u.company].free, u, routeUnits),
-            revenue: portion(SAMPLE[u.company].revenue, u, routeUnits),
+            revenue: canSeeOps ? portion(SAMPLE[u.company].revenue, u, routeUnits) : null,
             crowding: crowdingLevels[idx % crowdingLevels.length],
           };
         })
@@ -603,24 +770,350 @@ function dashboard(ctx: Ctx) {
   return {
     date: vnDay(),
     as_of: iso(),
-    revenue: totalRevenue,
-    revenue_prev_week: Math.round(totalRevenue * 0.96),
-    compare: {
-      wallet_today: Math.round(totalRevenue * 0.7),
-      wallet_prev_week: Math.round(totalRevenue * 0.66),
-    },
+    revenue: canSeeOps ? totalRevenue : null,
+    revenue_prev_week: canSeeOps ? Math.round(totalRevenue * 0.96) : null,
+    compare: canSeeOps
+      ? {
+          wallet_today: Math.round(totalRevenue * 0.7),
+          wallet_prev_week: Math.round(totalRevenue * 0.66),
+        }
+      : null,
     top_routes,
     rides,
     free_rides: companies.reduce((n, c) => n + SAMPLE[c].free, 0),
     offline_ratio: rides ? companies.reduce((n, c) => n + SAMPLE[c].offline, 0) / rides : 0,
     top_offline_route: getRouteRef(companies.includes("comp-htx") ? "route-019" : "route-150"),
     open_shifts: total((b) => b.open_shifts),
-    discrepancy_shifts: shifts.filter((s) => s.status === "DISCREPANCY" && !s.resolved).length,
-    debt: center ? { total: debt.total_debt, accounts: debt.total_accounts } : null,
-    open_review_flags: center ? ctx.state.reviewFlags.filter((f) => f.status === "OPEN").length : null,
+    discrepancy_shifts: canSeeOps ? shifts.filter((s) => s.status === "DISCREPANCY" && !s.resolved).length : null,
+    debt: debt ? { total: debt.total_debt, accounts: debt.total_accounts } : null,
+    open_review_flags: canSeeCare ? ctx.state.reviewFlags.filter((f) => f.status === "OPEN").length : null,
     rides_by_hour,
     breakdown,
   };
+}
+
+const mockConcessions: ConcessionApplication[] = [
+  {
+    id: "conc-mock-1",
+    user_id: "user-pax-zero",
+    kind: "STUDENT",
+    school: "Đại học Bách Khoa TP.HCM",
+    school_year: "2026-2027",
+    status: "SUBMITTED",
+    reject_reason: null,
+    created_at: iso(now() - 8 * 3600_000),
+    reviewed_at: null,
+    has_document: true,
+    has_cccd_document: true,
+    received_by: null,
+    reviewed_by: null,
+  },
+  {
+    id: "conc-mock-2",
+    user_id: "user-pax-ok",
+    kind: "STUDENT",
+    school: "Đại học Khoa học Tự nhiên",
+    school_year: "2026-2027",
+    status: "APPROVED",
+    reject_reason: null,
+    created_at: iso(now() - 72 * 3600_000),
+    reviewed_at: iso(now() - 48 * 3600_000),
+    has_document: true,
+    has_cccd_document: true,
+    received_by: null,
+    reviewed_by: "user-center-care",
+  },
+];
+
+interface MockEkycProfile {
+  user_id: string;
+  full_name: string | null;
+  phone_masked: string;
+  birth_year: number | null;
+  birth_date: string | null;
+  hometown: string | null;
+  ekyc_verified: boolean;
+  ekyc_status: "NONE" | "AUTO_APPROVED" | "PENDING_REVIEW" | "APPROVED" | "REVOKED";
+  ekyc_revoked_reason: string | null;
+  has_front_image: boolean;
+  has_back_image: boolean;
+  concession: string;
+  resubmitted: boolean;
+  submitted_at: string | null;
+  reviewed_at: string | null;
+}
+
+const mockEkycProfiles: MockEkycProfile[] = [
+  {
+    user_id: "user-pax-noekyc",
+    full_name: "Đỗ Hoàng Nam",
+    phone_masked: "091****004",
+    birth_year: 1954,
+    birth_date: "1954-06-15",
+    hometown: "TP.HCM",
+    ekyc_verified: false,
+    ekyc_status: "PENDING_REVIEW",
+    ekyc_revoked_reason: null,
+    has_front_image: true,
+    has_back_image: true,
+    concession: "ELDERLY",
+    resubmitted: false,
+    submitted_at: iso(now() - 6 * 3600_000),
+    reviewed_at: null,
+  },
+  {
+    user_id: "user-pax-ok",
+    full_name: "Trần Gia Bảo",
+    phone_masked: "091****001",
+    birth_year: 2002,
+    birth_date: "2002-09-10",
+    hometown: "TP.HCM",
+    ekyc_verified: true,
+    ekyc_status: "AUTO_APPROVED",
+    ekyc_revoked_reason: null,
+    has_front_image: true,
+    has_back_image: true,
+    concession: "STUDENT",
+    resubmitted: false,
+    submitted_at: iso(now() - 96 * 3600_000),
+    reviewed_at: iso(now() - 96 * 3600_000),
+  },
+];
+
+function centerAttention(ctx: Ctx): CenterAttention {
+  const includeOps = ctx.auth.has("MANAGER:CENTER_OPS");
+  const includeCare = ctx.auth.has("MANAGER:CENTER_CARE");
+  const today = vnDay();
+  const nowMs = now();
+  const openSos = listOpenMockIncidents(null);
+
+  const sosItems = () =>
+    openSos.map((s) => ({
+      id: `sos:${s.id}`,
+      kind: "SOS" as const,
+      urgent: true,
+      due_at: null,
+      time_label: hhmmVn(s.pressed_at),
+      title: `Báo động SOS${s.route_ref ? `: Tuyến ${s.route_ref}` : ""}${s.vehicle_plate ? `, xe ${s.vehicle_plate}` : ""}`,
+      action_label: "Xem báo động",
+      action_path: "/center/sos",
+    }));
+
+  let ops: CenterOpsAttention | null = null;
+  if (includeOps) {
+    const items: CenterOpsAttention["items"] = [...sosItems()];
+    const comps = listMockCompaniesBe10();
+    const suspended = comps.filter((c) => c.status === "SUSPENDED");
+    for (const c of suspended) {
+      items.push({
+        id: `comp-susp:${c.id}`,
+        kind: "COMPANY_SUSPENDED",
+        urgent: true,
+        due_at: null,
+        time_label: "Tạm ngừng",
+        title: `Đơn vị ${c.name} đang tạm ngừng`,
+        action_label: "Xem đơn vị",
+        action_path: `/center/companies/${c.id}`,
+      });
+    }
+    items.push({
+      id: "missed:route-019",
+      kind: "ROUTE_MISSED_TRIPS",
+      urgent: true,
+      due_at: null,
+      time_label: "Hôm nay",
+      title: "Tuyến 19 bỏ 3 chuyến hôm nay",
+      action_label: "Xem đơn vị",
+      action_path: "/center/companies/comp-htx",
+    });
+    let expiringCount = 0;
+    const todayMs = Date.parse(`${today}T00:00:00Z`);
+    for (const c of comps) {
+      if (c.status !== "ACTIVE" && c.status !== "PENDING") continue;
+      for (const ct of c.contracts) {
+        const daysLeft = Math.round((Date.parse(`${ct.ends_on}T00:00:00Z`) - todayMs) / 86400_000);
+        if (daysLeft >= 0 && daysLeft <= 90) {
+          expiringCount += 1;
+          items.push({
+            id: `contract-exp:${ct.id}`,
+            kind: "CONTRACT_EXPIRING",
+            urgent: daysLeft <= 30,
+            due_at: ct.ends_on,
+            time_label: daysLeft === 0 ? "Hết hạn hôm nay" : `Còn ${daysLeft} ngày`,
+            title: `Hợp đồng ${ct.contract_no} (${c.name}) sắp hết hạn`,
+            action_label: "Gia hạn",
+            action_path: `/center/companies/${c.id}`,
+          });
+        }
+      }
+    }
+    const crs = listMockChangeRequests().filter((r) => r.kind !== "REFUND");
+    const overdueCrs = crs.filter(
+      (r) =>
+        r.status === "PENDING" &&
+        r.kind !== "COMPANY" &&
+        r.kind !== "PAYEE" &&
+        (!r.effective_from || r.effective_from <= today),
+    );
+    const rejectedCrs = crs.filter(
+      (r) =>
+        r.status === "REJECTED" &&
+        (!r.reviewed_at || nowMs - Date.parse(r.reviewed_at) <= 14 * 86400_000) &&
+        !crs.some((n) => n.target_key === r.target_key && (n.created_at ?? "") > (r.created_at ?? "") && n.status !== "CANCELLED"),
+    );
+    for (const r of overdueCrs) {
+      items.push({
+        id: `cr-overdue:${r.id}`,
+        kind: "CHANGE_REQUEST_OVERDUE",
+        urgent: true,
+        due_at: r.effective_from,
+        time_label: "Quá hạn hiệu lực",
+        title: "Yêu cầu thay đổi quá ngày hiệu lực",
+        action_label: "Xem yêu cầu",
+        action_path: "/center/requests",
+      });
+    }
+    for (const r of rejectedCrs) {
+      items.push({
+        id: `cr-rejected:${r.id}`,
+        kind: "CHANGE_REQUEST_REJECTED",
+        urgent: false,
+        due_at: null,
+        time_label: "Admin từ chối",
+        title: "Yêu cầu thay đổi bị Admin từ chối",
+        action_label: "Soạn lại",
+        action_path: "/center/requests",
+      });
+    }
+    const openDisc = ctx.state.shifts.filter((s) => s.status === "DISCREPANCY" && !s.resolved);
+    for (const s of openDisc) {
+      items.push({
+        id: `disc:${s.id}`,
+        kind: "DISCREPANCY_SHIFT",
+        urgent: false,
+        due_at: null,
+        time_label: s.opened_at.slice(8, 10) + "/" + s.opened_at.slice(5, 7),
+        title: `Ca lệch tiền ${s.slip_code} (${COMPANY_NAMES[s.company_id]}) chưa xử lý`,
+        action_label: "Xem báo cáo",
+        action_path: "/center/reports?tab=reconciliation",
+      });
+    }
+    const openRefs = listMockOpsReferrals().filter((r) => r.status === "OPEN");
+    for (const r of openRefs) {
+      items.push({
+        id: `ops-ref:${r.id}`,
+        kind: "OPS_REFERRAL",
+        urgent: false,
+        due_at: null,
+        time_label: r.created_at.slice(8, 10) + "/" + r.created_at.slice(5, 7),
+        title: `Khiếu nại #${r.complaint_number} chuyển xác minh tuyến ${r.route_ref}`,
+        action_label: "Trả lời",
+        action_path: "/center/ops-referrals",
+      });
+    }
+    const rank: Record<string, number> = {
+      SOS: 0,
+      ROUTE_MISSED_TRIPS: 1,
+      CHANGE_REQUEST_OVERDUE: 2,
+      CONTRACT_EXPIRING: 3,
+      COMPANY_SUSPENDED: 4,
+      OPS_REFERRAL: 5,
+      CHANGE_REQUEST_REJECTED: 6,
+      DISCREPANCY_SHIFT: 7,
+    };
+    items.sort((a, b) => Number(b.urgent) - Number(a.urgent) || rank[a.kind] - rank[b.kind]);
+    ops = {
+      counts: {
+        sos: openSos.length,
+        companies: suspended.length + expiringCount,
+        routes: 1,
+        requests: overdueCrs.length + rejectedCrs.length,
+        referrals: openRefs.length,
+        discrepancy_shifts: openDisc.length,
+      },
+      items,
+    };
+  }
+
+  let care: CenterCareAttention | null = null;
+  if (includeCare) {
+    const items: CenterCareAttention["items"] = [...sosItems()];
+    const openComplaints = listMockAdminComplaints().filter((c) => c.status === "OPEN");
+    for (const c of openComplaints) {
+      if (!c.due_at) continue;
+      const diffMs = Date.parse(c.due_at) - nowMs;
+      // Admin trả lại thì chỉ hiện một dòng "Sửa", không lặp dòng sắp đến hạn
+      if (c.admin_returned) {
+        // xử lý ở dưới
+      } else if (diffMs < 0) {
+        const hrs = Math.max(1, Math.floor(-diffMs / 3600_000));
+        items.push({
+          id: `comp-overdue:${c.id}`,
+          kind: "COMPLAINT_OVERDUE",
+          urgent: true,
+          due_at: c.due_at,
+          time_label: `Quá ${hrs} giờ`,
+          title: `Khiếu nại #${c.number} quá hạn xử lý`,
+          action_label: "Xử lý",
+          action_path: `/center/complaints/${c.id}`,
+        });
+      } else if (diffMs <= 24 * 3600_000) {
+        const hrs = Math.max(1, Math.floor(diffMs / 3600_000));
+        items.push({
+          id: `comp-soon:${c.id}`,
+          kind: "COMPLAINT_DUE_SOON",
+          urgent: true,
+          due_at: c.due_at,
+          time_label: `Còn ${hrs} giờ`,
+          title: `Khiếu nại #${c.number} sắp đến hạn`,
+          action_label: "Xử lý",
+          action_path: `/center/complaints/${c.id}`,
+        });
+      }
+      if (c.admin_returned) {
+        items.push({
+          id: `comp-returned:${c.id}`,
+          kind: "REFUND_RETURNED",
+          urgent: true,
+          due_at: c.due_at,
+          time_label: diffMs < 0 ? `Quá ${Math.max(1, Math.floor(-diffMs / 3600_000))} giờ` : "Admin trả lại",
+          title: `Khiếu nại #${c.number}: Admin trả lại khoản hoàn`,
+          action_label: "Sửa",
+          action_path: `/center/complaints/${c.id}`,
+        });
+      }
+    }
+    const openFlags = ctx.state.reviewFlags.filter((f) => f.status === "OPEN");
+    const flagTitles: Record<string, string> = {
+      CARD_TWO_BUSES: "Nghi vấn một thẻ trên hai xe",
+      CHAIN_GAP: "Nghi vấn thiếu lượt trong chuỗi ghi",
+      MANUAL_HIGH: "Nghi vấn lượt thủ công cao bất thường",
+    };
+    for (const f of openFlags) {
+      items.push({
+        id: `flag:${f.id}`,
+        kind: "OPEN_REVIEW_FLAG",
+        urgent: false,
+        due_at: null,
+        time_label: f.occurred_at.slice(8, 10) + "/" + f.occurred_at.slice(5, 7),
+        title: flagTitles[f.kind] ?? "Lượt nghi vấn chờ xem",
+        action_label: "Xem lượt",
+        action_path: `/center/review-flags/${f.id}`,
+      });
+    }
+    care = {
+      counts: {
+        sos: openSos.length,
+        complaints: openComplaints.length,
+        concessions: mockConcessions.filter((c) => c.status === "SUBMITTED").length,
+        ekyc: mockEkycProfiles.filter((e) => e.ekyc_status === "PENDING_REVIEW").length,
+        review_flags: openFlags.length,
+      },
+      items,
+    };
+  }
+
+  return { as_of: iso(), ops, care };
 }
 
 function hhmmVn(isoStr: string): string {
@@ -782,6 +1275,24 @@ function companyAttention(ctx: Ctx): CompanyAttention {
     });
   }
 
+  // 10. Ca bị kết luận vi phạm chưa xem
+  const shiftViols = ctx.state.reviewFlags.filter(
+    (f) => f.target_type === "SHIFT" && f.status === "CONFIRMED" && !f.company_seen_at && (!cid || f.company?.id === cid),
+  );
+  for (const fv of shiftViols) {
+    items.push({
+      id: `shift-viol:${fv.id}`,
+      kind: "SHIFT_VIOLATION",
+      flag_id: fv.id,
+      time_label: fv.occurred_at.slice(8, 10) + "/" + fv.occurred_at.slice(5, 7),
+      title: `Trung tâm kết luận vi phạm: ${fv.target_label}`,
+      action_label: "Đã xem",
+      action_path: null,
+      waiting_other_manager: false,
+      urgent: true,
+    });
+  }
+
   return {
     as_of: iso(),
     counts: {
@@ -841,11 +1352,17 @@ export const adminEndpoints: Endpoint[] = [
     staff_count: auth.user.company_id ? state.users.filter((u) => isStaff(u) && u.company_id === auth.user.company_id).length : null,
   })),
   get("/companies", ["ADMIN", "MANAGER:CENTER_OPS", "MANAGER:CENTER_CARE", "MANAGER:COMPANY", "IT"], ({ state, auth }) => ({
-    items: (Object.keys(COMPANY_NAMES) as CompanyId[]).map((id) => {
+    // Trung tâm, Admin thấy cả đơn vị chờ kích hoạt, tạm ngừng chưa có nhân viên mẫu
+    items: [
+      ...Object.entries(COMPANY_NAMES),
+      ...(auth.has("ADMIN", "MANAGER:CENTER_OPS", "MANAGER:CENTER_CARE")
+        ? listMockCompaniesBe10().filter((c) => !(c.id in COMPANY_NAMES)).map((c) => [c.id, c.name] as [string, string])
+        : []),
+    ].map(([id, name]) => {
       const meta = getMockCompanyMeta(id);
       return {
         id,
-        name: COMPANY_NAMES[id],
+        name,
         status: meta.status,
         business_code: meta.business_code,
         active_routes_count: meta.active_routes_count,
@@ -864,9 +1381,10 @@ export const adminEndpoints: Endpoint[] = [
   }),
   get("/users", ["ADMIN", "MANAGER:CENTER_OPS", "MANAGER:CENTER_CARE", "MANAGER:COMPANY", "IT"], (ctx) => {
     const status = ctx.query.get("status");
+    const cid = ctx.query.get("company_id");
     const hideHours = isItOnly(ctx);
     const found = visibleUsers(ctx).filter(
-      (u) => (!status || u.status === status) && matches(ctx.query.get("q"), u.full_name, u.username, u.phone),
+      (u) => (!cid || u.company_id === cid) && (!status || u.status === status) && matches(ctx.query.get("q"), u.full_name, u.username, u.phone),
     );
     return page(found.map((u) => serializeUser(u, hideHours)), ctx.query);
   }),
@@ -1147,7 +1665,7 @@ export const adminEndpoints: Endpoint[] = [
     a.status = "CANCELLED";
     return a;
   }),
-  get("/shifts/counts", ["MANAGER:COMPANY", "MANAGER:CENTER_OPS", "MANAGER:CENTER_CARE"], (ctx) => {
+  get("/shifts/counts", ["MANAGER:COMPANY", "MANAGER:CENTER_OPS"], (ctx) => {
     const shifts = scopedShifts(ctx).filter(onDate(ctx));
     const count = (status: MockShift["status"]) => shifts.filter((s) => s.status === status).length;
     return {
@@ -1157,7 +1675,7 @@ export const adminEndpoints: Endpoint[] = [
       reconciled: count("RECONCILED"),
     };
   }),
-  get("/shifts", ["MANAGER:COMPANY", "MANAGER:CENTER_OPS", "MANAGER:CENTER_CARE"], listShifts),
+  get("/shifts", ["MANAGER:COMPANY", "MANAGER:CENTER_OPS"], listShifts),
   post("/shifts/{shift_id}/receive-cash", COMPANY, receiveCash),
   post("/shifts/{shift_id}/resolve", COMPANY, resolveShift),
   post("/shifts/{shift_id}/force-close", COMPANY, forceClose),
@@ -1175,6 +1693,83 @@ export const adminEndpoints: Endpoint[] = [
   get("/cards/{card_id}", ["MANAGER:CENTER_CARE"], (ctx) => cardDetail(ctx.state, findCard(ctx))),
   post("/cards/{card_id}/lock", ["MANAGER:CENTER_CARE"], (ctx) => setCard(ctx, "LOCKED")),
   post("/cards/{card_id}/unlock", ["MANAGER:CENTER_CARE"], (ctx) => setCard(ctx, "ACTIVE")),
+  get("/center/passengers/lookup", ["MANAGER:CENTER_CARE"], (ctx) => {
+    const reason = (ctx.query.get("reason") ?? "").toUpperCase();
+    if (!["COMPLAINT", "CARD", "DEBT", "CONCESSION", "REVIEW_FLAG"].includes(reason)) {
+      fail(422, "REASON_REQUIRED", "Bắt buộc chọn lý do tra cứu.");
+    }
+    const q = (ctx.query.get("q") ?? "").trim().toLowerCase();
+    if (q.length < 2) return { items: [] };
+    const matched = ctx.state.users.filter((u) => {
+      if (!u.roles.some((r) => r.role === "PASSENGER")) return false;
+      const cardMatch = ctx.state.cards.some(
+        (c) => c.owner_user_id === u.id && q.length === 4 && c.uid_suffix.toLowerCase() === q,
+      );
+      return u.phone === q || (u.full_name ?? "").toLowerCase().includes(q) || cardMatch;
+    });
+    const shortName = (name: string | null) => {
+      const p = (name ?? "").trim().split(/\s+/).filter(Boolean);
+      if (p.length <= 2) return p.join(" ") || "Chưa cập nhật";
+      return `${p[0]} ${p.slice(1, -1).map((x) => `${x[0]}.`).join(" ")} ${p[p.length - 1]}`;
+    };
+    return {
+      items: matched.slice(0, 10).map((u) => ({
+        user_id: u.id,
+        short_name: shortName(u.full_name),
+        phone_masked: maskPhone(u.phone),
+        status: u.status,
+      })),
+    };
+  }),
+  get("/center/passengers/{user_id}", ["MANAGER:CENTER_CARE"], (ctx) => {
+    const reason = (ctx.query.get("reason") ?? "").toUpperCase();
+    if (!["COMPLAINT", "CARD", "DEBT", "CONCESSION", "REVIEW_FLAG"].includes(reason)) {
+      fail(422, "REASON_REQUIRED", "Bắt buộc chọn lý do tra cứu.");
+    }
+    if (ctx.params.user_id === ctx.auth.user.id) {
+      fail(403, "SELF_ACTION_FORBIDDEN", "Không mở chi tiết tài khoản của chính mình.");
+    }
+    const u = ctx.state.users.find((x) => x.id === ctx.params.user_id && x.roles.some((r) => r.role === "PASSENGER"));
+    if (!u) notFound("Khách hàng");
+    const w = walletOf(ctx.state, u.id);
+    const cards = ctx.state.cards.filter((c) => c.owner_user_id === u.id);
+    const historyAllowed = reason === "COMPLAINT" || reason === "REVIEW_FLAG";
+    return {
+      user_id: u.id,
+      short_name: u.full_name ?? "Chưa cập nhật",
+      full_name: u.full_name,
+      phone_masked: maskPhone(u.phone),
+      status: u.status,
+      wallet_balance: w.balance,
+      debt_balance: w.debt,
+      cards: cards.map((c) => ({
+        id: c.id,
+        uid_suffix: c.uid_suffix,
+        status: c.status,
+        card_type: "STANDARD",
+        issued_at: iso(),
+      })),
+      recent_transactions: w.txs.slice(0, 20).map((t) => ({
+        id: t.id,
+        type: t.type,
+        amount: t.amount,
+        created_at: t.created_at,
+      })),
+      history_allowed: historyAllowed,
+      recent_scans: historyAllowed
+        ? [
+            {
+              id: "scan-mock-1",
+              route_ref: "150",
+              method: "QR",
+              fare_charged: 7000,
+              scanned_at: iso(),
+              pos_result: "GREEN",
+            },
+          ]
+        : null,
+    };
+  }),
   get("/review-flags", ["MANAGER:CENTER_CARE"], (ctx) => {
     const status = ctx.query.get("status");
     return page(ctx.state.reviewFlags.filter((f) => !status || f.status === status).map(flagSummary), ctx.query);
@@ -1183,17 +1778,110 @@ export const adminEndpoints: Endpoint[] = [
   post("/review-flags/{flag_id}/resolve", ["MANAGER:CENTER_CARE"], (ctx) => {
     const flag = findFlag(ctx);
     if (flag.status !== "OPEN") fail(409, "ALREADY_RESOLVED", "Lượt nghi vấn đã xử lý.");
-    flag.conclusion = requireReason(ctx.body.conclusion);
-    flag.status = ctx.body.status === "DISMISSED" ? "DISMISSED" : "CONFIRMED";
+    const nextStatus = ctx.body.status === "DISMISSED" ? "DISMISSED" : "CONFIRMED";
+    const conclusion = requireReason(ctx.body.conclusion);
+    if (nextStatus === "CONFIRMED") {
+      if (flag.target_type === "CARD") {
+        const act = String(ctx.body.card_action ?? "");
+        if (!["HOLD_AND_NOTIFY", "LOCK_AND_NOTIFY", "UNLOCK"].includes(act)) {
+          fail(422, "VALIDATION_ERROR", "Chọn hướng xử lý thẻ.");
+        }
+        if (act !== "UNLOCK" && !String(ctx.body.notify_message ?? "").trim()) {
+          fail(422, "VALIDATION_ERROR", "Bắt buộc nhập nội dung gửi khách.");
+        }
+      } else if ((flag.target_type === "USER" || flag.target_type === "CHILD_PASS") && !String(ctx.body.notify_message ?? "").trim()) {
+        fail(422, "VALIDATION_ERROR", "Bắt buộc nhập nội dung gửi khách.");
+      } else if (flag.target_type === "DEVICE") {
+        flag.support_ticket = {
+          id: `st-flag-${Date.now()}`,
+          status: "OPEN",
+          resolution: null,
+          handled_by_name: null,
+          created_at: iso(),
+          resolved_at: null,
+        };
+      }
+    }
+    flag.conclusion = conclusion;
+    flag.status = nextStatus;
     return flagSummary(flag);
+  }),
+  post("/review-flags/{flag_id}/company-seen", COMPANY, (ctx) => {
+    const flag = findFlag(ctx);
+    if (flag.target_type !== "SHIFT" || flag.status !== "CONFIRMED") fail(404, "NOT_FOUND", "Không tìm thấy lượt nghi vấn.");
+    flag.company_seen_at = iso();
+    flag.company_seen_by_name = ctx.auth.user.full_name;
+    return { ok: true, flag_id: flag.id };
   }),
   get("/dashboard/attention", ["ADMIN"], dashboardAttention),
   get("/dashboard/company-attention", COMPANY, companyAttention),
+  get("/dashboard/center-attention", ["MANAGER:CENTER_OPS", "MANAGER:CENTER_CARE"], centerAttention),
   get("/dashboard", ["ADMIN", "MANAGER:CENTER_OPS", "MANAGER:CENTER_CARE", "MANAGER:COMPANY"], dashboard),
+  get("/reports/complaints/export", ["ADMIN", "MANAGER:CENTER_CARE"], (ctx) => {
+    complaintsReport(ctx);
+    return new Reply("PK mock complaints", 200, XLSX);
+  }),
+  get("/reports/complaints", ["ADMIN", "MANAGER:CENTER_CARE"], complaintsReport),
+  get("/reports/service-quality/export", ["ADMIN", "MANAGER:CENTER_OPS"], (ctx) => {
+    serviceQualityReport(ctx);
+    return new Reply("PK mock service-quality", 200, XLSX);
+  }),
+  get("/reports/service-quality", ["ADMIN", "MANAGER:CENTER_OPS"], serviceQualityReport),
   get("/reports/{kind}", ["ADMIN", "MANAGER:CENTER_OPS", "MANAGER:CENTER_CARE", "MANAGER:COMPANY"], report),
   get("/reports/{kind}/export", ["ADMIN", "MANAGER:CENTER_OPS", "MANAGER:CENTER_CARE", "MANAGER:COMPANY"], (ctx) => {
     report(ctx);
     // Nội dung giả, chỉ đúng content-type.
     return new Reply(`PK mock ${ctx.params.kind}`, 200, XLSX);
+  }),
+  get("/concession-applications", ["MANAGER:CENTER_CARE"], (ctx) => {
+    const st = ctx.query.get("status");
+    return page(mockConcessions.filter((c) => !st || c.status === st), ctx.query);
+  }),
+  post("/concession-applications/{id}/review", ["MANAGER:CENTER_CARE"], (ctx) => {
+    const item = mockConcessions.find((c) => c.id === ctx.params.id) ?? notFound("Hồ sơ ưu đãi");
+    if (item.status !== "SUBMITTED") fail(409, "INVALID_STATUS", "Hồ sơ này đã được xử lý.");
+    const decision = str(ctx.body.decision) === "REJECTED" ? "REJECTED" : "APPROVED";
+    if (decision === "REJECTED" && !str(ctx.body.reject_reason).trim()) {
+      fail(422, "VALIDATION_ERROR", "Bắt buộc nhập lý do từ chối.");
+    }
+    item.status = decision;
+    item.reject_reason = decision === "REJECTED" ? str(ctx.body.reject_reason).trim() : null;
+    item.reviewed_at = iso();
+    item.reviewed_by = ctx.auth.user.id;
+    return item;
+  }),
+  get("/concession-applications/{id}/document", ["MANAGER:CENTER_CARE"], (ctx) => {
+    if (!mockConcessions.some((c) => c.id === ctx.params.id)) notFound("Hồ sơ ưu đãi");
+    return new Reply("PNG", 200, "image/png");
+  }),
+  get("/concession-applications/{id}/cccd-document", ["MANAGER:CENTER_CARE"], (ctx) => {
+    if (!mockConcessions.some((c) => c.id === ctx.params.id)) notFound("Hồ sơ ưu đãi");
+    return new Reply("PNG", 200, "image/png");
+  }),
+  get("/ekyc-profiles", ["MANAGER:CENTER_CARE"], (ctx) => {
+    const st = ctx.query.get("status");
+    return { items: mockEkycProfiles.filter((e) => !st || e.ekyc_status === st) };
+  }),
+  post("/ekyc-profiles/{user_id}/approve", ["MANAGER:CENTER_CARE"], (ctx) => {
+    const item = mockEkycProfiles.find((e) => e.user_id === ctx.params.user_id) ?? notFound("Hồ sơ định danh");
+    item.ekyc_status = "APPROVED";
+    item.ekyc_verified = true;
+    item.ekyc_revoked_reason = null;
+    item.resubmitted = false;
+    item.reviewed_at = iso();
+    return { user_id: item.user_id, ekyc_status: item.ekyc_status, concession: item.concession };
+  }),
+  post("/ekyc-profiles/{user_id}/revoke", ["MANAGER:CENTER_CARE"], (ctx) => {
+    const item = mockEkycProfiles.find((e) => e.user_id === ctx.params.user_id) ?? notFound("Hồ sơ định danh");
+    const reason = requireReason(ctx.body.reason);
+    item.ekyc_status = "REVOKED";
+    item.ekyc_verified = false;
+    item.ekyc_revoked_reason = reason;
+    item.reviewed_at = iso();
+    return { user_id: item.user_id, ekyc_status: item.ekyc_status, concession: item.concession };
+  }),
+  get("/ekyc-profiles/{user_id}/images/{side}", ["MANAGER:CENTER_CARE"], (ctx) => {
+    if (!mockEkycProfiles.some((e) => e.user_id === ctx.params.user_id)) notFound("Hồ sơ định danh");
+    return new Reply("PNG", 200, "image/png");
   }),
 ];

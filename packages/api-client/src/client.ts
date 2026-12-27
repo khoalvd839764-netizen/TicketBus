@@ -13,8 +13,10 @@ import type {
   ApproveDevicesRequest,
   ApproveDevicesResponse,
   BlockedItem,
+  CenterAttention,
   ClientKind,
   CloseShiftRequest,
+  ComplaintsReport,
   CreateAssignmentRequest,
   CreateTopupOrderRequest,
   CreateUserRequest,
@@ -55,6 +57,7 @@ import type {
   ReviewFlagDetail,
   RouteDetail,
   RouteSummary,
+  ServiceQualityReport,
   SettledShift,
   ShiftAssignment,
   ShiftCounts,
@@ -104,6 +107,8 @@ import type {
   AdminComplaintSummary,
   AuditLogItem,
   ChangeRequestItem,
+  OpsReferralItem,
+  OpsReferralKind,
   PayeeAccount,
   PayeeAccountState,
   ChangeRequestMeta,
@@ -859,6 +864,14 @@ export function createApiClient(config: ApiClientConfig) {
       });
     },
 
+    markReviewFlagCompanySeen(flagId: string): Promise<{ ok: boolean; flag_id: string }> {
+      return post<{ ok: boolean; flag_id: string }>(`/api/v1/admin/review-flags/${flagId}/company-seen`);
+    },
+
+    reopenAdminSupportTicket(ticketId: string, reason?: string): Promise<SupportTicketItem> {
+      return post<SupportTicketItem>(`/api/v1/admin/support-tickets/${ticketId}/reopen`, { reason: reason ?? null });
+    },
+
     getDashboard(): Promise<Dashboard> {
       return request<Dashboard>("/api/v1/admin/dashboard");
     },
@@ -869,6 +882,10 @@ export function createApiClient(config: ApiClientConfig) {
 
     getCompanyAttention(): Promise<CompanyAttention> {
       return request<CompanyAttention>("/api/v1/admin/dashboard/company-attention");
+    },
+
+    getCenterAttention(): Promise<CenterAttention> {
+      return request<CenterAttention>("/api/v1/admin/dashboard/center-attention");
     },
 
     /** File Excel của báo cáo đang xem. */
@@ -1205,6 +1222,21 @@ export function createApiClient(config: ApiClientConfig) {
       return post<AdminComplaintDetail>(`/api/v1/admin/complaints/${id}/resolve`, body);
     },
 
+    createOpsReferral(
+      complaintId: string,
+      body: { route_id: string; kind: OpsReferralKind; note: string },
+    ): Promise<OpsReferralItem> {
+      return post<OpsReferralItem>(`/api/v1/admin/complaints/${complaintId}/referrals`, body);
+    },
+
+    listOpsReferrals(query?: { status?: "OPEN" | "ANSWERED"; cursor?: string; limit?: number }): Promise<Page<OpsReferralItem>> {
+      return request<Page<OpsReferralItem>>(`/api/v1/admin/ops-referrals${buildQuery(query)}`);
+    },
+
+    answerOpsReferral(referralId: string, answer: string): Promise<OpsReferralItem> {
+      return post<OpsReferralItem>(`/api/v1/admin/ops-referrals/${referralId}/answer`, { answer });
+    },
+
     // --- Đợt 8: BE09 & BE10 ---
     listTimetables(query?: { route_id?: string; day_type?: string; direction?: string; on_date?: string }): Promise<{ items: TimetableItem[] }> {
       return request<{ items: TimetableItem[] }>(`/api/v1/admin/timetables${buildQuery(query)}`);
@@ -1267,20 +1299,44 @@ export function createApiClient(config: ApiClientConfig) {
       return post(`/api/v1/admin/dispatch/${id}/swap-vehicle`, body);
     },
 
-    lookupCenterPassengers(q: string): Promise<{
+    lookupCenterPassengers(
+      q: string,
+      reason: "COMPLAINT" | "CARD" | "DEBT" | "CONCESSION" | "REVIEW_FLAG",
+    ): Promise<{
       items: Array<{
         user_id: string;
-        full_name: string | null;
+        short_name: string;
         phone_masked: string;
         status: string;
-        wallet_balance: number;
-        debt_balance: number;
-        cards: Array<{ id: string; uid_suffix: string; status: string; card_type: string; issued_at: string }>;
-        recent_transactions: Array<{ id: string; type: string; amount: number; created_at: string }>;
-        recent_scans: Array<{ id: string; route_ref: string | null; method: string; fare_charged: number | null; scanned_at: string; pos_result: string | null }>;
       }>;
     }> {
-      return request(`/api/v1/admin/center/passengers/lookup${buildQuery({ q })}`);
+      return request(`/api/v1/admin/center/passengers/lookup${buildQuery({ q, reason })}`);
+    },
+
+    getCenterPassengerDetail(
+      userId: string,
+      reason: "COMPLAINT" | "CARD" | "DEBT" | "CONCESSION" | "REVIEW_FLAG",
+    ): Promise<{
+      user_id: string;
+      short_name: string;
+      full_name: string | null;
+      phone_masked: string;
+      status: string;
+      wallet_balance: number;
+      debt_balance: number;
+      cards: Array<{ id: string; uid_suffix: string; status: string; card_type: string; issued_at: string }>;
+      recent_transactions: Array<{ id: string; type: string; amount: number; created_at: string }>;
+      history_allowed: boolean;
+      recent_scans: Array<{
+        id: string;
+        route_ref: string | null;
+        method: string;
+        fare_charged: number | null;
+        scanned_at: string;
+        pos_result: string | null;
+      }> | null;
+    }> {
+      return request(`/api/v1/admin/center/passengers/${userId}${buildQuery({ reason })}`);
     },
 
     listAdminAbsences(query?: { status?: string; company_id?: string; cursor?: string; limit?: number }): Promise<Page<StaffAbsenceItem>> {
@@ -1401,6 +1457,20 @@ export function createApiClient(config: ApiClientConfig) {
       return request<{ items: CompanySummaryBe10[] }>("/api/v1/admin/companies");
     },
 
+    uploadCompanyDocument(documentBase64: string): Promise<{ document_key: string; media_type: string }> {
+      return post<{ document_key: string; media_type: string }>("/api/v1/admin/company-documents", {
+        document_base64: documentBase64,
+      });
+    },
+
+    downloadCompanyDocument(docKey: string): Promise<Blob> {
+      return request<Blob>(`/api/v1/admin/company-documents/${docKey}`, undefined, { parse: "blob" });
+    },
+
+    downloadCompanyLicenseDocument(companyId: string): Promise<Blob> {
+      return request<Blob>(`/api/v1/admin/companies/${companyId}/license-document`, undefined, { parse: "blob" });
+    },
+
     getCompanyDetail(id: string): Promise<CompanyDetailBe10> {
       return request<CompanyDetailBe10>(`/api/v1/admin/companies/${id}`);
     },
@@ -1447,6 +1517,22 @@ export function createApiClient(config: ApiClientConfig) {
 
     downloadCounterCollectionsReport(query: { from_date: string; to_date: string; company_id?: string }): Promise<Blob> {
       return request<Blob>(`/api/v1/admin/reports/counter-collections/export${buildQuery(query)}`, undefined, { parse: "blob" });
+    },
+
+    getComplaintsReport(query: { from_date: string; to_date: string }): Promise<ComplaintsReport> {
+      return request<ComplaintsReport>(`/api/v1/admin/reports/complaints${buildQuery(query)}`);
+    },
+
+    downloadComplaintsReport(query: { from_date: string; to_date: string }): Promise<Blob> {
+      return request<Blob>(`/api/v1/admin/reports/complaints/export${buildQuery(query)}`, undefined, { parse: "blob" });
+    },
+
+    getServiceQualityReport(query: { from_date: string; to_date: string; company_id?: string }): Promise<ServiceQualityReport> {
+      return request<ServiceQualityReport>(`/api/v1/admin/reports/service-quality${buildQuery(query)}`);
+    },
+
+    downloadServiceQualityReport(query: { from_date: string; to_date: string; company_id?: string }): Promise<Blob> {
+      return request<Blob>(`/api/v1/admin/reports/service-quality/export${buildQuery(query)}`, undefined, { parse: "blob" });
     },
 
     // ---------- Đợt 9: App Quầy (FE11 / BE11) ----------

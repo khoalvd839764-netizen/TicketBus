@@ -330,7 +330,7 @@ def get_ops_settings(
 @router.put("/ops-settings")
 def update_ops_settings(
     body: UpdateOpsSettingsBody,
-    scope: DataScope = Depends(require_roles("MANAGER:CENTER_OPS", "ADMIN")),
+    scope: DataScope = Depends(require_roles("MANAGER:CENTER_OPS")),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     return {"settings": Be09Service(db).update_ops_settings(scope, body.settings)}

@@ -60,6 +60,7 @@ export function CompanyDashboard({ onNavigate }: { onNavigate?: (path: string) =
   } = useAttention();
   const today = todayIsoLocal();
   const [showAllAttention, setShowAllAttention] = useState(false);
+  const [seenBusyId, setSeenBusyId] = useState<string | null>(null);
 
   const dashRes = useResource<Dashboard>(useCallback(() => api.getDashboard(), [api]));
   const dispatchRes = useResource<{ date: string; items: DispatchShiftItem[] }>(
@@ -179,7 +180,23 @@ export function CompanyDashboard({ onNavigate }: { onNavigate?: (path: string) =
                   </span>
                   <span className="tb-dv-att-title">{item.title}</span>
                   <span className="tb-dv-att-act">
-                    {item.waiting_other_manager || !item.action_path ? (
+                    {item.kind === "SHIFT_VIOLATION" && item.flag_id ? (
+                      <Button
+                        size="table"
+                        variant="secondary"
+                        disabled={seenBusyId === item.flag_id}
+                        onClick={() => {
+                          const fid = item.flag_id!;
+                          setSeenBusyId(fid);
+                          void api
+                            .markReviewFlagCompanySeen(fid)
+                            .then(() => reloadCompany())
+                            .finally(() => setSeenBusyId(null));
+                        }}
+                      >
+                        {seenBusyId === item.flag_id ? "Đang lưu..." : item.action_label ?? "Đã xem"}
+                      </Button>
+                    ) : item.waiting_other_manager || !item.action_path ? (
                       <span className="tb-muted">Chờ Quản lý khác</span>
                     ) : (
                       <Button

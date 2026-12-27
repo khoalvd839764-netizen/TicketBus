@@ -1,10 +1,12 @@
 import React, { useCallback, useState } from "react";
 import type {
+  ComplaintsReport,
   CounterCollectionsReport,
   OfflineSyncReport,
   ReportKind,
   ReportRows,
   ScheduleAdherenceReport,
+  ServiceQualityReport,
 } from "@ticketbus/api-client";
 import {
   AlertBanner,
@@ -21,7 +23,7 @@ import {
 } from "../components";
 import {
   buildReportSearch,
-  parseReportQuery,
+  resolveReportQuery,
   type ReportTab,
 } from "../features/adminDashboard";
 import { useAuth } from "../features/auth/AuthContext";
@@ -61,7 +63,17 @@ const TABS: Array<{ value: ExtendedReportTab; label: string }> = [
   { value: "adherence", label: "Đúng lịch" },
   { value: "offline_sync", label: "Mất mạng" },
   { value: "counter_collections", label: "Thu hộ tại quầy" },
+  { value: "complaints", label: "Khiếu nại, hoàn tiền" },
+  { value: "service_quality", label: "Chất lượng phục vụ" },
 ];
+
+const COMPLAINT_REASON_VI: Record<ComplaintsReport["by_reason"][number]["reason"], string> = {
+  DOUBLE_CHARGE: "Trừ tiền 2 lần",
+  WRONG_FARE: "Sai giá vé",
+  NO_EXIT_REFUND: "Không hoàn chênh khi xuống",
+  NOT_MY_TRIP: "Không phải lượt của tôi",
+  OTHER: "Khác",
+};
 
 const REPORT_BASE: Record<ReportsPageProps["mode"], string> = {
   admin: "/admin/reports",
@@ -73,9 +85,11 @@ const fig = (text: string) => <span className="tb-fig">{text}</span>;
 
 export function ReportsPage({ mode, search = "", onNavigate }: ReportsPageProps) {
   const { api, adminMe } = useAuth();
-  const parsed = parseReportQuery(search, mode);
+  const parsed = resolveReportQuery(search, mode, adminMe?.session.roles);
   const kind = parsed.tab;
   const groupBy = parsed.group;
+  const forbidden = parsed.forbidden;
+  const visibleTabs = TABS.filter((t) => parsed.allowed.includes(t.value));
   const today = todayIsoLocal();
   const [from, setFrom] = useState(`${today.slice(0, 8)}01`);
   const [to, setTo] = useState(today);
@@ -91,31 +105,49 @@ export function ReportsPage({ mode, search = "", onNavigate }: ReportsPageProps)
   const rangeErr = !from || !to ? "Chọn đủ từ ngày và đến ngày." : from > to ? "Từ ngày phải trước hoặc trùng đến ngày." : null;
   const load = useCallback(
     () =>
-      rangeErr || !isStandardReport
+      forbidden || rangeErr || !isStandardReport
         ? Promise.resolve(null)
         : api.getReport(kind, { from, to, group_by: groupBy }),
-    [api, kind, from, to, groupBy, rangeErr, isStandardReport],
+    [api, kind, from, to, groupBy, rangeErr, isStandardReport, forbidden],
   );
   const state = useResource(load);
   const adhRes = useResource<ScheduleAdherenceReport | null>(
     useCallback(
-      () => (rangeErr || kind !== "adherence" ? Promise.resolve(null) : api.getScheduleAdherenceReport({ from_date: from, to_date: to })),
-      [api, kind, from, to, rangeErr],
+      () => (forbidden || rangeErr || kind !== "adherence" ? Promise.resolve(null) : api.getScheduleAdherenceReport({ from_date: from, to_date: to })),
+      [api, kind, from, to, rangeErr, forbidden],
     ),
   );
   const offRes = useResource<OfflineSyncReport | null>(
     useCallback(
-      () => (rangeErr || kind !== "offline_sync" ? Promise.resolve(null) : api.getOfflineSyncReport({ from_date: from, to_date: to })),
-      [api, kind, from, to, rangeErr],
+      () => (forbidden || rangeErr || kind !== "offline_sync" ? Promise.resolve(null) : api.getOfflineSyncReport({ from_date: from, to_date: to })),
+      [api, kind, from, to, rangeErr, forbidden],
     ),
   );
   const ccRes = useResource<CounterCollectionsReport | null>(
     useCallback(
       () =>
-        rangeErr || kind !== "counter_collections"
+        forbidden || rangeErr || kind !== "counter_collections"
           ? Promise.resolve(null)
           : api.getCounterCollectionsReport({ from_date: from, to_date: to }),
-      [api, kind, from, to, rangeErr],
+      [api, kind, from, to, rangeErr, forbidden],
+    ),
+  );
+  const compRes = useResource<ComplaintsReport | null>(
+    useCallback(
+      () =>
+        forbidden || rangeErr || kind !== "complaints"
+          ? Promise.resolve(null)
+          : api.getComplaintsReport({ from_date: from, to_date: to }),
+      [api, kind, from, to, rangeErr, forbidden],
+    ),
+  );
+  const sqRes = useResource<ServiceQualityReport | null>(
+    useCallback(
+      () =>
+        forbidden || rangeErr || kind !== "service_quality"
+          ? Promise.resolve(null)
+          : api.getServiceQualityReport({ from_date: from, to_date: to }),
+      [api, kind, from, to, rangeErr, forbidden],
     ),
   );
 
@@ -126,6 +158,7 @@ export function ReportsPage({ mode, search = "", onNavigate }: ReportsPageProps)
 
   const handleExport = () =>
     runExport(async () => {
+      if (forbidden) return;
       setExportErr(null);
       try {
         if (kind === "adherence") {
@@ -141,6 +174,16 @@ export function ReportsPage({ mode, search = "", onNavigate }: ReportsPageProps)
         if (kind === "counter_collections") {
           const blob = await api.downloadCounterCollectionsReport({ from_date: from, to_date: to });
           downloadBlob(blob, `ticketbus-counter-collections-${from}-${to}.xlsx`);
+          return;
+        }
+        if (kind === "complaints") {
+          const blob = await api.downloadComplaintsReport({ from_date: from, to_date: to });
+          downloadBlob(blob, `ticketbus-complaints-${from}-${to}.xlsx`);
+          return;
+        }
+        if (kind === "service_quality") {
+          const blob = await api.downloadServiceQualityReport({ from_date: from, to_date: to });
+          downloadBlob(blob, `ticketbus-service-quality-${from}-${to}.xlsx`);
           return;
         }
         const blob = await api.downloadReport(kind, { from, to, group_by: groupBy });
@@ -294,7 +337,7 @@ export function ReportsPage({ mode, search = "", onNavigate }: ReportsPageProps)
         <Button
           variant="secondary"
           className="tb-btn--w150"
-          disabled={exporting || !!rangeErr}
+          disabled={exporting || !!rangeErr || forbidden}
           onClick={() => void handleExport()}
         >
           {exporting ? "Đang xuất..." : "Xuất Excel"}
@@ -305,12 +348,41 @@ export function ReportsPage({ mode, search = "", onNavigate }: ReportsPageProps)
 
       <div className="tb-filter-row">
         <div className="tb-tabs-scroll">
-          <Tabs
-            label="Loại báo cáo"
-            items={TABS}
-            value={kind}
-            onChange={(next) => updateQuery(next, groupBy)}
-          />
+          {mode === "center" &&
+          visibleTabs.some((t) => ["revenue", "reconciliation", "adherence", "offline_sync", "service_quality"].includes(t.value)) &&
+          visibleTabs.some((t) => ["debt", "counter_collections", "complaints"].includes(t.value)) ? (
+            <div style={{ display: "grid", gap: 8 }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                <span className="tb-muted" style={{ fontSize: 12, fontWeight: 700, minWidth: 112 }}>Khai thác</span>
+                <Tabs
+                  label="Báo cáo Khai thác"
+                  items={visibleTabs.filter((t) =>
+                    ["revenue", "reconciliation", "adherence", "offline_sync", "service_quality"].includes(t.value),
+                  )}
+                  value={kind}
+                  onChange={(next) => updateQuery(next, groupBy)}
+                />
+              </div>
+              <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                <span className="tb-muted" style={{ fontSize: 12, fontWeight: 700, minWidth: 112 }}>Vé và khách hàng</span>
+                <Tabs
+                  label="Báo cáo Vé và khách hàng"
+                  items={visibleTabs.filter((t) =>
+                    ["debt", "counter_collections", "complaints"].includes(t.value),
+                  )}
+                  value={kind}
+                  onChange={(next) => updateQuery(next, groupBy)}
+                />
+              </div>
+            </div>
+          ) : (
+            <Tabs
+              label="Loại báo cáo"
+              items={visibleTabs}
+              value={kind}
+              onChange={(next) => updateQuery(next, groupBy)}
+            />
+          )}
         </div>
         <div className="tb-date-filters">
           <label className="tb-inline-label">
@@ -337,7 +409,13 @@ export function ReportsPage({ mode, search = "", onNavigate }: ReportsPageProps)
         </div>
       </div>
 
-      {kind === "adherence" ? (
+      {forbidden ? (
+        <StateView
+          kind="error"
+          title="Không có quyền"
+          message="Tài khoản của bạn không có quyền xem loại báo cáo này."
+        />
+      ) : kind === "adherence" ? (
         adhRes.loading && !adhRes.data ? (
           <StateView kind="loading" />
         ) : adhRes.error ? (
@@ -434,6 +512,26 @@ export function ReportsPage({ mode, search = "", onNavigate }: ReportsPageProps)
         ) : ccRes.data ? (
           <CounterCollectionsView report={ccRes.data} totalLabel={totalLabel} />
         ) : null
+      ) : kind === "complaints" ? (
+        rangeErr ? (
+          <AlertBanner tone="error">{rangeErr}</AlertBanner>
+        ) : compRes.loading && !compRes.data ? (
+          <StateView kind="loading" />
+        ) : compRes.error ? (
+          <LoadError error={compRes.error} onRetry={() => void compRes.reload()} />
+        ) : compRes.data ? (
+          <ComplaintsReportView report={compRes.data} />
+        ) : null
+      ) : kind === "service_quality" ? (
+        rangeErr ? (
+          <AlertBanner tone="error">{rangeErr}</AlertBanner>
+        ) : sqRes.loading && !sqRes.data ? (
+          <StateView kind="loading" />
+        ) : sqRes.error ? (
+          <LoadError error={sqRes.error} onRetry={() => void sqRes.reload()} />
+        ) : sqRes.data ? (
+          <ServiceQualityReportView report={sqRes.data} />
+        ) : null
       ) : (
         renderReport()
       )}
@@ -500,6 +598,165 @@ function CounterCollectionsView({
           rows={rows}
           rowClassName={(r) => (r.total ? "tb-row--total" : "")}
           caption="Báo cáo thu hộ tại quầy"
+        />
+      )}
+    </>
+  );
+}
+
+function ComplaintsReportView({ report }: { report: ComplaintsReport }) {
+  type RowItem = {
+    id: string;
+    label: string;
+    total: number;
+    open: number;
+    waiting_admin: number;
+    accepted: number;
+    rejected: number;
+    overdue: number;
+    refunded_amount: number;
+    totalRow?: boolean;
+  };
+  const rows: RowItem[] = [
+    ...report.by_reason.map((r) => ({
+      id: r.reason,
+      label: COMPLAINT_REASON_VI[r.reason] ?? r.reason,
+      total: r.total,
+      open: r.open,
+      waiting_admin: r.waiting_admin,
+      accepted: r.accepted,
+      rejected: r.rejected,
+      overdue: r.overdue,
+      refunded_amount: r.refunded_amount,
+    })),
+    {
+      id: "total",
+      label: "Tổng cộng",
+      ...report.totals,
+      totalRow: true,
+    },
+  ];
+  const cols: Column<RowItem>[] = [
+    { key: "label", header: "Lý do khiếu nại", width: 240, render: (r) => <strong>{r.label}</strong> },
+    { key: "total", header: "Tổng số", width: 100, align: "right", render: (r) => fig(formatNumber(r.total)) },
+    { key: "open", header: "Đang mở", width: 100, align: "right", render: (r) => fig(formatNumber(r.open)) },
+    { key: "wait", header: "Chờ Admin", width: 110, align: "right", render: (r) => fig(formatNumber(r.waiting_admin)) },
+    { key: "acc", header: "Chấp nhận", width: 110, align: "right", render: (r) => fig(formatNumber(r.accepted)) },
+    { key: "rej", header: "Từ chối", width: 100, align: "right", render: (r) => fig(formatNumber(r.rejected)) },
+    { key: "over", header: "Quá hạn", width: 100, align: "right", render: (r) => fig(formatNumber(r.overdue)) },
+    { key: "ref", header: "Tiền hoàn", width: 160, align: "right", render: (r) => fig(formatMoney(r.refunded_amount)) },
+  ];
+  return (
+    <>
+      <StatPanel
+        stats={[
+          { label: "Tổng tiền hoàn", value: formatBigMoney(report.totals.refunded_amount), accent: true, main: true },
+          { label: "Tổng khiếu nại", value: formatNumber(report.totals.total) },
+          { label: "Đang mở / Chờ Admin", value: `${formatNumber(report.totals.open)} / ${formatNumber(report.totals.waiting_admin)}` },
+          { label: "Quá hạn", value: formatNumber(report.totals.overdue), accent: report.totals.overdue > 0 },
+        ]}
+      />
+      {report.by_reason.length === 0 ? (
+        <StateView kind="empty" title="Chưa có khiếu nại nào trong khoảng ngày này." />
+      ) : (
+        <DataTable
+          className="tb-table--r58"
+          columns={cols}
+          rows={rows}
+          rowClassName={(r) => (r.totalRow ? "tb-row--total" : "")}
+          caption="Báo cáo khiếu nại và hoàn tiền"
+        />
+      )}
+    </>
+  );
+}
+
+function ServiceQualityReportView({ report }: { report: ServiceQualityReport }) {
+  type RowItem = {
+    id: string;
+    company_name: string;
+    ref: string;
+    name: string;
+    total_feedback: number;
+    open_feedback: number;
+    attitude: number;
+    skipped_stop: number;
+    lost_item: number;
+    other: number;
+    confirmed_violations: number;
+    totalRow?: boolean;
+  };
+  const rows: RowItem[] = [
+    ...report.by_route.map((r) => ({
+      id: `${r.company_id}:${r.route_id}`,
+      company_name: r.company_name,
+      ref: r.ref,
+      name: r.name,
+      total_feedback: r.total_feedback,
+      open_feedback: r.open_feedback,
+      attitude: r.by_kind.ATTITUDE,
+      skipped_stop: r.by_kind.SKIPPED_STOP,
+      lost_item: r.by_kind.LOST_ITEM,
+      other: r.by_kind.OTHER,
+      confirmed_violations: r.confirmed_violations,
+    })),
+    {
+      id: "total",
+      company_name: "Tổng cộng",
+      ref: "",
+      name: "",
+      total_feedback: report.totals.total_feedback,
+      open_feedback: report.totals.open_feedback,
+      attitude: report.totals.by_kind.ATTITUDE,
+      skipped_stop: report.totals.by_kind.SKIPPED_STOP,
+      lost_item: report.totals.by_kind.LOST_ITEM,
+      other: report.totals.by_kind.OTHER,
+      confirmed_violations: report.totals.confirmed_violations,
+      totalRow: true,
+    },
+  ];
+  const cols: Column<RowItem>[] = [
+    { key: "company", header: "Đơn vị", width: 220, render: (r) => <strong>{r.company_name}</strong> },
+    {
+      key: "route",
+      header: "Tuyến",
+      width: 220,
+      render: (r) =>
+        r.ref ? (
+          <span className="tb-route-cell">
+            <RoutePlate routeRef={r.ref} />
+            {r.name ? <span className="tb-route-full-name">{r.name}</span> : null}
+          </span>
+        ) : (
+          <span className="tb-muted">{r.totalRow ? "" : "Không gắn tuyến"}</span>
+        ),
+    },
+    { key: "fb", header: "Phản ánh", width: 100, align: "right", render: (r) => fig(formatNumber(r.total_feedback)) },
+    { key: "open", header: "Chưa trả lời", width: 110, align: "right", render: (r) => fig(formatNumber(r.open_feedback)) },
+    { key: "att", header: "Thái độ", width: 90, align: "right", render: (r) => fig(formatNumber(r.attitude)) },
+    { key: "skip", header: "Bỏ trạm", width: 90, align: "right", render: (r) => fig(formatNumber(r.skipped_stop)) },
+    { key: "lost", header: "Quên đồ", width: 90, align: "right", render: (r) => fig(formatNumber(r.lost_item)) },
+    { key: "oth", header: "Khác", width: 80, align: "right", render: (r) => fig(formatNumber(r.other)) },
+    { key: "viol", header: "Vi phạm", width: 100, align: "right", render: (r) => fig(formatNumber(r.confirmed_violations)) },
+  ];
+  return (
+    <>
+      <StatPanel
+        stats={[
+          { label: "Tổng phản ánh", value: formatNumber(report.totals.total_feedback), accent: true, main: true },
+          { label: "Chưa trả lời", value: formatNumber(report.totals.open_feedback) },
+          { label: "Lượt nghi vấn vi phạm", value: formatNumber(report.totals.confirmed_violations) },
+        ]}
+      />
+      {report.by_route.length === 0 ? (
+        <StateView kind="empty" title="Chưa có số liệu chất lượng phục vụ trong khoảng ngày này." />
+      ) : (
+        <DataTable
+          className="tb-table--r58"
+          columns={cols}
+          rows={rows}
+          rowClassName={(r) => (r.totalRow ? "tb-row--total" : "")}
+          caption="Báo cáo chất lượng phục vụ"
         />
       )}
     </>

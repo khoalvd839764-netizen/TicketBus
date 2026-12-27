@@ -51,6 +51,53 @@ EXPECTED_TABLES = {
 }
 
 
+def test_seed_counts_and_idempotency(env_urls):
+    migrate_url, _, _ = env_urls
+    engine = create_engine(migrate_url)
+    with engine.connect() as conn:
+        assert conn.execute(text("SELECT count(*) FROM routes")).scalar_one() == 5
+        assert conn.execute(text("SELECT count(*) FROM stops")).scalar_one() == 445
+        assert conn.execute(text("SELECT count(*) FROM route_stops")).scalar_one() == 585
+        assert conn.execute(text("SELECT count(*) FROM transport_companies WHERE status='ACTIVE'")).scalar_one() == 2
+        assert conn.execute(text("SELECT count(*) FROM user_roles WHERE role='ADMIN'")).scalar_one() == 2
+        assert conn.execute(text("SELECT count(*) FROM user_roles WHERE role='MANAGER' AND scope='CENTER_OPS'")).scalar_one() == 2
+        assert conn.execute(text("SELECT count(*) FROM user_roles WHERE role='MANAGER' AND scope='CENTER_CARE'")).scalar_one() == 2
+        center_roles = {
+            r[0]: set(r[1])
+            for r in conn.execute(
+                text(
+                    "SELECT u.username, array_agg(ur.scope) FROM users u "
+                    "JOIN user_roles ur ON ur.user_id = u.id "
+                    "WHERE u.username IN ('ql.trungtam', 'ql.khaithac', 'ql.khachhang') "
+                    "GROUP BY u.username"
+                )
+            )
+        }
+        assert center_roles == {
+            "ql.trungtam": {"CENTER_OPS", "CENTER_CARE"},
+            "ql.khaithac": {"CENTER_OPS"},
+            "ql.khachhang": {"CENTER_CARE"},
+        }
+        assert conn.execute(text("SELECT count(*) FROM user_roles WHERE role='MANAGER' AND scope='COMPANY'")).scalar_one() == 4
+        assert conn.execute(text("SELECT count(*) FROM fare_group_prices")).scalar_one() == 2
+        assert conn.execute(text("SELECT count(*) FROM physical_cards WHERE status='LOCKED'")).scalar_one() == 1
+        assert conn.execute(text("SELECT count(*) FROM devices WHERE status='PENDING' AND kind='POS'")).scalar_one() == 1
+        assert (
+            conn.execute(
+                text(
+                    "SELECT count(*) FROM users u JOIN user_roles ur ON ur.user_id = u.id "
+                    "WHERE ur.role = 'PASSENGER' AND u.ekyc_verified = FALSE"
+                )
+            ).scalar_one()
+            == 1
+        )
+        assert conn.execute(text("SELECT count(*) FROM wallets WHERE debt_balance > 0")).scalar_one() == 1
+
+        today_vn = datetime.now(timezone(timedelta(hours=7))).date()
+        work_dates = {r[0] for r in conn.execute(text("SELECT work_date FROM shift_assignments"))}
+        assert work_dates == {today_vn}
+
+
 def test_exact_26_tables_and_deferred_columns_absent(env_urls):
     migrate_url, _, _ = env_urls
     env = {**os.environ, "DB_MIGRATE_URL": migrate_url}
@@ -79,36 +126,6 @@ def test_exact_26_tables_and_deferred_columns_absent(env_urls):
         assert "child_pass_id" not in cols("scan_logs")
     engine.dispose()
     subprocess.run(["alembic", "upgrade", "head"], cwd=DB_DIR, env=env, check=True)
-
-
-def test_seed_counts_and_idempotency(env_urls):
-    migrate_url, _, _ = env_urls
-    engine = create_engine(migrate_url)
-    with engine.connect() as conn:
-        assert conn.execute(text("SELECT count(*) FROM routes")).scalar_one() == 5
-        assert conn.execute(text("SELECT count(*) FROM stops")).scalar_one() == 445
-        assert conn.execute(text("SELECT count(*) FROM route_stops")).scalar_one() == 585
-        assert conn.execute(text("SELECT count(*) FROM transport_companies WHERE status='ACTIVE'")).scalar_one() == 2
-        assert conn.execute(text("SELECT count(*) FROM user_roles WHERE role='ADMIN'")).scalar_one() == 2
-        assert conn.execute(text("SELECT count(*) FROM user_roles WHERE role='MANAGER' AND scope='CENTER_OPS'")).scalar_one() == 1
-        assert conn.execute(text("SELECT count(*) FROM user_roles WHERE role='MANAGER' AND scope='COMPANY'")).scalar_one() == 4
-        assert conn.execute(text("SELECT count(*) FROM fare_group_prices")).scalar_one() == 2
-        assert conn.execute(text("SELECT count(*) FROM physical_cards WHERE status='LOCKED'")).scalar_one() == 1
-        assert conn.execute(text("SELECT count(*) FROM devices WHERE status='PENDING' AND kind='POS'")).scalar_one() == 1
-        assert (
-            conn.execute(
-                text(
-                    "SELECT count(*) FROM users u JOIN user_roles ur ON ur.user_id = u.id "
-                    "WHERE ur.role = 'PASSENGER' AND u.ekyc_verified = FALSE"
-                )
-            ).scalar_one()
-            == 1
-        )
-        assert conn.execute(text("SELECT count(*) FROM wallets WHERE debt_balance > 0")).scalar_one() == 1
-
-        today_vn = datetime.now(timezone(timedelta(hours=7))).date()
-        work_dates = {r[0] for r in conn.execute(text("SELECT work_date FROM shift_assignments"))}
-        assert work_dates == {today_vn}
 
 
 def test_app_role_permissions_and_append_only(env_urls):
@@ -373,3 +390,68 @@ def test_0035_pay_bonus_and_adjustments_permissions_and_constraints(env_urls):
             )
     mig.dispose()
     app.dispose()
+
+
+def test_0036_ops_referrals_and_review_flag_columns(env_urls):
+    migrate_url, app_url, report_url = env_urls
+    mig = create_engine(migrate_url)
+    app = create_engine(app_url)
+    rep = create_engine(report_url)
+    with mig.connect() as conn:
+        u1, u2 = [r[0] for r in conn.execute(text("SELECT id FROM users LIMIT 2"))]
+        route_id = conn.execute(text("SELECT id FROM routes LIMIT 1")).scalar_one()
+
+    comp_id = uuid.uuid4()
+    ref_id = uuid.uuid4()
+    with app.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO complaints (id, user_id, channel, reason, status) "
+                "VALUES (:id, :u, 'APP', 'WRONG_FARE', 'OPEN')"
+            ),
+            {"id": comp_id, "u": u1},
+        )
+        conn.execute(
+            text(
+                "INSERT INTO ops_referrals (id, complaint_id, route_id, kind, note, created_by) "
+                "VALUES (:id, :c, :r, 'FARE', 'Kiểm tra bảng giá tuyến', :u)"
+            ),
+            {"id": ref_id, "c": comp_id, "r": route_id, "u": u1},
+        )
+
+    # Mỗi khiếu nại tối đa một dòng OPEN
+    with pytest.raises(IntegrityError):
+        with app.begin() as conn:
+            conn.execute(
+                text(
+                    "INSERT INTO ops_referrals (id, complaint_id, route_id, kind, note, created_by) "
+                    "VALUES (:id, :c, :r, 'STOP', 'Trùng dòng OPEN', :u)"
+                ),
+                {"id": uuid.uuid4(), "c": comp_id, "r": route_id, "u": u1},
+            )
+
+    # tb_app không được DELETE hay sửa note/kind
+    with pytest.raises(ProgrammingError):
+        with app.begin() as conn:
+            conn.execute(text("DELETE FROM ops_referrals WHERE id = :id"), {"id": ref_id})
+    with pytest.raises(ProgrammingError):
+        with app.begin() as conn:
+            conn.execute(text("UPDATE ops_referrals SET note = 'Sửa' WHERE id = :id"), {"id": ref_id})
+
+    # Trả lời hợp lệ + tb_report đọc được
+    with app.begin() as conn:
+        conn.execute(
+            text(
+                "UPDATE ops_referrals SET status = 'ANSWERED', answer = 'Giá đúng', "
+                "answered_by = :u, answered_at = now() WHERE id = :id"
+            ),
+            {"id": ref_id, "u": u2},
+        )
+    with rep.connect() as conn:
+        assert conn.execute(text("SELECT count(*) FROM ops_referrals WHERE id = :id"), {"id": ref_id}).scalar_one() == 1
+        assert conn.execute(text("SELECT count(review_flag_id) FROM support_tickets")).scalar_one() >= 0
+        assert conn.execute(text("SELECT count(company_seen_at) FROM review_flags")).scalar_one() >= 0
+
+    mig.dispose()
+    app.dispose()
+    rep.dispose()

@@ -115,62 +115,14 @@ def hold_and_notify_review_flag(
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     """AC8: Giữ khóa thẻ nghi vấn và gửi thông báo cho khách."""
-    import json as _json
-    from sqlalchemy import text as sql_text
-    from app.core.errors import ProblemException
-    from app.core.rbac import not_found
-    note = body.note.strip()
-    if not note:
-        raise ProblemException(status=422, code="VALIDATION_ERROR", title="Thiếu nội dung", detail="Cần nhập ghi chú gửi khách.")
-    flag = db.execute(
-        sql_text("SELECT id, target_type, target_id, status FROM review_flags WHERE id = :id FOR UPDATE"),
-        {"id": flag_id},
-    ).mappings().first()
-    if not flag:
-        raise not_found("Lượt nghi vấn")
-    if flag["status"] != "OPEN":
-        raise ProblemException(status=400, code="ALREADY_RESOLVED", title="Đã xử lý", detail="Lượt nghi vấn này đã được kết luận.")
-    db.execute(
-        sql_text(
-            """
-            UPDATE review_flags
-            SET status = 'CONFIRMED', conclusion = :note, reviewed_by = :by, reviewed_at = now()
-            WHERE id = :id
-            """
-        ),
-        {"id": flag_id, "note": note, "by": scope.user_id},
-    )
-    owner_id = None
-    if flag["target_type"] == "CARD":
-        owner_id = db.execute(
-            sql_text("SELECT owner_user_id FROM physical_cards WHERE id = :cid"),
-            {"cid": flag["target_id"]},
-        ).scalar_one_or_none()
-    elif flag["target_type"] == "USER":
-        owner_id = flag["target_id"]
-    if owner_id:
-        db.execute(
-            sql_text(
-                """
-                INSERT INTO notifications (id, user_id, kind, title, body, data)
-                VALUES (:id, :uid, 'CARD_HOLD', 'Thẻ đang được tạm khóa để kiểm tra', :body, CAST(:data AS jsonb))
-                """
-            ),
-            {
-                "id": uuid.uuid4(),
-                "uid": owner_id,
-                "body": note,
-                "data": _json.dumps({"flag_id": str(flag_id)}, ensure_ascii=False),
-            },
-        )
-    return {"ok": True, "status": "CONFIRMED"}
+    return PosOpsService(db).hold_and_notify_review_flag(scope, flag_id, body)
 
 
 @router.post("/api/v1/admin/shifts/{shift_id}/notify-discrepancy")
 def notify_shift_discrepancy(
     shift_id: uuid.UUID,
     body: NotifyDiscrepancyRequest,
-    scope: DataScope = Depends(require_roles("MANAGER:COMPANY", "MANAGER:CENTER_OPS", "MANAGER:CENTER_CARE")),
+    scope: DataScope = Depends(require_roles("MANAGER:COMPANY")),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     """Báo Quản lý khác khi có ca lệch tiền."""
@@ -230,7 +182,7 @@ def notify_shift_discrepancy(
 @router.get("/api/v1/admin/shifts/counts")
 def get_admin_shift_counts(
     date: str | None = Query(default=None),
-    scope: DataScope = Depends(require_roles("MANAGER:COMPANY", "MANAGER:CENTER_OPS", "MANAGER:CENTER_CARE")),
+    scope: DataScope = Depends(require_roles("MANAGER:COMPANY", "MANAGER:CENTER_OPS")),
     db: Session = Depends(get_db),
 ) -> dict[str, int]:
     return PosOpsService(db).get_admin_shift_counts(scope, work_date=date)
@@ -243,7 +195,7 @@ def list_admin_shifts(
     resolved: bool | None = Query(default=None),
     cursor: str | None = Query(default=None),
     limit: int = Query(default=20, ge=1, le=100),
-    scope: DataScope = Depends(require_roles("MANAGER:COMPANY", "MANAGER:CENTER_OPS", "MANAGER:CENTER_CARE")),
+    scope: DataScope = Depends(require_roles("MANAGER:COMPANY", "MANAGER:CENTER_OPS")),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     return PosOpsService(db).list_admin_shifts(
@@ -336,20 +288,52 @@ def get_admin_card_detail(
     return PosOpsService(db).get_admin_card_detail(card_id)
 
 
+_PASSENGER_LOOKUP_REASONS = {"COMPLAINT", "CARD", "DEBT", "CONCESSION", "REVIEW_FLAG"}
+_HISTORY_ALLOWED_REASONS = {"COMPLAINT", "REVIEW_FLAG"}
+
+
+def _short_name(full_name: str | None) -> str:
+    """Tên rút gọn (vd 'Nguyễn Văn An' -> 'Nguyễn V. An')."""
+    parts = (full_name or "").strip().split()
+    if not parts:
+        return "Chưa cập nhật"
+    if len(parts) == 1:
+        return parts[0]
+    if len(parts) == 2:
+        return f"{parts[0]} {parts[1]}"
+    mids = " ".join(f"{p[0]}." for p in parts[1:-1])
+    return f"{parts[0]} {mids} {parts[-1]}"
+
+
+def _require_lookup_reason(reason: str | None) -> str:
+    from app.core.errors import ProblemException
+
+    r = (reason or "").strip().upper()
+    if r not in _PASSENGER_LOOKUP_REASONS:
+        raise ProblemException(
+            status=422,
+            code="REASON_REQUIRED",
+            title="Thiếu lý do tra cứu",
+            detail="Bắt buộc chọn lý do hợp lệ: khiếu nại (COMPLAINT), thẻ (CARD), nợ (DEBT), hồ sơ ưu đãi (CONCESSION) hoặc lượt nghi vấn (REVIEW_FLAG).",
+        )
+    return r
+
+
 @router.get("/api/v1/admin/center/passengers/lookup")
 def lookup_center_passengers(
     q: str = Query(min_length=2, max_length=100),
+    reason: str | None = Query(default=None),
     scope: DataScope = Depends(require_roles("MANAGER:CENTER_CARE")),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
-    """BUG-001: Tra cứu tổng hợp khách hàng (Ví, Thẻ, WalletTransactions, ScanLogs) cho CENTER_CARE."""
+    """B4 Bước 1: Tìm khách có lý do; chỉ trả tên rút gọn và số đã che (không trả số dư, thẻ, lịch sử)."""
     import re
 
     from sqlalchemy import text as sql_text
     from app.core.security import mask_phone
     from app.core.audit import write_audit_log
-    from app.modules.fare_wallet.infrastructure.repository import FareWalletRepository
 
+    clean_reason = _require_lookup_reason(reason)
     term = q.strip()
     if len(term) < 2:
         return {"items": []}
@@ -362,10 +346,8 @@ def lookup_center_passengers(
         db.execute(
             sql_text(
                 """
-                SELECT DISTINCT u.id, u.full_name, u.phone, u.status,
-                       w.id AS wallet_id, COALESCE(w.debt_balance, 0) AS debt_balance
+                SELECT DISTINCT u.id, u.full_name, u.phone, u.status
                 FROM users u
-                LEFT JOIN wallets w ON w.user_id = u.id
                 LEFT JOIN physical_cards pc ON pc.owner_user_id = u.id
                 WHERE EXISTS (SELECT 1 FROM user_roles ur WHERE ur.user_id = u.id AND ur.role = 'PASSENGER')
                   AND (u.phone IN (:term, :phone)
@@ -380,115 +362,186 @@ def lookup_center_passengers(
         .mappings()
         .all()
     )
-    items: list[dict[str, Any]] = []
-    for u in users:
-        uid = u["id"]
-        cards = (
-            db.execute(
-                sql_text(
-                    """
-                    SELECT c.id, RIGHT(c.uid, 4) AS uid_suffix, c.status, c.card_type, c.issued_at
-                    FROM physical_cards c
-                    WHERE c.owner_user_id = :uid
-                    ORDER BY c.issued_at DESC NULLS LAST
-                    LIMIT 10
-                    """
-                ),
-                {"uid": uid},
-            )
-            .mappings()
-            .all()
-        )
-        txs = (
-            db.execute(
-                sql_text(
-                    """
-                    SELECT id, type, amount, created_at
-                    FROM wallet_transactions
-                    WHERE wallet_id = :wid
-                    ORDER BY created_at DESC, id DESC
-                    LIMIT 20
-                    """
-                ),
-                {"wid": u["wallet_id"]},
-            )
-            .mappings()
-            .all()
-            if u["wallet_id"]
-            else []
-        )
-        scans = (
-            db.execute(
-                sql_text(
-                    """
-                    SELECT sl.id, r.ref AS route_ref, sl.method, sl.fare_charged, sl.scanned_at, sl.pos_result
-                    FROM scan_logs sl
-                    LEFT JOIN trips tp ON tp.id = sl.trip_id
-                    LEFT JOIN shifts sh ON sh.id = tp.shift_id
-                    LEFT JOIN routes r ON r.id = sh.route_id
-                    WHERE sl.user_id = :uid
-                    ORDER BY sl.scanned_at DESC
-                    LIMIT 20
-                    """
-                ),
-                {"uid": uid},
-            )
-            .mappings()
-            .all()
-        )
-        items.append(
-            {
-                "user_id": str(uid),
-                "full_name": u["full_name"],
-                "phone_masked": mask_phone(u["phone"]),
-                "status": u["status"],
-                "wallet_balance": FareWalletRepository(db).compute_balance(u["wallet_id"]) if u["wallet_id"] else 0,
-                "debt_balance": int(u["debt_balance"] or 0),
-                "cards": [
-                    {
-                        "id": str(c["id"]),
-                        "uid_suffix": c["uid_suffix"],
-                        "status": c["status"],
-                        "card_type": c["card_type"],
-                        "issued_at": c["issued_at"].isoformat() if c["issued_at"] else "",
-                    }
-                    for c in cards
-                ],
-                "recent_transactions": [
-                    {
-                        "id": str(t["id"]),
-                        "type": t["type"],
-                        "amount": int(t["amount"]),
-                        "created_at": t["created_at"].isoformat(),
-                    }
-                    for t in txs
-                ],
-                "recent_scans": [
-                    {
-                        "id": str(s["id"]),
-                        "route_ref": s["route_ref"],
-                        "method": s["method"],
-                        "fare_charged": int(s["fare_charged"]) if s["fare_charged"] is not None else None,
-                        "scanned_at": s["scanned_at"].isoformat(),
-                        "pos_result": s["pos_result"],
-                    }
-                    for s in scans
-                ],
-            }
-        )
+    items = [
+        {
+            "user_id": str(u["id"]),
+            "short_name": _short_name(u["full_name"]),
+            "phone_masked": mask_phone(u["phone"]),
+            "status": u["status"],
+        }
+        for u in users
+    ]
     write_audit_log(
         db,
         actor_id=scope.user_id,
         action="CENTER_PASSENGER_LOOKUP",
         entity="PASSENGER_SEARCH",
+        reason=clean_reason,
         # Không lưu số điện thoại thô: che mọi dãy từ 5 chữ số
         after={
             "query": re.sub(r"\+?\d(?:[ .\-]?\d){4,}", lambda m: mask_phone(re.sub(r"\D", "", m[0])), term),
+            "reason": clean_reason,
             "matched_count": len(items),
         },
     )
     db.commit()
     return {"items": items}
+
+
+@router.get("/api/v1/admin/center/passengers/{user_id}")
+def get_center_passenger_detail(
+    user_id: uuid.UUID,
+    reason: str | None = Query(default=None),
+    scope: DataScope = Depends(require_roles("MANAGER:CENTER_CARE")),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    """B4 Bước 2: Xem chi tiết 1 khách có lý do; không xem chính mình; lịch sử đi lại chỉ mở với COMPLAINT/REVIEW_FLAG."""
+    from sqlalchemy import text as sql_text
+    from app.core.audit import write_audit_log
+    from app.core.errors import ProblemException
+    from app.core.rbac import not_found
+    from app.core.security import mask_phone
+    from app.modules.fare_wallet.infrastructure.repository import FareWalletRepository
+
+    clean_reason = _require_lookup_reason(reason)
+    if user_id == scope.user_id:
+        raise ProblemException(
+            status=403,
+            code="SELF_ACTION_FORBIDDEN",
+            title="Không mở chi tiết tài khoản của mình",
+            detail="Bạn không thể tra cứu chi tiết tài khoản hành khách của chính mình.",
+        )
+    u = (
+        db.execute(
+            sql_text(
+                """
+                SELECT u.id, u.full_name, u.phone, u.status,
+                       w.id AS wallet_id, COALESCE(w.debt_balance, 0) AS debt_balance
+                FROM users u
+                LEFT JOIN wallets w ON w.user_id = u.id
+                WHERE u.id = :uid
+                  AND EXISTS (SELECT 1 FROM user_roles ur WHERE ur.user_id = u.id AND ur.role = 'PASSENGER')
+                """
+            ),
+            {"uid": user_id},
+        )
+        .mappings()
+        .first()
+    )
+    if not u:
+        raise not_found("Khách hàng")
+
+    cards = (
+        db.execute(
+            sql_text(
+                """
+                SELECT c.id, RIGHT(c.uid, 4) AS uid_suffix, c.status, c.card_type, c.issued_at
+                FROM physical_cards c
+                WHERE c.owner_user_id = :uid
+                ORDER BY c.issued_at DESC NULLS LAST
+                LIMIT 20
+                """
+            ),
+            {"uid": user_id},
+        )
+        .mappings()
+        .all()
+    )
+    txs = (
+        db.execute(
+            sql_text(
+                """
+                SELECT id, type, amount, created_at
+                FROM wallet_transactions
+                WHERE wallet_id = :wid
+                ORDER BY created_at DESC, id DESC
+                LIMIT 20
+                """
+            ),
+            {"wid": u["wallet_id"]},
+        )
+        .mappings()
+        .all()
+        if u["wallet_id"]
+        else []
+    )
+    history_allowed = clean_reason in _HISTORY_ALLOWED_REASONS
+    scans = (
+        db.execute(
+            sql_text(
+                """
+                SELECT sl.id, r.ref AS route_ref, sl.method, sl.fare_charged, sl.scanned_at, sl.pos_result
+                FROM scan_logs sl
+                LEFT JOIN trips tp ON tp.id = sl.trip_id
+                LEFT JOIN shifts sh ON sh.id = tp.shift_id
+                LEFT JOIN routes r ON r.id = sh.route_id
+                WHERE sl.user_id = :uid
+                ORDER BY sl.scanned_at DESC
+                LIMIT 20
+                """
+            ),
+            {"uid": user_id},
+        )
+        .mappings()
+        .all()
+        if history_allowed
+        else None
+    )
+
+    write_audit_log(
+        db,
+        actor_id=scope.user_id,
+        action="CENTER_PASSENGER_DETAIL",
+        entity="USER",
+        entity_id=user_id,
+        reason=clean_reason,
+        after={"reason": clean_reason, "history_allowed": history_allowed},
+    )
+    db.commit()
+    return {
+        "user_id": str(u["id"]),
+        "short_name": _short_name(u["full_name"]),
+        "full_name": u["full_name"],
+        "phone_masked": mask_phone(u["phone"]),
+        "status": u["status"],
+        "wallet_balance": FareWalletRepository(db).compute_balance(u["wallet_id"]) if u["wallet_id"] else 0,
+        "debt_balance": int(u["debt_balance"] or 0),
+        "cards": [
+            {
+                "id": str(c["id"]),
+                "uid_suffix": c["uid_suffix"],
+                "status": c["status"],
+                "card_type": c["card_type"],
+                "issued_at": c["issued_at"].isoformat() if c["issued_at"] else "",
+            }
+            for c in cards
+        ],
+        "recent_transactions": [
+            {
+                "id": str(t["id"]),
+                "type": t["type"],
+                "amount": int(t["amount"]),
+                "created_at": t["created_at"].isoformat(),
+            }
+            for t in txs
+        ],
+        "history_allowed": history_allowed,
+        "recent_scans": (
+            [
+                {
+                    "id": str(s["id"]),
+                    "route_ref": s["route_ref"],
+                    "method": s["method"],
+                    "fare_charged": int(s["fare_charged"]) if s["fare_charged"] is not None else None,
+                    "scanned_at": s["scanned_at"].isoformat(),
+                    "pos_result": s["pos_result"],
+                }
+                for s in scans
+            ]
+            if scans is not None
+            else None
+        ),
+    }
 
 
 @router.post("/api/v1/admin/cards/{card_id}/lock")
@@ -539,6 +592,15 @@ def resolve_review_flag(
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     return PosOpsService(db).resolve_review_flag(scope, flag_id, body)
+
+
+@router.post("/api/v1/admin/review-flags/{flag_id}/company-seen")
+def mark_review_flag_company_seen(
+    flag_id: uuid.UUID,
+    scope: DataScope = Depends(require_roles("MANAGER:COMPANY")),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    return PosOpsService(db).mark_review_flag_company_seen(scope, flag_id)
 
 
 # ---------- Passenger home, wallet ledger, trip history ----------

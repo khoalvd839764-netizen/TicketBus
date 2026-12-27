@@ -67,6 +67,13 @@ def add_message(db: Session, *, ticket: Any, author_id: uuid.UUID, from_it: bool
         {"id": uuid.uuid4(), "t": ticket["id"], "a": author_id, "it": from_it, "b": clean},
     )
     if from_it:
+        is_flag = ticket.get("review_flag_id") is not None
+        notif_data: dict[str, Any] = {
+            "ticket_id": str(ticket["id"]),
+            "audience": "CENTER_CARE" if is_flag else "STAFF",
+        }
+        if is_flag:
+            notif_data["review_flag_id"] = str(ticket["review_flag_id"])
         db.execute(
             text(
                 "INSERT INTO notifications (id, user_id, kind, title, body, data)"
@@ -76,7 +83,7 @@ def add_message(db: Session, *, ticket: Any, author_id: uuid.UUID, from_it: bool
                 "id": uuid.uuid4(),
                 "u": ticket["user_id"],
                 "body": clean,
-                "data": json.dumps({"ticket_id": str(ticket["id"]), "audience": "STAFF"}),
+                "data": json.dumps(notif_data),
             },
         )
     write_audit_log(

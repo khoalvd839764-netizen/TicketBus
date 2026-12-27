@@ -3,6 +3,7 @@ from __future__ import annotations
 import base64
 import json
 import uuid
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from sqlalchemy import text
@@ -48,7 +49,17 @@ class SupportTicketService:
     def __init__(self, db: Session) -> None:
         self.db = db
 
+    @staticmethod
+    def _is_external_requester(r: dict[str, Any]) -> bool:
+        """Người gửi thuộc Trung tâm hoặc không còn thuộc đơn vị của yêu cầu."""
+        if r.get("review_flag_id") is not None:
+            return True
+        if "user_company_id" in r and r["user_company_id"] != r["company_id"]:
+            return True
+        return False
+
     def _serialize(self, r: dict[str, Any]) -> dict[str, Any]:
+        external = self._is_external_requester(r)
         return {
             "id": str(r["id"]),
             "user_id": str(r["user_id"]),
@@ -56,6 +67,7 @@ class SupportTicketService:
             "company_id": str(r["company_id"]),
             "device_id": str(r["device_id"]) if r.get("device_id") else None,
             "device_name": r.get("device_name"),
+            "review_flag_id": str(r["review_flag_id"]) if r.get("review_flag_id") else None,
             "kind": r["kind"],
             "description": r["description"],
             "during_shift": bool(r["during_shift"]),
@@ -63,9 +75,9 @@ class SupportTicketService:
             "handled_by": str(r["handled_by"]) if r.get("handled_by") else None,
             "handled_by_name": r.get("handled_by_name"),
             "resolution": r.get("resolution"),
-            # Quản lý cần thấy số mới trước khi xác nhận
+            # Quản lý đơn vị chỉ thấy số mới của nhân viên thuộc đơn vị; không bao giờ lộ số người Trung tâm
             "pending_phone": mask_phone(r["pending_phone"])
-            if r["status"] == "WAITING_MANAGER" and r.get("pending_phone")
+            if not external and r["status"] == "WAITING_MANAGER" and r.get("pending_phone")
             else None,
             "created_at": r["created_at"].isoformat(),
             "resolved_at": r["resolved_at"].isoformat() if r.get("resolved_at") else None,
@@ -94,7 +106,8 @@ class SupportTicketService:
         rows = self.db.execute(
             text(
                 f"""
-                SELECT st.*, u.full_name AS user_name, u.pending_phone, h.full_name AS handled_by_name, d.name AS device_name
+                SELECT st.*, u.full_name AS user_name, u.pending_phone, u.company_id AS user_company_id,
+                       h.full_name AS handled_by_name, d.name AS device_name
                 FROM support_tickets st
                 JOIN users u ON u.id = st.user_id
                 LEFT JOIN users h ON h.id = st.handled_by
@@ -116,7 +129,8 @@ class SupportTicketService:
         row = self.db.execute(
             text(
                 """
-                SELECT st.*, u.full_name AS user_name, u.pending_phone, h.full_name AS handled_by_name, d.name AS device_name
+                SELECT st.*, u.full_name AS user_name, u.pending_phone, u.company_id AS user_company_id,
+                       h.full_name AS handled_by_name, d.name AS device_name
                 FROM support_tickets st
                 JOIN users u ON u.id = st.user_id
                 LEFT JOIN users h ON h.id = st.handled_by
@@ -128,12 +142,19 @@ class SupportTicketService:
         ).mappings().first()
         if not row:
             raise not_found("Yêu cầu hỗ trợ")
-        assert_company_access(scope, row["company_id"], "Yêu cầu hỗ trợ")
-        result = self._serialize(dict(row))
+        if scope.has_role("MANAGER", "CENTER_CARE") and not scope.has_role("IT") and not scope.has_role("ADMIN"):
+            if row["review_flag_id"] is None:
+                raise not_found("Yêu cầu hỗ trợ")
+        else:
+            assert_company_access(scope, row["company_id"], "Yêu cầu hỗ trợ")
+        row_dict = dict(row)
+        result = self._serialize(row_dict)
         result["messages"] = list_messages(self.db, [row["id"]])[row["id"]]
         if scope.has_role("IT"):
-            result["requester"] = self._requester(scope, row["user_id"])
-            result["related_devices"] = self._related_devices(row)
+            result["requester"] = (
+                None if self._is_external_requester(row_dict) else self._requester(scope, row["user_id"])
+            )
+            result["related_devices"] = self._related_devices(row_dict)
         return result
 
     def _requester(self, scope: DataScope, user_id: uuid.UUID) -> dict[str, Any] | None:
@@ -155,10 +176,24 @@ class SupportTicketService:
         }
 
     def _related_devices(self, ticket: Any) -> list[dict[str, Any]]:
-        rows = self.db.execute(
-            text(_RELATED_DEVICES),
-            {"cid": ticket["company_id"], "did": ticket["device_id"], "uid": ticket["user_id"]},
-        ).mappings().all()
+        if self._is_external_requester(dict(ticket)):
+            if not ticket.get("device_id"):
+                return []
+            rows = self.db.execute(
+                text(
+                    """
+                    SELECT d.id, d.name, d.kind, d.status, d.pairing_code, d.enrolled_at
+                    FROM devices d
+                    WHERE d.company_id = :cid AND d.id = :did AND d.kind IN ('POS', 'EXIT_READER', 'COUNTER')
+                    """
+                ),
+                {"cid": ticket["company_id"], "did": ticket["device_id"]},
+            ).mappings().all()
+        else:
+            rows = self.db.execute(
+                text(_RELATED_DEVICES),
+                {"cid": ticket["company_id"], "did": ticket["device_id"], "uid": ticket["user_id"]},
+            ).mappings().all()
         return [
             {
                 "id": str(d["id"]),
@@ -186,7 +221,11 @@ class SupportTicketService:
         ).mappings().first()
         if not row:
             raise not_found("Yêu cầu hỗ trợ")
-        assert_company_access(scope, row["company_id"], "Yêu cầu hỗ trợ")
+        if scope.has_role("MANAGER", "CENTER_CARE") and not scope.has_role("IT") and not scope.has_role("MANAGER", "COMPANY"):
+            if row.get("review_flag_id") is None:
+                raise not_found("Yêu cầu hỗ trợ")
+        else:
+            assert_company_access(scope, row["company_id"], "Yêu cầu hỗ trợ")
         if row["status"] != "IN_PROGRESS":
             raise ProblemException(
                 status=409,
@@ -198,6 +237,30 @@ class SupportTicketService:
         is_device_action = action in ("APPROVE_DEVICE", "REVOKE_DEVICE")
         if is_device_action and str(device_id) not in {d["id"] for d in self._related_devices(row)}:
             raise not_found("Thiết bị")
+        if action in ("SEND_RESET_LINK", "UNLOCK"):
+            req_user = self.db.execute(
+                text(
+                    """
+                    SELECT u.company_id, EXISTS (
+                        SELECT 1 FROM user_roles r
+                        WHERE r.user_id = u.id AND r.role NOT IN ('CREW', 'CASHIER', 'PASSENGER')
+                    ) AS is_non_staff
+                    FROM users u WHERE u.id = :u
+                    """
+                ),
+                {"u": row["user_id"]},
+            ).mappings().first()
+            if (
+                row.get("review_flag_id") is not None
+                or not req_user
+                or req_user["company_id"] != row["company_id"]
+            ):
+                raise ProblemException(
+                    status=403,
+                    code="IT_ROLE_LIMIT",
+                    title="Vượt quyền IT",
+                    detail="IT đơn vị chỉ thao tác trên tài khoản nhân viên xe và thu ngân của đơn vị mình.",
+                )
 
         with audit_reference(str(ticket_id)):
             if action == "SEND_RESET_LINK":
@@ -227,7 +290,11 @@ class SupportTicketService:
         ).mappings().first()
         if not row:
             raise not_found("Yêu cầu hỗ trợ")
-        assert_company_access(scope, row["company_id"], "Yêu cầu hỗ trợ")
+        if scope.has_role("MANAGER", "CENTER_CARE") and not scope.has_role("IT") and not scope.has_role("MANAGER", "COMPANY"):
+            if row.get("review_flag_id") is None:
+                raise not_found("Yêu cầu hỗ trợ")
+        else:
+            assert_company_access(scope, row["company_id"], "Yêu cầu hỗ trợ")
         from_it = scope.has_role("IT")
         if not from_it and row["user_id"] != scope.user_id and not self._created_by(ticket_id, scope.user_id):
             raise ProblemException(
@@ -354,7 +421,11 @@ class SupportTicketService:
         ).mappings().first()
         if not row:
             raise not_found("Yêu cầu hỗ trợ")
-        assert_company_access(scope, row["company_id"], "Yêu cầu hỗ trợ")
+        if scope.has_role("MANAGER", "CENTER_CARE") and not scope.has_role("IT") and not scope.has_role("MANAGER", "COMPANY"):
+            if row.get("review_flag_id") is None:
+                raise not_found("Yêu cầu hỗ trợ")
+        else:
+            assert_company_access(scope, row["company_id"], "Yêu cầu hỗ trợ")
 
         if status == "RESOLVED" and not (resolution and resolution.strip()):
             raise ProblemException(
@@ -380,7 +451,7 @@ class SupportTicketService:
         target = self.db.execute(
             text(
                 """
-                SELECT u.pending_phone, EXISTS (
+                SELECT u.pending_phone, u.company_id, EXISTS (
                     SELECT 1 FROM user_roles r
                     WHERE r.user_id = u.id AND r.role NOT IN ('CREW', 'CASHIER', 'PASSENGER')
                 ) AS is_manager
@@ -389,6 +460,7 @@ class SupportTicketService:
             ),
             {"u": row["user_id"]},
         ).mappings().one()
+        is_external = row.get("review_flag_id") is not None or target["company_id"] != row["company_id"]
         # Đổi số đi qua cùng luồng với màn Nhân viên, để không lách được kiểm vai trò, trùng số và người duyệt
         if status == "WAITING_MANAGER":
             if not (new_phone and new_phone.strip()):
@@ -398,17 +470,17 @@ class SupportTicketService:
                     title="Thiếu số điện thoại mới",
                     detail="Chỉ chuyển Quản lý khi đổi số điện thoại; nhập số mới trước.",
                 )
-            if target["is_manager"]:
+            if target["is_manager"] or is_external:
                 raise ProblemException(
                     status=403,
                     code="IT_ROLE_LIMIT",
                     title="Vượt quyền IT",
-                    detail="IT đơn vị chỉ đổi số cho nhân viên xe và thu ngân.",
+                    detail="IT đơn vị chỉ đổi số cho nhân viên xe và thu ngân của đơn vị mình.",
                 )
             IdentityService(self.db).request_phone_change(
                 scope, row["user_id"], new_phone.strip(), f"Yêu cầu hỗ trợ {ticket_id}"
             )
-        elif row["status"] == "WAITING_MANAGER" and target["pending_phone"]:
+        elif row["status"] == "WAITING_MANAGER" and target["pending_phone"] and not is_external:
             if status != "RESOLVED":
                 raise ProblemException(
                     status=409,
@@ -444,18 +516,29 @@ class SupportTicketService:
             },
         )
         if status == "RESOLVED":
+            # Gỡ nhãn suspicious của máy chỉ khi không còn lượt nghi vấn OPEN và không còn yêu cầu kiểm tra chưa xong
+            if row.get("review_flag_id") is not None and row.get("device_id") is not None:
+                self._maybe_clear_device_suspicious(row["device_id"])
+            is_flag_ticket = row.get("review_flag_id") is not None
+            notif_data: dict[str, Any] = {
+                "ticket_id": str(ticket_id),
+                "audience": "CENTER_CARE" if is_flag_ticket else "STAFF",
+            }
+            if is_flag_ticket:
+                notif_data["review_flag_id"] = str(row["review_flag_id"])
             self.db.execute(
                 text(
                     """
                     INSERT INTO notifications (id, user_id, kind, title, body, data)
-                    VALUES (:id, :u, 'SUPPORT_RESOLVED', 'Yêu cầu hỗ trợ đã xử lý', :body, CAST(:data AS jsonb))
+                    VALUES (:id, :u, 'SUPPORT_RESOLVED', :title, :body, CAST(:data AS jsonb))
                     """
                 ),
                 {
                     "id": uuid.uuid4(),
                     "u": row["user_id"],
+                    "title": "Yêu cầu kiểm tra máy đã xử lý" if is_flag_ticket else "Yêu cầu hỗ trợ đã xử lý",
                     "body": resolution.strip() if resolution else "Yêu cầu hỗ trợ của bạn đã hoàn tất.",
-                    "data": json.dumps({"ticket_id": str(ticket_id), "audience": "STAFF"}),
+                    "data": json.dumps(notif_data),
                 },
             )
         write_audit_log(
@@ -466,6 +549,92 @@ class SupportTicketService:
             entity_id=ticket_id,
             before={"status": row["status"]},
             after={"status": status, "resolution": resolution},
+            reference=str(ticket_id),
+        )
+        self.db.commit()
+        return self.get_ticket(scope, ticket_id)
+
+    def _maybe_clear_device_suspicious(self, device_id: uuid.UUID) -> bool:
+        locked = self.db.execute(
+            text("SELECT id FROM devices WHERE id = :did FOR UPDATE"),
+            {"did": device_id},
+        ).first()
+        if not locked:
+            return False
+        has_open_flag = self.db.execute(
+            text(
+                "SELECT 1 FROM review_flags WHERE target_type = 'DEVICE' AND target_id = :did AND status = 'OPEN' LIMIT 1"
+            ),
+            {"did": device_id},
+        ).first()
+        if has_open_flag:
+            return False
+        has_open_ticket = self.db.execute(
+            text(
+                "SELECT 1 FROM support_tickets WHERE device_id = :did AND review_flag_id IS NOT NULL AND status <> 'RESOLVED' LIMIT 1"
+            ),
+            {"did": device_id},
+        ).first()
+        if has_open_ticket:
+            return False
+        self.db.execute(text("UPDATE devices SET suspicious = FALSE WHERE id = :did"), {"did": device_id})
+        return True
+
+    def reopen_ticket(
+        self, scope: DataScope, ticket_id: uuid.UUID, reason: str | None = None
+    ) -> dict[str, Any]:
+        """Người gửi (Quản lý đơn vị hoặc Quản lý Vé và khách hàng) mở lại yêu cầu trong 24 giờ sau khi xong."""
+        row = self.db.execute(
+            text("SELECT * FROM support_tickets WHERE id = :id FOR UPDATE"), {"id": ticket_id}
+        ).mappings().first()
+        if not row:
+            raise not_found("Yêu cầu hỗ trợ")
+        if row["user_id"] != scope.user_id:
+            if not scope.global_access and scope.company_id != row["company_id"]:
+                raise not_found("Yêu cầu hỗ trợ")
+            raise ProblemException(
+                status=403,
+                code="FORBIDDEN",
+                title="Không có quyền mở lại",
+                detail="Chỉ người gửi mới được mở lại yêu cầu hỗ trợ.",
+            )
+        if row["status"] != "RESOLVED":
+            raise ProblemException(
+                status=409,
+                code="INVALID_STATUS",
+                title="Không thể mở lại",
+                detail="Chỉ mở lại được yêu cầu ở trạng thái đã xử lý (RESOLVED).",
+            )
+        if row["resolved_at"] is None or (datetime.now(timezone.utc) - row["resolved_at"]) > timedelta(hours=24):
+            raise ProblemException(
+                status=409,
+                code="REOPEN_WINDOW_EXPIRED",
+                title="Đã quá hạn mở lại",
+                detail="Chỉ mở lại được yêu cầu hỗ trợ trong vòng 24 giờ sau khi xử lý.",
+            )
+        clean_reason = (reason or "").strip()
+        if clean_reason:
+            new_desc = f"{row['description']}\n[Mở lại] {clean_reason}"
+            self.db.execute(
+                text("UPDATE support_tickets SET description = :d WHERE id = :id"),
+                {"id": ticket_id, "d": new_desc[:2000]},
+            )
+        self.db.execute(
+            text("UPDATE support_tickets SET status = 'OPEN', resolved_at = NULL WHERE id = :id"),
+            {"id": ticket_id},
+        )
+        if row.get("review_flag_id") is not None and row.get("device_id") is not None:
+            self.db.execute(
+                text("UPDATE devices SET suspicious = TRUE WHERE id = :did"),
+                {"did": row["device_id"]},
+            )
+        write_audit_log(
+            self.db,
+            actor_id=scope.user_id,
+            action="SUPPORT_TICKET_REOPEN",
+            entity="SUPPORT_TICKET",
+            entity_id=ticket_id,
+            reason=clean_reason or None,
             reference=str(ticket_id),
         )
         self.db.commit()

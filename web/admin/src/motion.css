@@ -791,6 +791,7 @@
 .tb-sidebar--admin .tb-nav-pill { background: color-mix(in srgb, var(--mau-xanh-xe-buyt) 92%, black); }
 .tb-sidebar--center .tb-nav-pill { background: var(--mau-xanh-dong-co); }
 .tb-sidebar--it .tb-nav-pill { background: var(--it-thep-noi); }
+.tb-sidebar--care .tb-nav-pill { background: var(--vk-man-noi); }
 .tb-sidebar--light .tb-nav-pill { background: var(--mau-xanh-xe-buyt); }
 .tb-sidebar .tb-nav-item {
   position: relative;

@@ -130,19 +130,28 @@ def test_lookup_exact_phone_balance_and_masked_audit():
     url = "/api/v1/admin/center/passengers/lookup"
 
     def found(q: str) -> list[dict]:
-        res = client.get(url, headers=care, params={"q": q})
+        res = client.get(url, headers=care, params={"q": q, "reason": "COMPLAINT"})
         assert res.status_code == 200, res.text
         return [i for i in res.json()["items"] if i["user_id"] == str(pax["id"])]
 
+    # B4: bước tìm không trả số dư, thẻ, lịch sử; bước chi tiết mới trả theo lý do
     hit = found(pax["phone"])
-    assert len(hit) == 1 and hit[0]["wallet_balance"] == 50_000
-    assert hit[0]["cards"][0]["uid_suffix"] == uid[-4:]
+    assert len(hit) == 1 and "wallet_balance" not in hit[0] and "cards" not in hit[0]
     assert hit[0]["phone_masked"].endswith(pax["phone"][-3:]) and pax["phone"] not in json.dumps(hit)
+    detail = client.get(
+        f"/api/v1/admin/center/passengers/{pax['id']}",
+        headers=care,
+        params={"reason": "COMPLAINT"},
+    )
+    assert detail.status_code == 200, detail.text
+    d = detail.json()
+    assert d["wallet_balance"] == 50_000
+    assert d["cards"][0]["uid_suffix"] == uid[-4:]
     assert found(pax["phone"][:7]) == [] and found(pax["phone"][-6:]) == []
     assert found(uid[-4:])
-    assert client.get(url, headers=care, params={"q": "%%"}).json()["items"] == []
-    assert client.get(url, headers=care, params={"q": "__"}).json()["items"] == []
-    assert client.get(url, headers=_ops(), params={"q": "ab"}).status_code == 403
+    assert client.get(url, headers=care, params={"q": "%%", "reason": "COMPLAINT"}).json()["items"] == []
+    assert client.get(url, headers=care, params={"q": "__", "reason": "COMPLAINT"}).json()["items"] == []
+    assert client.get(url, headers=_ops(), params={"q": "ab", "reason": "COMPLAINT"}).status_code == 403
     assert _one("SELECT count(*) FROM audit_logs WHERE action = 'CENTER_PASSENGER_LOOKUP'") > 0
     assert _one("SELECT count(*) FROM audit_logs WHERE after::text LIKE :p", p=f"%{pax['phone']}%") == 0
 

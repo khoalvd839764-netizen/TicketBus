@@ -1946,16 +1946,22 @@ class PosOpsRepository:
                     """
                     SELECT rf.id, rf.kind, rf.target_type, rf.target_id, rf.scan_log_id,
                            rf.evidence, rf.status, rf.conclusion, rf.created_at,
-                           pc.uid AS card_uid,
+                           rf.company_seen_by, rf.company_seen_at,
+                           seen_u.full_name AS company_seen_by_name,
+                           pc.uid AS card_uid, pc.status AS card_status,
+                           pc.owner_user_id AS card_owner_id, pc.managed_by_user_id AS card_managed_by_id,
                            u.phone AS user_phone, u.full_name AS user_name,
-                           d.name AS device_name,
-                           s.slip_code AS shift_slip,
+                           cp.guardian_user_id AS child_guardian_id, cp.display_name AS child_name,
+                           d.name AS device_name, d.company_id AS device_company_id,
+                           s.slip_code AS shift_slip, s.user_id AS shift_user_id, s.company_id AS shift_company_id,
                            tc.id AS company_id, tc.name AS company_name
                     FROM review_flags rf
                     LEFT JOIN physical_cards pc ON rf.target_type = 'CARD' AND pc.id = rf.target_id
                     LEFT JOIN users u ON rf.target_type = 'USER' AND u.id = rf.target_id
+                    LEFT JOIN child_passes cp ON rf.target_type = 'CHILD_PASS' AND cp.id = rf.target_id
                     LEFT JOIN devices d ON rf.target_type = 'DEVICE' AND d.id = rf.target_id
                     LEFT JOIN shifts s ON rf.target_type = 'SHIFT' AND s.id = rf.target_id
+                    LEFT JOIN users seen_u ON seen_u.id = rf.company_seen_by
                     LEFT JOIN transport_companies tc ON tc.id = COALESCE(d.company_id, s.company_id)
                     WHERE rf.id = :fid
                     """
@@ -1966,6 +1972,102 @@ class PosOpsRepository:
             .first()
         )
         return dict(row) if row else None
+
+    def lock_review_flag_row(self, flag_id: uuid.UUID) -> dict[str, Any] | None:
+        row = (
+            self.db.execute(
+                text("SELECT * FROM review_flags WHERE id = :fid FOR UPDATE"),
+                {"fid": flag_id},
+            )
+            .mappings()
+            .first()
+        )
+        return dict(row) if row else None
+
+    def get_latest_flag_support_ticket(self, flag_id: uuid.UUID) -> dict[str, Any] | None:
+        row = (
+            self.db.execute(
+                text(
+                    """
+                    SELECT st.id, st.status, st.resolution, st.created_at, st.resolved_at,
+                           st.user_id, h.full_name AS handled_by_name
+                    FROM support_tickets st
+                    LEFT JOIN users h ON h.id = st.handled_by
+                    WHERE st.review_flag_id = :fid
+                    ORDER BY st.created_at DESC
+                    LIMIT 1
+                    """
+                ),
+                {"fid": flag_id},
+            )
+            .mappings()
+            .first()
+        )
+        return dict(row) if row else None
+
+    def card_locked_by_customer(self, card_id: uuid.UUID) -> bool:
+        return bool(
+            self.db.execute(
+                text(
+                    "SELECT 1 FROM blacklist WHERE target_type = 'CARD' AND target_id = :cid "
+                    "AND removed_at IS NULL AND reason IN ('LOST', 'LOCKED_BY_OWNER') LIMIT 1"
+                ),
+                {"cid": card_id},
+            ).first()
+        )
+
+    def maybe_clear_device_suspicious(self, device_id: uuid.UUID) -> bool:
+        """Gỡ nhãn suspicious chỉ khi máy không còn lượt nghi vấn OPEN và không còn yêu cầu kiểm tra chưa xong."""
+        locked = self.db.execute(
+            text("SELECT id FROM devices WHERE id = :did FOR UPDATE"),
+            {"did": device_id},
+        ).first()
+        if not locked:
+            return False
+        has_open_flag = self.db.execute(
+            text(
+                """
+                SELECT 1 FROM review_flags
+                WHERE target_type = 'DEVICE' AND target_id = :did AND status = 'OPEN'
+                LIMIT 1
+                """
+            ),
+            {"did": device_id},
+        ).first()
+        if has_open_flag:
+            return False
+        has_open_ticket = self.db.execute(
+            text(
+                """
+                SELECT 1 FROM support_tickets
+                WHERE device_id = :did AND review_flag_id IS NOT NULL AND status <> 'RESOLVED'
+                LIMIT 1
+                """
+            ),
+            {"did": device_id},
+        ).first()
+        if has_open_ticket:
+            return False
+        self.db.execute(
+            text("UPDATE devices SET suspicious = FALSE WHERE id = :did"),
+            {"did": device_id},
+        )
+        return True
+
+    def mark_review_flag_company_seen(self, flag_id: uuid.UUID, seen_by: uuid.UUID) -> bool:
+        updated = self.db.execute(
+            text(
+                """
+                UPDATE review_flags
+                SET company_seen_by = COALESCE(company_seen_by, :by),
+                    company_seen_at = COALESCE(company_seen_at, now())
+                WHERE id = :fid AND target_type = 'SHIFT' AND status = 'CONFIRMED'
+                RETURNING id
+                """
+            ),
+            {"fid": flag_id, "by": seen_by},
+        ).scalar_one_or_none()
+        return updated is not None
 
     def resolve_review_flag(
         self, flag_id: uuid.UUID, *, status: str, conclusion: str, reviewed_by: uuid.UUID

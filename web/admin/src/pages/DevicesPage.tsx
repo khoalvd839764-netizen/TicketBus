@@ -34,9 +34,11 @@ const isSilent = (d: AdminDevice) =>
 
 export function DevicesPage({
   mode,
+  companyId,
   onNavigate,
 }: {
   mode: "it" | "company" | "center";
+  companyId?: string;
   onNavigate: (path: string) => void;
 }) {
   const { api } = useAuth();
@@ -52,10 +54,11 @@ export function DevicesPage({
           q: search || undefined,
           status: status || undefined,
           kind: kind || undefined,
+          company_id: companyId || undefined,
           limit: PAGE_SIZE,
           cursor,
         }),
-      [api, search, status, kind],
+      [api, search, status, kind, companyId],
     ),
   );
   const [target, setTarget] = useState<AdminDevice | null>(null);
@@ -318,7 +321,11 @@ export function DevicesPage({
       {msg ? <AlertBanner tone={msg.tone}>{msg.text}</AlertBanner> : null}
 
       <ListState list={list} emptyTitle="Không có máy nào phù hợp">
-        <DataTable columns={columns} rows={list.items} caption="Danh sách thiết bị" />
+        <DataTable
+          columns={columns}
+          rows={list.items}
+          caption="Danh sách thiết bị"
+        />
       </ListState>
 
       <ConfirmModal

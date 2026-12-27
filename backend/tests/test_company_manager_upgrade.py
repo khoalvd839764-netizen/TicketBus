@@ -245,21 +245,24 @@ def test_a2_generate_shifts_in_past_blocked():
         _mk_vehicle(conn, cid, plate)
         rid = _mk_route_with_contract(conn, cid, f"A2{uuid.uuid4().hex[:3]}", past_day - timedelta(days=10), today + timedelta(days=30))
 
+    with get_app_engine().begin() as conn:
+        day_type = "SATURDAY" if past_day.weekday() == 5 else "SUNDAY_HOLIDAY" if past_day.weekday() == 6 else "WEEKDAY"
+        tt_id = uuid.uuid4()
+        conn.execute(
+            text(
+                "INSERT INTO timetables (id, route_id, direction, day_type, mode, headway_rules, valid_from) "
+                "VALUES (:id, :r, 'OUT', :dt, 'LIST', '{\"duration_min\": 45}'::jsonb, :vf)"
+            ),
+            {"id": tt_id, "r": rid, "dt": day_type, "vf": past_day - timedelta(days=5)},
+        )
+        for dep, arr in [("06:00:00", "06:45:00"), ("08:00:00", "08:45:00")]:
+            conn.execute(
+                text("INSERT INTO planned_trips (id, timetable_id, departure_time, arrival_time) VALUES (:i, :t, :d, :a)"),
+                {"i": uuid.uuid4(), "t": tt_id, "d": dep, "a": arr},
+            )
+
     with Session(get_app_engine()) as db:
         svc = Be09Service(db)
-        day_type = "SATURDAY" if past_day.weekday() == 5 else "SUNDAY_HOLIDAY" if past_day.weekday() == 6 else "WEEKDAY"
-        svc.create_timetable(
-            _scope(center, {"MANAGER:CENTER_OPS"}, global_access=True),
-            CreateTimetableBody(
-                route_id=rid,
-                direction="OUT",
-                day_type=day_type,
-                mode="LIST",
-                departure_times=["06:00", "08:00"],
-                duration_min=45,
-                valid_from=past_day - timedelta(days=5),
-            ),
-        )
         with pytest.raises(ProblemException) as ex:
             svc.generate_shifts_from_timetable(
                 _scope(mgr, {"MANAGER:COMPANY"}, company_id=cid),
@@ -792,7 +795,7 @@ def test_b7_move_trips_between_shifts():
                 mode="LIST",
                 departure_times=["06:00", "08:00", "10:00", "12:00"],
                 duration_min=50,
-                valid_from=today - timedelta(days=2),
+                valid_from=today + timedelta(days=1),
             ),
         )
         svc.create_timetable(
@@ -804,7 +807,7 @@ def test_b7_move_trips_between_shifts():
                 mode="LIST",
                 departure_times=["15:00", "17:00"],
                 duration_min=50,
-                valid_from=today - timedelta(days=2),
+                valid_from=today + timedelta(days=1),
             ),
         )
         gen1 = svc.generate_shifts_from_timetable(

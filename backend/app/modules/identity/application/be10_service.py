@@ -16,6 +16,10 @@ from app.core.database import get_app_engine
 from app.core.errors import ProblemException
 from app.core.rbac import assert_company_access, not_found
 from app.core.security import DataScope
+from app.core.storage import FileStorage
+from app.modules.identity.application.be13_service import _decode_document
+
+_LICENSE_CATEGORY = "company_licenses"
 
 
 def _today_vn() -> date:
@@ -186,6 +190,184 @@ class Be10Service:
             )
         return {"items": items}
 
+    # ---------- License Documents (C1) ----------
+    @staticmethod
+    def _is_valid_license_key(key: Any) -> bool:
+        if not isinstance(key, str):
+            return False
+        s = key.strip()
+        return s.startswith(f"{_LICENSE_CATEGORY}/") and ".." not in s and "\\" not in s
+
+    @staticmethod
+    def _media_type_for_key(key: str) -> str:
+        return "image/png" if key.lower().endswith(".png") else "image/jpeg"
+
+    def _license_file_exists(self, key: Any) -> bool:
+        if not self._is_valid_license_key(key):
+            return False
+        try:
+            FileStorage().read_bytes(str(key).strip())
+            return True
+        except (FileNotFoundError, ValueError):
+            return False
+
+    def _verify_uploaded_license_document(self, key: Any, uploader_id: uuid.UUID | None) -> str:
+        if not self._is_valid_license_key(key):
+            raise ProblemException(
+                status=422,
+                code="LICENSE_DOCUMENT_REQUIRED",
+                title="Thiếu bản chụp giấy phép",
+                detail="Bắt buộc tải lên ảnh chụp giấy phép kinh doanh vận tải hợp lệ.",
+            )
+        clean_key = str(key).strip()
+        if not self._license_file_exists(clean_key):
+            raise ProblemException(
+                status=422,
+                code="LICENSE_DOCUMENT_INVALID",
+                title="Bản chụp giấy phép không tồn tại",
+                detail="Tệp bản chụp giấy phép không tồn tại trên hệ thống. Vui lòng tải lên lại.",
+            )
+        if uploader_id is not None:
+            owned = self.db.execute(
+                text(
+                    """
+                    SELECT 1 FROM audit_logs
+                    WHERE action = 'COMPANY_DOCUMENT_UPLOAD'
+                      AND entity = 'COMPANY_DOCUMENT'
+                      AND actor_id = :u
+                      AND after->>'document_key' = :k
+                    LIMIT 1
+                    """
+                ),
+                {"u": uploader_id, "k": clean_key},
+            ).first()
+            if not owned:
+                raise ProblemException(
+                    status=422,
+                    code="LICENSE_DOCUMENT_INVALID",
+                    title="Khóa tệp không hợp lệ",
+                    detail="Bản chụp giấy phép trong yêu cầu phải là tệp do chính người lập đã tải lên.",
+                )
+        return clean_key
+
+    def upload_company_document(self, scope: DataScope, document_base64: str) -> dict[str, Any]:
+        data, ext = _decode_document(document_base64)
+        doc_id = uuid.uuid4()
+        key = FileStorage().save_bytes(_LICENSE_CATEGORY, f"{doc_id}{ext}", data)
+        write_audit_log(
+            self.db,
+            actor_id=scope.user_id,
+            action="COMPANY_DOCUMENT_UPLOAD",
+            entity="COMPANY_DOCUMENT",
+            entity_id=doc_id,
+            after={"document_key": key, "size": len(data)},
+        )
+        self.db.commit()
+        return {"document_key": key, "media_type": self._media_type_for_key(key)}
+
+    def get_company_document(self, scope: DataScope, doc_key: str) -> tuple[bytes, str]:
+        if not self._is_valid_license_key(doc_key):
+            raise not_found("Bản chụp giấy phép")
+        clean_key = doc_key.strip()
+        known = self.db.execute(
+            text(
+                """
+                SELECT 1 FROM audit_logs
+                WHERE action = 'COMPANY_DOCUMENT_UPLOAD'
+                  AND entity = 'COMPANY_DOCUMENT'
+                  AND after->>'document_key' = :k
+                LIMIT 1
+                """
+            ),
+            {"k": clean_key},
+        ).first()
+        if not known:
+            raise not_found("Bản chụp giấy phép")
+        try:
+            content = FileStorage().read_bytes(clean_key)
+        except (FileNotFoundError, ValueError) as exc:
+            raise not_found("Bản chụp giấy phép") from exc
+        return content, self._media_type_for_key(clean_key)
+
+    def get_company_license_document(self, scope: DataScope, company_id: uuid.UUID) -> tuple[bytes, str]:
+        row = self.db.execute(
+            text("SELECT id, license_document_url FROM transport_companies WHERE id = :id"),
+            {"id": company_id},
+        ).mappings().first()
+        if not row:
+            raise not_found("Đơn vị vận tải")
+        assert_company_access(scope, company_id, "Đơn vị vận tải")
+        key = row["license_document_url"]
+        if not self._is_valid_license_key(key):
+            raise not_found("Bản chụp giấy phép")
+        try:
+            content = FileStorage().read_bytes(str(key).strip())
+        except (FileNotFoundError, ValueError) as exc:
+            raise not_found("Bản chụp giấy phép") from exc
+        return content, self._media_type_for_key(str(key).strip())
+
+    def get_termination_blockers(self, company_id: uuid.UUID) -> dict[str, Any]:
+        d = _today_vn()
+        active_routes = int(
+            self.db.execute(
+                text(
+                    "SELECT COUNT(*) FROM contract_routes cr JOIN company_contracts cc ON cc.id = cr.contract_id "
+                    "WHERE cc.company_id = :c AND cr.valid_to >= :d"
+                ),
+                {"c": company_id, "d": d},
+            ).scalar_one()
+        )
+        unreconciled_shifts = int(
+            self.db.execute(
+                text(
+                    """
+                    SELECT COUNT(*) FROM shifts
+                    WHERE company_id = :c
+                      AND (
+                          status IN ('OPEN', 'CLOSED')
+                          OR (status = 'DISCREPANCY' AND resolved_by IS NULL)
+                      )
+                    """
+                ),
+                {"c": company_id},
+            ).scalar_one()
+        )
+        wait_hours = self.db.execute(
+            text(
+                "SELECT value FROM fare_policies WHERE key = 'OFFLINE_EXIT_MAX_HOURS' AND valid_from <= :d "
+                "AND (valid_to IS NULL OR valid_to >= :d) ORDER BY valid_from DESC LIMIT 1"
+            ),
+            {"d": d},
+        ).scalar_one_or_none()
+        pending_events = int(
+            self.db.execute(
+                text(
+                    """
+                    SELECT COUNT(*) FROM scan_logs s
+                    JOIN devices d ON d.id = s.device_id
+                    WHERE d.company_id = :c AND s.mode = 'PENDING'
+                      AND s.tap = 'OFF' AND s.matched_on_id IS NULL
+                      AND s.scanned_at > now() - make_interval(hours => :h)
+                    """
+                ),
+                {"c": company_id, "h": int(str(wait_hours or 24).strip('"'))},
+            ).scalar_one()
+        )
+        reasons: list[str] = []
+        if active_routes > 0:
+            reasons.append(f"Còn {active_routes} tuyến đang có hợp đồng khai thác")
+        if unreconciled_shifts > 0:
+            reasons.append(f"Còn {unreconciled_shifts} ca chưa đối soát xong")
+        if pending_events > 0:
+            reasons.append(f"Còn {pending_events} lượt từ máy chưa đồng bộ hoặc chưa ghép xong")
+        return {
+            "can_terminate": len(reasons) == 0,
+            "active_routes": active_routes,
+            "unreconciled_shifts": unreconciled_shifts,
+            "pending_events": pending_events,
+            "reasons": reasons,
+        }
+
     def get_company_detail(self, scope: DataScope, company_id: uuid.UUID) -> dict[str, Any]:
         row = self.db.execute(
             text("SELECT * FROM transport_companies WHERE id = :id"), {"id": company_id}
@@ -195,12 +377,30 @@ class Be10Service:
         assert_company_access(scope, company_id, "Đơn vị vận tải")
         contracts = self.list_company_contracts(scope, company_id)["items"]
         readiness = self.compute_readiness(company_id)
+        d = _today_vn()
         v_count = int(
             self.db.execute(
                 text("SELECT COUNT(*) FROM vehicles WHERE company_id = :c AND status = 'ACTIVE'"),
                 {"c": company_id},
             ).scalar_one()
         )
+        active_routes_count = int(
+            self.db.execute(
+                text(
+                    "SELECT COUNT(DISTINCT cr.route_id) FROM contract_routes cr "
+                    "JOIN company_contracts cc ON cc.id = cr.contract_id "
+                    "WHERE cc.company_id = :c AND cr.valid_from <= :d AND cr.valid_to >= :d"
+                ),
+                {"c": company_id, "d": d},
+            ).scalar_one()
+        )
+        open_shifts_count = int(
+            self.db.execute(
+                text("SELECT COUNT(*) FROM shifts WHERE company_id = :c AND status = 'OPEN'"),
+                {"c": company_id},
+            ).scalar_one()
+        )
+        has_doc = self._license_file_exists(row["license_document_url"])
         return {
             "id": str(row["id"]),
             "name": row["name"],
@@ -210,11 +410,15 @@ class Be10Service:
             "license_no": row["license_no"],
             "license_issued_at": row["license_issued_at"].isoformat(),
             "license_issuer": row["license_issuer"],
-            "license_document_url": row["license_document_url"],
+            "license_document_url": row["license_document_url"] if has_doc else None,
+            "has_license_document": has_doc,
             "status": row["status"],
             "status_reason": row["status_reason"],
             "vehicle_count": v_count,
+            "active_routes_count": active_routes_count,
+            "open_shifts_count": open_shifts_count,
             "readiness": readiness,
+            "termination_blockers": self.get_termination_blockers(company_id),
             "contracts": contracts,
         }
 
@@ -573,7 +777,9 @@ class Be10Service:
             "award_type": award_type, "contract_no": contract_no,
         }
 
-    def validate_company_change(self, target_key: str, after: dict[str, Any]) -> None:
+    def validate_company_change(
+        self, target_key: str, after: dict[str, Any], *, created_by: uuid.UUID | None = None
+    ) -> None:
         if target_key.startswith("route_transfer:"):
             # BUG-017: Chuyển giao tuyến giữa 2 đơn vị vận tải theo ngày bàn giao
             self._route_transfer_plan(target_key, after)
@@ -592,6 +798,7 @@ class Be10Service:
                     raise ProblemException(
                         status=422, code="VALIDATION_ERROR", title="Thiếu thông tin", detail=f"Thiếu trường {f}."
                     )
+            self._verify_uploaded_license_document(after.get("license_document_url"), created_by)
             bc = str(after["business_code"]).strip()
             ln = str(after["license_no"]).strip()
             dup = self.db.execute(
@@ -606,6 +813,17 @@ class Be10Service:
                     detail=f"Mã số doanh nghiệp hoặc số giấy phép đã thuộc về {dup['name']}.",
                 )
             ct = after.get("contract") or {}
+            cno = str(ct.get("contract_no") or "").strip()
+            dno = str(ct.get("decision_no") or "").strip()
+            award_type = str(ct.get("award_type") or "").strip()
+            if not cno:
+                raise ProblemException(status=422, code="VALIDATION_ERROR", title="Thiếu số hợp đồng", detail="Bắt buộc nhập số hợp đồng.")
+            if not dno:
+                raise ProblemException(status=422, code="VALIDATION_ERROR", title="Thiếu số quyết định", detail="Bắt buộc nhập số quyết định trúng thầu hoặc đặt hàng.")
+            if award_type not in ("TENDER", "ORDER"):
+                raise ProblemException(status=422, code="VALIDATION_ERROR", title="Hình thức hợp đồng sai", detail="Chọn đấu thầu (TENDER) hoặc đặt hàng (ORDER).")
+            if self.db.execute(text("SELECT 1 FROM company_contracts WHERE contract_no = :n"), {"n": cno}).first():
+                raise ProblemException(status=409, code="CONTRACT_NO_EXISTS", title="Trùng số hợp đồng", detail=f"Số hợp đồng {cno} đã có.")
             s_on = _parse_date(ct.get("starts_on"), "contract.starts_on")
             e_on = _parse_date(ct.get("ends_on"), "contract.ends_on")
             if e_on < s_on:
@@ -626,6 +844,17 @@ class Be10Service:
             if action == "contract":
                 if comp["status"] == "TERMINATED":
                     raise ProblemException(status=409, code="INVALID_STATUS", title="Đơn vị đã chấm dứt", detail="Không thể thêm hợp đồng.")
+                cno = str(after.get("contract_no") or "").strip()
+                dno = str(after.get("decision_no") or "").strip()
+                award_type = str(after.get("award_type") or "").strip()
+                if not cno:
+                    raise ProblemException(status=422, code="VALIDATION_ERROR", title="Thiếu số hợp đồng", detail="Bắt buộc nhập số hợp đồng.")
+                if not dno:
+                    raise ProblemException(status=422, code="VALIDATION_ERROR", title="Thiếu số quyết định", detail="Bắt buộc nhập số quyết định.")
+                if award_type not in ("TENDER", "ORDER"):
+                    raise ProblemException(status=422, code="VALIDATION_ERROR", title="Hình thức hợp đồng sai", detail="Chọn đấu thầu (TENDER) hoặc đặt hàng (ORDER).")
+                if self.db.execute(text("SELECT 1 FROM company_contracts WHERE contract_no = :n"), {"n": cno}).first():
+                    raise ProblemException(status=409, code="CONTRACT_NO_EXISTS", title="Trùng số hợp đồng", detail=f"Số hợp đồng {cno} đã có.")
                 s_on = _parse_date(after.get("starts_on"), "starts_on")
                 e_on = _parse_date(after.get("ends_on"), "ends_on")
                 if e_on < s_on:
@@ -638,78 +867,26 @@ class Be10Service:
             elif action == "terminate":
                 if comp["status"] == "TERMINATED":
                     raise ProblemException(status=409, code="INVALID_STATUS", title="Đã chấm dứt", detail="Đơn vị đã chấm dứt.")
-                d = _today_vn()
-                active_routes = int(
-                    self.db.execute(
-                        text(
-                            "SELECT COUNT(*) FROM contract_routes cr JOIN company_contracts cc ON cc.id = cr.contract_id "
-                            "WHERE cc.company_id = :c AND cr.valid_to >= :d"
-                        ),
-                        {"c": cid, "d": d},
-                    ).scalar_one()
-                )
-                if active_routes > 0:
+                blockers = self.get_termination_blockers(cid)
+                if not blockers["can_terminate"]:
+                    active_codes: list[str] = []
+                    if blockers["active_routes"] > 0:
+                        active_codes.append("COMPANY_HAS_ACTIVE_ROUTES")
+                    if blockers["unreconciled_shifts"] > 0:
+                        active_codes.append("COMPANY_HAS_UNRECONCILED_SHIFTS")
+                    if blockers["pending_events"] > 0:
+                        active_codes.append("COMPANY_HAS_PENDING_EVENTS")
+                    code = active_codes[0] if len(active_codes) == 1 else "COMPANY_TERMINATE_BLOCKED"
                     raise ProblemException(
                         status=409,
-                        code="COMPANY_HAS_ACTIVE_ROUTES",
-                        title="Còn tuyến đang khai thác",
-                        detail="Mọi tuyến phải chuyển đơn vị khác hoặc hết hạn trước khi chấm dứt.",
-                    )
-                # B18: ca DISCREPANCY đã có resolved_by thì tính là đã đối soát
-                open_shifts = int(
-                    self.db.execute(
-                        text(
-                            """
-                            SELECT COUNT(*) FROM shifts
-                            WHERE company_id = :c
-                              AND (
-                                  status IN ('OPEN', 'CLOSED')
-                                  OR (status = 'DISCREPANCY' AND resolved_by IS NULL)
-                              )
-                            """
-                        ),
-                        {"c": cid},
-                    ).scalar_one()
-                )
-                if open_shifts > 0:
-                    raise ProblemException(
-                        status=409,
-                        code="COMPANY_HAS_UNRECONCILED_SHIFTS",
-                        title="Còn ca chưa đối soát",
-                        detail="Mọi ca phải được đối soát xong trước khi chấm dứt.",
-                    )
-                # B18: chặn chấm dứt khi còn lượt xuống thật sự treo: chưa ghép VÀ còn trong thời hạn chờ lượt lên.
-                # scan_logs chỉ thêm nên mode = 'PENDING' giữ nguyên cả sau khi đã ghép.
-                wait_hours = self.db.execute(
-                    text(
-                        "SELECT value FROM fare_policies WHERE key = 'OFFLINE_EXIT_MAX_HOURS' AND valid_from <= :d "
-                        "AND (valid_to IS NULL OR valid_to >= :d) ORDER BY valid_from DESC LIMIT 1"
-                    ),
-                    {"d": d},
-                ).scalar_one_or_none()
-                pending_events = int(
-                    self.db.execute(
-                        text(
-                            """
-                            SELECT COUNT(*) FROM scan_logs s
-                            JOIN devices d ON d.id = s.device_id
-                            WHERE d.company_id = :c AND s.mode = 'PENDING'
-                              AND s.tap = 'OFF' AND s.matched_on_id IS NULL
-                              AND s.scanned_at > now() - make_interval(hours => :h)
-                            """
-                        ),
-                        {"c": cid, "h": int(str(wait_hours or 24).strip('"'))},
-                    ).scalar_one()
-                )
-                if pending_events > 0:
-                    raise ProblemException(
-                        status=409,
-                        code="COMPANY_HAS_PENDING_EVENTS",
-                        title="Còn lượt chưa gửi/xử lý",
-                        detail="Các thiết bị của đơn vị vẫn còn lượt chưa đồng bộ hoặc chưa ghép xong.",
+                        code=code,
+                        title="Chưa đủ điều kiện chấm dứt đơn vị",
+                        detail="Không thể chấm dứt: " + "; ".join(blockers["reasons"]) + ".",
                     )
 
-    def apply_company_change(self, target_key: str, after: dict[str, Any]) -> None:
+    def apply_company_change(
+        self, target_key: str, after: dict[str, Any], *, created_by: uuid.UUID | None = None
+    ) -> None:
         if target_key.startswith("route_transfer:"):
             plan = self._route_transfer_plan(target_key, after)
             self.db.execute(
@@ -732,7 +909,7 @@ class Be10Service:
                     "cid": plan["cid"],
                     "cno": plan["contract_no"],
                     "at": plan["award_type"],
-                    "dno": str(after.get("decision_no") or "QD-BG"),
+                    "dno": str(after.get("decision_no") or "").strip() or plan["contract_no"],
                     "s": plan["handover"],
                     "e": plan["ends_on"],
                     "doc": after.get("document_url"),
@@ -750,13 +927,14 @@ class Be10Service:
             self.db.flush()
             return
 
-        self.validate_company_change(target_key, after)
+        self.validate_company_change(target_key, after, created_by=created_by)
         if target_key.startswith("company:new:"):
             cid = uuid.uuid4()
             ct = after["contract"]
             s_on = _parse_date(ct["starts_on"], "contract.starts_on")
             e_on = _parse_date(ct["ends_on"], "contract.ends_on")
             rids = [uuid.UUID(str(x)) for x in ct["route_ids"]]
+            doc_key = str(after["license_document_url"]).strip()
             try:
                 self.db.execute(
                     text(
@@ -775,7 +953,7 @@ class Be10Service:
                         "ln": str(after["license_no"]).strip(),
                         "lia": _parse_date(after["license_issued_at"], "license_issued_at"),
                         "li": str(after["license_issuer"]).strip(),
-                        "doc": str(after.get("license_document_url") or "uploaded-license.pdf"),
+                        "doc": doc_key,
                     },
                 )
                 cc_id = uuid.uuid4()
@@ -790,8 +968,8 @@ class Be10Service:
                         "id": cc_id,
                         "cid": cid,
                         "cno": str(ct["contract_no"]).strip(),
-                        "at": str(ct.get("award_type") or "TENDER"),
-                        "dno": str(ct.get("decision_no") or after.get("decision_no") or "QD-HD"),
+                        "at": str(ct["award_type"]).strip(),
+                        "dno": str(ct["decision_no"]).strip(),
                         "s": s_on,
                         "e": e_on,
                         "doc": ct.get("document_url"),
@@ -835,8 +1013,8 @@ class Be10Service:
                         "id": cc_id,
                         "cid": cid,
                         "cno": str(after["contract_no"]).strip(),
-                        "at": str(after.get("award_type") or "TENDER"),
-                        "dno": str(after.get("decision_no") or "QD-HD"),
+                        "at": str(after["award_type"]).strip(),
+                        "dno": str(after["decision_no"]).strip(),
                         "s": s_on,
                         "e": e_on,
                         "doc": after.get("document_url"),

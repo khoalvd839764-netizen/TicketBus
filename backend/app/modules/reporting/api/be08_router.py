@@ -2,9 +2,10 @@ from __future__ import annotations
 
 import uuid
 from datetime import date
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, Query
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
@@ -240,3 +241,46 @@ def resolve_admin_complaint(
         refund_amount=body.refund_amount,
         reply=body.reply,
     )
+
+
+class CreateOpsReferralBody(BaseModel):
+    route_id: uuid.UUID
+    kind: Literal["FARE", "STOP", "SCHEDULE"]
+    note: str = Field(min_length=1, max_length=1000)
+
+
+class AnswerOpsReferralBody(BaseModel):
+    answer: str = Field(min_length=1, max_length=2000)
+
+
+@router.post("/api/v1/admin/complaints/{complaint_id}/referrals", status_code=201)
+def create_ops_referral(
+    complaint_id: uuid.UUID,
+    body: CreateOpsReferralBody,
+    scope: DataScope = Depends(require_roles("MANAGER:CENTER_CARE")),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    return Be08Service(db).create_ops_referral(
+        scope, complaint_id, route_id=body.route_id, kind=body.kind, note=body.note
+    )
+
+
+@router.get("/api/v1/admin/ops-referrals")
+def list_ops_referrals(
+    status: Literal["OPEN", "ANSWERED"] | None = Query(default=None),
+    cursor: str | None = Query(default=None),
+    limit: int = Query(default=50, ge=1, le=100),
+    _scope: DataScope = Depends(require_roles("MANAGER:CENTER_OPS")),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    return Be08Service(db).list_ops_referrals(status=status, cursor=cursor, limit=limit)
+
+
+@router.post("/api/v1/admin/ops-referrals/{referral_id}/answer")
+def answer_ops_referral(
+    referral_id: uuid.UUID,
+    body: AnswerOpsReferralBody,
+    scope: DataScope = Depends(require_roles("MANAGER:CENTER_OPS")),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    return Be08Service(db).answer_ops_referral(scope, referral_id, answer=body.answer)

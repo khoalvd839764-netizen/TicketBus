@@ -272,6 +272,17 @@ textarea {
   color: var(--mau-trang-nga);
 }
 
+.tb-session-card--care {
+  background: var(--vk-man-chin);
+  color: var(--mau-trang-nga);
+  border-color: var(--vk-man-noi);
+}
+
+.tb-session-card--care .tb-session-icon {
+  background: var(--vk-man-noi);
+  color: var(--mau-vang-dong);
+}
+
 .tb-session-card--admin {
   background:
     linear-gradient(var(--mau-xanh-dong-co), var(--mau-xanh-dong-co)) padding-box,
@@ -493,6 +504,69 @@ textarea {
   border-color: var(--it-vien-nhap);
 }
 
+.tb-sidebar--care {
+  background: var(--vk-man-chin);
+  color: var(--mau-trang-nga);
+}
+
+/* Bảng màu riêng của Quản lý Vé và khách hàng (tím mận; không sửa packages/tokens). */
+.tb-app-shell--care {
+  --vk-man-chin: #46283F;
+  --vk-man-noi: #5F3A57;
+  --vk-man: #6B3F62;
+  --vk-nen: #F6F1F4;
+  --vk-mat-the: #FFFDF7;
+  --vk-chu: #2A1D27;
+  --vk-chu-phu: #5E4C59;
+  --vk-khoi-nen: #EDE4EA;
+  --vk-duong-ke: #D8CAD4;
+  --vk-vien-nhap: #8A7384;
+
+  --mau-xanh-dong-co: var(--vk-man-chin);
+  --mau-xanh-xe-buyt: var(--vk-man);
+  --mau-trang-nga: var(--vk-mat-the);
+  --mau-muc: var(--vk-chu);
+  --mau-chu-phu: var(--vk-chu-phu);
+  --mau-khoi-nen: var(--vk-khoi-nen);
+  --mau-duong-ke: var(--vk-duong-ke);
+  --mau-vien-nhap: var(--vk-vien-nhap);
+  --nhan-trung-tinh-nen: var(--vk-khoi-nen);
+  --nhan-trung-tinh-chu: var(--vk-chu-phu);
+
+  background: var(--vk-nen);
+  color: var(--mau-muc);
+}
+
+.tb-app-shell--care .tb-main {
+  background: var(--vk-nen);
+}
+
+.tb-app-shell--care .tb-page-title {
+  color: var(--vk-man-chin);
+}
+
+.tb-app-shell--care .tb-card,
+.tb-app-shell--care .tb-table-wrap,
+.tb-app-shell--care .tb-cr-detail,
+.tb-app-shell--care .tb-cr-item:not(.tb-cr-item--active),
+.tb-app-shell--care .tb-cr-chip:not(.tb-cr-chip--active),
+.tb-app-shell--care .tb-st-kpi:not(.tb-st-kpi--urgent) {
+  background: var(--vk-mat-the);
+  border-color: var(--vk-duong-ke);
+}
+
+.tb-app-shell--care .tb-cr-item--active {
+  background: var(--vk-khoi-nen);
+  border-color: var(--vk-man);
+  box-shadow: inset 3px 0 0 var(--vk-man);
+}
+
+.tb-app-shell--care .tb-input,
+.tb-app-shell--care .tb-select {
+  background: var(--vk-mat-the);
+  border-color: var(--vk-vien-nhap);
+}
+
 .tb-sidebar-head {
   display: flex;
   align-items: center;
@@ -570,6 +644,15 @@ textarea {
 .tb-sidebar--it .tb-role-card {
   border-color: var(--it-thep-noi);
   background: var(--it-thep-noi);
+}
+
+.tb-sidebar--care .tb-role-card {
+  border-color: var(--vk-man-noi);
+  background: var(--vk-man-noi);
+}
+
+.tb-sidebar--care .tb-role-card-title {
+  color: var(--mau-vang-dong);
 }
 
 .tb-sidebar--center .tb-role-card {
@@ -856,6 +939,21 @@ button.tb-nav-section-toggle:hover {
   background: var(--it-thep-noi);
   color: var(--mau-vang-dong);
   font-weight: 600;
+}
+
+.tb-sidebar--care .tb-nav-item--active {
+  background: var(--vk-man-noi);
+  color: var(--mau-vang-dong);
+  font-weight: 700;
+}
+
+.tb-nav-group-label {
+  padding: 10px 12px 4px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  opacity: 0.72;
 }
 
 .tb-sidebar--light .tb-nav-item--active {
@@ -3384,4 +3482,123 @@ button.tb-nav-section-toggle:hover {
   .tb-tl-row {
     grid-template-columns: 104px minmax(0, 1fr);
   }
+}
+
+/* ---------- Bố cục linh hoạt Trung tâm & responsive 390px ---------- */
+.tb-summary-dark {
+  background: var(--mau-xanh-dong-co);
+  color: var(--mau-trang-nga);
+  border: 1.5px solid var(--mau-vang-dong);
+  border-radius: 20px;
+  padding: 24px;
+}
+
+.tb-split-2 {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 0.7fr);
+  gap: 20px;
+}
+
+.tb-form-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.tb-form-grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.tb-form-grid-4 {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.tb-kpi-btn {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  padding: 16px 18px;
+  border-radius: 16px;
+  border: 1px solid var(--mau-duong-ke);
+  background: var(--mau-trang-nga);
+  color: var(--mau-muc);
+  text-align: left;
+  cursor: pointer;
+}
+
+.tb-kpi-btn:hover {
+  border-color: var(--mau-xanh-xe-buyt);
+}
+
+.tb-kpi-btn-label {
+  font-size: 13px;
+  color: var(--mau-chu-phu);
+}
+
+.tb-kpi-btn-val {
+  font-family: var(--font-so-web);
+  font-size: 28px;
+  font-weight: 700;
+  color: var(--mau-xanh-dong-co);
+}
+
+@media (max-width: 900px) {
+  .tb-split-2 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 760px) {
+  .tb-form-grid-3,
+  .tb-form-grid-4 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 640px) {
+  .tb-form-grid-2 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .tb-summary-dark {
+    padding: 16px;
+  }
+
+  .tb-modal {
+    padding: 18px;
+    border-radius: 20px;
+  }
+
+  .tb-modal-actions {
+    flex-wrap: wrap;
+  }
+}
+
+/* Ô chọn tệp: nút của trình duyệt nằm giữa ô, cùng kiểu chữ */
+.tb-input[type="file"] {
+  padding: 0 10px;
+  line-height: 46px;
+}
+
+.tb-input[type="file"]::file-selector-button {
+  margin-right: 10px;
+  padding: 6px 12px;
+  border: 1px solid var(--mau-duong-ke);
+  border-radius: 10px;
+  background: var(--mau-khoi-nen);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+/* Menu dài hơn màn hình: thanh cuộn mảnh, theo màu chữ của menu */
+.tb-sidebar,
+.tb-sidebar * {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, currentColor 35%, transparent) transparent;
 }

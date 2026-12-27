@@ -39,6 +39,7 @@ from app.modules.pos_ops.domain.models import (
     SEQ_ADAPTER,
     CloseShiftRequest,
     ForceCloseShiftRequest,
+    HoldAndNotifyRequest,
     OpenShiftRequest,
     ReceiveCashRequest,
     ResolveReviewFlagRequest,
@@ -2298,8 +2299,11 @@ class PosOpsService:
             ids = [r["scan_log_id"], *([uuid.UUID(ev["other_scan_id"])] if ev.get("other_scan_id") else [])]
             rows = self.repo.list_scan_evidence(scan_ids=ids)
             scans = [self._scan_evidence(s, _gap_note(prev, s)) for prev, s in zip([None, *rows[:-1]], rows)]
+        ticket = self.repo.get_latest_flag_support_ticket(flag_id)
         return {
             **self._format_flag_summary(r),
+            "target_id": str(r["target_id"]),
+            "card_status": r.get("card_status") if r["target_type"] == "CARD" else None,
             "company": {"id": str(r["company_id"]), "name": r["company_name"]} if r.get("company_id") else None,
             "user_name": shift["user_name"] if shift else r.get("user_name"),
             "missing_count": len(missing) if isinstance(missing, list) else None,
@@ -2309,6 +2313,20 @@ class PosOpsService:
             ),
             "scans": scans,
             "evidence": self._ratio_evidence(r["target_id"], ev) if ev.get("reason") == "HIGH_RATIO" else None,
+            "support_ticket": (
+                {
+                    "id": str(ticket["id"]),
+                    "status": ticket["status"],
+                    "resolution": ticket["resolution"],
+                    "handled_by_name": ticket["handled_by_name"],
+                    "created_at": ticket["created_at"].isoformat(),
+                    "resolved_at": ticket["resolved_at"].isoformat() if ticket.get("resolved_at") else None,
+                }
+                if ticket
+                else None
+            ),
+            "company_seen_at": r["company_seen_at"].isoformat() if r.get("company_seen_at") else None,
+            "company_seen_by_name": r.get("company_seen_by_name"),
         }
 
     def _ratio_evidence(self, shift_id: uuid.UUID, ev: dict[str, Any]) -> dict[str, Any]:
@@ -2334,6 +2352,60 @@ class PosOpsService:
             "missing": False,
         }
 
+    def _assert_not_self_flag(self, scope: DataScope, r: dict[str, Any]) -> None:
+        """Không kết luận lượt của chính mình: thẻ là chủ/quản lý hộ, tài khoản mình, mã trẻ em của con, ca mình chạy."""
+        tt = r["target_type"]
+        tid = r["target_id"]
+        is_self = False
+        if tt == "USER" and tid == scope.user_id:
+            is_self = True
+        elif tt == "CARD" and scope.user_id in (r.get("card_owner_id"), r.get("card_managed_by_id")):
+            is_self = True
+        elif tt == "CHILD_PASS" and r.get("child_guardian_id") == scope.user_id:
+            is_self = True
+        elif tt == "SHIFT" and r.get("shift_user_id") == scope.user_id:
+            is_self = True
+        elif tt == "DEVICE":
+            ev = r["evidence"] if isinstance(r.get("evidence"), dict) else {}
+            if ev.get("shift_id"):
+                sh_uid = self.db.execute(
+                    text("SELECT user_id FROM shifts WHERE id = :sid"),
+                    {"sid": uuid.UUID(str(ev["shift_id"]))},
+                ).scalar_one_or_none()
+                if sh_uid == scope.user_id:
+                    is_self = True
+        if not is_self and r.get("scan_log_id"):
+            scan_owner = self.db.execute(
+                text(
+                    """
+                    SELECT sl.user_id, sh.user_id AS shift_user_id,
+                           pc.owner_user_id, pc.managed_by_user_id, cp.guardian_user_id
+                    FROM scan_logs sl
+                    LEFT JOIN trips t ON t.id = sl.trip_id
+                    LEFT JOIN shifts sh ON sh.id = t.shift_id
+                    LEFT JOIN physical_cards pc ON pc.id = sl.card_id
+                    LEFT JOIN child_passes cp ON cp.id = sl.child_pass_id
+                    WHERE sl.id = :sid
+                    """
+                ),
+                {"sid": r["scan_log_id"]},
+            ).mappings().first()
+            if scan_owner and scope.user_id in (
+                scan_owner["user_id"],
+                scan_owner["shift_user_id"],
+                scan_owner["owner_user_id"],
+                scan_owner["managed_by_user_id"],
+                scan_owner["guardian_user_id"],
+            ):
+                is_self = True
+        if is_self:
+            raise ProblemException(
+                status=403,
+                code="SELF_ACTION_FORBIDDEN",
+                title="Không tự kết luận lượt của mình",
+                detail="Bạn không thể xử lý lượt nghi vấn liên quan tới thẻ, tài khoản, mã trẻ em hoặc ca làm của chính mình.",
+            )
+
     def resolve_review_flag(
         self, scope: DataScope, flag_id: uuid.UUID, body: ResolveReviewFlagRequest
     ) -> dict[str, Any]:
@@ -2345,16 +2417,51 @@ class PosOpsService:
                 title="Thiếu kết luận",
                 detail="Bắt buộc ghi kết luận khi xử lý lượt nghi vấn.",
             )
-        r = self.repo.get_review_flag_by_id(flag_id)
-        if not r:
+        locked = self.repo.lock_review_flag_row(flag_id)
+        if not locked:
             raise not_found("Lượt nghi vấn")
-        if r["status"] != "OPEN":
+        r = self.repo.get_review_flag_by_id(flag_id)
+        assert r is not None
+        self._assert_not_self_flag(scope, r)
+        if locked["status"] != "OPEN":
             raise ProblemException(
                 status=409,
                 code="ALREADY_RESOLVED",
                 title="Đã xử lý",
                 detail="Lượt nghi vấn này đã được xử lý trước đó.",
             )
+
+        tt = r["target_type"]
+        tid = r["target_id"]
+        notify_msg = (body.notify_message or "").strip()
+        after_meta: dict[str, Any] = {"status": body.status}
+
+        # Kiểm tra đầu vào của việc tiếp theo trước khi ghi (mọi thứ trong cùng một giao dịch)
+        if body.status == "CONFIRMED":
+            if tt == "CARD":
+                if body.card_action not in ("HOLD_AND_NOTIFY", "LOCK_AND_NOTIFY", "UNLOCK"):
+                    raise ProblemException(
+                        status=422,
+                        code="VALIDATION_ERROR",
+                        title="Thiếu hướng xử lý thẻ",
+                        detail="Chọn giữ khóa và báo khách, khóa thẻ, hoặc mở khóa thẻ.",
+                    )
+                if body.card_action in ("HOLD_AND_NOTIFY", "LOCK_AND_NOTIFY") and not notify_msg:
+                    raise ProblemException(
+                        status=422,
+                        code="VALIDATION_ERROR",
+                        title="Thiếu nội dung gửi khách",
+                        detail="Bắt buộc nhập nội dung thông báo gửi khách hàng.",
+                    )
+            elif tt in ("USER", "CHILD_PASS"):
+                if not notify_msg:
+                    raise ProblemException(
+                        status=422,
+                        code="VALIDATION_ERROR",
+                        title="Thiếu nội dung gửi khách",
+                        detail="Bắt buộc nhập nội dung thông báo gửi khách hoặc phụ huynh.",
+                    )
+
         ok = self.repo.resolve_review_flag(
             flag_id, status=body.status, conclusion=conclusion, reviewed_by=scope.user_id
         )
@@ -2365,16 +2472,270 @@ class PosOpsService:
                 title="Đã xử lý",
                 detail="Lượt nghi vấn này đã được xử lý trước đó.",
             )
-        # KHÔNG sửa scan_logs
+
+        # Việc tiếp theo trong cùng giao dịch (KHÔNG sửa scan_logs)
+        if body.status == "CONFIRMED":
+            if tt == "DEVICE":
+                comp_id = r.get("device_company_id")
+                if not comp_id:
+                    raise ProblemException(
+                        status=422,
+                        code="VALIDATION_ERROR",
+                        title="Thiết bị chưa thuộc đơn vị",
+                        detail="Không xác định được đơn vị vận tải của máy để chuyển IT kiểm tra.",
+                    )
+                ev = r["evidence"] if isinstance(r.get("evidence"), dict) else {}
+                missing = ev.get("missing_seqs")
+                dev_name = r.get("device_name") or "POS"
+                if isinstance(missing, list) and len(missing) > 0:
+                    desc = f"Kiểm tra máy {dev_name}, thiếu {len(missing)} lượt"
+                else:
+                    desc = f"Kiểm tra máy {dev_name} theo kết luận nghi vấn"
+                ticket_id = uuid.uuid4()
+                self.db.execute(
+                    text(
+                        """
+                        INSERT INTO support_tickets
+                            (id, user_id, company_id, device_id, review_flag_id, kind, description, during_shift, status)
+                        VALUES
+                            (:id, :uid, :cid, :did, :fid, 'DEVICE', :desc, FALSE, 'OPEN')
+                        """
+                    ),
+                    {
+                        "id": ticket_id,
+                        "uid": scope.user_id,
+                        "cid": comp_id,
+                        "did": tid,
+                        "fid": flag_id,
+                        "desc": desc,
+                    },
+                )
+                write_audit_log(
+                    self.db,
+                    actor_id=scope.user_id,
+                    action="SUPPORT_TICKET_CREATE",
+                    entity="SUPPORT_TICKET",
+                    entity_id=ticket_id,
+                    after={"kind": "DEVICE", "device_id": str(tid), "review_flag_id": str(flag_id)},
+                    reference=str(flag_id),
+                )
+                after_meta["support_ticket_id"] = str(ticket_id)
+            elif tt == "CARD":
+                card = self.repo.lock_card_row(tid)
+                if not card:
+                    raise not_found("Thẻ")
+                if card["status"] == "RETURNED" or card["retired"]:
+                    raise ProblemException(
+                        status=409,
+                        code="CARD_RETIRED",
+                        title="Thẻ không còn dùng",
+                        detail="Thẻ đã trả hoặc đã đổi sang thẻ khác nên không khóa, mở khóa được.",
+                    )
+                after_meta["card_action"] = body.card_action
+                if body.card_action == "UNLOCK":
+                    if self.repo.card_locked_by_customer(tid):
+                        raise ProblemException(
+                            status=409,
+                            code="CARD_LOCKED_BY_CUSTOMER",
+                            title="Khách đã báo khóa thẻ này",
+                            detail="Khách báo mất hoặc tự khóa thẻ nên không mở khóa từ lượt nghi vấn được. Chọn giữ khóa và báo khách.",
+                        )
+                    self.repo.admin_unlock_card(tid)
+                    write_audit_log(
+                        self.db,
+                        actor_id=scope.user_id,
+                        action="CARD_UNLOCK",
+                        entity="physical_cards",
+                        entity_id=tid,
+                        after={"status": "ACTIVE"},
+                        reason=conclusion,
+                        reference=str(flag_id),
+                    )
+                    if notify_msg and card["owner_user_id"]:
+                        self.repo.create_notification(
+                            user_id=card["owner_user_id"],
+                            kind="CARD_UNLOCKED",
+                            title="Thẻ của bạn đã được mở khóa",
+                            body=notify_msg,
+                            data={"flag_id": str(flag_id), "card_id": str(tid)},
+                        )
+                else:
+                    if card["status"] == "ACTIVE":
+                        self.repo.admin_lock_card(tid, reason="SUSPECTED_CLONE")
+                        write_audit_log(
+                            self.db,
+                            actor_id=scope.user_id,
+                            action="CARD_LOCK",
+                            entity="physical_cards",
+                            entity_id=tid,
+                            after={"status": "LOCKED"},
+                            reason=conclusion,
+                            reference=str(flag_id),
+                        )
+                    recipients = [u for u in (card["owner_user_id"], card["managed_by_user_id"]) if u is not None]
+                    for uid in dict.fromkeys(recipients):
+                        self.repo.create_notification(
+                            user_id=uid,
+                            kind="CARD_HOLD",
+                            title="Thẻ đang được tạm khóa để kiểm tra",
+                            body=notify_msg,
+                            data={"flag_id": str(flag_id), "card_id": str(tid)},
+                        )
+            elif tt == "USER":
+                self.repo.create_notification(
+                    user_id=tid,
+                    kind="REVIEW_VIOLATION",
+                    title="Thông báo về lượt đi bất thường",
+                    body=notify_msg,
+                    data={"flag_id": str(flag_id), "target_type": "USER"},
+                )
+            elif tt == "CHILD_PASS":
+                guardian = r.get("child_guardian_id")
+                if guardian:
+                    self.repo.create_notification(
+                        user_id=guardian,
+                        kind="REVIEW_VIOLATION",
+                        title="Thông báo về mã trẻ em",
+                        body=notify_msg,
+                        data={"flag_id": str(flag_id), "target_type": "CHILD_PASS", "child_pass_id": str(tid)},
+                    )
+            elif tt == "SHIFT":
+                comp_id = r.get("shift_company_id")
+                if comp_id:
+                    for mid in self.repo.list_company_manager_ids(comp_id):
+                        self.repo.create_notification(
+                            user_id=mid,
+                            kind="SHIFT_VIOLATION",
+                            title="Ca làm việc bị kết luận vi phạm",
+                            body=conclusion,
+                            data={"flag_id": str(flag_id), "shift_id": str(tid)},
+                        )
+        elif body.status == "DISMISSED" and tt == "DEVICE":
+            self.repo.maybe_clear_device_suspicious(tid)
+
         write_audit_log(
             self.db,
             actor_id=scope.user_id,
             action="REVIEW_FLAG_RESOLVE",
             entity="review_flags",
             entity_id=flag_id,
-            after={"status": body.status},
+            after=after_meta,
             reason=conclusion,
         )
         updated = self.repo.get_review_flag_by_id(flag_id)
         assert updated is not None
         return self._format_flag_summary(updated)
+
+    def hold_and_notify_review_flag(
+        self, scope: DataScope, flag_id: uuid.UUID, body: HoldAndNotifyRequest
+    ) -> dict[str, Any]:
+        """Giữ khóa thẻ nghi vấn và gửi thông báo cho khách trong một giao dịch, có kiểm tự xử lý và nhật ký."""
+        note = body.note.strip()
+        if not note:
+            raise ProblemException(
+                status=422,
+                code="VALIDATION_ERROR",
+                title="Thiếu nội dung",
+                detail="Cần nhập ghi chú gửi khách.",
+            )
+        locked = self.repo.lock_review_flag_row(flag_id)
+        if not locked:
+            raise not_found("Lượt nghi vấn")
+        r = self.repo.get_review_flag_by_id(flag_id)
+        assert r is not None
+        self._assert_not_self_flag(scope, r)
+        if locked["status"] != "OPEN":
+            raise ProblemException(
+                status=409,
+                code="ALREADY_RESOLVED",
+                title="Đã xử lý",
+                detail="Lượt nghi vấn này đã được kết luận.",
+            )
+        if r["target_type"] in ("DEVICE", "SHIFT"):
+            raise ProblemException(
+                status=422,
+                code="VALIDATION_ERROR",
+                title="Không dùng cho máy hoặc ca",
+                detail="Lượt nghi vấn của máy, ca phải kết luận ở màn chi tiết để báo đúng đơn vị.",
+            )
+        ok = self.repo.resolve_review_flag(
+            flag_id, status="CONFIRMED", conclusion=note, reviewed_by=scope.user_id
+        )
+        if not ok:
+            raise ProblemException(
+                status=409,
+                code="ALREADY_RESOLVED",
+                title="Đã xử lý",
+                detail="Lượt nghi vấn này đã được kết luận.",
+            )
+        recipients: list[uuid.UUID] = []
+        if r["target_type"] == "CARD":
+            card = self.repo.lock_card_row(r["target_id"])
+            if card:
+                if card["status"] == "RETURNED" or card["retired"]:
+                    raise ProblemException(
+                        status=409,
+                        code="CARD_RETIRED",
+                        title="Thẻ không còn dùng",
+                        detail="Thẻ đã trả hoặc đã đổi sang thẻ khác nên không khóa được.",
+                    )
+                if card["status"] == "ACTIVE":
+                    self.repo.admin_lock_card(r["target_id"], reason="SUSPECTED_CLONE")
+                    write_audit_log(
+                        self.db,
+                        actor_id=scope.user_id,
+                        action="CARD_LOCK",
+                        entity="physical_cards",
+                        entity_id=r["target_id"],
+                        after={"status": "LOCKED"},
+                        reason=note,
+                        reference=str(flag_id),
+                    )
+                recipients = [u for u in (card["owner_user_id"], card["managed_by_user_id"]) if u is not None]
+        elif r["target_type"] == "USER":
+            recipients = [r["target_id"]]
+        elif r["target_type"] == "CHILD_PASS" and r.get("child_guardian_id"):
+            recipients = [r["child_guardian_id"]]
+        for uid in dict.fromkeys(recipients):
+            self.repo.create_notification(
+                user_id=uid,
+                kind="CARD_HOLD",
+                title="Thẻ đang được tạm khóa để kiểm tra",
+                body=note,
+                data={"flag_id": str(flag_id)},
+            )
+        write_audit_log(
+            self.db,
+            actor_id=scope.user_id,
+            action="REVIEW_FLAG_HOLD_AND_NOTIFY",
+            entity="review_flags",
+            entity_id=flag_id,
+            after={"status": "CONFIRMED", "card_action": "HOLD_AND_NOTIFY"},
+            reason=note,
+        )
+        return {"ok": True, "status": "CONFIRMED"}
+
+    def mark_review_flag_company_seen(self, scope: DataScope, flag_id: uuid.UUID) -> dict[str, Any]:
+        """Quản lý đơn vị xác nhận đã xem ca bị kết luận vi phạm."""
+        locked = self.repo.lock_review_flag_row(flag_id)
+        if not locked:
+            raise not_found("Lượt nghi vấn")
+        if locked["target_type"] != "SHIFT" or locked["status"] != "CONFIRMED":
+            raise not_found("Lượt nghi vấn")
+        shift_company = self.db.execute(
+            text("SELECT company_id FROM shifts WHERE id = :sid"),
+            {"sid": locked["target_id"]},
+        ).scalar_one_or_none()
+        if not shift_company or (scope.company_id is not None and shift_company != scope.company_id):
+            raise not_found("Lượt nghi vấn")
+        self.repo.mark_review_flag_company_seen(flag_id, scope.user_id)
+        write_audit_log(
+            self.db,
+            actor_id=scope.user_id,
+            action="REVIEW_FLAG_COMPANY_SEEN",
+            entity="review_flags",
+            entity_id=flag_id,
+            after={"company_seen_by": str(scope.user_id)},
+            reference=str(locked["target_id"]),
+        )
+        return {"ok": True, "flag_id": str(flag_id)}

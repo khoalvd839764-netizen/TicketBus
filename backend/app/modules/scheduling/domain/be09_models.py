@@ -14,7 +14,7 @@ class CreateTimetableBody(BaseModel):
     mode: Literal["HEADWAY", "LIST"]
     headway_rules: dict[str, Any] = Field(default_factory=dict)
     departure_times: list[str] | None = None
-    duration_min: int = Field(default=60, ge=5, le=300)
+    duration_min: int | None = Field(default=None, ge=5, le=300)
     valid_from: date
 
 

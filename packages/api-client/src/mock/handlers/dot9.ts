@@ -66,13 +66,13 @@ export const dot9Endpoints: Endpoint[] = [
   {
     method: "GET",
     pattern: "/api/v1/admin/reports/counter-collections/export",
-    roles: ["ADMIN", "MANAGER:CENTER_OPS", "MANAGER:CENTER_CARE", "MANAGER:COMPANY"],
+    roles: ["ADMIN", "MANAGER:CENTER_CARE", "MANAGER:COMPANY"],
     handle: () => new Reply("PK mock counter-collections", 200, XLSX),
   },
   {
     method: "GET",
     pattern: "/api/v1/admin/reports/counter-collections",
-    roles: ["ADMIN", "MANAGER:CENTER_OPS", "MANAGER:CENTER_CARE", "MANAGER:COMPANY"],
+    roles: ["ADMIN", "MANAGER:CENTER_CARE", "MANAGER:COMPANY"],
     handle: ({ auth, query }) => {
       const requested = query.get("company_id");
       const scoped = auth.has("MANAGER:COMPANY")

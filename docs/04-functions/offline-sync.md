@@ -32,7 +32,7 @@ Nguyên tắc đồng bộ (dữ liệu xuống, sự kiện lên, chuỗi băm,
 ## Trường hợp lỗi
 | Tình huống | Xử lý |
 |---|---|
-| Thiếu số thứ tự (log bị xóa bớt) hoặc HMAC không khớp | Vẫn nhận các sự kiện hợp lệ; đánh dấu máy POS "nghi vấn", báo Quản lý Trung tâm (Vé và khách hàng); ca không được đối soát tự động |
+| Thiếu số thứ tự (log bị xóa bớt) hoặc HMAC không khớp | Vẫn nhận các sự kiện hợp lệ; đánh dấu máy POS "nghi vấn", báo Quản lý Trung tâm (Vé và khách hàng); ca không được đối soát tự động. Kết luận vi phạm tạo yêu cầu kiểm tra máy gửi IT đơn vị trong cùng giao dịch; nhãn nghi vấn của máy chỉ gỡ khi bỏ qua hoặc IT xử lý xong yêu cầu mà máy không còn lượt nghi vấn `OPEN` hay yêu cầu kiểm tra nào chưa xong |
 | Chứng chỉ thiết bị POS đã thu hồi (máy mất) | Từ chối sự kiện mới; sự kiện ghi trước thời điểm thu hồi vẫn xử lý; máy chỉ được gọi API gửi hàng đợi, không gọi được API nào khác |
 | Mất mạng giữa lúc gửi | Sự kiện chưa có `ack` gửi lại ở lần sau với cùng UUIDv7 |
 | Hàng đợi chưa đồng bộ quá 4 giờ | POS cảnh báo tiếp viên |

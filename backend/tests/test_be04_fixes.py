@@ -241,7 +241,10 @@ def next_shift(p):
     n = datetime.now(timezone.utc)
     start, end = n + timedelta(hours=1, minutes=1), n + timedelta(hours=2)
     if start.astimezone(VN).date() != n.astimezone(VN).date():  # gần nửa đêm: lấy ca trước đó để vẫn là ca hôm nay
-        start, end = n - timedelta(hours=2), n - timedelta(minutes=6)
+        # Lùi ca cũ để ca kế không chồng giờ và chưa kết thúc (server không nhận ca đã qua)
+        q("update shift_assignments set start_at=:s, end_at=:e where id=:a",
+          s=n - timedelta(hours=3), e=n - timedelta(minutes=5), a=p.asg)
+        start, end = n - timedelta(minutes=4), n + timedelta(minutes=5)
     r = p.assign(start_at=start.isoformat(), end_at=end.isoformat(), override_reason="Ca ke tiep")
     assert r.status_code < 300, r.text
     p.asg = r.json()["id"]

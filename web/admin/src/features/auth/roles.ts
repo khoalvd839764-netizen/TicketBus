@@ -61,33 +61,66 @@ export function getRoleMeta(
           { path: "/admin/audit-logs", label: "Nhật ký thay đổi", icon: "doc" },
         ],
       };
-    case "MANAGER_CENTER":
+    case "MANAGER_CENTER": {
+      const hasOps = scopes.includes("CENTER_OPS");
+      const hasCare = scopes.includes("CENTER_CARE");
+      const hasBoth = hasOps && hasCare;
+      const roleTitle = hasBoth
+        ? "Quản lý Trung tâm"
+        : hasCare
+          ? "Quản lý Vé và khách hàng"
+          : "Quản lý Khai thác";
+      const scopeLabel = hasBoth ? "Khai thác · Vé và khách hàng" : "Trung tâm, toàn hệ thống";
+      const theme: SidebarTheme = !hasOps && hasCare ? "care" : "center";
+      const homeLabel = hasBoth ? "Trang chủ" : hasCare ? "Việc chờ" : "Hôm nay";
+      const opsGroup = hasBoth ? "Khai thác" : undefined;
+      const careGroup = hasBoth ? "Vé và khách hàng" : undefined;
+
+      const opsItems: NavItem[] = hasOps
+        ? [
+            { section: "Tuyến và lịch", groupLabel: opsGroup, path: "/center/routes", label: "Tuyến", icon: "shield" },
+            { section: "Tuyến và lịch", groupLabel: opsGroup, path: "/center/timetables", label: "Lịch chạy", icon: "cal" },
+            { section: "Tuyến và lịch", groupLabel: opsGroup, path: "/center/ops-settings", label: "Ngưỡng phân ca", icon: "cal" },
+            { section: "Giá và thanh toán", groupLabel: opsGroup, path: "/center/fares", label: "Giá và chính sách", icon: "money" },
+            { section: "Giá và thanh toán", groupLabel: opsGroup, path: "/center/payee-account", label: "Tài khoản nhận tiền", icon: "money" },
+            { groupLabel: opsGroup, path: "/center/companies", label: "Đơn vị vận tải", icon: "shield" },
+            { groupLabel: opsGroup, path: "/center/requests", label: "Yêu cầu đã gửi", icon: "check" },
+            { groupLabel: opsGroup, path: "/center/ops-referrals", label: "Từ khiếu nại", icon: "bell" },
+          ]
+        : [];
+
+      const careItems: NavItem[] = hasCare
+        ? [
+            { groupLabel: careGroup, path: "/center/complaints", label: "Khiếu nại", icon: "bell" },
+            { groupLabel: careGroup, path: "/center/review-flags", label: "Lượt nghi vấn", icon: "shield" },
+            { section: "Khách và thẻ", groupLabel: careGroup, path: "/center/passengers", label: "Tra cứu khách", icon: "users" },
+            { section: "Khách và thẻ", groupLabel: careGroup, path: "/center/blocked", label: "Thẻ, chặn, nợ", icon: "nfc", also: ["/center/cards"] },
+            { section: "Duyệt hồ sơ", groupLabel: careGroup, path: "/center/concessions", label: "Ưu đãi HSSV", icon: "doc" },
+            { section: "Duyệt hồ sơ", groupLabel: careGroup, path: "/center/ekyc", label: "CCCD", icon: "shield" },
+            { groupLabel: careGroup, path: "/center/feedback", label: "Phản ánh dịch vụ", icon: "bell" },
+          ]
+        : [];
+
+      const commonTail: NavItem[] = [
+        { path: "/center/reports", label: "Báo cáo", icon: "doc" },
+        { path: "/center/audit-logs", label: "Nhật ký thay đổi", icon: "doc" },
+      ];
+
       return {
-        theme: "center",
-        roleTitle: "Quản lý Trung tâm",
-        scopeLabel: scopes.map((s) => CENTER_SCOPE_LABELS[s]).join(" · "),
+        theme,
+        roleTitle,
+        scopeLabel,
         defaultPath: "/center/dashboard",
-        sessionGroupLabel: "Mọi đơn vị, chỉ xem",
-        navItems: ([
-          { path: "/center/dashboard", label: "Tổng quan", icon: "chart" },
+        sessionGroupLabel: "Toàn hệ thống",
+        navItems: [
+          { path: "/center/dashboard", label: homeLabel, icon: "chart" },
           { path: "/center/sos", label: "Báo động SOS", icon: "bell" },
-          { section: "Khai thác", scope: "CENTER_OPS", path: "/center/routes", label: "Tuyến", icon: "shield" },
-          { section: "Khai thác", scope: "CENTER_OPS", path: "/center/timetables", label: "Lịch chạy", icon: "cal" },
-          { section: "Khai thác", scope: "CENTER_OPS", path: "/center/companies", label: "Đơn vị vận tải", icon: "shield" },
-          { section: "Giá và thanh toán", scope: "CENTER_OPS", path: "/center/fares", label: "Giá và chính sách", icon: "money" },
-          { section: "Giá và thanh toán", scope: "CENTER_OPS", path: "/center/payee-account", label: "Tài khoản nhận tiền", icon: "money" },
-          { section: "Khách hàng và thẻ", scope: "CENTER_CARE", path: "/center/passengers", label: "Tra cứu khách hàng", icon: "users" },
-          { section: "Khách hàng và thẻ", scope: "CENTER_CARE", path: "/center/blocked", label: "Thẻ, chặn, nợ", icon: "nfc", also: ["/center/cards"] },
-          { section: "Khách hàng và thẻ", scope: "CENTER_CARE", path: "/center/concessions", label: "Hồ sơ ưu đãi", icon: "doc" },
-          { section: "Khách hàng và thẻ", scope: "CENTER_CARE", path: "/center/ekyc", label: "Hậu kiểm CCCD", icon: "shield" },
-          { section: "Xử lý và giám sát", scope: "CENTER_CARE", path: "/center/complaints", label: "Khiếu nại", icon: "bell" },
-          { section: "Xử lý và giám sát", scope: "CENTER_CARE", path: "/center/feedback", label: "Phản ánh dịch vụ", icon: "bell" },
-          { section: "Xử lý và giám sát", scope: "CENTER_CARE", path: "/center/review-flags", label: "Lượt nghi vấn", icon: "shield" },
-          { path: "/center/reports", label: "Báo cáo", icon: "doc" },
-          { section: "Nhân sự và máy", path: "/center/staff", label: "Nhân viên", icon: "users", group: "readonly" },
-          { section: "Nhân sự và máy", path: "/center/devices", label: "Thiết bị", icon: "phone", group: "readonly" },
-        ] as Array<NavItem & { scope?: CenterScope }>).filter((i) => !i.scope || scopes.includes(i.scope)),
+          ...opsItems,
+          ...careItems,
+          ...commonTail,
+        ],
       };
+    }
     case "MANAGER_COMPANY":
       return {
         theme: "light",
@@ -134,6 +167,8 @@ function roleName(r: RoleGrant): string {
   if (r.role === "ADMIN") return "Admin";
   if (r.role === "MANAGER") {
     if (r.scope === "COMPANY" || !r.scope) return "Quản lý đơn vị";
+    if (r.scope === "CENTER_OPS") return "Quản lý Khai thác";
+    if (r.scope === "CENTER_CARE") return "Quản lý Vé và khách hàng";
     return `Trung tâm (${CENTER_SCOPE_LABELS[r.scope]})`;
   }
   if (r.role === "IT") return "IT đơn vị";
@@ -143,6 +178,10 @@ function roleName(r: RoleGrant): string {
 }
 
 export function formatRoleGrants(roles: RoleGrant[]): string {
+  const cScopes = centerScopes(roles);
+  if (cScopes.length === 2 && roles.every((r) => r.role === "MANAGER" && (r.scope === "CENTER_OPS" || r.scope === "CENTER_CARE"))) {
+    return "Quản lý Trung tâm (Khai thác · Vé và khách hàng)";
+  }
   return roles.map(roleName).join(", ");
 }
 

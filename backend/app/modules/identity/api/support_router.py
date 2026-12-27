@@ -38,6 +38,10 @@ class SupportTicketMessageBody(BaseModel):
     body: str = Field(min_length=1, max_length=1000)
 
 
+class ReopenSupportTicketBody(BaseModel):
+    reason: str | None = Field(default=None, max_length=500)
+
+
 @router.get("")
 def list_support_tickets(
     status: str | None = Query(default=None),
@@ -70,7 +74,7 @@ def create_support_ticket(
 @router.get("/{ticket_id}")
 def get_support_ticket(
     ticket_id: uuid.UUID,
-    scope: DataScope = Depends(require_roles("IT", "MANAGER:COMPANY", "ADMIN")),
+    scope: DataScope = Depends(require_roles("IT", "MANAGER:COMPANY", "MANAGER:CENTER_CARE", "ADMIN")),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     return SupportTicketService(db).get_ticket(scope, ticket_id)
@@ -108,7 +112,17 @@ def run_support_ticket_action(
 def post_support_ticket_message(
     ticket_id: uuid.UUID,
     body: SupportTicketMessageBody,
-    scope: DataScope = Depends(require_roles("IT", "MANAGER:COMPANY")),
+    scope: DataScope = Depends(require_roles("IT", "MANAGER:COMPANY", "MANAGER:CENTER_CARE")),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     return SupportTicketService(db).post_message(scope, ticket_id, body.body)
+
+
+@router.post("/{ticket_id}/reopen")
+def reopen_support_ticket(
+    ticket_id: uuid.UUID,
+    body: ReopenSupportTicketBody,
+    scope: DataScope = Depends(require_roles("MANAGER:COMPANY", "MANAGER:CENTER_CARE")),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    return SupportTicketService(db).reopen_ticket(scope, ticket_id, body.reason)

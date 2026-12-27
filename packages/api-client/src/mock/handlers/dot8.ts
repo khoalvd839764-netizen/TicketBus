@@ -603,6 +603,17 @@ const mockCompaniesBe10: CompanyDetailBe10[] = [
           { route_id: "route-008", ref: "08", name: "Bến xe Quận 8 – Đại học Quốc gia", valid_from: "2026-01-01", valid_to: "2028-12-31" },
         ],
       },
+      {
+        id: "cc-exp-28",
+        company_id: "comp-samco",
+        contract_no: "HD-2026/09-SAMCO-EXP",
+        award_type: "ORDER",
+        decision_no: "QĐ-09/2026/UBND",
+        starts_on: "2026-01-01",
+        ends_on: vnDay(28),
+        document_url: null,
+        routes: [],
+      },
     ],
   },
   {
@@ -666,6 +677,29 @@ const mockCompaniesBe10: CompanyDetailBe10[] = [
     },
     contracts: [],
   },
+  {
+    id: "comp-susp",
+    name: "HTX Vận tải Bến Thành",
+    business_code: "0318887777",
+    address: "45 Lê Lợi, Q.1, TP.HCM",
+    legal_representative: "Phạm Văn D",
+    license_no: "GP-022/2025/SGTVT",
+    license_issued_at: "2025-04-01",
+    license_issuer: "Sở GTVT TP.HCM",
+    license_document_url: "company_licenses/benthanh.png",
+    status: "SUSPENDED",
+    status_reason: "Tạm ngừng để khắc phục điều kiện an toàn vận hành",
+    vehicle_count: 1,
+    readiness: {
+      ready: false,
+      missing: [],
+      contract_started: true,
+      managers_logged_in: 1,
+      it_logged_in: 1,
+      active_vehicles: 1,
+    },
+    contracts: [],
+  },
 ];
 
 let mockOpsSettings: Record<string, string> = {
@@ -701,6 +735,10 @@ export function getMockCompanyMeta(id: string): {
   };
 }
 
+export function listMockCompaniesBe10(): CompanyDetailBe10[] {
+  return mockCompaniesBe10;
+}
+
 export const dot8Endpoints: Endpoint[] = [
   {
     method: "GET",
@@ -719,18 +757,46 @@ export const dot8Endpoints: Endpoint[] = [
     pattern: "/api/v1/admin/timetables",
     roles: ["MANAGER:CENTER_OPS"],
     handle: ({ body }) => {
+      const validFrom = str(body.valid_from);
+      if (!validFrom || validFrom <= vnDay()) {
+        return fail(422, "EFFECTIVE_DATE_INVALID", "Ngày hiệu lực của lịch chạy mới phải sau hôm nay.");
+      }
+      const routeId = str(body.route_id) || "route-150";
+      const direction = (str(body.direction) as "OUT" | "BACK") || "OUT";
+      const dayType = (str(body.day_type) as TimetableItem["day_type"]) || "WEEKDAY";
+      const mode = (str(body.mode) as "HEADWAY" | "LIST") || "HEADWAY";
+      const rules = { ...((body.headway_rules as Record<string, unknown>) ?? {}) };
+      const rawDur = body.duration_min ?? rules.duration_min;
+      const dur = Number(rawDur);
+      if (!rawDur || !Number.isFinite(dur) || dur < 5 || dur > 300) {
+        return fail(422, "VALIDATION_ERROR", "Bắt buộc nhập thời gian chạy một chuyến (5–300 phút).");
+      }
+      rules.duration_min = dur;
+      if (mockTimetables.some((t) => t.route_id === routeId && t.direction === direction && t.day_type === dayType && t.valid_from === validFrom)) {
+        return fail(409, "TIMETABLE_EXISTS", "Đã có lịch chạy cùng tuyến, chiều, loại ngày và ngày hiệu lực này.");
+      }
+      const route = [ROUTE_150, ROUTE_008, ROUTE_019].find((r) => r.id === routeId);
+      const depList = Array.isArray(body.departure_times) ? (body.departure_times as string[]) : null;
+      const tripsCount =
+        mode === "LIST"
+          ? Math.max(1, (depList ?? (Array.isArray(rules.departure_times) ? (rules.departure_times as string[]) : [])).length)
+          : Math.max(1, Math.floor(900 / Math.max(1, Number(rules.headway_min) || 15)) + 1);
       const item: TimetableItem = {
         id: `tt-${Date.now()}`,
-        route_id: String(body.route_id ?? "route-150"),
-        route_ref: "150",
-        route_name: "Tuyến mẫu",
-        direction: (body.direction as "OUT" | "BACK") ?? "OUT",
-        day_type: (body.day_type as TimetableItem["day_type"]) ?? "WEEKDAY",
-        mode: (body.mode as "HEADWAY" | "LIST") ?? "HEADWAY",
-        headway_rules: (body.headway_rules as Record<string, unknown>) ?? {},
-        valid_from: String(body.valid_from ?? "2027-01-01"),
+        route_id: routeId,
+        route_ref: route?.ref ?? "150",
+        route_name: route?.name ?? "Tuyến mẫu",
+        direction,
+        day_type: dayType,
+        mode,
+        headway_rules: rules,
+        valid_from: validFrom,
         valid_to: null,
-        trips_count: 12,
+        trips_count: tripsCount,
+        affected_shift_dates: mockDispatch
+          .filter((d) => d.route?.id === routeId && d.work_date >= validFrom && d.status !== "CANCELLED")
+          .map((d) => d.work_date)
+          .filter((v, i, a) => a.indexOf(v) === i),
       };
       mockTimetables.unshift(item);
       return created(item);
@@ -1567,7 +1633,7 @@ export const dot8Endpoints: Endpoint[] = [
   {
     method: "PUT",
     pattern: "/api/v1/admin/ops-settings",
-    roles: ["MANAGER:CENTER_OPS", "ADMIN"],
+    roles: ["MANAGER:CENTER_OPS"],
     handle: ({ body }) => {
       mockOpsSettings = { ...mockOpsSettings, ...((body.settings as Record<string, string>) ?? {}) };
       return { settings: mockOpsSettings };
@@ -1807,13 +1873,49 @@ export const dot8Endpoints: Endpoint[] = [
     },
   },
   {
+    method: "POST",
+    pattern: "/api/v1/admin/company-documents",
+    roles: ["MANAGER:CENTER_OPS"],
+    handle: ({ body }) => {
+      const raw = String(body.document_base64 ?? "").trim();
+      if (!raw || raw.length < 16) fail(422, "VALIDATION_ERROR", "Ảnh giấy phép không hợp lệ.");
+      const key = `company_licenses/mock-${Date.now()}.png`;
+      return created({ document_key: key, media_type: "image/png" });
+    },
+  },
+  {
+    method: "GET",
+    pattern: "/api/v1/admin/companies/{id}/license-document",
+    roles: ["ADMIN", "MANAGER:CENTER_OPS", "MANAGER:COMPANY"],
+    handle: ({ params }) => {
+      const c = mockCompaniesBe10.find((x) => x.id === params.id);
+      if (!c || !c.license_document_url?.startsWith("company_licenses/")) notFound("Bản chụp giấy phép");
+      return new Reply("PNG", 200, "image/png");
+    },
+  },
+  {
     method: "GET",
     pattern: "/api/v1/admin/companies/{id}",
     roles: ["ADMIN", "MANAGER:CENTER_OPS", "MANAGER:COMPANY"],
     handle: ({ params }) => {
       const c = mockCompaniesBe10.find((x) => x.id === params.id);
       if (!c) notFound("Đơn vị vận tải");
-      return c;
+      const activeRoutes = c.contracts.reduce((n, ct) => n + ct.routes.length, 0);
+      const reasons: string[] = [];
+      if (activeRoutes > 0) reasons.push(`Còn ${activeRoutes} tuyến đang có hợp đồng khai thác`);
+      return {
+        ...c,
+        has_license_document: Boolean(c.license_document_url?.startsWith("company_licenses/")),
+        active_routes_count: activeRoutes,
+        open_shifts_count: c.status === "ACTIVE" ? 2 : 0,
+        termination_blockers: {
+          can_terminate: reasons.length === 0,
+          active_routes: activeRoutes,
+          unreconciled_shifts: 0,
+          pending_events: 0,
+          reasons,
+        },
+      };
     },
   },
   {
@@ -1888,37 +1990,38 @@ export const dot8Endpoints: Endpoint[] = [
   {
     method: "GET",
     pattern: "/api/v1/admin/reports/schedule-adherence/export",
-    roles: ["ADMIN", "MANAGER:CENTER_OPS", "MANAGER:CENTER_CARE", "MANAGER:COMPANY"],
+    roles: ["ADMIN", "MANAGER:CENTER_OPS", "MANAGER:COMPANY"],
     handle: () => new Reply("PK mock schedule-adherence", 200, XLSX),
   },
   {
     method: "GET",
     pattern: "/api/v1/admin/reports/schedule-adherence",
-    roles: ["ADMIN", "MANAGER:CENTER_OPS", "MANAGER:CENTER_CARE", "MANAGER:COMPANY"],
+    roles: ["ADMIN", "MANAGER:CENTER_OPS", "MANAGER:COMPANY"],
     handle: ({ query }) => ({
       from_date: query.get("from_date") ?? "2026-12-01",
       to_date: query.get("to_date") ?? "2026-12-23",
-      total_planned: 120,
-      on_time: 108,
-      late: 8,
-      missed: 4,
+      total_planned: 164,
+      on_time: 145,
+      late: 12,
+      missed: 7,
       unscheduled: 2,
-      adherence_pct: 96.7,
+      adherence_pct: 95.7,
       by_route: [
         { route_id: "route-150", ref: "150", name: "Bến xe Chợ Lớn – Ngã ba Tân Vạn", planned: 120, on_time: 108, late: 8, missed: 4, unscheduled: 2 },
+        { route_id: "route-019", ref: "19", name: "Bến Thành – Khu chế xuất Linh Trung", planned: 44, on_time: 37, late: 4, missed: 3, unscheduled: 0 },
       ],
     }),
   },
   {
     method: "GET",
     pattern: "/api/v1/admin/reports/offline-sync/export",
-    roles: ["ADMIN", "MANAGER:CENTER_OPS", "MANAGER:CENTER_CARE", "MANAGER:COMPANY"],
+    roles: ["ADMIN", "MANAGER:CENTER_OPS", "MANAGER:COMPANY"],
     handle: () => new Reply("PK mock offline-sync", 200, XLSX),
   },
   {
     method: "GET",
     pattern: "/api/v1/admin/reports/offline-sync",
-    roles: ["ADMIN", "MANAGER:CENTER_OPS", "MANAGER:CENTER_CARE", "MANAGER:COMPANY"],
+    roles: ["ADMIN", "MANAGER:CENTER_OPS", "MANAGER:COMPANY"],
     handle: ({ query }) => ({
       from_date: query.get("from_date") ?? "2026-12-01",
       to_date: query.get("to_date") ?? "2026-12-23",

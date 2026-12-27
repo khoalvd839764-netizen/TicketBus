@@ -116,7 +116,7 @@ def test_timetable_generate_shifts_idempotent_and_single_shift_per_trip():
                 day_type="WEEKDAY",
                 mode="HEADWAY",
                 headway_rules={"first_time": "06:00", "last_time": "09:00", "headway_min": 60, "duration_min": 45},
-                valid_from=date(2025, 1, 1),
+                valid_from=date.today() + timedelta(days=2),
             ),
         )
         assert tt_out["trips_count"] == 4  # 06:00, 07:00, 08:00, 09:00

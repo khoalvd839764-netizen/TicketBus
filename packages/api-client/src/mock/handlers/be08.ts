@@ -6,10 +6,12 @@ import type {
   ChangeRequestMeta,
   CompanyChangeDisplay,
   CreateChangeRequestPayload,
+  OpsReferralItem,
+  OpsReferralKind,
   ResolveComplaintPayload,
   UpdateChangeRequestPayload,
 } from "../../types/be08";
-import { created, fail, type Endpoint } from "../core";
+import { created, fail, iso, now, type Endpoint } from "../core";
 import { COMPANY_NAMES, companyIdFor } from "../routes";
 
 const mockMeta: ChangeRequestMeta = {
@@ -136,6 +138,27 @@ const mockChangeRequests: ChangeRequestItem[] = [
     created_at: "2026-12-23T08:00:00Z",
     reviewed_at: null,
     affected_routes: [],
+  },
+  {
+    id: "cr-mock-rejected",
+    kind: "FARE",
+    complaint_id: null,
+    company_id: null,
+    target_key: "fare_group:fg-1",
+    before: { base_fare: 7000 },
+    after: { fare_group_id: "fg-1", name: "Nội thành chuẩn", base_fare: 9000, subsidized: true },
+    reason: "Đề xuất điều chỉnh giá tuyến nội thành",
+    decision_no: "QĐ-099/2026/UBND",
+    effective_from: "2027-02-01",
+    created_by: "user-center-ops",
+    created_by_name: "Quản lý Khai thác",
+    reviewed_by: "user-admin1",
+    reviewed_by_name: "Quản trị Hệ thống 1",
+    status: "REJECTED",
+    reject_reason: "Cần đối chiếu lại số quyết định mới của UBND thành phố trước khi gửi duyệt.",
+    created_at: iso(now() - 2 * 86400_000),
+    reviewed_at: iso(now() - 86400_000),
+    affected_routes: [{ id: "route-150", ref: "150", name: "Bến xe Chợ Lớn – Bến xe Miền Đông mới" }],
   },
 ];
 
@@ -282,17 +305,22 @@ const mockAdminComplaints: AdminComplaintDetail[] = [
     refund_amount: null,
     handled_by: null,
     handled_by_name: null,
-    due_at: "2026-12-26T09:00:00Z",
-    created_at: "2026-12-23T08:00:00Z",
+    due_at: iso(now() - 3 * 3600_000),
+    created_at: iso(now() - 51 * 3600_000),
     closed_at: null,
     scans: [
       {
         scan_log_id: "scan-150-1",
-        scanned_at: "2026-12-23T07:10:00Z",
+        scanned_at: iso(now() - 53 * 3600_000),
         method: "QR",
+        route_id: "route-150",
         route_ref: "150",
         route_name: "Bến xe Chợ Lớn – Bến xe Miền Đông mới",
         direction: "OUT",
+        stop_seq: 2,
+        stop_name: "Bến xe Chợ Lớn",
+        exit_stop_seq: 6,
+        exit_stop_name: "Ngã tư Hàng Xanh",
         original_fare: 15000,
         original_rule: "STOP_COUNT_MAX",
         fare: 15000,
@@ -301,13 +329,18 @@ const mockAdminComplaints: AdminComplaintDetail[] = [
         refundable: 15000,
         gps_check: "PHONE_ONLY",
         bus_distance_m: null,
+        recalc_status: "OK",
+        recalculated_fare: 7000,
+        recalculated_rule: "STOP_COUNT",
+        recalc_diff: 8000,
+        recalc_note: null,
       },
     ],
     total_refundable: 15000,
     same_day_scans: [
       {
         scan_log_id: "scan-150-1",
-        scanned_at: "2026-12-23T07:10:00Z",
+        scanned_at: iso(now() - 53 * 3600_000),
         tap: "ON",
         method: "QR",
         route_ref: "150",
@@ -316,6 +349,158 @@ const mockAdminComplaints: AdminComplaintDetail[] = [
         complaint_refunded: 0,
       },
     ],
+    pos_events: [],
+    refunded_30d: 0,
+    refund_approval_limit: 100000,
+    change_request: null,
+  },
+  {
+    id: "acomp-2",
+    number: 1002,
+    user_id: "user-pax-ok",
+    user_name: "Trần Gia Bảo",
+    user_phone_masked: "091****001",
+    channel: "APP",
+    reason: "DOUBLE_CHARGE",
+    description: "Quét thẻ NFC hai lần liên tiếp khi lên xe tuyến 08.",
+    status: "OPEN",
+    reply: null,
+    refund_amount: null,
+    handled_by: null,
+    handled_by_name: null,
+    due_at: iso(now() + 6 * 3600_000),
+    created_at: iso(now() - 42 * 3600_000),
+    closed_at: null,
+    scans: [
+      {
+        scan_log_id: "scan-008-2",
+        scanned_at: iso(now() - 43 * 3600_000),
+        method: "NFC",
+        route_id: "route-008",
+        route_ref: "08",
+        route_name: "Bến xe Quận 8 – Đại học Quốc gia",
+        direction: "OUT",
+        stop_seq: 1,
+        stop_name: "Bến xe Quận 8",
+        original_fare: 7000,
+        original_rule: "BASE",
+        fare: 7000,
+        fare_rule: "BASE",
+        complaint_refunded: 0,
+        refundable: 7000,
+        gps_check: "OK",
+        bus_distance_m: 12,
+        recalc_status: "OK",
+        recalculated_fare: 7000,
+        recalculated_rule: "BASE",
+        recalc_diff: 0,
+        recalc_note: null,
+      },
+    ],
+    total_refundable: 7000,
+    same_day_scans: [],
+    pos_events: [],
+    refunded_30d: 0,
+    refund_approval_limit: 100000,
+    change_request: null,
+  },
+  {
+    id: "acomp-3",
+    number: 1003,
+    user_id: "user-pax-debt",
+    user_name: "Huỳnh Thị Lan",
+    user_phone_masked: "091****003",
+    channel: "COUNTER",
+    reason: "WRONG_FARE",
+    description: "Bị trừ giá tối đa cho nhiều lượt liên tiếp trong tuần trước.",
+    status: "OPEN",
+    reply: null,
+    refund_amount: null,
+    handled_by: "user-center-care",
+    handled_by_name: "Quản lý Vé và khách hàng",
+    due_at: iso(now() + 20 * 3600_000),
+    created_at: iso(now() - 28 * 3600_000),
+    closed_at: null,
+    admin_returned: true,
+    admin_reject_reason: "Cần đối chiếu thêm trạm xuống trước khi hoàn 120.000đ.",
+    scans: [
+      {
+        scan_log_id: "scan-150-3",
+        scanned_at: iso(now() - 30 * 3600_000),
+        method: "QR",
+        route_id: "route-150",
+        route_ref: "150",
+        route_name: "Bến xe Chợ Lớn – Bến xe Miền Đông mới",
+        direction: "BACK",
+        stop_seq: 1,
+        stop_name: "Bến xe Miền Đông mới",
+        original_fare: 150000,
+        original_rule: "STOP_COUNT_MAX",
+        fare: 150000,
+        fare_rule: "STOP_COUNT_MAX",
+        complaint_refunded: 0,
+        refundable: 150000,
+        gps_check: "OK",
+        bus_distance_m: 18,
+        recalc_status: "UNAVAILABLE",
+        recalculated_fare: null,
+        recalculated_rule: null,
+        recalc_diff: null,
+        recalc_note: "Lượt này chưa ghi nhận trạm xuống nên không tự tính lại được.",
+      },
+    ],
+    total_refundable: 150000,
+    same_day_scans: [],
+    pos_events: [],
+    refunded_30d: 0,
+    refund_approval_limit: 100000,
+    change_request: null,
+  },
+  {
+    id: "acomp-4",
+    number: 1004,
+    user_id: "user-pax-zero",
+    user_name: "Nguyễn Thanh Tùng",
+    user_phone_masked: "091****002",
+    channel: "APP",
+    reason: "WRONG_FARE",
+    description: "Tuyến 19 tính sai bậc trạm đoạn qua Suối Tiên.",
+    status: "OPEN",
+    reply: null,
+    refund_amount: null,
+    handled_by: null,
+    handled_by_name: null,
+    due_at: iso(now() + 30 * 3600_000),
+    created_at: iso(now() - 18 * 3600_000),
+    closed_at: null,
+    scans: [
+      {
+        scan_log_id: "scan-019-4",
+        scanned_at: iso(now() - 19 * 3600_000),
+        method: "QR",
+        route_id: "route-019",
+        route_ref: "19",
+        route_name: "Bến xe Sài Gòn – Đại học Quốc gia",
+        direction: "OUT",
+        stop_seq: 3,
+        stop_name: "Suối Tiên",
+        original_fare: 10000,
+        original_rule: "STOP_COUNT",
+        fare: 10000,
+        fare_rule: "STOP_COUNT",
+        complaint_refunded: 0,
+        refundable: 10000,
+        gps_check: "OK",
+        bus_distance_m: 10,
+        recalc_status: "OK",
+        recalculated_fare: 7000,
+        recalculated_rule: "STOP_COUNT",
+        recalc_diff: 3000,
+        recalc_note: null,
+      },
+    ],
+    total_refundable: 10000,
+    same_day_scans: [],
     pos_events: [],
     refunded_30d: 0,
     refund_approval_limit: 100000,
@@ -340,7 +525,38 @@ function summarizeComplaint(c: AdminComplaintDetail): AdminComplaintSummary {
     due_at: c.due_at,
     created_at: c.created_at,
     closed_at: c.closed_at,
+    admin_returned: c.admin_returned ?? false,
+    admin_reject_reason: c.admin_reject_reason ?? null,
   };
+}
+
+export function listMockChangeRequests(): ChangeRequestItem[] {
+  return mockChangeRequests;
+}
+
+const mockOpsReferrals: OpsReferralItem[] = [
+  {
+    id: "ref-mock-1",
+    complaint_number: 1004,
+    route_id: "route-019",
+    route_ref: "19",
+    route_name: "Bến xe Sài Gòn – Đại học Quốc gia",
+    kind: "STOP",
+    note: "Đề nghị kiểm tra thứ tự trạm Suối Tiên chiều đi trên tuyến 19.",
+    status: "OPEN",
+    created_at: iso(now() - 4 * 3600_000),
+    answer: null,
+    answered_by_name: null,
+    answered_at: null,
+  },
+];
+
+export function listMockOpsReferrals(): OpsReferralItem[] {
+  return mockOpsReferrals;
+}
+
+export function listMockAdminComplaints(): AdminComplaintDetail[] {
+  return mockAdminComplaints;
 }
 
 export const be08Endpoints: Endpoint[] = [
@@ -512,6 +728,24 @@ export const be08Endpoints: Endpoint[] = [
       item.reviewed_by = auth.user.id;
       item.reviewed_by_name = auth.user.full_name;
       item.reviewed_at = new Date().toISOString();
+      if (item.kind === "REFUND" && item.complaint_id) {
+        const comp = mockAdminComplaints.find((x) => x.id === item.complaint_id);
+        if (comp) {
+          comp.status = "OPEN";
+          comp.refund_amount = null;
+          comp.closed_at = null;
+          comp.admin_returned = true;
+          comp.admin_reject_reason = rr;
+          comp.change_request = {
+            id: item.id,
+            status: "REJECTED",
+            reject_reason: rr,
+            reviewed_at: item.reviewed_at,
+            reviewed_by_name: item.reviewed_by_name,
+            refund_amount: Number(item.after?.refund_amount ?? 0) || null,
+          };
+        }
+      }
       return enrichMockCr(item, true);
     },
   },
@@ -578,6 +812,8 @@ export const be08Endpoints: Endpoint[] = [
         c.reply = b.reply ?? null;
         if (c.refunded_30d + amt > c.refund_approval_limit) {
           c.status = "WAITING_ADMIN";
+          c.admin_returned = false;
+          c.admin_reject_reason = null;
           const crId = `cr-ref-${Date.now()}`;
           c.change_request = { id: crId, status: "PENDING" };
           mockChangeRequests.unshift({
@@ -610,6 +846,70 @@ export const be08Endpoints: Endpoint[] = [
       c.handled_by = auth.user.id;
       c.handled_by_name = auth.user.full_name;
       return c;
+    },
+  },
+  {
+    method: "POST",
+    pattern: "/api/v1/admin/complaints/{id}/referrals",
+    roles: ["MANAGER:CENTER_CARE"],
+    handle: ({ params, body }) => {
+      const c = mockAdminComplaints.find((x) => x.id === params.id);
+      if (!c) fail(404, "NOT_FOUND", "Không tìm thấy khiếu nại.");
+      if (c.status !== "OPEN") fail(409, "INVALID_STATUS", "Chỉ chuyển Khai thác khi khiếu nại đang mở.");
+      const b = body as { route_id?: string; kind?: OpsReferralKind; note?: string };
+      const note = String(b.note ?? "").trim();
+      if (!note) fail(422, "VALIDATION_ERROR", "Bắt buộc nhập ghi chú.");
+      if (/\d{9,}/.test(note) || /\d(?:[ .-]?\d){8,}/.test(note)) {
+        fail(422, "PERSONAL_DATA_NOT_ALLOWED", "Không ghi số điện thoại, CCCD hoặc dãy từ 9 chữ số.");
+      }
+      if ((c.referrals ?? []).some((r) => r.status === "OPEN")) {
+        fail(409, "REFERRAL_EXISTS", "Khiếu nại đang có một lần chuyển Khai thác chờ trả lời.");
+      }
+      const route = mockMeta.routes.find((r) => r.id === b.route_id) ?? mockMeta.routes[0];
+      const item: OpsReferralItem = {
+        id: `ref-${Date.now()}`,
+        complaint_number: c.number,
+        route_id: route.id,
+        route_ref: route.ref,
+        route_name: route.name,
+        kind: b.kind ?? "FARE",
+        note,
+        status: "OPEN",
+        created_at: new Date().toISOString(),
+        answer: null,
+        answered_by_name: null,
+        answered_at: null,
+      };
+      mockOpsReferrals.unshift(item);
+      c.referrals = [item, ...(c.referrals ?? [])];
+      return created(item);
+    },
+  },
+  {
+    method: "GET",
+    pattern: "/api/v1/admin/ops-referrals",
+    roles: ["MANAGER:CENTER_OPS"],
+    handle: ({ query }) => {
+      const st = query.get("status");
+      const items = mockOpsReferrals.filter((r) => !st || r.status === st);
+      return { items, next_cursor: null };
+    },
+  },
+  {
+    method: "POST",
+    pattern: "/api/v1/admin/ops-referrals/{id}/answer",
+    roles: ["MANAGER:CENTER_OPS"],
+    handle: ({ auth, params, body }) => {
+      const item = mockOpsReferrals.find((x) => x.id === params.id);
+      if (!item) fail(404, "NOT_FOUND", "Không tìm thấy yêu cầu chuyển Khai thác.");
+      if (item.status !== "OPEN") fail(409, "INVALID_STATUS", "Yêu cầu này chỉ trả lời một lần.");
+      const ans = String((body as { answer?: string }).answer ?? "").trim();
+      if (!ans) fail(422, "VALIDATION_ERROR", "Bắt buộc nhập nội dung trả lời.");
+      item.status = "ANSWERED";
+      item.answer = ans;
+      item.answered_by_name = auth.user.full_name;
+      item.answered_at = new Date().toISOString();
+      return item;
     },
   },
 ];

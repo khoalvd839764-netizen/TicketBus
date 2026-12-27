@@ -463,8 +463,11 @@ def test_notify_discrepancy_recipient_reveal_phone_and_report_dates():
     assert client.post(reveal, headers=hdr, json={"reason": "khiếu nại"}).json() == {"phone": pax_phone}
 
     report = "/api/v1/admin/reports/phone-only-exits"
-    assert client.get(f"{report}?from_date=abc&to_date=2026-01-01", headers=hdr).status_code == 422
-    assert client.get(f"{report}?from_date=2026-01-01&to_date=2027-01-01", headers=hdr).status_code == 200
+    assert client.get(f"{report}?from_date=2026-01-01&to_date=2027-01-01", headers=hdr).status_code == 403
+    _, ops_user, _ = H._create_user(role="MANAGER", scope="CENTER_OPS")
+    ops_hdr = {"Authorization": f"Bearer {H._login_admin(client, ops_user)}"}
+    assert client.get(f"{report}?from_date=abc&to_date=2026-01-01", headers=ops_hdr).status_code == 422
+    assert client.get(f"{report}?from_date=2026-01-01&to_date=2027-01-01", headers=ops_hdr).status_code == 200
 
 
 # ---------- eKYC, HSSV, trẻ em ----------

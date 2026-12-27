@@ -113,6 +113,10 @@ export function todayIsoLocal(): string {
   return isoDay(new Date());
 }
 
+export function tomorrowIsoLocal(): string {
+  return addDaysIso(todayIsoLocal(), 1);
+}
+
 export const MAX_CASH = 1_000_000_000;
 
 /** Chỉ nhận chữ số, hoặc nhóm đúng nghìn bằng cùng một dấu chấm/khoảng trắng, có thể kèm "đ". */

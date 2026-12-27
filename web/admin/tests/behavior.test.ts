@@ -68,9 +68,11 @@ import {
   summarizeChangeTitle,
 } from "../src/features/changeRequests";
 import {
+  allowedReportTabs,
   buildReportSearch,
   CROWDING_META,
   parseReportQuery,
+  resolveReportQuery,
   walletComparePercent,
 } from "../src/features/adminDashboard";
 import { auditDiffRows, auditSummary } from "../src/features/auditDiff";
@@ -725,6 +727,36 @@ test("tong quan Admin, query string Bao cao va nhan tieng Viet nhat ky (K3)", ()
   assert.equal(buildReportSearch("adherence", "route", "admin"), "?tab=adherence");
   assert.equal(buildReportSearch("counter_collections", "company", "admin"), "?tab=counter_collections");
 
+  // Bước 1 A1: ReportsPage chỉ mở tab đúng phạm vi và chặn URL tab bị cấm
+  const opsOnly = [{ role: "MANAGER" as const, scope: "CENTER_OPS" as const }];
+  const careOnly = [{ role: "MANAGER" as const, scope: "CENTER_CARE" as const }];
+  const bothCenter = [...opsOnly, ...careOnly];
+  assert.deepEqual(allowedReportTabs("center", opsOnly), [
+    "revenue",
+    "reconciliation",
+    "adherence",
+    "offline_sync",
+    "service_quality",
+  ]);
+  assert.deepEqual(allowedReportTabs("center", careOnly), [
+    "debt",
+    "counter_collections",
+    "complaints",
+  ]);
+  assert.equal(allowedReportTabs("center", bothCenter).length, 8);
+  assert.equal(allowedReportTabs("admin", [{ role: "ADMIN", scope: null }]).length, 8);
+  assert.equal(allowedReportTabs("company", [{ role: "MANAGER", scope: "COMPANY" }]).length, 6);
+
+  assert.deepEqual(resolveReportQuery("", "center", careOnly).tab, "debt");
+  assert.equal(resolveReportQuery("", "center", careOnly).forbidden, false);
+  assert.equal(resolveReportQuery("?tab=revenue", "center", careOnly).forbidden, true);
+  assert.equal(resolveReportQuery("?tab=service_quality", "center", careOnly).forbidden, true);
+  assert.equal(resolveReportQuery("?tab=debt", "center", opsOnly).forbidden, true);
+  assert.equal(resolveReportQuery("?tab=complaints", "center", opsOnly).forbidden, true);
+  assert.equal(resolveReportQuery("?tab=complaints", "center", bothCenter).forbidden, false);
+  assert.equal(resolveReportQuery("?tab=service_quality", "center", bothCenter).forbidden, false);
+  assert.equal(resolveReportQuery("?tab=complaints", "company", [{ role: "MANAGER", scope: "COMPANY" }]).forbidden, true);
+
   // compare %: mau so <= 0 khong hien phan tram
   assert.equal(walletComparePercent(100_000, 0), null);
   assert.equal(walletComparePercent(100_000, -1), null);
@@ -1044,4 +1076,62 @@ test("A5 câu lỗi mới & chi tiết vi phạm mềm; D1 menu Quản lý đơn
   const sections = [...new Set(meta.navItems.map((i) => i.section).filter(Boolean))];
   assert.deepEqual(sections, ["Tổng quan", "Điều độ", "Tiền ca", "Xe và máy", "Hỗ trợ, phản ánh"]);
   assert.equal(meta.navItems.find((i) => i.path === "/company/reports")?.section, "Tổng quan");
+});
+
+test("E1-E5 tach Trung tam: 3 tai khoan, mau tim man, URL nguoi kia bi cam va giu URL cu", () => {
+  const opsSet = ["CENTER_OPS" as const];
+  const careSet = ["CENTER_CARE" as const];
+  const bothSet = ["CENTER_OPS" as const, "CENTER_CARE" as const];
+
+  const mOps = getRoleMeta("MANAGER_CENTER", null, opsSet);
+  const mCare = getRoleMeta("MANAGER_CENTER", null, careSet);
+  const mBoth = getRoleMeta("MANAGER_CENTER", null, bothSet);
+
+  // E1: ten vai tro va theme
+  assert.equal(mOps.roleTitle, "Quản lý Khai thác");
+  assert.equal(mOps.theme, "center");
+  assert.equal(mCare.roleTitle, "Quản lý Vé và khách hàng");
+  assert.equal(mCare.theme, "care");
+  assert.equal(mBoth.roleTitle, "Quản lý Trung tâm");
+  assert.equal(mBoth.scopeLabel, "Khai thác · Vé và khách hàng");
+  assert.equal(mBoth.theme, "center");
+
+  // E2: nhan vien va thiet bi roi menu chinh
+  for (const m of [mOps, mCare, mBoth]) {
+    const paths = m.navItems.map((i) => i.path);
+    assert.equal(paths.includes("/center/staff"), false);
+    assert.equal(paths.includes("/center/devices"), false);
+  }
+
+  // E2: moi pham vi chi thay trang cua minh trong menu & tim nhanh
+  const opsPaths = new Set(mOps.navItems.map((i) => i.path));
+  assert.ok(opsPaths.has("/center/routes") && opsPaths.has("/center/timetables") && opsPaths.has("/center/ops-settings"));
+  assert.ok(opsPaths.has("/center/fares") && opsPaths.has("/center/companies") && opsPaths.has("/center/requests"));
+  assert.equal(opsPaths.has("/center/complaints"), false);
+  assert.equal(opsPaths.has("/center/review-flags"), false);
+  assert.equal(opsPaths.has("/center/passengers"), false);
+  assert.equal(opsPaths.has("/center/concessions"), false);
+  assert.equal(opsPaths.has("/center/ekyc"), false);
+
+  const carePaths = new Set(mCare.navItems.map((i) => i.path));
+  assert.ok(carePaths.has("/center/complaints") && carePaths.has("/center/review-flags") && carePaths.has("/center/passengers"));
+  assert.ok(carePaths.has("/center/concessions") && carePaths.has("/center/ekyc") && carePaths.has("/center/feedback"));
+  assert.equal(carePaths.has("/center/routes"), false);
+  assert.equal(carePaths.has("/center/fares"), false);
+  assert.equal(carePaths.has("/center/companies"), false);
+  assert.equal(carePaths.has("/center/requests"), false);
+
+  // Go thang URL cua nguoi kia ra forbidden; URL cu (/center/staff, /center/devices) van mo duoc
+  for (const careOnly of ["/center/complaints", "/center/review-flags", "/center/passengers", "/center/concessions", "/center/ekyc", "/center/feedback"]) {
+    assert.equal(resolveRoute("MANAGER_CENTER", careOnly, mOps.defaultPath, opsSet).kind, "forbidden", `OPS phai bi chan o ${careOnly}`);
+    assert.equal(resolveRoute("MANAGER_CENTER", careOnly, mCare.defaultPath, careSet).kind, "page", `CARE phai mo duoc ${careOnly}`);
+  }
+  for (const opsOnly of ["/center/routes", "/center/fares", "/center/timetables", "/center/companies", "/center/companies/comp-samco", "/center/requests", "/center/ops-settings", "/center/ops-referrals"]) {
+    assert.equal(resolveRoute("MANAGER_CENTER", opsOnly, mCare.defaultPath, careSet).kind, "forbidden", `CARE phai bi chan o ${opsOnly}`);
+    assert.equal(resolveRoute("MANAGER_CENTER", opsOnly, mOps.defaultPath, opsSet).kind, "page", `OPS phai mo duoc ${opsOnly}`);
+  }
+  for (const legacy of ["/center/staff", "/center/devices", "/center/sos", "/center/audit-logs", "/center/reports"]) {
+    assert.equal(resolveRoute("MANAGER_CENTER", legacy, mOps.defaultPath, opsSet).kind, "page");
+    assert.equal(resolveRoute("MANAGER_CENTER", legacy, mCare.defaultPath, careSet).kind, "page");
+  }
 });

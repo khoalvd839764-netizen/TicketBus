@@ -20,8 +20,8 @@ Quyết định: [đặc tả 8.22](../00-dac-ta-tong-quan.md). Quyền: [03-rba
 ## Quy tắc
 - Đổi số điện thoại: IT nhập số mới, trạng thái `WAITING_MANAGER`; Quản lý đơn vị xác nhận rồi mới có hiệu lực ([03-rbac](../03-rbac/README.md)). Không có số mới thì không chuyển Quản lý; yêu cầu không có số đang chờ đổi thì IT vẫn đóng được.
 - Đổi số qua yêu cầu theo đúng luồng đổi số ở màn Nhân viên: chỉ cho `CREW`, `CASHIER`, số chưa ai dùng; Quản lý thấy số mới (đã che) trước khi xác nhận. Đang chờ thì IT không chuyển sang trạng thái khác được.
-- Quản lý đơn vị chỉ xác nhận đổi số, không xử lý yêu cầu khác. Yêu cầu đã xong chỉ người gửi mở lại được.
-- Máy nghi vấn không xử lý ở đây, thuộc Quản lý Trung tâm ([offline-sync](offline-sync.md)).
+- Quản lý đơn vị chỉ xác nhận đổi số, không xử lý yêu cầu khác. Yêu cầu đã xong chỉ người gửi mở lại được (trong 24 giờ, gồm cả yêu cầu kiểm tra máy do Trung tâm tạo).
+- Máy nghi vấn: Quản lý Trung tâm (Vé và khách hàng) kết luận vi phạm ([offline-sync](offline-sync.md)) sẽ tự tạo yêu cầu loại `DEVICE` gửi IT của đơn vị vận tải quản lý máy đó để kiểm tra, nội dung không chứa số lượt khách của ca, tên khách hay số tiền. IT chỉ xử lý thiết bị, không xem số điện thoại hay thao tác trên tài khoản người của Trung tâm. Khi IT xử lý xong, nhãn nghi vấn của máy chỉ được gỡ nếu máy không còn lượt nghi vấn `OPEN` và không còn yêu cầu kiểm tra nào chưa xong.
 - Mọi thao tác từ yêu cầu ghi `AuditLogs` kèm mã yêu cầu.
 
 ## Trường hợp lỗi

@@ -115,7 +115,7 @@ export function ConcessionsPage() {
         </div>
       ) : null}
 
-      <div style={{ display: "grid", gridTemplateColumns: "1.15fr 0.85fr", gap: 24, alignItems: "start" }}>
+      <div className="tb-split-2" style={{ alignItems: "start" }}>
         <ListState
           list={{ ...list, loading: list.loading && !list.items.length }}
           emptyTitle="Không có hồ sơ HSSV nào."

@@ -172,7 +172,7 @@ export const m2Endpoints: Endpoint[] = [
   {
     method: "POST",
     pattern: "/api/v1/admin/shifts/{shift_id}/notify-discrepancy",
-    roles: ["MANAGER:COMPANY", "MANAGER:CENTER_OPS", "MANAGER:CENTER_CARE"],
+    roles: ["MANAGER:COMPANY"],
     handle: ({ body }) => {
       const b = (body ?? {}) as { note?: string };
       if (!b.note || !b.note.trim()) fail(422, "VALIDATION_ERROR", "Cần nhập nội dung thông báo.");
@@ -351,7 +351,7 @@ export const m2Endpoints: Endpoint[] = [
   {
     method: "GET",
     pattern: "/api/v1/admin/reports/phone-only-exits",
-    roles: ["MANAGER:CENTER_OPS", "MANAGER:CENTER_CARE", "ADMIN"],
+    roles: ["MANAGER:CENTER_OPS", "ADMIN"],
     handle: ({ query }) => {
       const today = new Date().toISOString().slice(0, 10);
       const body: PhoneOnlyExitReport = {

@@ -267,8 +267,12 @@ def test_blind_cash_no_leak_before_receive():
             assert r.json()["totals"]["expected_cash"] == 0
             assert r.json()["totals"]["closed_shifts"] == 0
 
-    # Center manager cũng không thấy số tiền của ca CLOSED
-    r_c = client.get(f"/api/v1/admin/shifts?status=CLOSED&date={today}", headers=center_headers)
+    # Center Vé và khách hàng không xem được ca lệch (403); Center Khai thác xem được nhưng không lộ số tiền ca CLOSED
+    r_care = client.get(f"/api/v1/admin/shifts?status=CLOSED&date={today}", headers=center_headers)
+    assert r_care.status_code == 403, r_care.text
+    _, ops_username, _ = H._create_user(role="MANAGER", scope="CENTER_OPS", company_id=None, full_name="Center Ops")
+    ops_headers = {"Authorization": f"Bearer {H._login_admin(client, ops_username)}"}
+    r_c = client.get(f"/api/v1/admin/shifts?status=CLOSED&date={today}", headers=ops_headers)
     assert r_c.status_code == 200, r_c.text
     _assert_no_forbidden_keys(r_c.json())
 

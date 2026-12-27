@@ -509,6 +509,7 @@ class DeviceRepository:
         q: str | None = None,
         status: str | None = None,
         kind: str | None = None,
+        company_id: uuid.UUID | None = None,
         limit: int = 50,
         offset: int = 0,
     ) -> list[dict[str, Any]]:
@@ -517,6 +518,9 @@ class DeviceRepository:
         if not scope.global_access:
             clauses.append("d.company_id = :cid")
             params["cid"] = scope.company_id
+        elif company_id:
+            clauses.append("d.company_id = :filter_cid")
+            params["filter_cid"] = company_id
         if status:
             clauses.append("d.status = :status")
             params["status"] = status

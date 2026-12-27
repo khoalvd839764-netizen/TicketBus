@@ -439,8 +439,23 @@ def seed_all() -> None:
             username="ql.trungtam", password_hash=staff_pw_hash, ekyc_verified=True,
             created_by=admin1, approved_by=admin2,
         )
-        for scope in center_scopes(conn):
+        scopes = center_scopes(conn)
+        for scope in scopes:
             upsert_role(conn, center_mgr, "MANAGER", scope)
+        if scopes == ("CENTER_OPS", "CENTER_CARE"):
+            center_ops = upsert_user(
+                conn, "center_ops", "0900000005", "Quản lý Khai thác",
+                username="ql.khaithac", password_hash=staff_pw_hash, ekyc_verified=True,
+                created_by=admin1, approved_by=admin2,
+            )
+            upsert_role(conn, center_ops, "MANAGER", "CENTER_OPS")
+
+            center_care = upsert_user(
+                conn, "center_care", "0900000006", "Quản lý Vé và khách hàng",
+                username="ql.khachhang", password_hash=staff_pw_hash, ekyc_verified=True,
+                created_by=admin1, approved_by=admin2,
+            )
+            upsert_role(conn, center_care, "MANAGER", "CENTER_CARE")
 
         # Đơn vị 1 (SAMCO): 2 Quản lý, 1 IT, 1 CREW, 1 CASHIER
         samco_mgr1 = upsert_user(

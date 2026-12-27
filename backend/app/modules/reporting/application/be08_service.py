@@ -160,10 +160,13 @@ class Be08Service:
             text(
                 """
                 SELECT sl.id AS scan_log_id,
+                       sl.user_id AS scan_user_id,
                        sl.scanned_at,
                        sl.method,
                        sl.tap,
                        sl.stop_seq,
+                       sl.manual_reason,
+                       sl.concession AS scan_concession,
                        sl.fare_charged AS original_fare,
                        sl.fare_rule_applied AS original_rule,
                        sl.gps_check,
@@ -172,6 +175,11 @@ class Be08Service:
                        sh.route_id,
                        r.ref AS route_ref,
                        r.name AS route_name,
+                       u.birth_year AS user_birth_year,
+                       st_on.name AS stop_name,
+                       off_sl.stop_seq AS exit_stop_seq,
+                       off_sl.scanned_at AS exit_scanned_at,
+                       st_off.name AS exit_stop_name,
                        v.fare,
                        v.fare_rule,
                        v.complaint_refunded,
@@ -182,6 +190,38 @@ class Be08Service:
                 LEFT JOIN trips t ON t.id = sl.trip_id
                 LEFT JOIN shifts sh ON sh.id = t.shift_id
                 LEFT JOIN routes r ON r.id = sh.route_id
+                LEFT JOIN users u ON u.id = sl.user_id
+                LEFT JOIN LATERAL (
+                    SELECT s.name
+                    FROM route_stops rs
+                    JOIN stops s ON s.id = rs.stop_id
+                    WHERE rs.route_id = sh.route_id
+                      AND rs.direction = COALESCE(t.direction, 'OUT')
+                      AND rs.seq = sl.stop_seq
+                      AND rs.valid_from <= (sl.scanned_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date
+                      AND (rs.valid_to IS NULL OR rs.valid_to >= (sl.scanned_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date)
+                    ORDER BY rs.valid_from DESC
+                    LIMIT 1
+                ) st_on ON TRUE
+                LEFT JOIN LATERAL (
+                    SELECT o.stop_seq, o.scanned_at
+                    FROM scan_logs o
+                    WHERE o.matched_on_id = sl.id AND o.tap = 'OFF'
+                    ORDER BY o.scanned_at DESC
+                    LIMIT 1
+                ) off_sl ON TRUE
+                LEFT JOIN LATERAL (
+                    SELECT s.name
+                    FROM route_stops rs
+                    JOIN stops s ON s.id = rs.stop_id
+                    WHERE rs.route_id = sh.route_id
+                      AND rs.direction = COALESCE(t.direction, 'OUT')
+                      AND rs.seq = off_sl.stop_seq
+                      AND rs.valid_from <= (sl.scanned_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date
+                      AND (rs.valid_to IS NULL OR rs.valid_to >= (sl.scanned_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date)
+                    ORDER BY rs.valid_from DESC
+                    LIMIT 1
+                ) st_off ON TRUE
                 WHERE cs.complaint_id = :cid
                 ORDER BY sl.scanned_at ASC, sl.id ASC
                 """
@@ -189,6 +229,81 @@ class Be08Service:
             {"cid": complaint_id},
         ).mappings().all()
         return [dict(r) for r in rows]
+
+    def _recalculate_scan_readonly(self, scan: dict[str, Any]) -> dict[str, Any]:
+        """B3: Tính lại giá tại thời điểm lượt đi chỉ đọc (activate_pass=False), không ghi sổ; không tính được thì nói rõ."""
+        from app.modules.fare_wallet.application.service import FareWalletService
+
+        charged = int(scan["fare"] or 0)
+        route_id = scan.get("route_id")
+        scanned_at = scan.get("scanned_at")
+        if route_id is None or scanned_at is None:
+            return {
+                "recalc_status": "UNAVAILABLE",
+                "recalculated_fare": None,
+                "recalculated_rule": None,
+                "recalc_diff": None,
+                "recalc_note": "Thiếu thông tin tuyến hoặc thời điểm lượt đi nên không tính lại tự động được.",
+            }
+        fw = FareWalletService(self.db)
+        tz = ZoneInfo(get_settings().business_timezone)
+        occ_aware = scanned_at if scanned_at.tzinfo else scanned_at.replace(tzinfo=timezone.utc)
+        trip_date = occ_aware.astimezone(tz).date()
+        route_info = fw.repo.get_route_fare_at(route_id, trip_date)
+        if not route_info or route_info.get("base_fare") is None:
+            return {
+                "recalc_status": "UNAVAILABLE",
+                "recalculated_fare": None,
+                "recalculated_rule": None,
+                "recalc_diff": None,
+                "recalc_note": "Chưa có bảng giá hiệu lực của tuyến tại ngày đi nên không tính lại tự động được.",
+            }
+        fare_mode = str(route_info.get("fare_mode") or "FLAT")
+        stops_count: int | None = None
+        if fare_mode == "STOP_COUNT":
+            on_seq = scan.get("stop_seq")
+            off_seq = scan.get("exit_stop_seq")
+            if on_seq is None or off_seq is None:
+                return {
+                    "recalc_status": "UNAVAILABLE",
+                    "recalculated_fare": None,
+                    "recalculated_rule": None,
+                    "recalc_diff": None,
+                    "recalc_note": "Tuyến tính theo số trạm nhưng lượt này chưa đủ trạm lên/trạm xuống nên không tính lại tự động được.",
+                }
+            stops_count = max(1, abs(int(off_seq) - int(on_seq)))
+        try:
+            res, _ = fw.calculate_trip_fare(
+                route_id=route_id,
+                occurred_at=occ_aware,
+                method=str(scan["method"]),
+                manual_reason=scan.get("manual_reason"),
+                birth_year=scan.get("user_birth_year"),
+                user_id=scan.get("scan_user_id"),
+                stops_count=stops_count,
+                direction=str(scan.get("direction") or "OUT"),
+                activate_pass=False,
+                use_pass=True,
+                concession_at_boarding=scan.get("scan_concession"),
+                exclude_scan_id=scan["scan_log_id"],
+                use_full_rules=True,
+            )
+        except ProblemException as exc:
+            return {
+                "recalc_status": "UNAVAILABLE",
+                "recalculated_fare": None,
+                "recalculated_rule": None,
+                "recalc_diff": None,
+                "recalc_note": exc.detail or "Không tính lại được giá cho lượt này.",
+            }
+        recalc_fare = int(res.fare_charged)
+        return {
+            "recalc_status": "OK",
+            "recalculated_fare": recalc_fare,
+            "recalculated_rule": res.rule_applied,
+            "recalc_diff": charged - recalc_fare,
+            "recalc_note": None,
+        }
 
     def _post_complaint_refund_in_tx(
         self,
@@ -467,6 +582,7 @@ class Be08Service:
         after: dict[str, Any],
         decision_no: str | None,
         effective_from: date | None,
+        created_by: uuid.UUID | None = None,
     ) -> None:
         today = _today_vn()
         if kind == "REFUND":
@@ -520,7 +636,7 @@ class Be08Service:
                 self._check_group_priced(parse_uuid(after["fare_group_id"], "fare_group_id"), effective_from)
         else:
             from app.modules.identity.application.be10_service import Be10Service
-            Be10Service(self.db).validate_company_change(target_key, after)
+            Be10Service(self.db).validate_company_change(target_key, after, created_by=created_by)
 
     def _check_group_priced(self, fg_id: uuid.UUID, on: date) -> None:
         """Tuyến gán vào nhóm chưa có giá ở ngày hiệu lực thì không tính được tiền."""
@@ -1144,6 +1260,7 @@ class Be08Service:
             after=after,
             decision_no=decision_no,
             effective_from=effective_from,
+            created_by=scope.user_id,
         )
         if company_id and not self.db.execute(
             text("SELECT 1 FROM transport_companies WHERE id = :id"), {"id": company_id}
@@ -1233,6 +1350,7 @@ class Be08Service:
             after=new_after,
             decision_no=new_dno,
             effective_from=new_eff,
+            created_by=row["created_by"],
         )
         self.db.execute(
             text(
@@ -1269,6 +1387,7 @@ class Be08Service:
             after=row["after"] or {},
             decision_no=row["decision_no"],
             effective_from=row["effective_from"],
+            created_by=row["created_by"],
         )
         self._lock_change_queue()
         self._check_pending_overlap(cr_id, row["kind"], row["target_key"], row["after"] or {})
@@ -1336,7 +1455,7 @@ class Be08Service:
 
         if kind == "COMPANY":
             from app.modules.identity.application.be10_service import Be10Service
-            Be10Service(self.db).apply_company_change(tkey, after)
+            Be10Service(self.db).apply_company_change(tkey, after, created_by=row.get("created_by"))
             return None
 
         if kind == "PAYEE":
@@ -1785,22 +1904,17 @@ class Be08Service:
                 {"id": cid},
             ).mappings().first()
             if comp:
+                # B2: Admin từ chối khoản hoàn -> trả khiếu nại về OPEN, refund_amount = NULL;
+                # giữ complaint_scans.is_open = TRUE (qua trigger), KHÔNG ghi lý do của Admin vào reply, KHÔNG báo khách.
                 self.db.execute(
                     text(
                         """
                         UPDATE complaints
-                        SET status = 'REJECTED', reply = :reply, closed_at = now()
+                        SET status = 'OPEN', refund_amount = NULL, closed_at = NULL
                         WHERE id = :id
                         """
                     ),
-                    {"id": cid, "reply": clean},
-                )
-                self._notify(
-                    comp["user_id"],
-                    "COMPLAINT_REJECTED",
-                    f"Khiếu nại #{comp['number']} bị từ chối",
-                    clean,
-                    {"complaint_id": str(cid)},
+                    {"id": cid},
                 )
 
         write_audit_log(
@@ -1956,7 +2070,8 @@ class Be08Service:
                     "reason": r["reason"],
                     "description": r["description"],
                     "status": r["status"],
-                    "reply": r["reply"],
+                    # Admin trả lại thì khiếu nại mở lại: lời soạn cho lần gửi trước chưa phải câu trả lời
+                    "reply": None if r["status"] == "OPEN" else r["reply"],
                     "refund_amount": int(r["refund_amount"]) if r["refund_amount"] is not None else None,
                     "scan_ids": scan_ids,
                     "created_at": r["created_at"].isoformat(),
@@ -2063,21 +2178,41 @@ class Be08Service:
         clauses = ["1=1"]
         lim = min(max(limit, 1), 100)
         params: dict[str, Any] = {"lim": lim + 1}
+        by_due = status in (None, "OPEN", "WAITING_ADMIN")
         if status:
             clauses.append("c.status = :status")
             params["status"] = status
         if cursor:
-            clauses.append("(c.created_at, c.id) < (:c_at, :c_id)")
-            params["c_at"], params["c_id"] = _decode_cursor(cursor)
+            c_at, c_id = _decode_cursor(cursor)
+            params["c_at"], params["c_id"] = c_at, c_id
+            if by_due:
+                clauses.append("(COALESCE(c.due_at, c.created_at + interval '3650 days'), c.id) > (:c_at, :c_id)")
+            else:
+                clauses.append("(c.created_at, c.id) < (:c_at, :c_id)")
+        order_sql = (
+            "COALESCE(c.due_at, c.created_at + interval '3650 days') ASC, c.id ASC"
+            if by_due
+            else "c.created_at DESC, c.id DESC"
+        )
         rows = self.db.execute(
             text(
                 f"""
                 SELECT c.*, u.full_name AS user_name, u.phone AS user_phone,
-                       (SELECT COUNT(*) FROM complaint_scans cs WHERE cs.complaint_id = c.id) AS scan_count
+                       COALESCE(c.due_at, c.created_at + interval '3650 days') AS sort_due_at,
+                       (SELECT COUNT(*) FROM complaint_scans cs WHERE cs.complaint_id = c.id) AS scan_count,
+                       lcr.status AS latest_cr_status,
+                       lcr.reject_reason AS latest_cr_reject_reason
                 FROM complaints c
                 JOIN users u ON u.id = c.user_id
+                LEFT JOIN LATERAL (
+                    SELECT cr.status, cr.reject_reason
+                    FROM change_requests cr
+                    WHERE cr.complaint_id = c.id AND cr.kind = 'REFUND'
+                    ORDER BY cr.created_at DESC
+                    LIMIT 1
+                ) lcr ON TRUE
                 WHERE {' AND '.join(clauses)}
-                ORDER BY c.created_at DESC, c.id DESC
+                ORDER BY {order_sql}
                 LIMIT :lim
                 """
             ),
@@ -2085,6 +2220,10 @@ class Be08Service:
         ).mappings().all()
         has_more = len(rows) > lim
         page = rows[:lim]
+        next_cursor = None
+        if has_more and page:
+            last_row = page[-1]
+            next_cursor = _encode_cursor(last_row["sort_due_at"] if by_due else last_row["created_at"], last_row["id"])
         return {
             "items": [
                 {
@@ -2103,10 +2242,16 @@ class Be08Service:
                     "due_at": r["due_at"].isoformat() if r["due_at"] else None,
                     "created_at": r["created_at"].isoformat(),
                     "closed_at": r["closed_at"].isoformat() if r["closed_at"] else None,
+                    "admin_returned": bool(r["status"] == "OPEN" and r["latest_cr_status"] == "REJECTED"),
+                    "admin_reject_reason": (
+                        r["latest_cr_reject_reason"]
+                        if r["status"] == "OPEN" and r["latest_cr_status"] == "REJECTED"
+                        else None
+                    ),
                 }
                 for r in page
             ],
-            "next_cursor": _encode_cursor(page[-1]["created_at"], page[-1]["id"]) if has_more and page else None,
+            "next_cursor": next_cursor,
         }
 
     def get_admin_complaint(self, complaint_id: uuid.UUID) -> dict[str, Any]:
@@ -2213,9 +2358,65 @@ class Be08Service:
         limit_amt = self._get_policy_int("REFUND_APPROVAL_LIMIT", 100000)
 
         cr = self.db.execute(
-            text("SELECT id, status FROM change_requests WHERE complaint_id = :cid ORDER BY created_at DESC LIMIT 1"),
+            text(
+                """
+                SELECT cr.id, cr.status, cr.reject_reason, cr.reviewed_at, cr.after,
+                       u.full_name AS reviewed_by_name
+                FROM change_requests cr
+                LEFT JOIN users u ON u.id = cr.reviewed_by
+                WHERE cr.complaint_id = :cid AND cr.kind = 'REFUND'
+                ORDER BY cr.created_at DESC
+                LIMIT 1
+                """
+            ),
             {"cid": complaint_id},
         ).mappings().first()
+        admin_returned = bool(c["status"] == "OPEN" and cr and cr["status"] == "REJECTED")
+
+        referrals = self.db.execute(
+            text(
+                """
+                SELECT op.id, op.route_id, r.ref AS route_ref, r.name AS route_name,
+                       op.kind, op.note, op.status, op.created_at,
+                       op.answer, op.answered_at, u.full_name AS answered_by_name
+                FROM ops_referrals op
+                JOIN routes r ON r.id = op.route_id
+                LEFT JOIN users u ON u.id = op.answered_by
+                WHERE op.complaint_id = :cid
+                ORDER BY op.created_at DESC
+                """
+            ),
+            {"cid": complaint_id},
+        ).mappings().all()
+
+        enriched_scans = []
+        for s in scans:
+            rc = self._recalculate_scan_readonly(s)
+            enriched_scans.append(
+                {
+                    "scan_log_id": str(s["scan_log_id"]),
+                    "scanned_at": s["scanned_at"].isoformat() if s.get("scanned_at") else None,
+                    "method": s["method"],
+                    "route_id": str(s["route_id"]) if s.get("route_id") else None,
+                    "route_ref": s["route_ref"],
+                    "route_name": s["route_name"],
+                    "direction": s["direction"],
+                    "stop_seq": int(s["stop_seq"]) if s.get("stop_seq") is not None else None,
+                    "stop_name": s.get("stop_name"),
+                    "exit_stop_seq": int(s["exit_stop_seq"]) if s.get("exit_stop_seq") is not None else None,
+                    "exit_stop_name": s.get("exit_stop_name"),
+                    "exit_scanned_at": s["exit_scanned_at"].isoformat() if s.get("exit_scanned_at") else None,
+                    "original_fare": int(s["original_fare"] or 0),
+                    "original_rule": s["original_rule"],
+                    "fare": int(s["fare"] or 0),
+                    "fare_rule": s["fare_rule"],
+                    "complaint_refunded": int(s["complaint_refunded"] or 0),
+                    "refundable": int(s["refundable"] or 0),
+                    "gps_check": s["gps_check"],
+                    "bus_distance_m": s["bus_distance_m"],
+                    **rc,
+                }
+            )
 
         return {
             "id": str(c["id"]),
@@ -2234,31 +2435,46 @@ class Be08Service:
             "due_at": c["due_at"].isoformat() if c["due_at"] else None,
             "created_at": c["created_at"].isoformat(),
             "closed_at": c["closed_at"].isoformat() if c["closed_at"] else None,
-            "scans": [
-                {
-                    "scan_log_id": str(s["scan_log_id"]),
-                    "scanned_at": s["scanned_at"].isoformat() if s.get("scanned_at") else None,
-                    "method": s["method"],
-                    "route_ref": s["route_ref"],
-                    "route_name": s["route_name"],
-                    "direction": s["direction"],
-                    "original_fare": int(s["original_fare"] or 0),
-                    "original_rule": s["original_rule"],
-                    "fare": int(s["fare"] or 0),
-                    "fare_rule": s["fare_rule"],
-                    "complaint_refunded": int(s["complaint_refunded"] or 0),
-                    "refundable": int(s["refundable"] or 0),
-                    "gps_check": s["gps_check"],
-                    "bus_distance_m": s["bus_distance_m"],
-                }
-                for s in scans
-            ],
+            "scans": enriched_scans,
             "total_refundable": total_refundable,
             "same_day_scans": same_day_scans,
             "pos_events": pos_events,
             "refunded_30d": refund_30d,
             "refund_approval_limit": limit_amt,
-            "change_request": {"id": str(cr["id"]), "status": cr["status"]} if cr else None,
+            "admin_returned": admin_returned,
+            "admin_reject_reason": cr["reject_reason"] if admin_returned else None,
+            "referrals": [
+                {
+                    "id": str(rf["id"]),
+                    "route_id": str(rf["route_id"]),
+                    "route_ref": rf["route_ref"],
+                    "route_name": rf["route_name"],
+                    "kind": rf["kind"],
+                    "note": rf["note"],
+                    "status": rf["status"],
+                    "created_at": rf["created_at"].isoformat(),
+                    "answer": rf["answer"],
+                    "answered_by_name": rf["answered_by_name"],
+                    "answered_at": rf["answered_at"].isoformat() if rf["answered_at"] else None,
+                }
+                for rf in referrals
+            ],
+            "change_request": (
+                {
+                    "id": str(cr["id"]),
+                    "status": cr["status"],
+                    "reject_reason": cr["reject_reason"],
+                    "reviewed_at": cr["reviewed_at"].isoformat() if cr["reviewed_at"] else None,
+                    "reviewed_by_name": cr["reviewed_by_name"],
+                    "refund_amount": (
+                        int(cr["after"].get("refund_amount"))
+                        if isinstance(cr["after"], dict) and cr["after"].get("refund_amount") is not None
+                        else None
+                    ),
+                }
+                if cr
+                else None
+            ),
         }
 
     def resolve_complaint(
@@ -2463,3 +2679,250 @@ class Be08Service:
         )
         self.db.commit()
         return self.get_admin_complaint(complaint_id)
+
+    # ---------- B5: Ops Referrals (Chuyển Khai thác) ----------
+    @staticmethod
+    def _serialize_ops_referral(r: Any) -> dict[str, Any]:
+        """KHÔNG bao giờ trả mã khách, tên khách, số điện thoại, lượt đi hay số tiền cho Khai thác."""
+        return {
+            "id": str(r["id"]),
+            "complaint_number": int(r["complaint_number"]),
+            "route_id": str(r["route_id"]),
+            "route_ref": r["route_ref"],
+            "route_name": r["route_name"],
+            "kind": r["kind"],
+            "note": r["note"],
+            "status": r["status"],
+            "created_at": r["created_at"].isoformat(),
+            "answer": r["answer"],
+            "answered_by_name": r.get("answered_by_name"),
+            "answered_at": r["answered_at"].isoformat() if r.get("answered_at") else None,
+        }
+
+    def create_ops_referral(
+        self,
+        scope: DataScope,
+        complaint_id: uuid.UUID,
+        *,
+        route_id: uuid.UUID,
+        kind: str,
+        note: str,
+    ) -> dict[str, Any]:
+        import re as _re
+
+        clean_note = (note or "").strip()
+        if not clean_note:
+            raise ProblemException(
+                status=422, code="VALIDATION_ERROR", title="Thiếu ghi chú", detail="Bắt buộc nhập ghi chú gửi Khai thác."
+            )
+        if _re.search(r"\d{9,}", clean_note) or _re.search(r"\d(?:[ .\-]?\d){8,}", clean_note):
+            raise ProblemException(
+                status=422,
+                code="PERSONAL_DATA_NOT_ALLOWED",
+                title="Không được ghi dữ liệu cá nhân",
+                detail="Ghi chú chuyển Khai thác không được chứa số điện thoại, CCCD hoặc dãy từ 9 chữ số trở lên.",
+            )
+        comp = self.db.execute(
+            text("SELECT id, number, status FROM complaints WHERE id = :id FOR UPDATE"),
+            {"id": complaint_id},
+        ).mappings().first()
+        if not comp:
+            raise not_found("Khiếu nại")
+        if comp["status"] != "OPEN":
+            raise ProblemException(
+                status=409,
+                code="INVALID_STATUS",
+                title="Không thể chuyển Khai thác",
+                detail="Chỉ chuyển Khai thác cho khiếu nại đang mở (OPEN).",
+            )
+        route = self.db.execute(
+            text("SELECT id, ref, name FROM routes WHERE id = :id"),
+            {"id": route_id},
+        ).mappings().first()
+        if not route:
+            raise not_found("Tuyến xe")
+        scan_routes = {
+            r[0]
+            for r in self.db.execute(
+                text(
+                    """
+                    SELECT DISTINCT sh.route_id
+                    FROM complaint_scans cs
+                    JOIN scan_logs sl ON sl.id = cs.scan_log_id
+                    JOIN trips t ON t.id = sl.trip_id
+                    JOIN shifts sh ON sh.id = t.shift_id
+                    WHERE cs.complaint_id = :cid AND sh.route_id IS NOT NULL
+                    """
+                ),
+                {"cid": complaint_id},
+            ).all()
+        }
+        if scan_routes and route_id not in scan_routes:
+            raise ProblemException(
+                status=422,
+                code="VALIDATION_ERROR",
+                title="Tuyến không thuộc khiếu nại",
+                detail="Tuyến chuyển Khai thác phải thuộc các lượt trong khiếu nại này.",
+            )
+
+        ref_id = uuid.uuid4()
+        try:
+            self.db.execute(
+                text(
+                    """
+                    INSERT INTO ops_referrals (id, complaint_id, route_id, kind, note, status, created_by)
+                    VALUES (:id, :cid, :rid, :kind, :note, 'OPEN', :uid)
+                    """
+                ),
+                {
+                    "id": ref_id,
+                    "cid": complaint_id,
+                    "rid": route_id,
+                    "kind": kind,
+                    "note": clean_note,
+                    "uid": scope.user_id,
+                },
+            )
+            self.db.flush()
+        except IntegrityError as exc:
+            self.db.rollback()
+            raise ProblemException(
+                status=409,
+                code="REFERRAL_EXISTS",
+                title="Đã có yêu cầu chuyển Khai thác",
+                detail="Khiếu nại này đang có một yêu cầu chuyển Khai thác chờ trả lời.",
+            ) from exc
+
+        write_audit_log(
+            self.db,
+            actor_id=scope.user_id,
+            action="OPS_REFERRAL_CREATE",
+            entity="OPS_REFERRAL",
+            entity_id=ref_id,
+            after={"complaint_number": int(comp["number"]), "route_id": str(route_id), "kind": kind},
+            reference=str(complaint_id),
+        )
+        self.db.commit()
+        row = self.db.execute(
+            text(
+                """
+                SELECT op.*, c.number AS complaint_number, r.ref AS route_ref, r.name AS route_name,
+                       u.full_name AS answered_by_name
+                FROM ops_referrals op
+                JOIN complaints c ON c.id = op.complaint_id
+                JOIN routes r ON r.id = op.route_id
+                LEFT JOIN users u ON u.id = op.answered_by
+                WHERE op.id = :id
+                """
+            ),
+            {"id": ref_id},
+        ).mappings().one()
+        return self._serialize_ops_referral(dict(row))
+
+    def list_ops_referrals(
+        self, *, status: str | None = None, cursor: str | None = None, limit: int = 50
+    ) -> dict[str, Any]:
+        clauses = ["1=1"]
+        lim = min(max(limit, 1), 100)
+        params: dict[str, Any] = {"lim": lim + 1}
+        if status:
+            clauses.append("op.status = :st")
+            params["st"] = status
+        if cursor:
+            clauses.append("(op.created_at, op.id) < (:c_at, :c_id)")
+            params["c_at"], params["c_id"] = _decode_cursor(cursor)
+        rows = self.db.execute(
+            text(
+                f"""
+                SELECT op.*, c.number AS complaint_number, r.ref AS route_ref, r.name AS route_name,
+                       u.full_name AS answered_by_name
+                FROM ops_referrals op
+                JOIN complaints c ON c.id = op.complaint_id
+                JOIN routes r ON r.id = op.route_id
+                LEFT JOIN users u ON u.id = op.answered_by
+                WHERE {' AND '.join(clauses)}
+                ORDER BY op.created_at DESC, op.id DESC
+                LIMIT :lim
+                """
+            ),
+            params,
+        ).mappings().all()
+        has_more = len(rows) > lim
+        page = rows[:lim]
+        return {
+            "items": [self._serialize_ops_referral(dict(r)) for r in page],
+            "next_cursor": _encode_cursor(page[-1]["created_at"], page[-1]["id"]) if has_more and page else None,
+        }
+
+    def answer_ops_referral(
+        self, scope: DataScope, referral_id: uuid.UUID, *, answer: str
+    ) -> dict[str, Any]:
+        clean = (answer or "").strip()
+        if not clean:
+            raise ProblemException(
+                status=422, code="VALIDATION_ERROR", title="Thiếu câu trả lời", detail="Bắt buộc nhập nội dung trả lời."
+            )
+        row = self.db.execute(
+            text(
+                """
+                SELECT op.*, c.number AS complaint_number, r.ref AS route_ref, r.name AS route_name
+                FROM ops_referrals op
+                JOIN complaints c ON c.id = op.complaint_id
+                JOIN routes r ON r.id = op.route_id
+                WHERE op.id = :id
+                FOR UPDATE OF op
+                """
+            ),
+            {"id": referral_id},
+        ).mappings().first()
+        if not row:
+            raise not_found("Yêu cầu chuyển Khai thác")
+        if row["status"] != "OPEN":
+            raise ProblemException(
+                status=409,
+                code="INVALID_STATUS",
+                title="Đã trả lời",
+                detail="Yêu cầu chuyển Khai thác này chỉ được trả lời một lần.",
+            )
+        self.db.execute(
+            text(
+                """
+                UPDATE ops_referrals
+                SET status = 'ANSWERED', answer = :ans, answered_by = :uid, answered_at = now()
+                WHERE id = :id
+                """
+            ),
+            {"id": referral_id, "ans": clean, "uid": scope.user_id},
+        )
+        self._notify(
+            row["created_by"],
+            "OPS_REFERRAL_ANSWERED",
+            f"Khai thác đã trả lời khiếu nại #{row['complaint_number']}",
+            clean,
+            {"referral_id": str(referral_id), "complaint_id": str(row["complaint_id"]), "audience": "CENTER_CARE"},
+        )
+        write_audit_log(
+            self.db,
+            actor_id=scope.user_id,
+            action="OPS_REFERRAL_ANSWER",
+            entity="OPS_REFERRAL",
+            entity_id=referral_id,
+            after={"status": "ANSWERED", "complaint_number": int(row["complaint_number"])},
+            reference=str(referral_id),
+        )
+        self.db.commit()
+        updated = self.db.execute(
+            text(
+                """
+                SELECT op.*, c.number AS complaint_number, r.ref AS route_ref, r.name AS route_name,
+                       u.full_name AS answered_by_name
+                FROM ops_referrals op
+                JOIN complaints c ON c.id = op.complaint_id
+                JOIN routes r ON r.id = op.route_id
+                LEFT JOIN users u ON u.id = op.answered_by
+                WHERE op.id = :id
+                """
+            ),
+            {"id": referral_id},
+        ).mappings().one()
+        return self._serialize_ops_referral(dict(updated))

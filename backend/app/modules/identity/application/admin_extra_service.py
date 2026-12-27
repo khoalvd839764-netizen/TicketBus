@@ -390,11 +390,15 @@ class AdminExtraService:
         *,
         q: str | None = None,
         status: str | None = None,
+        company_id: uuid.UUID | None = None,
         cursor: str | None = None,
         limit: int = 50,
     ) -> dict[str, Any]:
         where, params = self.repo._visible_users(scope)
         clauses = [where]
+        if company_id and scope.global_access:
+            clauses.append("users.company_id = :filter_cid")
+            params["filter_cid"] = company_id
         if status:
             clauses.append("users.status = :status")
             params["status"] = status

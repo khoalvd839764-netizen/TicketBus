@@ -123,6 +123,7 @@ test("C4 vai tro va don vi theo seed", async () => {
 test("tong quan Admin: compare thu qua vi, top_routes khong lo so khach/phan tram", async () => {
   const adminDash = await (await admin("admin1")).getDashboard();
   assert.ok(adminDash.as_of);
+  assert.ok(adminDash.compare);
   assert.equal(typeof adminDash.compare.wallet_today, "number");
   assert.equal(typeof adminDash.compare.wallet_prev_week, "number");
   assert.ok(adminDash.rides_by_hour.length > 2);

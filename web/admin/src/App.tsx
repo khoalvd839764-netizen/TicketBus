@@ -17,7 +17,9 @@ import { BlockedItemsPage } from "./pages/BlockedItemsPage";
 import { CardDetailPage } from "./pages/CardDetailPage";
 import { ChangeRequestDetailPage } from "./pages/ChangeRequestDetailPage";
 import { ChangeRequestsPage } from "./pages/ChangeRequestsPage";
+import { CenterRequestsPage } from "./pages/CenterRequestsPage";
 import { CompaniesPage } from "./pages/CompaniesPage";
+import { CompanyDetailCenterPage } from "./pages/CompanyDetailCenterPage";
 import { CompanyStaffDetailPage } from "./pages/CompanyStaffDetailPage";
 import { ComplaintDetailPage } from "./pages/ComplaintDetailPage";
 import { ComplaintsPage } from "./pages/ComplaintsPage";
@@ -26,6 +28,8 @@ import { EkycReviewsPage } from "./pages/EkycReviewsPage";
 import { DashboardPage } from "./pages/DashboardPage";
 import { DispatchPage } from "./pages/DispatchPage";
 import { FaresPoliciesPage } from "./pages/FaresPoliciesPage";
+import { OpsReferralsPage } from "./pages/OpsReferralsPage";
+import { OpsSettingsPage } from "./pages/OpsSettingsPage";
 import { PayrollPage } from "./pages/PayrollPage";
 import { RoutesCenterPage } from "./pages/RoutesCenterPage";
 import { SupportTicketsPage } from "./pages/SupportTicketsPage";
@@ -108,11 +112,15 @@ const PAGES: Record<PageName, (id: string, go: Navigate, search: string) => Reac
   "company-shift-receive": (id, go) => <ReceiveCashPage shiftId={id} onNavigate={go} />,
   "company-shift-force-close": (_, go) => <ForceCloseShiftPage onNavigate={go} />,
   "company-reports": (_, go, search) => <ReportsPage mode="company" search={search} onNavigate={go} />,
-  "center-dashboard": () => <DashboardPage mode="center" />,
+  "center-dashboard": (_, go) => <DashboardPage mode="center" onNavigate={go} />,
   "center-routes": () => <RoutesCenterPage />,
   "center-fares": () => <FaresPoliciesPage />,
   "center-payee": () => <PayeeAccountPage />,
   "center-timetables": () => <TimetablesPage />,
+  "center-ops-settings": () => <OpsSettingsPage />,
+  "center-requests": () => <CenterRequestsPage />,
+  "center-ops-referrals": () => <OpsReferralsPage />,
+  "center-audit-logs": () => <AuditLogsPage />,
   "center-passengers": (_, go) => <PassengerLookupPage onNavigate={go} />,
   "center-blocked": (_, go) => <BlockedItemsPage onNavigate={go} />,
   "center-card-detail": (id) => <CardDetailPage cardId={id} />,
@@ -125,7 +133,8 @@ const PAGES: Record<PageName, (id: string, go: Navigate, search: string) => Reac
   "center-reports": (_, go, search) => <ReportsPage mode="center" search={search} onNavigate={go} />,
   "center-staff": (_, go) => <StaffListPage mode="center" onNavigate={go} />,
   "center-devices": (_, go) => <DevicesPage mode="center" onNavigate={go} />,
-  "center-companies": () => <CompaniesPage />,
+  "center-companies": (_, go) => <CompaniesPage onNavigate={go} />,
+  "center-company-detail": (id, go) => <CompanyDetailCenterPage companyId={id} onNavigate={go} />,
 };
 
 function Redirect({
@@ -141,7 +150,7 @@ function Redirect({
 
 function RouterView() {
   const { adminMe, primaryRole, sessionConfirmed, restoring, logout } = useAuth();
-  const { data: attention, companyData, reloadCompany } = useAttention();
+  const { data: attention, companyData, reloadCompany, centerData, reloadCenter } = useAttention();
   const [loc, setLoc] = useState(() => ({
     pathname: window.location.pathname || "/",
     search: window.location.search || "",
@@ -176,7 +185,8 @@ function RouterView() {
   // Vừa xử lý xong rồi sang trang khác thì số việc trên menu cập nhật ngay, không đợi lượt hỏi 30 giây
   useEffect(() => {
     void reloadCompany();
-  }, [pathname, reloadCompany]);
+    void reloadCenter();
+  }, [pathname, reloadCompany, reloadCenter]);
 
   useEffect(() => {
     const onPop = () =>
@@ -326,7 +336,51 @@ function RouterView() {
             }
             return item;
           })
-        : meta.navItems;
+        : primaryRole === "MANAGER_CENTER" && centerData
+          ? meta.navItems.map((item) => {
+              const opsC = centerData.ops?.counts;
+              const careC = centerData.care?.counts;
+              const sosCount = opsC?.sos ?? careC?.sos ?? 0;
+              if (item.path === "/center/sos" && sosCount > 0) {
+                return {
+                  ...item,
+                  badge: sosCount,
+                  badgeTone: "danger" as const,
+                  badgeLabel: `${sosCount} báo động SOS đang mở`,
+                };
+              }
+              if (opsC) {
+                if (item.path === "/center/routes" && opsC.routes > 0) {
+                  return { ...item, badge: opsC.routes, badgeTone: "warn" as const, badgeLabel: `${opsC.routes} tuyến bỏ chuyến hôm nay` };
+                }
+                if (item.path === "/center/companies" && opsC.companies > 0) {
+                  return { ...item, badge: opsC.companies, badgeTone: "warn" as const, badgeLabel: `${opsC.companies} đơn vị hoặc hợp đồng cần chú ý` };
+                }
+                if (item.path === "/center/requests" && opsC.requests > 0) {
+                  return { ...item, badge: opsC.requests, badgeTone: "warn" as const, badgeLabel: `${opsC.requests} yêu cầu quá hạn hoặc bị từ chối` };
+                }
+                if (item.path === "/center/ops-referrals" && (opsC.referrals ?? 0) > 0) {
+                  const refCount = opsC.referrals ?? 0;
+                  return { ...item, badge: refCount, badgeTone: "warn" as const, badgeLabel: `${refCount} yêu cầu chuyển từ CSKH` };
+                }
+              }
+              if (careC) {
+                if (item.path === "/center/complaints" && careC.complaints > 0) {
+                  return { ...item, badge: careC.complaints, badgeTone: "warn" as const, badgeLabel: `${careC.complaints} khiếu nại đang mở` };
+                }
+                if (item.path === "/center/review-flags" && careC.review_flags > 0) {
+                  return { ...item, badge: careC.review_flags, badgeTone: "warn" as const, badgeLabel: `${careC.review_flags} lượt nghi vấn chờ xem` };
+                }
+                if (item.path === "/center/concessions" && careC.concessions > 0) {
+                  return { ...item, badge: careC.concessions, badgeTone: "warn" as const, badgeLabel: `${careC.concessions} hồ sơ HSSV chờ duyệt` };
+                }
+                if (item.path === "/center/ekyc" && careC.ekyc > 0) {
+                  return { ...item, badge: careC.ekyc, badgeTone: "warn" as const, badgeLabel: `${careC.ekyc} hồ sơ CCCD chờ duyệt` };
+                }
+              }
+              return item;
+            })
+          : meta.navItems;
 
   return (
     <div className={`tb-app-shell tb-app-shell--${meta.theme}`}>

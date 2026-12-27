@@ -250,7 +250,7 @@ def admin_counter_collections_report_export(
     from_date: date = Query(...),
     to_date: date = Query(...),
     company_id: uuid.UUID | None = Query(default=None),
-    scope: DataScope = Depends(require_roles("ADMIN", "MANAGER:CENTER_OPS", "MANAGER:CENTER_CARE", "MANAGER:COMPANY")),
+    scope: DataScope = Depends(require_roles("ADMIN", "MANAGER:CENTER_CARE", "MANAGER:COMPANY")),
     db: Session = Depends(get_db),
 ) -> Response:
     report = CounterService(db).counter_collections_report(scope, from_date, to_date, company_id)
@@ -283,7 +283,7 @@ def admin_counter_collections_report(
     from_date: date = Query(...),
     to_date: date = Query(...),
     company_id: uuid.UUID | None = Query(default=None),
-    scope: DataScope = Depends(require_roles("ADMIN", "MANAGER:CENTER_OPS", "MANAGER:CENTER_CARE", "MANAGER:COMPANY")),
+    scope: DataScope = Depends(require_roles("ADMIN", "MANAGER:CENTER_CARE", "MANAGER:COMPANY")),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     return CounterService(db).counter_collections_report(scope, from_date, to_date, company_id)

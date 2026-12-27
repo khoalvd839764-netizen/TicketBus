@@ -190,7 +190,15 @@ class Be09Service:
         for pr in peak_ranges:
             if isinstance(pr, (list, tuple)) and len(pr) == 2:
                 p0, p1 = _parse_hhmm(str(pr[0])), _parse_hhmm(str(pr[1]))
-                parsed_peaks.append((p0.hour * 60 + p0.minute, p1.hour * 60 + p1.minute))
+                m0, m1 = p0.hour * 60 + p0.minute, p1.hour * 60 + p1.minute
+                if m1 < m0:
+                    raise ProblemException(
+                        status=422,
+                        code="VALIDATION_ERROR",
+                        title="Khung giờ cao điểm không hợp lệ",
+                        detail="Giờ kết thúc cao điểm phải lớn hơn hoặc bằng giờ bắt đầu.",
+                    )
+                parsed_peaks.append((m0, m1))
 
         out: list[time] = []
         cur = m_first
@@ -255,19 +263,75 @@ class Be09Service:
         }
 
     def create_timetable(self, scope: DataScope, body: CreateTimetableBody) -> dict[str, Any]:
+        if body.valid_from <= _today_vn():
+            raise ProblemException(
+                status=422,
+                code="EFFECTIVE_DATE_INVALID",
+                title="Ngày hiệu lực không hợp lệ",
+                detail="Ngày hiệu lực của lịch chạy mới phải sau hôm nay.",
+            )
         route = self.db.execute(
             text("SELECT id, ref, name FROM routes WHERE id = :id"), {"id": body.route_id}
         ).mappings().first()
         if not route:
             raise not_found("Tuyến")
         rules = dict(body.headway_rules or {})
-        rules.setdefault("duration_min", body.duration_min)
+        raw_dur = body.duration_min if body.duration_min is not None else rules.get("duration_min")
+        if raw_dur is None:
+            raise ProblemException(
+                status=422,
+                code="VALIDATION_ERROR",
+                title="Thiếu thời gian chạy",
+                detail="Bắt buộc nhập thời gian chạy một chuyến (từ 5 đến 300 phút).",
+            )
+        try:
+            dur = int(raw_dur)
+        except (TypeError, ValueError) as exc:
+            raise ProblemException(
+                status=422,
+                code="VALIDATION_ERROR",
+                title="Thời gian chạy không hợp lệ",
+                detail="Thời gian chạy một chuyến phải là số nguyên từ 5 đến 300 phút.",
+            ) from exc
+        if not (5 <= dur <= 300):
+            raise ProblemException(
+                status=422,
+                code="VALIDATION_ERROR",
+                title="Thời gian chạy không hợp lệ",
+                detail="Thời gian chạy một chuyến phải từ 5 đến 300 phút.",
+            )
+        rules["duration_min"] = dur
         if body.departure_times:
             rules["departure_times"] = body.departure_times
         deps = self._build_departure_times(body.mode, rules, body.departure_times)
         if not deps:
             raise ProblemException(
                 status=422, code="VALIDATION_ERROR", title="Không sinh được chuyến", detail="Lịch chạy không có chuyến nào."
+            )
+        # Khóa trong giao dịch theo bộ (tuyến, chiều, loại ngày, ngày hiệu lực) để hai yêu cầu đồng thời không tạo trùng
+        lock_key = f"timetable:{body.route_id}:{body.direction}:{body.day_type}:{body.valid_from.isoformat()}"
+        self.db.execute(text("SELECT pg_advisory_xact_lock(hashtext(:k))"), {"k": lock_key})
+        exists_dup = self.db.execute(
+            text(
+                """
+                SELECT 1 FROM timetables
+                WHERE route_id = :rid AND direction = :dir AND day_type = :dt AND valid_from = :vf
+                LIMIT 1
+                """
+            ),
+            {
+                "rid": body.route_id,
+                "dir": body.direction,
+                "dt": body.day_type,
+                "vf": body.valid_from,
+            },
+        ).first()
+        if exists_dup:
+            raise ProblemException(
+                status=409,
+                code="TIMETABLE_EXISTS",
+                title="Lịch chạy đã tồn tại",
+                detail="Đã có lịch chạy cùng tuyến, chiều, loại ngày và ngày hiệu lực này.",
             )
         # Đóng bản cũ có hiệu lực trước valid_from
         self.db.execute(
@@ -305,7 +369,6 @@ class Be09Service:
                 "vf": body.valid_from,
             },
         )
-        dur = int(rules.get("duration_min") or body.duration_min or 60)
         for dep in deps:
             arr = _add_minutes(dep, dur)
             self.db.execute(
@@ -315,13 +378,46 @@ class Be09Service:
                 ),
                 {"id": uuid.uuid4(), "tid": tt_id, "dep": dep, "arr": arr},
             )
+        affected_rows = self.db.execute(
+            text(
+                """
+                SELECT DISTINCT sa.work_date
+                FROM shift_assignments sa
+                JOIN shift_assignment_trips sat ON sat.shift_assignment_id = sa.id
+                JOIN planned_trips pt ON pt.id = sat.planned_trip_id
+                JOIN timetables tt ON tt.id = pt.timetable_id
+                WHERE sa.route_id = :rid
+                  AND sa.work_date >= :vf
+                  AND sa.status <> 'CANCELLED'
+                  AND tt.direction = :dir
+                  AND tt.day_type = :dt
+                  AND tt.id <> :new_tid
+                ORDER BY sa.work_date ASC
+                """
+            ),
+            {
+                "rid": body.route_id,
+                "vf": body.valid_from,
+                "dir": body.direction,
+                "dt": body.day_type,
+                "new_tid": tt_id,
+            },
+        ).all()
+        affected_shift_dates = [r[0].isoformat() for r in affected_rows]
         write_audit_log(
             self.db,
             actor_id=scope.user_id,
             action="TIMETABLE_CREATE",
             entity="TIMETABLE",
             entity_id=tt_id,
-            after={"route_id": str(body.route_id), "direction": body.direction, "day_type": body.day_type, "trips": len(deps)},
+            after={
+                "route_id": str(body.route_id),
+                "direction": body.direction,
+                "day_type": body.day_type,
+                "valid_from": body.valid_from.isoformat(),
+                "trips": len(deps),
+                "affected_shift_dates": affected_shift_dates,
+            },
         )
         self.db.commit()
         return {
@@ -336,6 +432,7 @@ class Be09Service:
             "valid_from": body.valid_from.isoformat(),
             "valid_to": None,
             "trips_count": len(deps),
+            "affected_shift_dates": affected_shift_dates,
         }
 
     def list_timetable_trips(self, timetable_id: uuid.UUID) -> dict[str, Any]:

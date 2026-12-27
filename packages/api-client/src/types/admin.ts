@@ -122,6 +122,7 @@ export interface DeviceQuery extends PageQuery {
   q?: string;
   status?: DeviceStatus;
   kind?: DeviceKind;
+  company_id?: string;
 }
 
 export interface DevicePage extends Page<AdminDevice> {
@@ -266,6 +267,8 @@ export interface ResolveShiftRequest {
 export interface ResolveReviewFlagRequest {
   status: "DISMISSED" | "CONFIRMED";
   conclusion: string;
+  card_action?: "HOLD_AND_NOTIFY" | "LOCK_AND_NOTIFY" | "UNLOCK" | null;
+  notify_message?: string | null;
 }
 
 // ---------- Thẻ, chặn, nợ ----------
@@ -367,7 +370,18 @@ export interface ManualHighRatioEvidence {
   max_percent: number;
 }
 
+export interface ReviewFlagSupportTicket {
+  id: string;
+  status: "OPEN" | "IN_PROGRESS" | "WAITING_MANAGER" | "RESOLVED";
+  resolution: string | null;
+  handled_by_name: string | null;
+  created_at: string;
+  resolved_at: string | null;
+}
+
 export interface ReviewFlagDetail extends ReviewFlag {
+  target_id?: string;
+  card_status?: "ACTIVE" | "LOCKED" | "RETURNED" | null;
   evidence?: ManualHighRatioEvidence | null;
   company: CompanyRef | null;
   user_name: string | null;
@@ -375,6 +389,9 @@ export interface ReviewFlagDetail extends ReviewFlag {
   missing_count: number | null;
   shift_scan_count: number | null;
   scans: ScanEvidence[];
+  support_ticket?: ReviewFlagSupportTicket | null;
+  company_seen_at?: string | null;
+  company_seen_by_name?: string | null;
 }
 
 // ---------- Tổng quan, báo cáo ----------
@@ -392,7 +409,7 @@ export interface DashboardTopRoute {
   ref: string;
   name: string;
   rides: number;
-  revenue: number;
+  revenue: number | null;
   crowding: CrowdingLevel;
 }
 
@@ -400,18 +417,20 @@ export interface DashboardTopRoute {
 export interface Dashboard {
   date: string;
   as_of: string;
-  revenue: number;
+  /** null với người chỉ giữ phạm vi Vé và khách hàng. */
+  revenue: number | null;
   rides: number;
   free_rides: number;
   offline_ratio: number;
   open_shifts: number;
-  discrepancy_shifts: number;
-  /** null với Quản lý đơn vị: nợ và nghi vấn thuộc Trung tâm. */
+  /** null với người chỉ giữ phạm vi Vé và khách hàng. */
+  discrepancy_shifts: number | null;
+  /** null với Quản lý đơn vị và người chỉ giữ phạm vi Khai thác. */
   debt: { total: number; accounts: number } | null;
   open_review_flags: number | null;
-  /** Doanh thu cùng thứ tuần trước (AA1). */
+  /** Doanh thu cùng thứ tuần trước (AA1); null với người chỉ giữ Vé và khách hàng. */
   revenue_prev_week: number | null;
-  compare: DashboardCompare;
+  compare: DashboardCompare | null;
   /** Tối đa 5 tuyến nhiều lượt nhất trong ngày; null với phạm vi đơn vị. */
   top_routes: DashboardTopRoute[] | null;
   /** Tuyến có tỷ lệ lượt mất mạng cao nhất. */
@@ -423,7 +442,7 @@ export interface Dashboard {
     label: string;
     route_name?: string | null;
     rides: number;
-    revenue: number;
+    revenue: number | null;
     offline_ratio: number;
     open_shifts: number;
   }>;
@@ -453,11 +472,13 @@ export type CompanyAttentionKind =
   | "PENDING_ABSENCE"
   | "PENDING_PAY_ADJUSTMENT"
   | "PENDING_PHONE_CHANGE"
-  | "OPEN_FEEDBACK";
+  | "OPEN_FEEDBACK"
+  | "SHIFT_VIOLATION";
 
 export interface CompanyAttentionItem {
   id: string;
   kind: CompanyAttentionKind;
+  flag_id?: string | null;
   urgent: boolean;
   time_label: string;
   title: string;
@@ -476,6 +497,125 @@ export interface CompanyAttention {
     staff: number;
   };
   items: CompanyAttentionItem[];
+}
+
+export type CenterOpsAttentionKind =
+  | "SOS"
+  | "COMPANY_SUSPENDED"
+  | "CONTRACT_EXPIRING"
+  | "ROUTE_MISSED_TRIPS"
+  | "CHANGE_REQUEST_OVERDUE"
+  | "CHANGE_REQUEST_REJECTED"
+  | "OPS_REFERRAL"
+  | "DISCREPANCY_SHIFT";
+
+export type CenterCareAttentionKind =
+  | "SOS"
+  | "COMPLAINT_OVERDUE"
+  | "COMPLAINT_DUE_SOON"
+  | "REFUND_RETURNED"
+  | "OPS_REFERRAL_ANSWERED"
+  | "PENDING_CONCESSION"
+  | "PENDING_EKYC"
+  | "OPEN_REVIEW_FLAG";
+
+export interface CenterAttentionItem<K extends string = string> {
+  id: string;
+  kind: K;
+  urgent: boolean;
+  due_at: string | null;
+  time_label: string;
+  title: string;
+  action_label: string;
+  action_path: string;
+}
+
+export interface CenterOpsAttention {
+  counts: {
+    sos: number;
+    companies: number;
+    routes: number;
+    requests: number;
+    discrepancy_shifts: number;
+    referrals?: number;
+  };
+  items: Array<CenterAttentionItem<CenterOpsAttentionKind>>;
+}
+
+export interface CenterCareAttention {
+  counts: {
+    sos: number;
+    complaints: number;
+    concessions: number;
+    ekyc: number;
+    review_flags: number;
+  };
+  items: Array<CenterAttentionItem<CenterCareAttentionKind>>;
+}
+
+export interface CenterAttention {
+  as_of: string;
+  ops: CenterOpsAttention | null;
+  care: CenterCareAttention | null;
+}
+
+export interface ComplaintsReportRow {
+  reason: "DOUBLE_CHARGE" | "WRONG_FARE" | "NO_EXIT_REFUND" | "NOT_MY_TRIP" | "OTHER";
+  total: number;
+  open: number;
+  waiting_admin: number;
+  accepted: number;
+  rejected: number;
+  overdue: number;
+  refunded_amount: number;
+}
+
+export interface ComplaintsReport {
+  from_date: string;
+  to_date: string;
+  totals: {
+    total: number;
+    open: number;
+    waiting_admin: number;
+    accepted: number;
+    rejected: number;
+    overdue: number;
+    refunded_amount: number;
+  };
+  by_reason: ComplaintsReportRow[];
+}
+
+export interface ServiceQualityBucket {
+  total_feedback: number;
+  open_feedback: number;
+  by_kind: {
+    ATTITUDE: number;
+    SKIPPED_STOP: number;
+    LOST_ITEM: number;
+    OTHER: number;
+  };
+  confirmed_violations: number;
+}
+
+export interface ServiceQualityCompanyRow extends ServiceQualityBucket {
+  company_id: string;
+  company_name: string;
+}
+
+export interface ServiceQualityRouteRow extends ServiceQualityBucket {
+  route_id: string;
+  ref: string;
+  name: string;
+  company_id: string;
+  company_name: string;
+}
+
+export interface ServiceQualityReport {
+  from_date: string;
+  to_date: string;
+  totals: ServiceQualityBucket;
+  by_company: ServiceQualityCompanyRow[];
+  by_route: ServiceQualityRouteRow[];
 }
 
 export interface ReportRows {

@@ -2,7 +2,7 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { LogoMark } from "./AnimatedLogo";
 import { Icon, type IconName } from "./Icon";
 
-export type SidebarTheme = "admin" | "center" | "light" | "it";
+export type SidebarTheme = "admin" | "center" | "care" | "light" | "it";
 
 export interface NavItem {
   path: string;
@@ -10,6 +10,8 @@ export interface NavItem {
   icon: IconName;
   /** Nhóm gom thành 1 mục trên sidebar; các trang con hiện thành tab ngang trong trang. */
   section?: string;
+  /** Tiêu đề phân nhóm trên sidebar (vd "Khai thác", "Vé và khách hàng" khi giữ cả hai phạm vi). */
+  groupLabel?: string;
   group?: "readonly";
   /** Đường dẫn khác cũng làm mục này sáng lên. */
   also?: string[];
@@ -35,6 +37,7 @@ interface SidebarEntry {
   label: string;
   icon: IconName;
   targetPath: string;
+  groupLabel?: string;
   members: NavItem[];
   badge?: number;
   badgeLabel?: string;
@@ -65,6 +68,7 @@ function buildEntries(items: NavItem[]): SidebarEntry[] {
         label: item.label,
         icon: item.icon,
         targetPath: item.path,
+        groupLabel: item.groupLabel,
         members: [item],
         badge: item.badge,
         badgeLabel: item.badgeLabel,
@@ -72,7 +76,8 @@ function buildEntries(items: NavItem[]): SidebarEntry[] {
       });
       continue;
     }
-    const existing = bySection.get(item.section);
+    const secKey = `${item.groupLabel ?? ""}::${item.section}`;
+    const existing = bySection.get(secKey);
     if (existing) {
       existing.members.push(item);
       if (item.badge && item.badge > 0) {
@@ -83,16 +88,17 @@ function buildEntries(items: NavItem[]): SidebarEntry[] {
       }
     } else {
       const entry: SidebarEntry = {
-        key: `sec:${item.section}`,
+        key: `sec:${secKey}`,
         label: item.section,
         icon: item.icon,
         targetPath: item.path,
+        groupLabel: item.groupLabel,
         members: [item],
         badge: item.badge,
         badgeLabel: item.badgeLabel,
         badgeTone: item.badgeTone,
       };
-      bySection.set(item.section, entry);
+      bySection.set(secKey, entry);
       out.push(entry);
     }
   }
@@ -218,7 +224,16 @@ export function Sidebar({
 
         <nav className="tb-nav" aria-label="Điều hướng" ref={nav}>
           <span className="tb-nav-pill" aria-hidden="true" ref={pill} />
-          {mainEntries.map(renderEntry)}
+          {mainEntries.map((entry, idx) => {
+            const prevGroup = idx > 0 ? mainEntries[idx - 1].groupLabel : undefined;
+            const showGroup = Boolean(entry.groupLabel && entry.groupLabel !== prevGroup);
+            return (
+              <React.Fragment key={entry.key}>
+                {showGroup ? <div className="tb-nav-group-label">{entry.groupLabel}</div> : null}
+                {renderEntry(entry)}
+              </React.Fragment>
+            );
+          })}
           {readonlyEntries.length > 0 ? (
             <>
               <div className="tb-nav-group-label">Chỉ xem</div>

@@ -79,9 +79,14 @@ export type PageName =
   | "center-review-flags"
   | "center-review-flag-detail"
   | "center-reports"
+  | "center-audit-logs"
+  | "center-requests"
+  | "center-ops-settings"
+  | "center-ops-referrals"
   | "center-staff"
   | "center-devices"
-  | "center-companies";
+  | "center-companies"
+  | "center-company-detail";
 
 export type Route =
   | { kind: "page"; page: PageName; id: string | null }
@@ -158,9 +163,14 @@ const PAGES: Record<PrimaryRole, Array<[string, PageName]>> = {
     ["/center/review-flags", "center-review-flags"],
     ["/center/review-flags/:id", "center-review-flag-detail"],
     ["/center/reports", "center-reports"],
+    ["/center/audit-logs", "center-audit-logs"],
+    ["/center/requests", "center-requests"],
+    ["/center/ops-settings", "center-ops-settings"],
+    ["/center/ops-referrals", "center-ops-referrals"],
     ["/center/staff", "center-staff"],
     ["/center/devices", "center-devices"],
     ["/center/companies", "center-companies"],
+    ["/center/companies/:id", "center-company-detail"],
   ],
 };
 
@@ -170,7 +180,11 @@ const CENTER_PAGE_SCOPE: Partial<Record<PageName, CenterScope>> = {
   "center-fares": "CENTER_OPS",
   "center-payee": "CENTER_OPS",
   "center-timetables": "CENTER_OPS",
+  "center-ops-settings": "CENTER_OPS",
+  "center-requests": "CENTER_OPS",
+  "center-ops-referrals": "CENTER_OPS",
   "center-companies": "CENTER_OPS",
+  "center-company-detail": "CENTER_OPS",
   "center-passengers": "CENTER_CARE",
   "center-blocked": "CENTER_CARE",
   "center-card-detail": "CENTER_CARE",

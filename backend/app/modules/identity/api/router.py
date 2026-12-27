@@ -385,13 +385,14 @@ def report_wrong_company(
 def list_users(
     q: str | None = Query(default=None),
     status: Literal["PENDING", "ACTIVE", "LOCKED", "DELETED"] | None = Query(default=None),
+    company_id: uuid.UUID | None = Query(default=None),
     cursor: str | None = Query(default=None),
     limit: int = Query(default=50, ge=1, le=200),
     scope: DataScope = Depends(require_roles("ADMIN", "MANAGER:CENTER_OPS", "MANAGER:CENTER_CARE", "MANAGER:COMPANY", "IT")),
     db: Session = Depends(get_db),
 ):
     return AdminExtraService(db).list_users_enriched(
-        scope, q=q, status=status, cursor=cursor, limit=limit
+        scope, q=q, status=status, company_id=company_id, cursor=cursor, limit=limit
     )
 
 
@@ -594,13 +595,14 @@ def list_admin_devices(
     q: str | None = Query(default=None),
     status: Literal["PENDING", "ACTIVE", "REJECTED", "REVOKED"] | None = Query(default=None),
     kind: Literal["PASSENGER_PHONE", "POS", "EXIT_READER", "COUNTER", "STAFF_PHONE"] | None = Query(default=None),
+    company_id: uuid.UUID | None = Query(default=None),
     cursor: str | None = Query(default=None),
     limit: int = Query(default=50, ge=1, le=200),
     scope: DataScope = Depends(require_roles("IT", "MANAGER:COMPANY", "MANAGER:CENTER_OPS", "MANAGER:CENTER_CARE")),
     db: Session = Depends(get_db),
 ):
     return DeviceService(db).list_admin_devices(
-        scope, q=q, status=status, kind=kind, cursor=cursor, limit=limit
+        scope, q=q, status=status, kind=kind, company_id=company_id, cursor=cursor, limit=limit
     )
 
 

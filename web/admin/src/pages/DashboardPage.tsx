@@ -19,6 +19,7 @@ import {
 import { useResource } from "../features/list/useResource";
 import { fillHours, routeRefOf } from "../features/views";
 import { AdminDashboard } from "./AdminDashboard";
+import { CenterDashboard } from "./CenterDashboard";
 import { CompanyDashboard } from "./CompanyDashboard";
 
 export interface DashboardPageProps {
@@ -29,11 +30,12 @@ export interface DashboardPageProps {
 type BreakdownRow = Dashboard["breakdown"][number] & { id: string };
 
 const num = (value: number) => <span className="tb-fig">{formatNumber(value)}</span>;
-const money = (value: number) => <span className="tb-fig">{formatMoney(value)}</span>;
+const money = (value: number | null) => <span className="tb-fig">{formatMoney(value)}</span>;
 
 export function DashboardPage({ mode, onNavigate }: DashboardPageProps) {
   if (mode === "admin") return <AdminDashboard onNavigate={onNavigate} />;
   if (mode === "company") return <CompanyDashboard onNavigate={onNavigate} />;
+  if (mode === "center") return <CenterDashboard onNavigate={onNavigate} />;
   return <ScopedDashboard mode={mode} />;
 }
 
