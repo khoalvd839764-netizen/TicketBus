@@ -1,12 +1,14 @@
 import React, { useLayoutEffect, useRef } from "react";
 import { Icon, type IconName } from "./Icon";
 
-export type SidebarTheme = "admin" | "center" | "light";
+export type SidebarTheme = "admin" | "center" | "light" | "it";
 
 export interface NavItem {
   path: string;
   label: string;
   icon: IconName;
+  /** Nhóm gom thành 1 mục trên sidebar; các trang con hiện thành tab ngang trong trang. */
+  section?: string;
   group?: "readonly";
   /** Đường dẫn khác cũng làm mục này sáng lên. */
   also?: string[];
@@ -21,6 +23,61 @@ export interface SidebarProps {
   currentPath: string;
   onNavigate: (path: string) => void;
   onLogout: () => void;
+  onOpenSearch?: () => void;
+}
+
+interface SidebarEntry {
+  key: string;
+  label: string;
+  icon: IconName;
+  targetPath: string;
+  members: NavItem[];
+}
+
+function initialsOf(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return "TB";
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+}
+
+function matchesPath(item: NavItem, currentPath: string): boolean {
+  return [item.path, ...(item.also ?? [])].some(
+    (p) => currentPath === p || currentPath.startsWith(`${p}/`),
+  );
+}
+
+/** Gom các mục có cùng `section` thành 1 dòng duy nhất trên thanh menu. */
+function buildEntries(items: NavItem[]): SidebarEntry[] {
+  const out: SidebarEntry[] = [];
+  const bySection = new Map<string, SidebarEntry>();
+  for (const item of items) {
+    if (!item.section) {
+      out.push({
+        key: item.path,
+        label: item.label,
+        icon: item.icon,
+        targetPath: item.path,
+        members: [item],
+      });
+      continue;
+    }
+    const existing = bySection.get(item.section);
+    if (existing) {
+      existing.members.push(item);
+    } else {
+      const entry: SidebarEntry = {
+        key: `sec:${item.section}`,
+        label: item.section,
+        icon: item.icon,
+        targetPath: item.path,
+        members: [item],
+      };
+      bySection.set(item.section, entry);
+      out.push(entry);
+    }
+  }
+  return out;
 }
 
 export function Sidebar({
@@ -32,9 +89,10 @@ export function Sidebar({
   currentPath,
   onNavigate,
   onLogout,
+  onOpenSearch,
 }: SidebarProps) {
-  const mainItems = items.filter((i) => i.group !== "readonly");
-  const readonlyItems = items.filter((i) => i.group === "readonly");
+  const mainEntries = buildEntries(items.filter((i) => i.group !== "readonly"));
+  const readonlyEntries = buildEntries(items.filter((i) => i.group === "readonly"));
 
   // Miếng kính trượt tới mục đang mở.
   const nav = useRef<HTMLElement>(null);
@@ -50,26 +108,23 @@ export function Sidebar({
       mark.style.transform = `translateY(${el.offsetTop}px)`;
     };
     place();
-    // Phông tải xong hay menu đổi bề rộng thì mục đổi chiều cao, đặt lại vị trí.
     const watch = new ResizeObserver(place);
     if (nav.current) watch.observe(nav.current);
     return () => watch.disconnect();
   }, [currentPath, items]);
 
-  const renderItem = (item: NavItem) => {
-    const active = [item.path, ...(item.also ?? [])].some(
-      (p) => currentPath === p || currentPath.startsWith(`${p}/`),
-    );
+  const renderEntry = (entry: SidebarEntry) => {
+    const active = entry.members.some((m) => matchesPath(m, currentPath));
     return (
       <button
-        key={item.path}
+        key={entry.key}
         type="button"
         className={`tb-nav-item ${active ? "tb-nav-item--active" : ""}`}
         aria-current={active ? "page" : undefined}
-        onClick={() => onNavigate(item.path)}
+        onClick={() => onNavigate(entry.targetPath)}
       >
-        <Icon name={item.icon} size={17} />
-        <span>{item.label}</span>
+        <Icon name={entry.icon} size={17} />
+        <span>{entry.label}</span>
       </button>
     );
   };
@@ -90,22 +145,50 @@ export function Sidebar({
         </div>
       </div>
 
+      {onOpenSearch ? (
+        <button
+          type="button"
+          className="tb-sidebar-search"
+          onClick={onOpenSearch}
+          aria-label="Tìm nhanh trang (Ctrl+K)"
+        >
+          <span>Tìm nhanh</span>
+          <kbd>Ctrl K</kbd>
+        </button>
+      ) : null}
+
       <nav className="tb-nav" aria-label="Điều hướng" ref={nav}>
         <span className="tb-nav-pill" aria-hidden="true" ref={pill} />
-        {mainItems.map(renderItem)}
-        {readonlyItems.length > 0 ? (
+        {mainEntries.map(renderEntry)}
+        {readonlyEntries.length > 0 ? (
           <>
             <div className="tb-nav-group-label">Chỉ xem</div>
-            {readonlyItems.map(renderItem)}
+            {readonlyEntries.map(renderEntry)}
           </>
         ) : null}
       </nav>
 
       <div className="tb-sidebar-footer">
-        <div className="tb-sidebar-user">{userName}</div>
-        <button type="button" className="tb-sidebar-logout" onClick={onLogout}>
-          Đăng xuất
-        </button>
+        <div className="tb-account-card">
+          <span className="tb-account-avatar" aria-hidden="true">
+            {initialsOf(userName)}
+          </span>
+          <div className="tb-account-info">
+            <div className="tb-account-name" title={userName}>
+              {userName}
+            </div>
+            <div className="tb-account-role">{roleTitle}</div>
+          </div>
+          <button
+            type="button"
+            className="tb-account-logout"
+            onClick={onLogout}
+            aria-label="Đăng xuất"
+            title="Đăng xuất"
+          >
+            <Icon name="logout" size={17} />
+          </button>
+        </div>
       </div>
     </aside>
   );

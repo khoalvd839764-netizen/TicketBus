@@ -1,4 +1,4 @@
-import React, { useCallback } from "react";
+import React, { useCallback, useState } from "react";
 import type { Dashboard } from "@ticketbus/api-client";
 import {
   DataTable,
@@ -148,8 +148,6 @@ function AdminDashboard({ data, rows }: { data: Dashboard; rows: BreakdownRow[] 
   const prev = data.revenue_prev_week;
   const diff = prev && prev > 0 ? Math.round(((data.revenue - prev) / prev) * 100) : null;
   const hours = fillHours(data.rides_by_hour);
-  const max = Math.max(1, ...hours.map((h) => h.rides));
-  const peak = hours.findIndex((h) => h.rides === max);
   const weekday = weekdayName(data.date);
 
   const cols: Column<BreakdownRow>[] = [
@@ -205,31 +203,7 @@ function AdminDashboard({ data, rows }: { data: Dashboard; rows: BreakdownRow[] 
       </div>
 
       <div className="tb-dash-grid">
-        <div>
-          <h2 className="tb-block-title">Lượt khách theo giờ</h2>
-          {hours.length === 0 ? (
-            <p className="tb-muted">Chưa có lượt khách nào trong ngày.</p>
-          ) : (
-            <ul className="tb-bar-chart" aria-label="Lượt khách theo giờ">
-              {hours.map((h, i) => (
-                <li
-                  key={h.hour}
-                  className={`tb-bar-col ${i === peak ? "tb-bar-col--peak" : ""}`}
-                  title={`${h.hour}h: ${formatNumber(h.rides)} lượt`}
-                >
-                  <span className={i === peak ? "tb-bar-val" : "tb-sr-only"}>
-                    {formatNumber(h.rides)}
-                  </span>
-                  <span
-                    className="tb-bar"
-                    style={{ height: h.rides ? Math.max(8, (h.rides / max) * 370) : 0 }}
-                  />
-                  <span className="tb-bar-label">{h.hour}h</span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
+        <HourlyRidesChart hours={hours} />
         <div>
           <h2 className="tb-block-title">Theo đơn vị vận tải</h2>
           {rows.length === 0 ? (
@@ -246,5 +220,134 @@ function AdminDashboard({ data, rows }: { data: Dashboard; rows: BreakdownRow[] 
         </div>
       </div>
     </section>
+  );
+}
+
+/** Biểu đồ cột tương tác: rê chuột, bấm hoặc dùng phím mũi tên để xem từng khung giờ. */
+function HourlyRidesChart({ hours }: { hours: ReturnType<typeof fillHours> }) {
+  const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
+  const [selectedIdx, setSelectedIdx] = useState<number | null>(null);
+
+  if (hours.length === 0) {
+    return (
+      <div>
+        <h2 className="tb-block-title">Lượt khách theo giờ</h2>
+        <p className="tb-muted">Chưa có lượt khách nào trong ngày.</p>
+      </div>
+    );
+  }
+
+  const max = Math.max(1, ...hours.map((h) => h.rides));
+  const peakIdx = hours.findIndex((h) => h.rides === max);
+  const total = hours.reduce((sum, h) => sum + h.rides, 0);
+  const avg = Math.round(total / hours.length);
+  const activeIdx = hoveredIdx ?? selectedIdx ?? peakIdx;
+  const active = hours[activeIdx] ?? hours[peakIdx];
+  const prev = activeIdx > 0 ? hours[activeIdx - 1] : null;
+  const share = total > 0 ? active.rides / total : 0;
+  const delta =
+    prev && prev.rides > 0 ? Math.round(((active.rides - prev.rides) / prev.rides) * 100) : null;
+  const hourRange = `${String(active.hour).padStart(2, "0")}:00 – ${String(active.hour).padStart(2, "0")}:59`;
+  const maxBarH = 230;
+  const avgBottom = Math.round(30 + (avg / max) * maxBarH);
+
+  function moveFocus(idx: number, dir: -1 | 1) {
+    const next = Math.max(0, Math.min(hours.length - 1, idx + dir));
+    setSelectedIdx(next);
+    setHoveredIdx(null);
+  }
+
+  return (
+    <div className="tb-hourly-panel">
+      <div className="tb-hourly-head">
+        <div>
+          <h2 className="tb-block-title tb-hourly-title">Lượt khách theo giờ</h2>
+          <p className="tb-hourly-meta">
+            Trung bình <span className="tb-fig">{formatNumber(avg)}</span> lượt/giờ
+            {selectedIdx !== null ? " · Bấm lại cột để bỏ ghim" : null}
+          </p>
+        </div>
+        <div className="tb-hourly-readout" aria-live="polite">
+          <div className="tb-hourly-readout-left">
+            <div className="tb-hourly-readout-top">
+              <span className="tb-hourly-range">{hourRange}</span>
+              {activeIdx === peakIdx ? <span className="tb-hourly-tag">Cao điểm</span> : null}
+            </div>
+            <div className="tb-hourly-readout-sub">
+              {formatPercent(share)} trong ngày
+              {delta !== null
+                ? ` · ${delta >= 0 ? "+" : "−"}${Math.abs(delta)}% so với ${prev!.hour}h`
+                : ""}
+            </div>
+          </div>
+          <div className="tb-hourly-readout-val">
+            <span className="tb-fig">{formatNumber(active.rides)}</span> lượt
+          </div>
+        </div>
+      </div>
+
+      <div
+        className={`tb-bar-wrap${hoveredIdx !== null || selectedIdx !== null ? " tb-bar-wrap--active" : ""}`}
+        onMouseLeave={() => setHoveredIdx(null)}
+      >
+        <div
+          className="tb-bar-avg"
+          style={{ bottom: `${avgBottom}px` }}
+          aria-hidden="true"
+        >
+          <span>TB {formatNumber(avg)}</span>
+        </div>
+        <ul className="tb-bar-chart" aria-label="Lượt khách theo giờ">
+          {hours.map((h, i) => {
+            const isPeak = i === peakIdx;
+            const isSelected = i === selectedIdx;
+            const isActive = i === activeIdx;
+            const barHeight = h.rides ? Math.max(8, (h.rides / max) * maxBarH) : 0;
+            return (
+              <li
+                key={h.hour}
+                className={[
+                  "tb-bar-col",
+                  isPeak ? "tb-bar-col--peak" : "",
+                  isActive ? "tb-bar-col--active" : "",
+                  isSelected ? "tb-bar-col--selected" : "",
+                ]
+                  .filter(Boolean)
+                  .join(" ")}
+              >
+                <button
+                  type="button"
+                  className="tb-bar-btn"
+                  aria-label={`${h.hour}h: ${formatNumber(h.rides)} lượt`}
+                  aria-pressed={isSelected}
+                  onMouseEnter={() => setHoveredIdx(i)}
+                  onFocus={() => setHoveredIdx(i)}
+                  onBlur={() => setHoveredIdx((cur) => (cur === i ? null : cur))}
+                  onClick={() => setSelectedIdx((cur) => (cur === i ? null : i))}
+                  onKeyDown={(e) => {
+                    if (e.key === "ArrowLeft") {
+                      e.preventDefault();
+                      moveFocus(i, -1);
+                    } else if (e.key === "ArrowRight") {
+                      e.preventDefault();
+                      moveFocus(i, 1);
+                    } else if (e.key === "Escape") {
+                      setSelectedIdx(null);
+                      setHoveredIdx(null);
+                    }
+                  }}
+                >
+                  <span className={isActive ? "tb-bar-val" : "tb-sr-only"}>
+                    {formatNumber(h.rides)}
+                  </span>
+                  <span className="tb-bar" style={{ height: barHeight }} />
+                  <span className="tb-bar-label">{h.hour}h</span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+    </div>
   );
 }

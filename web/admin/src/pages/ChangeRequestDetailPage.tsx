@@ -22,12 +22,12 @@ export interface ChangeRequestDetailPageProps {
   onNavigate: (path: string) => void;
 }
 
-function formatDateVn(iso: string | null): string {
+export function formatDateVn(iso: string | null): string {
   if (!iso) return "Ngay khi duyệt";
   return iso.split("-").reverse().join("/");
 }
 
-function buildComparisonRows(item: ChangeRequestItem): Array<{ label: string; before: string; after: string; diff: string }> {
+export function buildComparisonRows(item: ChangeRequestItem): Array<{ label: string; before: string; after: string; diff: string }> {
   const b = (item.before ?? {}) as Record<string, unknown>;
   const a = (item.after ?? {}) as Record<string, unknown>;
 

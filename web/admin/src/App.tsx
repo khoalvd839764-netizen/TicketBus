@@ -1,7 +1,9 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { Sidebar, Splash } from "./components";
+import { CommandPalette } from "./components/CommandPalette";
 import { AuthProvider, useAuth } from "./features/auth/AuthContext";
 import { centerScopes, getRoleMeta } from "./features/auth/roles";
+import { WelcomeSplash } from "./features/auth/WelcomeSplash";
 import { IncidentAlerts } from "./features/incidents/IncidentAlerts";
 import { resolveRoute, type PageName } from "./features/auth/routing";
 import { AbsencesPage } from "./pages/AbsencesPage";
@@ -139,6 +141,8 @@ function Redirect({
 function RouterView() {
   const { adminMe, primaryRole, sessionConfirmed, restoring, logout } = useAuth();
   const [pathname, setPathname] = useState(() => window.location.pathname || "/");
+  const [showWelcome, setShowWelcome] = useState(false);
+  const [cmdOpen, setCmdOpen] = useState(false);
 
   const navigate = useCallback((next: string, replace = false) => {
     if (window.location.pathname !== next) {
@@ -161,19 +165,46 @@ function RouterView() {
     return () => window.removeEventListener("popstate", onPop);
   }, []);
 
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setCmdOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
   if (restoring || !lit) return <Splash />;
 
   if (!adminMe || !primaryRole) {
     return pathname === "/forgot-password" ? (
       <ForgotPasswordPage onNavigate={navigate} />
     ) : (
-      <LoginPage onNavigate={navigate} onAuthenticated={() => navigate("/session-confirm")} />
+      <LoginPage
+        onNavigate={navigate}
+        onAuthenticated={() => {
+          setShowWelcome(true);
+          navigate("/session-confirm");
+        }}
+      />
     );
   }
 
   const scopes = centerScopes(adminMe.session.roles);
   const meta = getRoleMeta(primaryRole, adminMe.company?.name ?? null, scopes);
   const companyRole = primaryRole === "MANAGER_COMPANY" || primaryRole === "IT";
+
+  if (showWelcome) {
+    return (
+      <WelcomeSplash
+        name={adminMe.session.full_name || adminMe.session.phone_masked}
+        subtitle={meta.scopeLabel}
+        onDone={() => setShowWelcome(false)}
+      />
+    );
+  }
 
   if (!sessionConfirmed || pathname === "/session-confirm" || pathname === "/wrong-company") {
     if (pathname === "/wrong-company" && companyRole) {
@@ -197,9 +228,17 @@ function RouterView() {
   if (route.kind === "redirect") return <Redirect to={route.to} onNavigate={navigate} />;
 
   const goHome = () => navigate(meta.defaultPath);
+  const activeNavItem = meta.navItems.find((i) =>
+    [i.path, ...(i.also ?? [])].some((p) => pathname === p || pathname.startsWith(`${p}/`)),
+  );
+  const sectionTabs = activeNavItem?.section
+    ? meta.navItems.filter(
+        (i) => i.section === activeNavItem.section && i.group === activeNavItem.group,
+      )
+    : [];
 
   return (
-    <div className="tb-app-shell">
+    <div className={`tb-app-shell tb-app-shell--${meta.theme}`}>
       <a className="tb-skip-link" href="#main-content">
         Chuyển tới nội dung chính
       </a>
@@ -211,11 +250,30 @@ function RouterView() {
         items={meta.navItems}
         currentPath={pathname}
         onNavigate={navigate}
+        onOpenSearch={() => setCmdOpen(true)}
         onLogout={() => {
           void logout().then(() => navigate("/login"));
         }}
       />
       <main id="main-content" className="tb-main" tabIndex={-1}>
+        {sectionTabs.length > 1 ? (
+          <nav className="tb-subnav" aria-label={activeNavItem?.section}>
+            {sectionTabs.map((tab) => {
+              const active = tab.path === activeNavItem?.path;
+              return (
+                <button
+                  key={tab.path}
+                  type="button"
+                  className={`tb-subnav-tab${active ? " tb-subnav-tab--active" : ""}`}
+                  aria-current={active ? "page" : undefined}
+                  onClick={() => navigate(tab.path)}
+                >
+                  {tab.label}
+                </button>
+              );
+            })}
+          </nav>
+        ) : null}
         {/* key: đổi bản ghi thì dựng màn mới, không giữ dữ liệu của bản ghi trước */}
         <React.Fragment key={pathname}>
           {route.kind === "page" ? (
@@ -227,6 +285,12 @@ function RouterView() {
           )}
         </React.Fragment>
       </main>
+      <CommandPalette
+        open={cmdOpen}
+        items={meta.navItems}
+        onSelect={navigate}
+        onClose={() => setCmdOpen(false)}
+      />
       {primaryRole === "MANAGER_COMPANY" || primaryRole === "MANAGER_CENTER" ? (
         <IncidentAlerts center={primaryRole === "MANAGER_CENTER"} onNavigate={navigate} hideDock={pathname.endsWith("/sos")} />
       ) : null}
