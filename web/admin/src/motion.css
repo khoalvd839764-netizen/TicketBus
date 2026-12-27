@@ -1165,6 +1165,15 @@
   font-size: 14px;
   line-height: 1.5;
 }
+.tb-cr-meta-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: var(--cach-12);
+}
+.tb-cr-queue-empty {
+  padding: var(--cach-16);
+  text-align: center;
+}
 
 .tb-cr-diff-table {
   width: 100%;

@@ -164,6 +164,7 @@ Quy tắc `BE08`:
     - Nếu tổng sau khi cộng lần này `<= REFUND_APPROVAL_LIMIT`: ghi bút toán `COMPLAINT_REFUND` (trừ nợ trước, idempotent theo từng lượt), cập nhật `ACCEPTED`, gửi thông báo.
     - Nếu vượt ngưỡng: **chưa ghi sổ cái**, đặt `WAITING_ADMIN`, tạo `ChangeRequests` (`kind = 'REFUND'`, `status = 'PENDING'`, `complaint_id`). Admin duyệt mới ghi sổ cái.
 - `GET /api/v1/admin/audit-logs`: lọc theo `entity`, `actor_id`, `from`, `to`, phân trang cursor/limit (cursor là chuỗi mờ, sai dạng trả `422`; áp cho cả danh sách yêu cầu thay đổi và khiếu nại); tự động che các trường nhạy cảm (`password`, `password_hash`, `token`, `secret`, `hmac_key`, `otp`, `code_hash`, `private_key`, `cccd_number`).
+- Yêu cầu `kind = COMPANY` ở `GET /api/v1/admin/change-requests` và `GET /api/v1/admin/change-requests/{id}` trả thêm `company_change` (không đổi `before`/`after` đang lưu): `{action: "NEW_COMPANY" | "ADD_CONTRACT" | "ROUTE_TRANSFER" | "REOPEN" | "TERMINATE", company?, from_company?, to_company?, route?, routes?}` kèm tên tuyến (`id`, `ref`, `name`) và tên đơn vị (`id`, `name`).
 
 ### Tài khoản nhận tiền nạp ví
 | Phương thức | Đường dẫn | Vai trò | Màn | Mã lỗi |
@@ -204,13 +205,18 @@ Quy tắc `BE08`:
 | POST | `/api/v1/admin/support-tickets/{id}/actions` | `IT` | AF2 | `NOT_FOUND`, `INVALID_STATUS`, `USER_NOT_LOCKED`, `DEVICE_NOT_PENDING`, `ENROLLMENT_EXPIRED`, `DEVICE_ALREADY_REVOKED`, `REASON_REQUIRED` |
 | GET | `/api/v1/admin/users/{user_id}/login-history` | `IT`, `MANAGER:COMPANY` | AF5, AD5 | `NOT_FOUND` |
 | GET | `/api/v1/admin/reports/schedule-adherence` | `ADMIN`, `MANAGER:CENTER_OPS`, `MANAGER:CENTER_CARE`, `MANAGER:COMPANY` | AA11, AC11, AE10 | — |
+| GET | `/api/v1/admin/reports/schedule-adherence/export` | `ADMIN`, `MANAGER:CENTER_OPS`, `MANAGER:CENTER_CARE`, `MANAGER:COMPANY` | AA11, AC11, AE10 | — |
 | GET | `/api/v1/admin/reports/offline-sync` | `ADMIN`, `MANAGER:CENTER_OPS`, `MANAGER:CENTER_CARE`, `MANAGER:COMPANY` | AA14, AC14, AE13 | — |
+| GET | `/api/v1/admin/reports/offline-sync/export` | `ADMIN`, `MANAGER:CENTER_OPS`, `MANAGER:CENTER_CARE`, `MANAGER:COMPANY` | AA14, AC14, AE13 | — |
 
 Quy tắc `BE09`:
 - `POST /api/v1/admin/assignments/generate-shifts`: thân `{ route_id, work_date, num_vehicles, vehicle_plates?, shift_hours? }`. Chia toàn bộ `PlannedTrips` của tuyến theo `day_type` của `work_date` thành `num_vehicles` ca; mỗi chuyến dự kiến thuộc đúng 1 ca trong ngày; chạy lại không nhân đôi (nếu đã sinh ca chưa mở cùng tuyến/ngày thì trả danh sách hiện có với `idempotent: true`).
 - `PUT /api/v1/admin/assignments/{id}/assign` và `POST /api/v1/admin/assignments` và `POST /api/v1/admin/dispatch/{id}/replace`: khóa nhân viên đích `FOR UPDATE` trước khi kiểm trùng giờ (hỗ trợ cả ca vắt qua nửa đêm `end_at` sang ngày hôm sau); kiểm sai vai trò, đơn nghỉ `APPROVED`, xe hết hạn phù hiệu, ngày ngoài hợp đồng `ContractRoutes` → lỗi cứng (409/422, không lưu). Vượt `MAX_WORK_HOURS_DAY` hoặc nghỉ giữa ca `< MIN_REST_HOURS` → trả `422 SOFT_CONSTRAINT_WARNING` kèm `warnings[]`; gửi lại kèm `override_reason` khác rỗng thì lưu và ghi `AuditLogs`.
 - `IT` không gọi được API phân ca, điều độ, đối soát, lương (`403 FORBIDDEN`); `IT` đơn vị A chỉ thấy yêu cầu hỗ trợ, nhân viên, máy của đơn vị A.
-- Độ đông (`GET /api/v1/passenger/public/routes/{route_id}/crowding`): tính từ `trip_occupancy` chuyến đang chạy của tuyến chia cho sức chứa (`vehicles.seats` hoặc `CROWDING_DEFAULT_SEATS`), so ngưỡng `CROWDING_LOW_PCT` / `CROWDING_HIGH_PCT`, kết hợp đánh giá `trip_ratings` gần đây.
+- `GET /api/v1/admin/reports/offline-sync`: lọc giống `query_offline_rows` (chỉ `tap = 'ON'`, `pos_result = 'GREEN'`, bỏ `VEHICLE_TRANSFER`, bỏ vé lẻ `CASH` của ca chưa nhận tiền).
+- `GET /api/v1/admin/reports/schedule-adherence`: chuyến chưa quá giờ chạy cộng `TRIP_MATCH_MINUTES` (giờ Việt Nam) không tính là bỏ chuyến và không đưa vào mẫu số; nếu đã chạy thì vẫn tính. Chuyến đã gắn lịch (`planned_trip_id`) chỉ ghép với lịch đó trong đúng ngày; còn lại ghép theo giờ gần nhất.
+- `GET /api/v1/admin/reports/schedule-adherence/export`, `offline-sync/export`, `counter-collections/export`: xuất file `.xlsx` cùng quyền và phạm vi đơn vị với API xem.
+- Độ đông (`GET /api/v1/passenger/public/routes/{route_id}/crowding`): tính từ `trip_occupancy` chuyến đang chạy của tuyến chia cho sức chứa (`vehicles.seats` hoặc `CROWDING_DEFAULT_SEATS`, dự phòng `50`), so ngưỡng `CROWDING_LOW_PCT` (`< 40%` Vắng) / `CROWDING_HIGH_PCT` (`<= 75%` Vừa, `> 75%` Đông), kết hợp đánh giá `trip_ratings` gần đây.
 
 ### Đơn vị vận tải, hợp đồng & xe (`BE10`, `FE10`)
 
@@ -269,6 +275,7 @@ Mọi endpoint nghiệp vụ quầy (trừ `auth/login`, `shifts/open`, `reports
 | POST | `/api/v1/counter/elderly/verify-cccd` | `CASHIER` (băm HMAC `cccd_hash_key`, kiểm `ELDERLY_MIN_AGE`, chặn trùng CCCD) | W1, V6 | `SELF_ACTION_FORBIDDEN`, `NOT_FOUND`, `CCCD_ALREADY_USED`, `AGE_NOT_ELIGIBLE` |
 | POST | `/api/v1/counter/complaints` | `CASHIER` (kiểm lượt thuộc khách, 30 ngày, không trùng khiếu nại đang mở) | V7 | `SELF_ACTION_FORBIDDEN`, `NOT_FOUND`, `VALIDATION_ERROR` |
 | GET | `/api/v1/admin/reports/counter-collections` | `ADMIN`, `MANAGER:CENTER_OPS`, `MANAGER:CENTER_CARE`, `MANAGER:COMPANY` | AA11, AC11, AE10 | — |
+| GET | `/api/v1/admin/reports/counter-collections/export` | `ADMIN`, `MANAGER:CENTER_OPS`, `MANAGER:CENTER_CARE`, `MANAGER:COMPANY` | AA11, AC11, AE10 | — |
 
 Quy tắc App Quầy:
 - **Gửi lại** (nạp tiền, phát, làm lại, đổi, trả thẻ, nhận bàn giao): cùng `Idempotency-Key` và cùng nội dung trả đúng mọi trường của lần đầu, thêm `idempotent = true`; khóa đã dùng cho người, thao tác hoặc nội dung khác trả `409 IDEMPOTENCY_KEY_REUSED`. Kết quả lần đầu lưu ở `audit_logs` (`action = COUNTER_IDEMPOTENCY`). `report-lost` nhận đúng một trong `otp_challenge_id` hoặc `cccd_number` (12 số); gửi lại với cùng mã OTP đã khóa đúng thẻ đó, hoặc CCCD khớp mà thẻ đã khóa vì báo mất, thì trả lại kết quả.

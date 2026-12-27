@@ -2323,3 +2323,304 @@ button.tb-nav-section-toggle:hover {
 .tb-sos-dock { position: fixed; right: 16px; bottom: 16px; z-index: 40; display: flex; flex-direction: column; gap: 10px; width: min(360px, calc(100vw - 32px)); max-height: 60vh; overflow: auto; }
 .tb-sos-card { display: flex; flex-direction: column; gap: 6px; background: var(--mau-trang-nga); color: var(--mau-muc); border: 2px solid var(--mau-tu-choi); border-radius: 12px; padding: 12px 14px; }
 .tb-sos-card div { display: flex; flex-wrap: wrap; gap: 8px; }
+
+/* K2: tránh tràn ngang ở bộ lọc loại báo động SOS và tab báo cáo */
+.tb-sos-tabs-wrap,
+.tb-tabs-scroll {
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+.tb-sos-tabs-wrap .tb-seg {
+  flex-wrap: wrap;
+}
+
+/* Nhãn số trên menu */
+.tb-nav-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tb-nav-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: var(--mau-vang-dong);
+  color: var(--mau-xanh-dong-co);
+  font-family: var(--font-so-web);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+.tb-nav-badge--danger {
+  background: var(--mau-tu-choi);
+  color: var(--mau-trang-nga);
+}
+
+/* Tổng quan Admin */
+.tb-admin-top-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--cach-12);
+  margin-bottom: var(--cach-16);
+}
+
+.tb-attention {
+  margin-bottom: var(--cach-20);
+}
+
+.tb-attention-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--cach-8);
+  margin-bottom: var(--cach-8);
+}
+
+.tb-attention-head .tb-block-title {
+  margin-bottom: 0;
+}
+
+.tb-inline-alert-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--cach-12);
+}
+
+.tb-attention-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: var(--cach-12);
+}
+
+.tb-att-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--cach-4);
+  min-width: 0;
+  padding: var(--cach-16);
+  border: 1.5px solid var(--mau-duong-ke);
+  border-radius: var(--bo-o-nhap);
+  background: var(--mau-trang-nga);
+  color: var(--mau-muc);
+  text-align: left;
+  cursor: pointer;
+}
+
+.tb-att-tile:not(.tb-att-tile--static):hover {
+  border-color: var(--mau-xanh-xe-buyt);
+}
+
+.tb-att-tile:focus-visible {
+  outline: 3px solid var(--mau-vang-dong);
+  outline-offset: 2px;
+}
+
+.tb-att-tile--static {
+  cursor: default;
+}
+
+.tb-att-tile--zero {
+  opacity: 0.68;
+  background: var(--mau-khoi-nen);
+}
+
+.tb-att-tile--danger {
+  border-color: var(--mau-tu-choi);
+  background: var(--nhan-xau-nen);
+  color: var(--nhan-xau-chu);
+}
+
+.tb-att-tile--warn {
+  border-color: var(--nhan-cho-chu);
+  background: var(--nhan-cho-nen);
+  color: var(--nhan-cho-chu);
+}
+
+.tb-att-label {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.tb-att-value {
+  font-family: var(--font-so-web);
+  font-size: 32px;
+  font-weight: 700;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+}
+
+.tb-att-sub {
+  font-size: 12px;
+  color: var(--mau-chu-phu);
+}
+
+.tb-att-tile--danger .tb-att-sub,
+.tb-att-tile--warn .tb-att-sub {
+  color: inherit;
+}
+
+.tb-today-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 280px;
+  gap: var(--cach-20);
+  align-items: stretch;
+}
+
+.tb-hero--compact {
+  min-height: 0;
+  padding: 24px 32px;
+}
+
+.tb-hero--compact .tb-hero-label {
+  margin-top: 0;
+}
+
+.tb-hero--compact .tb-hero-amount {
+  font-size: 54px;
+}
+
+/* Câu so sánh xuống dòng riêng để không đè lên trống đồng */
+.tb-hero--compact .tb-hero-compare {
+  flex-basis: 100%;
+}
+
+.tb-hero-note {
+  margin: 0;
+  font-size: 12px;
+  opacity: 0.8;
+}
+
+.tb-hero-kpis--two {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  max-width: 400px;
+}
+
+.tb-debt-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--cach-4);
+  padding: var(--cach-24);
+  border: 1.5px solid var(--mau-duong-ke);
+  border-radius: var(--bo-tam-noi-dung);
+  background: var(--mau-khoi-nen);
+}
+
+.tb-debt-label {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--mau-xanh-dong-co);
+}
+
+.tb-debt-tag {
+  font-size: 13px;
+  color: var(--mau-chu-phu);
+}
+
+.tb-debt-amount {
+  margin-top: var(--cach-8);
+  font-family: var(--font-so-web);
+  font-size: 38px;
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--mau-xanh-xe-buyt);
+  font-variant-numeric: tabular-nums;
+}
+
+.tb-debt-sub {
+  font-size: 14px;
+  color: var(--mau-chu-phu);
+}
+
+.tb-admin-chart-block {
+  margin-top: var(--cach-24);
+}
+
+.tb-admin-tables-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 32px;
+  margin-top: var(--cach-24);
+}
+
+/* K3: chi tiết nhật ký thay đổi */
+.tb-audit-detail {
+  margin-bottom: var(--cach-20);
+  padding: var(--cach-20);
+  border: 1.5px solid var(--mau-duong-ke);
+  border-radius: var(--bo-o-nhap);
+  background: var(--mau-khoi-nen);
+}
+
+.tb-audit-detail-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--cach-12);
+  margin-bottom: var(--cach-12);
+}
+
+.tb-audit-reason {
+  margin-bottom: var(--cach-12);
+  font-size: 14px;
+}
+
+@media (max-width: 1280px) {
+  .tb-attention-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .tb-today-grid,
+  .tb-admin-tables-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 960px) {
+  .tb-hero--compact > img {
+    display: none;
+  }
+
+  .tb-attention-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+}
+
+/* Màn hẹp: nhóm tab và biểu đồ cuộn trong khung của mình, không đẩy ngang cả trang */
+@media (max-width: 640px) {
+  .tb-page-actions {
+    max-width: 100%;
+  }
+
+  .tb-page-actions .tb-seg {
+    max-width: 100%;
+    overflow-x: auto;
+  }
+
+  .tb-page-actions .tb-seg-btn {
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
+
+  .tb-bar-wrap {
+    overflow-x: auto;
+  }
+}

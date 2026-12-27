@@ -1,22 +1,38 @@
 import React, { useCallback, useEffect, useState } from "react";
-import type { ChangeKind, ChangeRequestItem, ChangeStatus } from "@ticketbus/api-client";
+import type {
+  ChangeKind,
+  ChangeRequestItem,
+  ChangeStatus,
+} from "@ticketbus/api-client";
 import {
   AlertBanner,
   Badge,
   Button,
-  ListState,
+  ConfirmModal,
   PageHeader,
+  StateView,
   Tabs,
   type BadgeTone,
 } from "../components";
-import { policyName } from "../features/policies";
+import {
+  approveButtonLabel,
+  buildComparisonRows,
+  canApproveChangeRequest,
+  confirmApproveDescription,
+  effectiveLabel,
+  isOverdueChangeRequest,
+  isSelfCreated,
+  summarizeChangeTitle,
+} from "../features/changeRequests";
+import { useAttention } from "../features/attention/AttentionContext";
 import { useAuth } from "../features/auth/AuthContext";
 import { useAsyncAction } from "../features/auth/useAsyncAction";
 import { errorText } from "../features/errors";
 import { formatDayTime } from "../features/format";
 import { PAGE_SIZE, usePagedList } from "../features/list/usePagedList";
 import { reenabledMethods } from "../features/routes/routeChange";
-import { buildComparisonRows, formatDateVn } from "./ChangeRequestDetailPage";
+
+export { summarizeChangeTitle };
 
 export interface ChangeRequestsPageProps {
   onNavigate: (path: string) => void;
@@ -51,47 +67,31 @@ const STATUS_META: Record<ChangeStatus, { label: string; tone: BadgeTone }> = {
 
 const SENSITIVE_KINDS = new Set<ChangeKind>(["PAYEE", "REFUND"]);
 
-export function summarizeChangeTitle(r: ChangeRequestItem): string {
-  if (r.kind === "PAYEE") return "Đổi tài khoản nhận tiền";
-  if (r.kind === "REFUND") {
-    const amt = Number((r.after as { refund_amount?: number } | null)?.refund_amount ?? 0);
-    return `Hoàn tiền khiếu nại ${amt > 0 ? `${amt.toLocaleString("vi-VN")}đ` : ""}`.trim();
-  }
-  if (r.kind === "FARE") {
-    const name = String(
-      (r.after as { name?: string } | null)?.name ??
-        (r.before as { name?: string } | null)?.name ??
-        r.target_key,
-    );
-    return r.target_key.startsWith("fare_group:new:")
-      ? `Thêm nhóm giá: ${name}`
-      : `Đổi giá: ${name}`;
-  }
-  if (r.kind === "POLICY") {
-    const key = String(
-      (r.after as { key?: string } | null)?.key ?? r.target_key.replace(/^policy:/, ""),
-    );
-    return `Chính sách: ${policyName(key)}`;
-  }
-  if (r.kind === "ROUTE") {
-    const ref = String(
-      (r.after as { ref?: string } | null)?.ref ??
-        (r.before as { ref?: string } | null)?.ref ??
-        r.target_key,
-    );
-    return `Thay đổi tuyến ${ref}`;
-  }
-  return r.reason || r.target_key;
+interface DetailState {
+  id: string | null;
+  data: ChangeRequestItem | null;
+  loading: boolean;
+  error: unknown;
 }
 
 export function ChangeRequestsPage({ onNavigate }: ChangeRequestsPageProps) {
-  const { api } = useAuth();
+  const { api, adminMe } = useAuth();
   const [statusFilter, setStatusFilter] = useState<string>("PENDING");
   const [kindFilter, setKindFilter] = useState<ChangeKind | "">("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [keptResult, setKeptResult] = useState<ChangeRequestItem | null>(null);
+  const [confirmOpen, setConfirmOpen] = useState(false);
   const [rejecting, setRejecting] = useState(false);
   const [rejectReason, setRejectReason] = useState("");
   const [notice, setNotice] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
+  const { data: attention, reload: loadAttention } = useAttention();
+  const [detailTick, setDetailTick] = useState(0);
+  const [detailState, setDetailState] = useState<DetailState>({
+    id: null,
+    data: null,
+    loading: false,
+    error: null,
+  });
   const { busy, run } = useAsyncAction();
 
   const list = usePagedList<ChangeRequestItem>(
@@ -107,8 +107,9 @@ export function ChangeRequestsPage({ onNavigate }: ChangeRequestsPageProps) {
     ),
   );
 
-  // Tự chọn mục đầu tiên khi đổi bộ lọc hoặc tải xong.
+  // Tự chọn mục đầu tiên khi đổi bộ lọc hoặc tải xong (nhưng không nhảy mục sau khi vừa xử lý xong).
   useEffect(() => {
+    if (keptResult) return;
     if (list.items.length === 0) {
       setSelectedId(null);
       return;
@@ -118,42 +119,84 @@ export function ChangeRequestsPage({ onNavigate }: ChangeRequestsPageProps) {
       setRejecting(false);
       setRejectReason("");
     }
-  }, [list.items, selectedId]);
+  }, [list.items, selectedId, keptResult]);
 
-  const selected = list.items.find((x) => x.id === selectedId) ?? list.items[0] ?? null;
+  const listSelected = keptResult
+    ? null
+    : (list.items.find((x) => x.id === selectedId) ?? list.items[0] ?? null);
+
+  // C3: Gọi API chi tiết mỗi khi đổi yêu cầu để có affected_routes, decision_no, company_change đầy đủ.
+  useEffect(() => {
+    if (keptResult || !listSelected) return;
+    const id = listSelected.id;
+    let active = true;
+    setDetailState({ id, data: null, loading: true, error: null });
+    api
+      .getChangeRequest(id)
+      .then((data) => {
+        if (active) setDetailState({ id, data, loading: false, error: null });
+      })
+      .catch((error: unknown) => {
+        if (active) setDetailState({ id, data: null, loading: false, error });
+      });
+    return () => {
+      active = false;
+    };
+  }, [api, listSelected?.id, keptResult, detailTick]);
+
+  const detailReady = Boolean(
+    keptResult ||
+      (listSelected &&
+        detailState.id === listSelected.id &&
+        detailState.data &&
+        !detailState.loading &&
+        !detailState.error),
+  );
+
+  const selected: ChangeRequestItem | null = keptResult
+    ? keptResult
+    : listSelected && detailState.id === listSelected.id && detailState.data
+      ? detailState.data
+      : listSelected;
+
+  const selectItem = useCallback((id: string) => {
+    setKeptResult(null);
+    setSelectedId(id);
+    setConfirmOpen(false);
+    setRejecting(false);
+    setRejectReason("");
+    setNotice(null);
+  }, []);
 
   // Phím J / K hoặc mũi tên để chuyển nhanh giữa các yêu cầu.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
-      if (!list.items.length || !selected) return;
-      const idx = list.items.findIndex((x) => x.id === selected.id);
-      if (idx < 0) return;
+      if (confirmOpen || !list.items.length) return;
+      const currentId = keptResult ? null : (listSelected?.id ?? null);
+      const idx = currentId ? list.items.findIndex((x) => x.id === currentId) : -1;
       if (e.key === "ArrowDown" || e.key === "j") {
         e.preventDefault();
-        const next = list.items[Math.min(list.items.length - 1, idx + 1)];
-        setSelectedId(next.id);
-        setRejecting(false);
-        setRejectReason("");
-        setNotice(null);
+        const nextIdx = idx < 0 ? 0 : Math.min(list.items.length - 1, idx + 1);
+        selectItem(list.items[nextIdx].id);
       } else if (e.key === "ArrowUp" || e.key === "k") {
         e.preventDefault();
-        const prev = list.items[Math.max(0, idx - 1)];
-        setSelectedId(prev.id);
-        setRejecting(false);
-        setRejectReason("");
-        setNotice(null);
+        const prevIdx = idx < 0 ? list.items.length - 1 : Math.max(0, idx - 1);
+        selectItem(list.items[prevIdx].id);
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [list.items, selected]);
+  }, [list.items, listSelected, keptResult, confirmOpen, selectItem]);
+
+  const pendingTotal = attention?.change_requests.total;
+  const overdueTotal = attention?.change_requests.overdue ?? 0;
 
   const tabs = [
     {
       value: "PENDING",
-      label: statusFilter === "PENDING" && list.items.length > 0 ? `Chờ duyệt (${list.items.length})` : "Chờ duyệt",
+      label: pendingTotal !== undefined ? `Chờ duyệt (${pendingTotal})` : "Chờ duyệt",
     },
     { value: "APPROVED", label: "Đã duyệt" },
     { value: "REJECTED", label: "Từ chối" },
@@ -164,12 +207,16 @@ export function ChangeRequestsPage({ onNavigate }: ChangeRequestsPageProps) {
     setNotice(null);
     await run(async () => {
       try {
-        await api.approveChangeRequest(item.id);
-        setNotice({ tone: "ok", text: `Đã duyệt: ${summarizeChangeTitle(item)}.` });
+        const updated = await api.approveChangeRequest(item.id);
+        setConfirmOpen(false);
+        setKeptResult(updated);
+        setSelectedId(updated.id);
         setRejecting(false);
         setRejectReason("");
-        await list.reload();
+        setNotice({ tone: "ok", text: `Đã duyệt: ${summarizeChangeTitle(updated)}.` });
+        await Promise.allSettled([list.reload(), loadAttention()]);
       } catch (err) {
+        setConfirmOpen(false);
         setNotice({ tone: "error", text: errorText(err, "Không thể duyệt yêu cầu.") });
       }
     });
@@ -183,11 +230,13 @@ export function ChangeRequestsPage({ onNavigate }: ChangeRequestsPageProps) {
     setNotice(null);
     await run(async () => {
       try {
-        await api.rejectChangeRequest(item.id, rejectReason.trim());
-        setNotice({ tone: "ok", text: `Đã từ chối: ${summarizeChangeTitle(item)}.` });
+        const updated = await api.rejectChangeRequest(item.id, rejectReason.trim());
+        setKeptResult(updated);
+        setSelectedId(updated.id);
         setRejecting(false);
         setRejectReason("");
-        await list.reload();
+        setNotice({ tone: "ok", text: `Đã từ chối: ${summarizeChangeTitle(updated)}.` });
+        await Promise.allSettled([list.reload(), loadAttention()]);
       } catch (err) {
         setNotice({ tone: "error", text: errorText(err, "Không thể từ chối yêu cầu.") });
       }
@@ -195,10 +244,28 @@ export function ChangeRequestsPage({ onNavigate }: ChangeRequestsPageProps) {
   }
 
   const diffRows = selected ? buildComparisonRows(selected) : [];
-  const reenabled = selected && selected.kind === "ROUTE" ? reenabledMethods(selected.before, selected.after) : [];
+  const reenabled =
+    selected && selected.kind === "ROUTE" ? reenabledMethods(selected.before, selected.after) : [];
   const selectedStatus = selected
     ? (STATUS_META[selected.status] ?? { label: selected.status, tone: "trung-tinh" as BadgeTone })
     : null;
+  const selectedOverdue = selected ? isOverdueChangeRequest(selected) : false;
+  const currentUserId = adminMe?.session.user_id;
+  const selectedSelfCreated = selected ? isSelfCreated(selected, currentUserId) : false;
+  const approveCheck = selected
+    ? canApproveChangeRequest(selected, currentUserId)
+    : { ok: false, reason: null };
+  const detailLoading = Boolean(!keptResult && listSelected && detailState.id === listSelected.id && detailState.loading);
+  const detailError = !keptResult && listSelected && detailState.id === listSelected.id ? detailState.error : null;
+
+  const hasContent = Boolean(keptResult) || list.items.length > 0;
+  const affectedRoutes = selected?.affected_routes ?? [];
+  const companyRoutes =
+    selected?.kind === "COMPANY"
+      ? selected.company_change?.route
+        ? [selected.company_change.route]
+        : (selected.company_change?.routes ?? [])
+      : [];
 
   return (
     <section className="tb-page" aria-labelledby="aa2-title">
@@ -213,6 +280,8 @@ export function ChangeRequestsPage({ onNavigate }: ChangeRequestsPageProps) {
           value={statusFilter}
           onChange={(next) => {
             setStatusFilter(next);
+            setKeptResult(null);
+            setConfirmOpen(false);
             setNotice(null);
             setRejecting(false);
             setRejectReason("");
@@ -232,6 +301,8 @@ export function ChangeRequestsPage({ onNavigate }: ChangeRequestsPageProps) {
                 aria-pressed={active}
                 onClick={() => {
                   setKindFilter(chip.value);
+                  setKeptResult(null);
+                  setConfirmOpen(false);
                   setNotice(null);
                 }}
               >
@@ -239,6 +310,11 @@ export function ChangeRequestsPage({ onNavigate }: ChangeRequestsPageProps) {
               </button>
             );
           })}
+          {statusFilter === "PENDING" && overdueTotal > 0 ? (
+            <span className="tb-badge tb-badge--xau" title="Số yêu cầu đã quá ngày hiệu lực">
+              {overdueTotal} quá hạn
+            </span>
+          ) : null}
         </div>
         <span className="tb-cr-keys" aria-hidden="true">
           <kbd>J</kbd>
@@ -253,16 +329,27 @@ export function ChangeRequestsPage({ onNavigate }: ChangeRequestsPageProps) {
         </div>
       ) : null}
 
-      <ListState
-        list={{ ...list, loading: list.loading && !list.items.length }}
-        emptyTitle="Không có yêu cầu thay đổi nào."
-      >
+      {list.loading && !hasContent ? (
+        <StateView kind="loading" />
+      ) : list.error && !hasContent ? (
+        <StateView
+          kind="error"
+          message={errorText(list.error, "Không tải được danh sách yêu cầu thay đổi.")}
+          onRetry={() => void list.reload()}
+        />
+      ) : !hasContent ? (
+        <StateView kind="empty" title="Không có yêu cầu thay đổi nào." />
+      ) : (
         <div className="tb-cr-split">
           <div className="tb-cr-queue" role="listbox" aria-label="Danh sách yêu cầu thay đổi">
             {list.items.map((item) => {
-              const isSelected = selected?.id === item.id;
-              const status = STATUS_META[item.status] ?? { label: item.status, tone: "trung-tinh" as BadgeTone };
+              const isSelected = !keptResult && listSelected?.id === item.id;
+              const status = STATUS_META[item.status] ?? {
+                label: item.status,
+                tone: "trung-tinh" as BadgeTone,
+              };
               const sensitive = SENSITIVE_KINDS.has(item.kind);
+              const overdue = isOverdueChangeRequest(item);
               return (
                 <button
                   key={item.id}
@@ -276,17 +363,13 @@ export function ChangeRequestsPage({ onNavigate }: ChangeRequestsPageProps) {
                   ]
                     .filter(Boolean)
                     .join(" ")}
-                  onClick={() => {
-                    setSelectedId(item.id);
-                    setRejecting(false);
-                    setRejectReason("");
-                    setNotice(null);
-                  }}
+                  onClick={() => selectItem(item.id)}
                 >
                   <div className="tb-cr-item-top">
                     <span className="tb-cr-kind">{KIND_LABEL[item.kind] ?? item.kind}</span>
                     {sensitive ? <span className="tb-cr-risk">Kiểm tra kỹ</span> : null}
-                    <span className="tb-cr-item-status">
+                    <span className="tb-cr-item-status tb-badge-group">
+                      {overdue ? <Badge tone="xau">Quá hạn</Badge> : null}
                       <Badge tone={status.tone}>{status.label}</Badge>
                     </span>
                   </div>
@@ -294,13 +377,21 @@ export function ChangeRequestsPage({ onNavigate }: ChangeRequestsPageProps) {
                   <div className="tb-cr-item-meta">
                     <span>{item.created_by_name || item.created_by.slice(0, 8)}</span>
                     <span>·</span>
-                    <span>
-                      {item.kind === "REFUND" ? "Ngay khi duyệt" : formatDateVn(item.effective_from)}
-                    </span>
+                    <span>{effectiveLabel(item)}</span>
                   </div>
                 </button>
               );
             })}
+            {list.items.length === 0 && keptResult ? (
+              <p className="tb-muted tb-cr-queue-empty">Không còn yêu cầu nào trong danh sách.</p>
+            ) : null}
+            {list.nextCursor ? (
+              <div className="tb-load-more">
+                <Button variant="secondary" disabled={list.loadingMore} onClick={() => void list.loadMore()}>
+                  {list.loadingMore ? "Đang tải..." : "Tải thêm"}
+                </Button>
+              </div>
+            ) : null}
           </div>
 
           {selected && selectedStatus ? (
@@ -310,6 +401,7 @@ export function ChangeRequestsPage({ onNavigate }: ChangeRequestsPageProps) {
                   <div className="tb-cr-detail-badges">
                     <span className="tb-cr-kind">{KIND_LABEL[selected.kind] ?? selected.kind}</span>
                     <Badge tone={selectedStatus.tone}>{selectedStatus.label}</Badge>
+                    {selectedOverdue ? <Badge tone="xau">Quá hạn</Badge> : null}
                     {SENSITIVE_KINDS.has(selected.kind) ? (
                       <span className="tb-cr-risk">Ảnh hưởng tiền</span>
                     ) : null}
@@ -318,9 +410,7 @@ export function ChangeRequestsPage({ onNavigate }: ChangeRequestsPageProps) {
                   <p className="tb-muted">
                     {selected.created_by_name || selected.created_by} gửi{" "}
                     {selected.created_at ? formatDayTime(selected.created_at) : ""} · Hiệu lực:{" "}
-                    {selected.kind === "REFUND"
-                      ? "Ngay khi duyệt"
-                      : formatDateVn(selected.effective_from)}
+                    {effectiveLabel(selected)}
                   </p>
                 </div>
                 <Button
@@ -330,6 +420,18 @@ export function ChangeRequestsPage({ onNavigate }: ChangeRequestsPageProps) {
                   Mở toàn màn
                 </Button>
               </div>
+
+              {detailError ? (
+                <AlertBanner tone="error">
+                  <span>{errorText(detailError, "Không tải được chi tiết yêu cầu.")}</span>{" "}
+                  <Button
+                    variant="link"
+                    onClick={() => setDetailTick((t) => t + 1)}
+                  >
+                    Thử lại
+                  </Button>
+                </AlertBanner>
+              ) : null}
 
               {selected.kind === "PAYEE" ? (
                 <AlertBanner tone="warn">
@@ -346,13 +448,54 @@ export function ChangeRequestsPage({ onNavigate }: ChangeRequestsPageProps) {
                   Duyệt thay đổi này sẽ bật lại cách xuống xe đang tắt khẩn cấp: {reenabled.join(", ")}.
                 </AlertBanner>
               ) : null}
-
-              {selected.reason ? (
-                <div className="tb-cr-reason">
-                  <span className="tb-cr-section-label">Lý do đề xuất</span>
-                  <p>{selected.reason}</p>
-                </div>
+              {selected.status === "PENDING" && !approveCheck.ok && approveCheck.reason ? (
+                <AlertBanner tone="warn">{approveCheck.reason}</AlertBanner>
               ) : null}
+
+              <div className="tb-cr-meta-grid">
+                <div className="tb-cr-reason">
+                  <span className="tb-cr-section-label">Số quyết định &amp; ảnh hưởng</span>
+                  {selected.decision_no ? (
+                    <p>
+                      Số quyết định: <strong>{selected.decision_no}</strong>
+                    </p>
+                  ) : null}
+                  {detailLoading ? (
+                    <p className="tb-muted">Đang tải danh sách tuyến bị ảnh hưởng...</p>
+                  ) : detailError ? (
+                    <p className="tb-muted">Chưa tải được danh sách tuyến bị ảnh hưởng.</p>
+                  ) : affectedRoutes.length > 0 ? (
+                    <p>
+                      {affectedRoutes.length} tuyến:{" "}
+                      {affectedRoutes.map((r) => `Tuyến ${r.ref}`).join(", ")}.
+                    </p>
+                  ) : companyRoutes.length > 0 ? (
+                    <p>
+                      {companyRoutes.length} tuyến:{" "}
+                      {companyRoutes.map((r) => `Tuyến ${r.ref} – ${r.name}`).join(", ")}.
+                    </p>
+                  ) : (
+                    <p className="tb-muted">
+                      {selected.kind === "REFUND"
+                        ? "Hoàn tiền vào ví hành khách ngay khi duyệt (trừ vào nợ trước nếu có)."
+                        : selected.kind === "PAYEE"
+                          ? "Cập nhật tài khoản nhận tiền nạp ví VietQR ngay khi duyệt."
+                          : selected.kind === "COMPANY"
+                            ? "Áp dụng thay đổi trạng thái đơn vị vận tải."
+                            : selected.target_key.startsWith("fare_group:new:")
+                              ? "Chưa có tuyến nào. Sau khi duyệt, chuyển tuyến sang nhóm này ở màn Tuyến."
+                              : "Không ảnh hưởng tuyến hiện hành."}
+                    </p>
+                  )}
+                </div>
+
+                {selected.reason ? (
+                  <div className="tb-cr-reason">
+                    <span className="tb-cr-section-label">Lý do đề xuất</span>
+                    <p>{selected.reason}</p>
+                  </div>
+                ) : null}
+              </div>
 
               <div className="tb-cr-diff-wrap">
                 <span className="tb-cr-section-label">So sánh Trước → Sau</span>
@@ -383,21 +526,45 @@ export function ChangeRequestsPage({ onNavigate }: ChangeRequestsPageProps) {
                 </table>
               </div>
 
-              {selected.status === "PENDING" ? (
+              {keptResult ? (
+                <div className="tb-cr-actions">
+                  <div className="tb-cr-action-row">
+                    {list.items.length > 0 ? (
+                      <Button
+                        size="lg"
+                        onClick={() => selectItem(list.items[0].id)}
+                      >
+                        Xem yêu cầu tiếp theo
+                      </Button>
+                    ) : null}
+                    <Button
+                      variant="secondary"
+                      size="lg"
+                      onClick={() => onNavigate(`/admin/change-requests/${selected.id}`)}
+                    >
+                      Xem chi tiết
+                    </Button>
+                  </div>
+                </div>
+              ) : selected.status === "PENDING" ? (
                 <div className="tb-cr-actions">
                   {!rejecting ? (
                     <div className="tb-cr-action-row">
                       <Button
                         size="lg"
-                        disabled={busy}
-                        onClick={() => void handleApprove(selected)}
+                        disabled={busy || !detailReady || !approveCheck.ok}
+                        onClick={() => setConfirmOpen(true)}
                       >
-                        {busy ? "Đang xử lý..." : "Duyệt & áp dụng"}
+                        {busy
+                          ? "Đang xử lý..."
+                          : detailLoading
+                            ? "Đang tải chi tiết..."
+                            : approveButtonLabel(selected)}
                       </Button>
                       <Button
                         variant="danger"
                         size="lg"
-                        disabled={busy}
+                        disabled={busy || selectedSelfCreated}
                         onClick={() => {
                           setRejecting(true);
                           setNotice(null);
@@ -451,7 +618,19 @@ export function ChangeRequestsPage({ onNavigate }: ChangeRequestsPageProps) {
             </aside>
           ) : null}
         </div>
-      </ListState>
+      )}
+
+      <ConfirmModal
+        open={Boolean(confirmOpen && selected && !keptResult)}
+        title="Xác nhận duyệt yêu cầu"
+        description={selected ? confirmApproveDescription(selected) : ""}
+        confirmLabel={selected ? approveButtonLabel(selected) : "Xác nhận duyệt"}
+        busy={busy}
+        onCancel={() => setConfirmOpen(false)}
+        onConfirm={() => {
+          if (selected) void handleApprove(selected);
+        }}
+      />
     </section>
   );
 }

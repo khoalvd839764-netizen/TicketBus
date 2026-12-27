@@ -670,6 +670,171 @@ class Be08Service:
             return [{"id": str(r["id"]), "ref": r["ref"], "name": r["name"]} for r in rows]
         return []
 
+    @staticmethod
+    def _safe_uuid(value: Any) -> uuid.UUID | None:
+        if not value:
+            return None
+        try:
+            return uuid.UUID(str(value))
+        except (ValueError, TypeError):
+            return None
+
+    def _lookup_company_ref(self, company_id: uuid.UUID | None) -> dict[str, str] | None:
+        if not company_id:
+            return None
+        row = self.db.execute(
+            text("SELECT id, name FROM transport_companies WHERE id = :id"),
+            {"id": company_id},
+        ).mappings().first()
+        return {"id": str(row["id"]), "name": str(row["name"])} if row else None
+
+    def _lookup_route_refs(self, route_ids: list[Any]) -> list[dict[str, str]]:
+        parsed: list[uuid.UUID] = []
+        for raw in route_ids:
+            u = self._safe_uuid(raw)
+            if u is not None:
+                parsed.append(u)
+        if not parsed:
+            return []
+        rows = self.db.execute(
+            text(
+                """
+                SELECT id, ref, name
+                FROM routes
+                WHERE id = ANY(:ids)
+                ORDER BY ref ASC
+                """
+            ),
+            {"ids": parsed},
+        ).mappings().all()
+        return [{"id": str(r["id"]), "ref": str(r["ref"]), "name": str(r["name"])} for r in rows]
+
+    def _company_change_display(self, row: dict[str, Any]) -> dict[str, Any] | None:
+        """Tên tuyến, tên đơn vị đi kèm yêu cầu COMPANY (không đổi before/after đã lưu)."""
+        if row.get("kind") != "COMPANY":
+            return None
+        tkey = str(row.get("target_key") or "")
+        after = row.get("after") or {}
+        if not isinstance(after, dict):
+            after = {}
+
+        if tkey.startswith("route_transfer:"):
+            rid = self._safe_uuid(tkey.split(":", 1)[1])
+            route_ref = None
+            from_company = None
+            to_cid = self._safe_uuid(after.get("to_company_id"))
+            to_company = self._lookup_company_ref(to_cid)
+            handover_raw = after.get("handover_date")
+            handover_date: date | None = None
+            if handover_raw:
+                try:
+                    handover_date = _parse_iso_date(handover_raw)
+                except ValueError:
+                    handover_date = None
+
+            if rid is not None:
+                route_row = self.db.execute(
+                    text("SELECT id, ref, name, company_id FROM routes WHERE id = :id"),
+                    {"id": rid},
+                ).mappings().first()
+                if route_row:
+                    route_ref = {
+                        "id": str(route_row["id"]),
+                        "ref": str(route_row["ref"]),
+                        "name": str(route_row["name"]),
+                    }
+                    from_cid: uuid.UUID | None = None
+                    # Nếu đã chuyển giao và tới ngày bàn giao thì tra hợp đồng liền trước đó
+                    if handover_date is not None:
+                        prev_day = handover_date - timedelta(days=1)
+                        prev_row = self.db.execute(
+                            text(
+                                """
+                                SELECT cc.company_id
+                                FROM contract_routes cr
+                                JOIN company_contracts cc ON cc.id = cr.contract_id
+                                WHERE cr.route_id = :rid
+                                  AND cr.valid_from <= :d AND cr.valid_to >= :d
+                                  AND (CAST(:to_cid AS uuid) IS NULL OR cc.company_id <> :to_cid)
+                                ORDER BY cr.valid_to DESC
+                                LIMIT 1
+                                """
+                            ),
+                            {"rid": rid, "d": prev_day, "to_cid": to_cid},
+                        ).scalar_one_or_none()
+                        from_cid = prev_row
+                    if from_cid is None and row.get("status") != "APPROVED":
+                        today = _today_vn()
+                        curr_row = self.db.execute(
+                            text(
+                                """
+                                SELECT cc.company_id
+                                FROM contract_routes cr
+                                JOIN company_contracts cc ON cc.id = cr.contract_id
+                                WHERE cr.route_id = :rid
+                                  AND cr.valid_from <= :d AND cr.valid_to >= :d
+                                LIMIT 1
+                                """
+                            ),
+                            {"rid": rid, "d": today},
+                        ).scalar_one_or_none()
+                        from_cid = curr_row or route_row["company_id"]
+                    if from_cid is None and handover_date is not None:
+                        prior_row = self.db.execute(
+                            text(
+                                """
+                                SELECT cc.company_id
+                                FROM contract_routes cr
+                                JOIN company_contracts cc ON cc.id = cr.contract_id
+                                WHERE cr.route_id = :rid
+                                  AND cr.valid_to < :h
+                                  AND (CAST(:to_cid AS uuid) IS NULL OR cc.company_id <> :to_cid)
+                                ORDER BY cr.valid_to DESC
+                                LIMIT 1
+                                """
+                            ),
+                            {"rid": rid, "h": handover_date, "to_cid": to_cid},
+                        ).scalar_one_or_none()
+                        from_cid = prior_row
+                    if from_cid is None and route_row["company_id"] != to_cid:
+                        from_cid = route_row["company_id"]
+                    from_company = self._lookup_company_ref(from_cid)
+
+            return {
+                "action": "ROUTE_TRANSFER",
+                "route": route_ref,
+                "from_company": from_company,
+                "to_company": to_company,
+            }
+
+        if tkey.startswith("company:new:"):
+            ct = after.get("contract") if isinstance(after.get("contract"), dict) else {}
+            rids = ct.get("route_ids") if isinstance(ct.get("route_ids"), list) else []
+            return {
+                "action": "NEW_COMPANY",
+                "company": {"id": None, "name": str(after.get("name")).strip()} if after.get("name") else None,
+                "routes": self._lookup_route_refs(rids),
+            }
+
+        parts = tkey.split(":")
+        if len(parts) == 3 and parts[0] == "company":
+            cid = self._safe_uuid(parts[1])
+            action = parts[2]
+            comp = self._lookup_company_ref(cid)
+            if action == "contract":
+                rids = after.get("route_ids") if isinstance(after.get("route_ids"), list) else []
+                return {
+                    "action": "ADD_CONTRACT",
+                    "company": comp,
+                    "routes": self._lookup_route_refs(rids),
+                }
+            if action == "reopen":
+                return {"action": "REOPEN", "company": comp, "routes": []}
+            if action == "terminate":
+                return {"action": "TERMINATE", "company": comp, "routes": []}
+
+        return None
+
     def _serialize_cr(self, row: dict[str, Any], include_affected: bool = False) -> dict[str, Any]:
         out = {
             "id": str(row["id"]),
@@ -691,6 +856,8 @@ class Be08Service:
             "created_at": row["created_at"].isoformat() if row.get("created_at") else None,
             "reviewed_at": row["reviewed_at"].isoformat() if row.get("reviewed_at") else None,
         }
+        if row.get("kind") == "COMPANY":
+            out["company_change"] = self._company_change_display(row)
         if include_affected:
             out["affected_routes"] = self._affected_routes(row["kind"], row["target_key"])
         return out

@@ -4,11 +4,13 @@ import type {
   AuditLogItem,
   ChangeRequestItem,
   ChangeRequestMeta,
+  CompanyChangeDisplay,
   CreateChangeRequestPayload,
   ResolveComplaintPayload,
   UpdateChangeRequestPayload,
 } from "../../types/be08";
 import { created, fail, type Endpoint } from "../core";
+import { COMPANY_NAMES, companyIdFor } from "../routes";
 
 const mockMeta: ChangeRequestMeta = {
   today: "2026-12-23",
@@ -108,7 +110,120 @@ const mockChangeRequests: ChangeRequestItem[] = [
       { id: "route-150", ref: "150", name: "Bến xe Chợ Lớn – Bến xe Miền Đông mới" },
     ],
   },
+  {
+    id: "cr-mock-3",
+    kind: "COMPANY",
+    complaint_id: null,
+    company_id: null,
+    target_key: "route_transfer:route-150",
+    before: { target_key: "route_transfer:route-150", deferred_to: "BE10" },
+    after: {
+      to_company_id: "comp-htx",
+      handover_date: "2027-01-15",
+      ends_on: "2028-12-31",
+      award_type: "ORDER",
+      contract_no: "BG-20270115-150",
+    },
+    reason: "Bàn giao tuyến 150 sang Hợp tác xã Vận tải 19/5 theo hợp đồng mới.",
+    decision_no: "QĐ-205/2026/SGTVT",
+    effective_from: null,
+    created_by: "user-center-1",
+    created_by_name: "Lê Minh Trung",
+    reviewed_by: null,
+    reviewed_by_name: null,
+    status: "PENDING",
+    reject_reason: null,
+    created_at: "2026-12-23T08:00:00Z",
+    reviewed_at: null,
+    affected_routes: [],
+  },
 ];
+
+const EXEMPT_OVERDUE_KINDS = new Set(["REFUND", "COMPANY", "PAYEE"]);
+
+function mockCompanyRef(id: unknown): { id: string; name: string } | null {
+  if (typeof id !== "string" || !id) return null;
+  const name = (COMPANY_NAMES as Record<string, string>)[id];
+  return name ? { id, name } : null;
+}
+
+function mockRouteRefs(ids: unknown): Array<{ id: string; ref: string; name: string }> {
+  if (!Array.isArray(ids)) return [];
+  const wanted = new Set(ids.map(String));
+  return mockMeta.routes
+    .filter((r) => wanted.has(r.id))
+    .map((r) => ({ id: r.id, ref: r.ref, name: r.name }));
+}
+
+function buildMockCompanyChange(item: ChangeRequestItem): CompanyChangeDisplay | null {
+  if (item.kind !== "COMPANY") return null;
+  const tkey = item.target_key;
+  const after = (item.after ?? {}) as Record<string, unknown>;
+  if (tkey.startsWith("route_transfer:")) {
+    const rid = tkey.slice("route_transfer:".length);
+    const route = mockMeta.routes.find((r) => r.id === rid) ?? null;
+    const fromId = route ? companyIdFor(route.ref) : null;
+    return {
+      action: "ROUTE_TRANSFER",
+      route: route ? { id: route.id, ref: route.ref, name: route.name } : null,
+      from_company: mockCompanyRef(fromId),
+      to_company: mockCompanyRef(after.to_company_id),
+    };
+  }
+  if (tkey.startsWith("company:new:")) {
+    const ct = (after.contract ?? {}) as Record<string, unknown>;
+    return {
+      action: "NEW_COMPANY",
+      company: after.name ? { id: null, name: String(after.name) } : null,
+      routes: mockRouteRefs(ct.route_ids),
+    };
+  }
+  const parts = tkey.split(":");
+  if (parts.length === 3 && parts[0] === "company") {
+    const comp = mockCompanyRef(parts[1]);
+    if (parts[2] === "contract") {
+      return { action: "ADD_CONTRACT", company: comp, routes: mockRouteRefs(after.route_ids) };
+    }
+    if (parts[2] === "reopen") return { action: "REOPEN", company: comp, routes: [] };
+    if (parts[2] === "terminate") return { action: "TERMINATE", company: comp, routes: [] };
+  }
+  return null;
+}
+
+function enrichMockCr(item: ChangeRequestItem, includeAffected = false): ChangeRequestItem {
+  const base: ChangeRequestItem = {
+    ...item,
+    ...(item.kind === "COMPANY" ? { company_change: buildMockCompanyChange(item) } : {}),
+  };
+  if (!includeAffected) {
+    const copy = { ...base };
+    delete copy.affected_routes;
+    return copy;
+  }
+  return base;
+}
+
+export function summarizeMockPendingChanges(userId: string, today: string) {
+  const pending = mockChangeRequests.filter((r) => r.status === "PENDING");
+  let overdue = 0;
+  let actionable = 0;
+  let nearest: string | null = null;
+  for (const r of pending) {
+    const isExempt = EXEMPT_OVERDUE_KINDS.has(r.kind);
+    const isOverdue = !isExempt && (!r.effective_from || r.effective_from <= today);
+    if (isOverdue) overdue += 1;
+    else if (r.created_by !== userId) actionable += 1;
+    if (!isExempt && r.effective_from && r.effective_from > today) {
+      if (nearest === null || r.effective_from < nearest) nearest = r.effective_from;
+    }
+  }
+  return {
+    total: pending.length,
+    actionable,
+    overdue,
+    nearest_effective_from: nearest,
+  };
+}
 
 const mockAuditLogs: AuditLogItem[] = [
   {
@@ -252,7 +367,7 @@ export const be08Endpoints: Endpoint[] = [
     roles: ["ADMIN", "MANAGER:CENTER_OPS"],
     handle: () => ({
       ...mockMeta,
-      pending: mockChangeRequests.filter((x) => x.status === "PENDING"),
+      pending: mockChangeRequests.filter((x) => x.status === "PENDING").map((x) => enrichMockCr(x)),
     }),
   },
   {
@@ -262,9 +377,9 @@ export const be08Endpoints: Endpoint[] = [
     handle: ({ query }) => {
       const st = query.get("status");
       const kind = query.get("kind");
-      const items = mockChangeRequests.filter(
-        (r) => (!st || r.status === st) && (!kind || r.kind === kind),
-      );
+      const items = mockChangeRequests
+        .filter((r) => (!st || r.status === st) && (!kind || r.kind === kind))
+        .map((r) => enrichMockCr(r));
       return { items, next_cursor: null };
     },
   },
@@ -306,7 +421,7 @@ export const be08Endpoints: Endpoint[] = [
         affected_routes: [],
       };
       mockChangeRequests.unshift(item);
-      return created(item);
+      return created(enrichMockCr(item, true));
     },
   },
   {
@@ -316,7 +431,7 @@ export const be08Endpoints: Endpoint[] = [
     handle: ({ params }) => {
       const item = mockChangeRequests.find((r) => r.id === params.id);
       if (!item) fail(404, "NOT_FOUND", "Không tìm thấy yêu cầu thay đổi.");
-      return item;
+      return enrichMockCr(item, true);
     },
   },
   {
@@ -377,7 +492,7 @@ export const be08Endpoints: Endpoint[] = [
       item.reviewed_by = auth.user.id;
       item.reviewed_by_name = auth.user.full_name;
       item.reviewed_at = new Date().toISOString();
-      return item;
+      return enrichMockCr(item, true);
     },
   },
   {
@@ -397,7 +512,7 @@ export const be08Endpoints: Endpoint[] = [
       item.reviewed_by = auth.user.id;
       item.reviewed_by_name = auth.user.full_name;
       item.reviewed_at = new Date().toISOString();
-      return item;
+      return enrichMockCr(item, true);
     },
   },
   {

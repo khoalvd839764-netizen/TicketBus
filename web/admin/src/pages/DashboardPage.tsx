@@ -15,13 +15,14 @@ import {
   formatNumber,
   formatPercent,
   formatWeekdayDate,
-  weekdayName,
 } from "../features/format";
 import { useResource } from "../features/list/useResource";
 import { fillHours, routeRefOf } from "../features/views";
+import { AdminDashboard } from "./AdminDashboard";
 
 export interface DashboardPageProps {
   mode: "admin" | "center" | "company";
+  onNavigate?: (path: string) => void;
 }
 
 type BreakdownRow = Dashboard["breakdown"][number] & { id: string };
@@ -29,7 +30,12 @@ type BreakdownRow = Dashboard["breakdown"][number] & { id: string };
 const num = (value: number) => <span className="tb-fig">{formatNumber(value)}</span>;
 const money = (value: number) => <span className="tb-fig">{formatMoney(value)}</span>;
 
-export function DashboardPage({ mode }: DashboardPageProps) {
+export function DashboardPage({ mode, onNavigate }: DashboardPageProps) {
+  if (mode === "admin") return <AdminDashboard onNavigate={onNavigate} />;
+  return <ScopedDashboard mode={mode} />;
+}
+
+function ScopedDashboard({ mode }: { mode: "center" | "company" }) {
   const { api, adminMe } = useAuth();
   const load = useCallback(() => api.getDashboard(), [api]);
   const state = useResource(load);
@@ -40,7 +46,6 @@ export function DashboardPage({ mode }: DashboardPageProps) {
   if (!data) return <StateView kind="empty" />;
 
   const rows: BreakdownRow[] = data.breakdown.map((b) => ({ ...b, id: b.key }));
-  if (mode === "admin") return <AdminDashboard data={data} rows={rows} />;
 
   const center = mode === "center";
   const cols: Column<BreakdownRow>[] = center
@@ -143,88 +148,8 @@ export function DashboardPage({ mode }: DashboardPageProps) {
   );
 }
 
-/** AA1: tấm doanh thu lớn, biểu đồ theo giờ, bảng đơn vị. */
-function AdminDashboard({ data, rows }: { data: Dashboard; rows: BreakdownRow[] }) {
-  const prev = data.revenue_prev_week;
-  const diff = prev && prev > 0 ? Math.round(((data.revenue - prev) / prev) * 100) : null;
-  const hours = fillHours(data.rides_by_hour);
-  const weekday = weekdayName(data.date);
-
-  const cols: Column<BreakdownRow>[] = [
-    { key: "label", header: "Đơn vị", width: 180, render: (r) => <strong>{r.label}</strong> },
-    { key: "rides", header: "Lượt", width: 92, align: "right", render: (r) => num(r.rides) },
-    {
-      key: "revenue",
-      header: "Doanh thu",
-      width: 160,
-      align: "right",
-      render: (r) => money(r.revenue),
-    },
-  ];
-
-  return (
-    <section className="tb-page" aria-labelledby="dash-title">
-      <div className="tb-glass tb-hero">
-        <img src="/assets/trong-dong-chim-xanh.png" alt="" />
-        <h1 id="dash-title" className="tb-hero-title">
-          Tổng quan
-        </h1>
-        <p className="tb-hero-date">{formatWeekdayDate(data.date)}</p>
-        <div className="tb-hero-label">Doanh thu hôm nay</div>
-        <div className="tb-hero-main">
-          <span className="tb-hero-amount">{formatMoney(data.revenue)}</span>
-          {diff !== null ? (
-            <span className="tb-hero-compare">
-              {diff >= 0 ? "Tăng" : "Giảm"} {Math.abs(diff)}% so với {weekday} trước
-            </span>
-          ) : null}
-        </div>
-        <div className="tb-hero-kpis">
-          <div>
-            <div className="tb-kpi-label">Lượt khách</div>
-            <div className="tb-kpi-value">{formatNumber(data.rides)}</div>
-            <div className="tb-kpi-sub">Gồm {formatNumber(data.free_rides)} lượt miễn vé</div>
-          </div>
-          <div>
-            <div className="tb-kpi-label">Lượt lúc mất mạng</div>
-            <div className="tb-kpi-value">{formatPercent(data.offline_ratio)}</div>
-            {data.top_offline_route ? (
-              <div className="tb-kpi-sub">Cao nhất: tuyến {data.top_offline_route.ref}</div>
-            ) : null}
-          </div>
-          {data.debt ? (
-            <div>
-              <div className="tb-kpi-label">Nợ chưa thu</div>
-              <div className="tb-kpi-value">{formatMoney(data.debt.total)}</div>
-              <div className="tb-kpi-sub">{formatNumber(data.debt.accounts)} tài khoản</div>
-            </div>
-          ) : null}
-        </div>
-      </div>
-
-      <div className="tb-dash-grid">
-        <HourlyRidesChart hours={hours} />
-        <div>
-          <h2 className="tb-block-title">Theo đơn vị vận tải</h2>
-          {rows.length === 0 ? (
-            <StateView kind="empty" title="Chưa có dữ liệu trong ngày." />
-          ) : (
-            <DataTable
-              className="tb-table--mini"
-              base={432}
-              columns={cols}
-              rows={rows}
-              caption="Thống kê theo đơn vị vận tải"
-            />
-          )}
-        </div>
-      </div>
-    </section>
-  );
-}
-
 /** Biểu đồ cột tương tác: rê chuột, bấm hoặc dùng phím mũi tên để xem từng khung giờ. */
-function HourlyRidesChart({ hours }: { hours: ReturnType<typeof fillHours> }) {
+export function HourlyRidesChart({ hours }: { hours: ReturnType<typeof fillHours> }) {
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
   const [selectedIdx, setSelectedIdx] = useState<number | null>(null);
 

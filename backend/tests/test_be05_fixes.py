@@ -98,10 +98,13 @@ def test_cash_sales_change_nothing_managers_can_see_before_counting():
         "dashboard", "shifts?status=OPEN", "shifts?status=CLOSED", "shifts/counts",
         f"users/{p.crew_id}/offboard-check",
         *(f"reports/{k}?{span}" for k in ("revenue", "offline", "debt", "reconciliation")),
+        f"reports/offline-sync?from_date={day()}&to_date={day()}",
     ]
 
     def snapshot():
-        return {x: re.sub(r'"device_last_seen_at":"[^"]*"', "", client.get(ADMIN + x, headers=h).text) for x in paths}
+        # Chỉ bỏ hai mốc giờ; mọi con số vẫn phải y nguyên
+        clock = r'"(device_last_seen_at|as_of)":"[^"]*"'
+        return {x: re.sub(clock, "", client.get(ADMIN + x, headers=h).text) for x in paths}
 
     before = snapshot()
     cash(p, 5)

@@ -40,6 +40,7 @@
 | Việc đang làm, ai làm tới đâu | `context/PACKAGES.md`, `context/handoffs/README.md` |
 | Đề xuất bổ sung App Nhân viên (chưa chốt) | `context/plan-app-nhan-vien.md` |
 | Đề xuất nâng cấp theo tác nhân, gồm IT đơn vị | `context/plan-nang-cap-tac-nhan.md` |
+| Kế hoạch nâng cấp Web Admin cho vai trò Admin: Chờ duyệt, Tổng quan, Báo cáo (đã làm, chờ review) | `context/plan-tong-quan-admin.md` |
 | Phân tích QA 300 TC & kế hoạch BigUpdate (86 bug, 6 đợt) | `context/plan-bigupdate-qa-300tc.md` |
 | Kỹ năng theo lĩnh vực | `skills/README.md` |
 

@@ -15,6 +15,8 @@ Sau đó thêm một dòng vào bảng dưới (mới nhất ở trên).
 
 | Ngày | Gói | Tóm tắt một dòng | File |
 |---|---|---|---|
+| 2026-12-27 | P10, P06 | Nâng cấp Web Admin cho Admin: Chờ duyệt đủ thông tin và có xác nhận, Tổng quan mới, Báo cáo sửa lỗi và thêm Thu hộ tại quầy, Nhật ký tiếng Việt; BE 549, web 38, api-client 65 pass; chờ review | `2026-12-27-nang-cap-web-admin.md` |
+| 2026-12-27 | P10 | Màn đăng nhập Web Admin: Liquid Glass, đồng hồ ngày giờ thực TP.HCM (bỏ pill `GO`), hiệu ứng dịu đèn/đèn pin mật khẩu, hoạt ảnh chào mừng sau đăng nhập; 34/34 test pass | `2026-12-26-web-hieu-ung-cd.md` |
 | 2026-12-26 | P02, P05–P08 | Khách báo xe đón lên POS, dẫn đường đi bộ theo phố (OSRM tự chạy); POS chuyển sang GPS chính xác cao; DB 13, BE 533, JS/TS 310 pass; APK POS `0.2.3`, Hành khách `0.2.4` (nền bản đồ dự phòng qua gateway, tìm đường nhanh hơn) | `2026-12-26-bao-xe-don.md` |
 | 2026-12-26 | P02–P11, P13 | Review BigUpdate: sửa lỗi 500, quyền, eKYC, lương, tiền; đính chính bug ghi nhầm "xong"; APK `0.2.1`, ngưng bản cũ; DB 13, BE 508, JS/TS 297 pass | `2026-12-26-bigupdate-trien-khai.md` |
 | 2026-12-26 | P02–P11, P13 | BigUpdate QA 300 TC + Force Update 4 app (`v0.2.0`) + eKYC CCCD tự điền/auto-approve/hậu kiểm thu hồi (`0031`–`0032`) + build 4 APK (`downloads/apps.json`); DB 13, BE 493, JS/TS 288 pass | `2026-12-26-bigupdate-trien-khai.md` |

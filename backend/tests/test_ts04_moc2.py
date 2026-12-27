@@ -2,7 +2,8 @@
 from __future__ import annotations
 
 import uuid
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, time, timedelta, timezone
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import text
 from sqlalchemy.orm import Session
@@ -10,8 +11,8 @@ from sqlalchemy.orm import Session
 from app.core.database import get_app_engine
 from app.core.security import DataScope, RoleGrant
 from app.modules.identity.application.be10_service import Be10Service
-from app.modules.reporting.api.router import get_schedule_adherence_report
 from app.modules.reporting.application.be08_service import Be08Service
+from app.modules.reporting.application.service import ReportingService
 from app.modules.scheduling.application.be09_service import Be09Service
 from app.modules.scheduling.domain.be09_models import (
     AssignShiftBody,
@@ -184,8 +185,10 @@ def test_ts04_end_to_end_timetable_dispatch_adherence_payroll_and_company_lifecy
     with Session(get_app_engine()) as db:
         mgr_sc = _scope(mgr, {"MANAGER:COMPANY"}, company_id=cid)
         # 7. Kiểm báo cáo đúng lịch: 3 kế hoạch -> 1 đúng giờ (06:02), 1 trễ (07:10), 1 bỏ chuyến (08:00)
-        adh = get_schedule_adherence_report(
-            from_date=work_day, to_date=work_day, route_id=str(rid), company_id=None, scope=mgr_sc, report_db=db
+        # work_day là tuần sau: xem từ cuối ngày đó, vì chuyến chưa tới giờ không tính là bỏ chuyến
+        end_of_day = datetime.combine(work_day, time(23, 59), tzinfo=ZoneInfo("Asia/Ho_Chi_Minh"))
+        adh = ReportingService(db).get_schedule_adherence_report(
+            mgr_sc, from_date=work_day, to_date=work_day, route_id=str(rid), now=end_of_day
         )
         assert adh["total_planned"] == 3
         assert adh["on_time"] == 1 and adh["late"] == 1 and adh["missed"] == 1

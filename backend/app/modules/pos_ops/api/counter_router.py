@@ -5,11 +5,13 @@ from datetime import date
 from typing import Any
 
 from fastapi import APIRouter, Depends, Header, Query
+from fastapi.responses import Response
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.security import DataScope, public_endpoint, require_roles
+from app.core.xlsx import XLSX_MEDIA_TYPE, build_xlsx_bytes
 from app.modules.identity.application.device_service import DeviceService
 from app.modules.pos_ops.application.counter_service import CounterService
 from app.modules.pos_ops.domain.counter_models import (
@@ -241,6 +243,39 @@ def counter_create_complaint(
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     return CounterService(db).create_complaint(scope, body)
+
+
+@router.get("/api/v1/admin/reports/counter-collections/export")
+def admin_counter_collections_report_export(
+    from_date: date = Query(...),
+    to_date: date = Query(...),
+    company_id: uuid.UUID | None = Query(default=None),
+    scope: DataScope = Depends(require_roles("ADMIN", "MANAGER:CENTER_OPS", "MANAGER:CENTER_CARE", "MANAGER:COMPANY")),
+    db: Session = Depends(get_db),
+) -> Response:
+    report = CounterService(db).counter_collections_report(scope, from_date, to_date, company_id)
+    items = report["items"]
+    headers = ["Đơn vị vận tải", "Nạp tiền mặt (đ)", "Cọc thẻ (đ)", "Hoàn cọc / trả thẻ (đ)", "Thực thu ròng (đ)"]
+    rows = [
+        [r["company_name"], r["cash_topup"], r["card_deposit"], r["card_refund"], r["net_collected"]]
+        for r in items
+    ]
+    rows.append(
+        [
+            "Tổng cộng",
+            sum(r["cash_topup"] for r in items),
+            sum(r["card_deposit"] for r in items),
+            sum(r["card_refund"] for r in items),
+            sum(r["net_collected"] for r in items),
+        ]
+    )
+    content = build_xlsx_bytes("thu-ho-tai-quay", headers, rows)
+    filename = f"ticketbus-counter-collections-{from_date.isoformat()}-{to_date.isoformat()}.xlsx"
+    return Response(
+        content=content,
+        media_type=XLSX_MEDIA_TYPE,
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
 
 
 @router.get("/api/v1/admin/reports/counter-collections")

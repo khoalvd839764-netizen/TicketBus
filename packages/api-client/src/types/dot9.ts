@@ -387,3 +387,18 @@ export interface ExitReaderAuthRequest {
   challenge_id: string;
   signature: string;
 }
+
+export interface CounterCollectionsReportRow {
+  company_id: string;
+  company_name: string;
+  cash_topup: number;
+  card_deposit: number;
+  card_refund: number;
+  net_collected: number;
+}
+
+export interface CounterCollectionsReport {
+  from_date: string;
+  to_date: string;
+  items: CounterCollectionsReportRow[];
+}

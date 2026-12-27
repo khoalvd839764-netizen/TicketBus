@@ -11,7 +11,27 @@ import type {
   ExitReaderSyncResponse,
   ExitReaderTapResponse,
 } from "../../types/dot9";
-import { created, fail, type Endpoint } from "../core";
+import { created, fail, Reply, type Endpoint } from "../core";
+
+const XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+const MOCK_COUNTER_COLLECTIONS = [
+  {
+    company_id: "comp-samco",
+    company_name: "Công ty TNHH MTV Xe khách Sài Gòn (SAMCO)",
+    cash_topup: 650000,
+    card_deposit: 80000,
+    card_refund: 20000,
+    net_collected: 710000,
+  },
+  {
+    company_id: "comp-htx",
+    company_name: "Hợp tác xã Vận tải 19/5",
+    cash_topup: 240000,
+    card_deposit: 40000,
+    card_refund: 0,
+    net_collected: 280000,
+  },
+];
 
 let mockCounterShift: CounterShiftInfo | null = null;
 
@@ -43,6 +63,30 @@ const mockPendingHandovers: CounterPendingHandoverItem[] = [
 ];
 
 export const dot9Endpoints: Endpoint[] = [
+  {
+    method: "GET",
+    pattern: "/api/v1/admin/reports/counter-collections/export",
+    roles: ["ADMIN", "MANAGER:CENTER_OPS", "MANAGER:CENTER_CARE", "MANAGER:COMPANY"],
+    handle: () => new Reply("PK mock counter-collections", 200, XLSX),
+  },
+  {
+    method: "GET",
+    pattern: "/api/v1/admin/reports/counter-collections",
+    roles: ["ADMIN", "MANAGER:CENTER_OPS", "MANAGER:CENTER_CARE", "MANAGER:COMPANY"],
+    handle: ({ auth, query }) => {
+      const requested = query.get("company_id");
+      const scoped = auth.has("MANAGER:COMPANY")
+        ? MOCK_COUNTER_COLLECTIONS.filter((r) => r.company_id === auth.user.company_id)
+        : requested
+          ? MOCK_COUNTER_COLLECTIONS.filter((r) => r.company_id === requested)
+          : MOCK_COUNTER_COLLECTIONS;
+      return {
+        from_date: query.get("from_date") ?? "2026-12-01",
+        to_date: query.get("to_date") ?? "2026-12-23",
+        items: scoped,
+      };
+    },
+  },
   {
     method: "POST",
     pattern: "/api/v1/counter/devices/challenge",

@@ -13,8 +13,11 @@ const SHARED = ["/", "/login", "/forgot-password", "/session-confirm", "/wrong-c
 const inArea = (pathname: string, area: string) =>
   pathname === area || pathname.startsWith(`${area}/`);
 
+const stripQuery = (value: string) => value.split(/[?#]/, 1)[0] || "/";
+
 export function canAccessPath(role: PrimaryRole, pathname: string): boolean {
-  return SHARED.includes(pathname) || inArea(pathname, AREA_OF[role]);
+  const clean = stripQuery(pathname);
+  return SHARED.includes(clean) || inArea(clean, AREA_OF[role]);
 }
 
 export type PageName =
@@ -186,7 +189,8 @@ export function resolveRoute(
   defaultPath: string,
   scopes: CenterScope[] = CENTER_SCOPES,
 ): Route {
-  const path = pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
+  const clean = stripQuery(pathname);
+  const path = clean.length > 1 ? clean.replace(/\/+$/, "") : clean;
   if (path === "/" || path === "/login" || path === "/forgot-password" || path === AREA_OF[role]) {
     return { kind: "redirect", to: defaultPath };
   }

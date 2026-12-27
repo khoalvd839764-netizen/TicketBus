@@ -20,6 +20,7 @@ import type {
   CreateUserRequest,
   CurrentShift,
   Dashboard,
+  DashboardAttention,
   DebtPage,
   DeviceChallenge,
   DeviceQuery,
@@ -85,6 +86,7 @@ import type {
   AdminCompany,
   AssignmentQuery,
   CardQuery,
+  CounterCollectionsReport,
   DevicePage,
   DeviceProof,
   ReferenceQuery,
@@ -854,6 +856,10 @@ export function createApiClient(config: ApiClientConfig) {
       return request<Dashboard>("/api/v1/admin/dashboard");
     },
 
+    getDashboardAttention(): Promise<DashboardAttention> {
+      return request<DashboardAttention>("/api/v1/admin/dashboard/attention");
+    },
+
     /** File Excel của báo cáo đang xem. */
     downloadReport(kind: ReportKind, query: ReportQuery): Promise<Blob> {
       return request<Blob>(`/api/v1/admin/reports/${kind}/export${buildQuery(query)}`, undefined, { parse: "blob" });
@@ -1344,8 +1350,24 @@ export function createApiClient(config: ApiClientConfig) {
       return request<ScheduleAdherenceReport>(`/api/v1/admin/reports/schedule-adherence${buildQuery(query)}`);
     },
 
+    downloadScheduleAdherenceReport(query: { from_date: string; to_date: string; route_id?: string; company_id?: string }): Promise<Blob> {
+      return request<Blob>(`/api/v1/admin/reports/schedule-adherence/export${buildQuery(query)}`, undefined, { parse: "blob" });
+    },
+
     getOfflineSyncReport(query: { from_date: string; to_date: string; company_id?: string }): Promise<OfflineSyncReport> {
       return request<OfflineSyncReport>(`/api/v1/admin/reports/offline-sync${buildQuery(query)}`);
+    },
+
+    downloadOfflineSyncReport(query: { from_date: string; to_date: string; company_id?: string }): Promise<Blob> {
+      return request<Blob>(`/api/v1/admin/reports/offline-sync/export${buildQuery(query)}`, undefined, { parse: "blob" });
+    },
+
+    getCounterCollectionsReport(query: { from_date: string; to_date: string; company_id?: string }): Promise<CounterCollectionsReport> {
+      return request<CounterCollectionsReport>(`/api/v1/admin/reports/counter-collections${buildQuery(query)}`);
+    },
+
+    downloadCounterCollectionsReport(query: { from_date: string; to_date: string; company_id?: string }): Promise<Blob> {
+      return request<Blob>(`/api/v1/admin/reports/counter-collections/export${buildQuery(query)}`, undefined, { parse: "blob" });
     },
 
     // ---------- Đợt 9: App Quầy (FE11 / BE11) ----------

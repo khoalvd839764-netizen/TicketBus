@@ -14,7 +14,9 @@ import {
   type MockUser,
 } from "../state";
 import { sessionInfo } from "./auth";
+import { summarizeMockPendingChanges } from "./be08";
 import { getMockCompanyMeta } from "./dot8";
+import { countOpenMockIncidents } from "./incident";
 
 const COMPANY = ["MANAGER:COMPANY"];
 const MANAGERS = ["MANAGER:COMPANY", "MANAGER:CENTER_OPS", "MANAGER:CENTER_CARE"];
@@ -484,10 +486,44 @@ function dashboard(ctx: Ctx) {
   const debt = debtAccounts(ctx);
   const companies = [...new Set(list.map((u) => u.company))];
   const rides = total((b) => b.rides);
+  const totalRevenue = total((b) => b.revenue);
+  const routeUnits = units(ctx, "route");
+  const crowdingLevels = ["HIGH", "MEDIUM", "LOW", "MEDIUM", "UNKNOWN"] as const;
+  const top_routes = center
+    ? routeUnits
+        .map((u, idx) => {
+          const r = SEED_ROUTES.find((item) => item.id === u.key)!;
+          return {
+            route_id: r.id,
+            ref: r.ref,
+            name: r.name,
+            rides: portion(SAMPLE[u.company].paid + SAMPLE[u.company].free, u, routeUnits),
+            revenue: portion(SAMPLE[u.company].revenue, u, routeUnits),
+            crowding: crowdingLevels[idx % crowdingLevels.length],
+          };
+        })
+        .filter((r) => r.rides > 0)
+        .sort((a, b) => b.rides - a.rides)
+        .slice(0, 5)
+    : null;
+  const weights = [2, 5, 9, 12, 8, 6, 5, 5, 6, 7, 8, 10, 12, 9, 6, 4, 2];
+  const weightSum = weights.reduce((a, b) => a + b, 0);
+  let assigned = 0;
+  const rides_by_hour = weights.map((w, i) => {
+    const val = i === weights.length - 1 ? rides - assigned : Math.floor((rides * w) / weightSum);
+    assigned += val;
+    return { hour: 5 + i, rides: val };
+  });
   return {
     date: vnDay(),
-    revenue: total((b) => b.revenue),
-    revenue_prev_week: Math.round(total((b) => b.revenue) * 0.96),
+    as_of: iso(),
+    revenue: totalRevenue,
+    revenue_prev_week: Math.round(totalRevenue * 0.96),
+    compare: {
+      wallet_today: Math.round(totalRevenue * 0.7),
+      wallet_prev_week: Math.round(totalRevenue * 0.66),
+    },
+    top_routes,
     rides,
     free_rides: companies.reduce((n, c) => n + SAMPLE[c].free, 0),
     offline_ratio: rides ? companies.reduce((n, c) => n + SAMPLE[c].offline, 0) / rides : 0,
@@ -496,8 +532,32 @@ function dashboard(ctx: Ctx) {
     discrepancy_shifts: shifts.filter((s) => s.status === "DISCREPANCY" && !s.resolved).length,
     debt: center ? { total: debt.total_debt, accounts: debt.total_accounts } : null,
     open_review_flags: center ? ctx.state.reviewFlags.filter((f) => f.status === "OPEN").length : null,
-    rides_by_hour: [{ hour: 6, rides: Math.floor(rides / 3) }, { hour: 7, rides: rides - Math.floor(rides / 3) }],
+    rides_by_hour,
     breakdown,
+  };
+}
+
+function dashboardAttention(ctx: Ctx) {
+  const uid = ctx.auth.user.id;
+  const today = vnDay();
+  const pending_users = ctx.state.users.filter(
+    (u) => u.status === "PENDING" && isManagement(u) && u.created_by !== uid,
+  ).length;
+  const pending_phone_changes = ctx.state.users.filter((u) => {
+    if (!u.pending_phone || u.status === "PENDING" || !isManagement(u)) return false;
+    const byId = u.pending_phone.by_id;
+    if (!byId || byId === uid) return false;
+    const proposer = ctx.state.users.find((x) => x.id === byId);
+    return Boolean(proposer && proposer.roles.some((r) => r.role === "ADMIN"));
+  }).length;
+  return {
+    as_of: iso(),
+    open_sos: countOpenMockIncidents(),
+    change_requests: summarizeMockPendingChanges(uid, today),
+    pending_users,
+    pending_phone_changes,
+    discrepancy_shifts: ctx.state.shifts.filter((s) => s.status === "DISCREPANCY" && !s.resolved).length,
+    open_review_flags: ctx.state.reviewFlags.filter((f) => f.status === "OPEN").length,
   };
 }
 
@@ -705,6 +765,7 @@ export const adminEndpoints: Endpoint[] = [
     flag.status = ctx.body.status === "DISMISSED" ? "DISMISSED" : "CONFIRMED";
     return flagSummary(flag);
   }),
+  get("/dashboard/attention", ["ADMIN"], dashboardAttention),
   get("/dashboard", ["ADMIN", "MANAGER:CENTER_OPS", "MANAGER:CENTER_CARE", "MANAGER:COMPANY"], dashboard),
   get("/reports/{kind}", ["ADMIN", "MANAGER:CENTER_OPS", "MANAGER:CENTER_CARE", "MANAGER:COMPANY"], report),
   get("/reports/{kind}/export", ["ADMIN", "MANAGER:CENTER_OPS", "MANAGER:CENTER_CARE", "MANAGER:COMPANY"], (ctx) => {

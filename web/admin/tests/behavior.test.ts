@@ -49,6 +49,23 @@ import {
 } from "../src/features/staff/forms";
 import { staffPermissions } from "../src/features/staff/permissions";
 import { buildRouteAfter, reenabledMethods, routeFieldLabel, routeFieldText } from "../src/features/routes/routeChange";
+import {
+  approveButtonLabel,
+  buildComparisonRows,
+  canApproveChangeRequest,
+  confirmApproveDescription,
+  isOverdueChangeRequest,
+  summarizeChangeTitle,
+} from "../src/features/changeRequests";
+import {
+  buildReportSearch,
+  CROWDING_META,
+  parseReportQuery,
+  walletComparePercent,
+} from "../src/features/adminDashboard";
+import { auditDiffRows, auditSummary } from "../src/features/auditDiff";
+import { auditActionLabel, auditEntityLabel } from "../src/features/auditLabels";
+import type { ChangeRequestItem } from "@ticketbus/api-client";
 
 const ROLES: PrimaryRole[] = ["ADMIN", "MANAGER_CENTER", "MANAGER_COMPANY", "IT"];
 
@@ -532,4 +549,217 @@ test("đơn nghỉ nhiều ngày, hạn phù hiệu và người giữ máy POS"
   assert.deepEqual(partnerOf("ATTENDANT", true), { duty: "DRIVER", posHolder: false });
   assert.deepEqual(partnerOf("DRIVER", false), { duty: "ATTENDANT", posHolder: true });
   assert.deepEqual(partnerOf("ATTENDANT", false), { duty: "DRIVER", posHolder: true });
+});
+
+function makeCr(over: Partial<ChangeRequestItem>): ChangeRequestItem {
+  return {
+    id: "cr-1",
+    kind: "FARE",
+    complaint_id: null,
+    company_id: null,
+    target_key: "fare_group:fg-1",
+    before: null,
+    after: null,
+    reason: "Lý do mẫu",
+    decision_no: null,
+    effective_from: "2027-01-05",
+    created_by: "user-ops",
+    created_by_name: "Quản lý Trung tâm",
+    reviewed_by: null,
+    reviewed_by_name: null,
+    status: "PENDING",
+    reject_reason: null,
+    created_at: "2026-12-27T08:00:00Z",
+    reviewed_at: null,
+    ...over,
+  };
+}
+
+test("C1: tiêu đề và bảng so sánh riêng cho cả 5 dạng yêu cầu COMPANY", () => {
+  const transfer = makeCr({
+    kind: "COMPANY",
+    target_key: "route_transfer:r-150",
+    effective_from: null,
+    after: { to_company_id: "c-2", handover_date: "2027-01-15", ends_on: "2028-12-31", award_type: "ORDER" },
+    company_change: {
+      action: "ROUTE_TRANSFER",
+      route: { id: "r-150", ref: "150", name: "Chợ Lớn – Tân Vạn" },
+      from_company: { id: "c-1", name: "SAMCO" },
+      to_company: { id: "c-2", name: "HTX 19/5" },
+    },
+  });
+  assert.equal(summarizeChangeTitle(transfer), "Chuyển tuyến 150");
+  const trRows = buildComparisonRows(transfer);
+  assert.ok(trRows.some((r) => r.label === "Tuyến xe" && r.after.includes("150")));
+  assert.ok(trRows.some((r) => r.label === "Đơn vị khai thác" && r.before === "SAMCO" && r.after === "HTX 19/5"));
+  assert.ok(trRows.some((r) => r.label === "Ngày bàn giao" && r.after === "15/01/2027"));
+  assert.match(confirmApproveDescription(transfer), /SAMCO sang HTX 19\/5/);
+
+  const created = makeCr({
+    kind: "COMPANY",
+    target_key: "company:new:031999",
+    effective_from: null,
+    after: {
+      name: "Vận tải Xanh",
+      business_code: "031999",
+      license_no: "GP-99",
+      contract: { contract_no: "HD-01", starts_on: "2027-01-01", ends_on: "2028-12-31", route_ids: ["r-08"] },
+    },
+    company_change: {
+      action: "NEW_COMPANY",
+      company: { id: null, name: "Vận tải Xanh" },
+      routes: [{ id: "r-08", ref: "08", name: "Bến xe Q8 – ĐHQG" }],
+    },
+  });
+  assert.equal(summarizeChangeTitle(created), "Hồ sơ đơn vị mới: Vận tải Xanh");
+  assert.ok(buildComparisonRows(created).some((r) => r.label === "Tuyến được giao" && r.after.includes("Tuyến 08")));
+
+  const contract = makeCr({
+    kind: "COMPANY",
+    target_key: "company:c-1:contract",
+    effective_from: null,
+    after: { contract_no: "HD-02", starts_on: "2027-02-01", ends_on: "2029-01-31", route_ids: ["r-19"] },
+    company_change: {
+      action: "ADD_CONTRACT",
+      company: { id: "c-1", name: "SAMCO" },
+      routes: [{ id: "r-19", ref: "19", name: "Bến Thành – Linh Trung" }],
+    },
+  });
+  assert.equal(summarizeChangeTitle(contract), "Thêm hợp đồng: SAMCO");
+  assert.ok(buildComparisonRows(contract).some((r) => r.label === "Tuyến được giao" && r.after.includes("Tuyến 19")));
+
+  const reopen = makeCr({
+    kind: "COMPANY",
+    target_key: "company:c-1:reopen",
+    effective_from: null,
+    company_change: { action: "REOPEN", company: { id: "c-1", name: "SAMCO" }, routes: [] },
+  });
+  assert.equal(summarizeChangeTitle(reopen), "Mở lại đơn vị: SAMCO");
+  assert.ok(buildComparisonRows(reopen).some((r) => r.diff === "Mở lại"));
+
+  const terminate = makeCr({
+    kind: "COMPANY",
+    target_key: "company:c-2:terminate",
+    effective_from: null,
+    after: { reason: "Hết hợp đồng" },
+    company_change: { action: "TERMINATE", company: { id: "c-2", name: "HTX 19/5" }, routes: [] },
+  });
+  assert.equal(summarizeChangeTitle(terminate), "Chấm dứt đơn vị: HTX 19/5");
+  assert.ok(buildComparisonRows(terminate).some((r) => r.diff === "Chấm dứt"));
+});
+
+test("C4 & C5: nhãn nút duyệt, điều kiện quá hạn và chặn tự duyệt", () => {
+  const today = "2026-12-27";
+  const futureFare = makeCr({ kind: "FARE", effective_from: "2027-01-01" });
+  const todayPolicy = makeCr({ kind: "POLICY", effective_from: today });
+  const pastRoute = makeCr({ kind: "ROUTE", effective_from: "2026-12-26" });
+  const missingDate = makeCr({ kind: "POLICY", effective_from: null });
+  const refund = makeCr({ kind: "REFUND", effective_from: null });
+  const payee = makeCr({ kind: "PAYEE", effective_from: null });
+  const transfer = makeCr({
+    kind: "COMPANY",
+    target_key: "route_transfer:r-1",
+    effective_from: null,
+    after: { handover_date: "2027-01-15" },
+  });
+  const terminate = makeCr({ kind: "COMPANY", target_key: "company:c-1:terminate", effective_from: null });
+
+  assert.equal(approveButtonLabel(futureFare), "Duyệt, áp dụng từ 01/01");
+  assert.equal(approveButtonLabel(refund), "Duyệt hoàn tiền (áp dụng ngay)");
+  assert.equal(approveButtonLabel(payee), "Duyệt (áp dụng ngay)");
+  assert.equal(approveButtonLabel(transfer), "Duyệt, bàn giao từ 15/01");
+  assert.equal(approveButtonLabel(terminate), "Duyệt (áp dụng ngay)");
+
+  assert.equal(isOverdueChangeRequest(futureFare, today), false);
+  assert.equal(isOverdueChangeRequest(todayPolicy, today), true);
+  assert.equal(isOverdueChangeRequest(pastRoute, today), true);
+  assert.equal(isOverdueChangeRequest(missingDate, today), true);
+  assert.equal(isOverdueChangeRequest(refund, today), false);
+  assert.equal(isOverdueChangeRequest(payee, today), false);
+  assert.equal(isOverdueChangeRequest(terminate, today), false);
+  assert.equal(isOverdueChangeRequest({ ...todayPolicy, status: "APPROVED" }, today), false);
+
+  assert.equal(canApproveChangeRequest(futureFare, "admin-1", today).ok, true);
+  assert.equal(canApproveChangeRequest(todayPolicy, "admin-1", today).ok, false);
+  assert.match(canApproveChangeRequest(todayPolicy, "admin-1", today).reason ?? "", /quá ngày hiệu lực/i);
+  assert.equal(canApproveChangeRequest(futureFare, "user-ops", today).ok, false);
+  assert.match(canApproveChangeRequest(futureFare, "user-ops", today).reason ?? "", /chính mình/i);
+});
+
+test("tong quan Admin, query string Bao cao va nhan tieng Viet nhat ky (K3)", () => {
+  // Query string trong routing
+  assert.equal(canAccessPath("ADMIN", "/admin/reports?tab=reconciliation&group=route"), true);
+  assert.deepEqual(
+    resolveRoute("ADMIN", "/admin/reports?tab=reconciliation&group=route", "/admin/dashboard"),
+    { kind: "page", page: "admin-reports", id: null },
+  );
+  assert.deepEqual(
+    resolveRoute("ADMIN", "/admin/sos?kind=FIRE#top", "/admin/dashboard"),
+    { kind: "page", page: "admin-sos", id: null },
+  );
+
+  // parseReportQuery & buildReportSearch
+  assert.deepEqual(parseReportQuery("?tab=reconciliation&group=route", "admin"), {
+    tab: "reconciliation",
+    group: "route",
+  });
+  assert.deepEqual(parseReportQuery("?tab=khong-hop-le&group=x", "admin"), {
+    tab: "revenue",
+    group: "company",
+  });
+  assert.deepEqual(parseReportQuery("?tab=counter_collections&group=company", "company"), {
+    tab: "counter_collections",
+    group: "route",
+  });
+  assert.equal(buildReportSearch("revenue", "route", "admin"), "?tab=revenue&group=route");
+  assert.equal(buildReportSearch("adherence", "route", "admin"), "?tab=adherence");
+  assert.equal(buildReportSearch("counter_collections", "company", "admin"), "?tab=counter_collections");
+
+  // compare %: mau so <= 0 khong hien phan tram
+  assert.equal(walletComparePercent(100_000, 0), null);
+  assert.equal(walletComparePercent(100_000, -1), null);
+  assert.equal(walletComparePercent(110_000, 100_000), 10);
+  assert.equal(walletComparePercent(90_000, 100_000), -10);
+
+  // Muc do dong co nhan tieng Viet
+  assert.equal(CROWDING_META.LOW.label, "Vắng");
+  assert.equal(CROWDING_META.MEDIUM.label, "Vừa");
+  assert.equal(CROWDING_META.HIGH.label, "Đông");
+  assert.equal(CROWDING_META.UNKNOWN.label, "Chưa có dữ liệu");
+
+  // K3: nhan tieng Viet cho hanh dong & doi tuong, ma la giu nguyen
+  assert.equal(auditActionLabel("CHANGE_REQUEST_APPROVE"), "Duyệt yêu cầu thay đổi");
+  assert.equal(auditActionLabel("SHIFT_RECEIVE_CASH"), "Nhận tiền mặt bàn giao ca");
+  assert.equal(auditActionLabel("CUSTOM_UNKNOWN_ACTION"), "CUSTOM_UNKNOWN_ACTION");
+  assert.equal(auditEntityLabel("change_request"), "Yêu cầu thay đổi");
+  assert.equal(auditEntityLabel("service_feedback"), "Phản ánh dịch vụ");
+  assert.equal(auditEntityLabel("UNKNOWN_ENTITY"), "UNKNOWN_ENTITY");
+});
+
+test("Nhat ky: truoc/sau hien tieng Viet, khong con ma tho", () => {
+  const fare = { before: { base_fare: 7000 }, after: { base_fare: 8000 } };
+  assert.deepEqual(auditDiffRows(fare), [
+    { key: "base_fare", label: "Giá vé lượt", before: "7.000đ", after: "8.000đ", changed: true },
+  ]);
+  assert.equal(auditSummary(fare), "Giá vé lượt: 7.000đ → 8.000đ");
+
+  const policy = auditDiffRows({ before: { key: "CAP_DAY_RIDES", value: "4" }, after: { key: "CAP_DAY_RIDES", value: "3" } });
+  assert.deepEqual(policy.map((r) => [r.label, r.before, r.after]), [
+    ["Tham số", "Trần ngày tính bằng", "Trần ngày tính bằng"],
+    ["Giá trị", "4 lượt", "3 lượt"],
+  ]);
+
+  const created = auditDiffRows({
+    before: null,
+    after: { status: "ACTIVE", valid_from: "2027-01-01", roles: [{ role: "MANAGER", scope: "CENTER_OPS" }], contract: { ends_on: "2028-12-31" } },
+  });
+  assert.deepEqual(created.map((r) => [r.label, r.before, r.after]), [
+    ["Trạng thái", "—", "Đang hoạt động"],
+    ["Hiệu lực từ", "—", "01/01/2027"],
+    ["Vai trò", "—", "Vai trò: Quản lý, Phạm vi: Khai thác"],
+    ["Đến ngày", "—", "31/12/2028"],
+  ]);
+
+  // Nhật ký chỉ ghi một phía: không được hiểu nhầm là đã xóa giá trị
+  assert.equal(auditDiffRows({ before: { concession: "STUDENT" }, after: { ekyc_status: "REVOKED" } })[0].after, "Không ghi");
 });

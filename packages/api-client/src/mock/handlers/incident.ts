@@ -3,8 +3,17 @@ import { fail, type Endpoint } from "../core";
 
 const mockIncidents = new Map<string, Incident>();
 const MANAGERS = ["MANAGER:COMPANY", "MANAGER:CENTER_OPS", "MANAGER:CENTER_CARE"];
+const VIEWERS = [...MANAGERS, "ADMIN"];
 
 const found = (id: string) => mockIncidents.get(id) ?? fail(404, "NOT_FOUND", "Không tìm thấy báo động.");
+
+export function countOpenMockIncidents(): number {
+  let count = 0;
+  for (const row of mockIncidents.values()) {
+    if (row.status !== "RESOLVED") count += 1;
+  }
+  return count;
+}
 
 export const incidentEndpoints: Endpoint[] = [
   {
@@ -34,13 +43,13 @@ export const incidentEndpoints: Endpoint[] = [
   {
     method: "GET",
     pattern: "/api/v1/admin/incidents",
-    roles: MANAGERS,
+    roles: VIEWERS,
     handle: () => ({ items: [...mockIncidents.values()].filter((i) => i.status !== "RESOLVED") }),
   },
   {
     method: "GET",
     pattern: "/api/v1/admin/incidents/history",
-    roles: MANAGERS,
+    roles: VIEWERS,
     handle: ({ query }) => ({
       items: [...mockIncidents.values()].reverse().filter((i) => !query.get("kind") || i.kind === query.get("kind")),
       next_cursor: null,

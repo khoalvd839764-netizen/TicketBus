@@ -120,6 +120,43 @@ test("C4 vai tro va don vi theo seed", async () => {
   assert.equal(crew.shift, null);
 });
 
+test("tong quan Admin: compare thu qua vi, top_routes khong lo so khach/phan tram", async () => {
+  const adminDash = await (await admin("admin1")).getDashboard();
+  assert.ok(adminDash.as_of);
+  assert.equal(typeof adminDash.compare.wallet_today, "number");
+  assert.equal(typeof adminDash.compare.wallet_prev_week, "number");
+  assert.ok(adminDash.rides_by_hour.length > 2);
+  assert.ok(Array.isArray(adminDash.top_routes));
+  assert.ok(adminDash.top_routes.length >= 1 && adminDash.top_routes.length <= 5);
+  for (const r of adminDash.top_routes) {
+    assert.ok(r.rides > 0);
+    assert.ok(["LOW", "MEDIUM", "HIGH", "UNKNOWN"].includes(r.crowding));
+    assert.equal("occupancy_pct" in r, false);
+    assert.equal("onboard" in r, false);
+  }
+
+  const companyDash = await (await admin("ql.samco1")).getDashboard();
+  assert.equal(companyDash.top_routes, null);
+});
+
+test("bao cao R4/R5: xuat xlsx dung route tinh va loc thu ho tai quay theo don vi", async () => {
+  const a = await admin("admin1");
+  const q = { from_date: "2026-12-01", to_date: "2026-12-27" };
+  for (const blob of [
+    await a.downloadScheduleAdherenceReport(q),
+    await a.downloadOfflineSyncReport(q),
+    await a.downloadCounterCollectionsReport(q),
+  ]) {
+    assert.equal(blob.type, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+    assert.ok((await blob.text()).startsWith("PK mock"));
+  }
+  const allCc = await a.getCounterCollectionsReport(q);
+  assert.ok(allCc.items.length >= 2);
+  const compCc = await (await admin("ql.samco1")).getCounterCollectionsReport(q);
+  assert.ok(compCc.items.length >= 1);
+  assert.ok(compCc.items.every((r) => r.company_id === "comp-samco"));
+});
+
 test("C4 pham vi don vi, 403 sai vai tro, loc that", async () => {
   const it = await admin("it.samco");
   const users = await it.listAdminUsers();

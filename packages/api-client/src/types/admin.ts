@@ -367,9 +367,28 @@ export interface ReviewFlagDetail extends ReviewFlag {
 }
 
 // ---------- Tổng quan, báo cáo ----------
+export type CrowdingLevel = "LOW" | "MEDIUM" | "HIGH" | "UNKNOWN";
+
+export interface DashboardCompare {
+  /** Thu qua ví từ 00:00 đến as_of hôm nay. */
+  wallet_today: number;
+  /** Thu qua ví cùng thứ tuần trước, từ 00:00 đến cùng giờ phút. */
+  wallet_prev_week: number;
+}
+
+export interface DashboardTopRoute {
+  route_id: string;
+  ref: string;
+  name: string;
+  rides: number;
+  revenue: number;
+  crowding: CrowdingLevel;
+}
+
 /** Phạm vi lấy từ phiên. Số liệu của mốc 2 bổ sung ở FE08. */
 export interface Dashboard {
   date: string;
+  as_of: string;
   revenue: number;
   rides: number;
   free_rides: number;
@@ -381,11 +400,29 @@ export interface Dashboard {
   open_review_flags: number | null;
   /** Doanh thu cùng thứ tuần trước (AA1). */
   revenue_prev_week: number | null;
+  compare: DashboardCompare;
+  /** Tối đa 5 tuyến nhiều lượt nhất trong ngày; null với phạm vi đơn vị. */
+  top_routes: DashboardTopRoute[] | null;
   /** Tuyến có tỷ lệ lượt mất mạng cao nhất. */
   top_offline_route: RouteRef | null;
   rides_by_hour: Array<{ hour: number; rides: number }>;
   /** Theo đơn vị với Trung tâm và Admin, theo tuyến với Quản lý đơn vị. */
   breakdown: Array<{ key: string; label: string; rides: number; revenue: number; offline_ratio: number; open_shifts: number }>;
+}
+
+export interface DashboardAttention {
+  as_of: string;
+  open_sos: number;
+  change_requests: {
+    total: number;
+    actionable: number;
+    overdue: number;
+    nearest_effective_from: string | null;
+  };
+  pending_users: number;
+  pending_phone_changes: number;
+  discrepancy_shifts: number;
+  open_review_flags: number;
 }
 
 export interface ReportRows {

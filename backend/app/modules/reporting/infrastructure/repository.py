@@ -1,5 +1,9 @@
 from __future__ import annotations
 
+import uuid
+from datetime import date, datetime
+from typing import Any
+
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
@@ -265,12 +269,373 @@ class ScopedReportRepository:
         )
         return [dict(r) for r in rows]
 
-    def query_dashboard(self, *, today: str, prev_week: str) -> dict[str, object]:
+    def _effective_company_clause(
+        self, alias: str, company_id: uuid.UUID | None, params: dict[str, object]
+    ) -> str:
+        if self.scope.global_access:
+            if company_id is None:
+                return "1=1"
+            params["cid"] = company_id
+            return f"{alias}.company_id = :cid"
+        if self.scope.company_id is None:
+            return "1=0"
+        params["cid"] = self.scope.company_id
+        return f"{alias}.company_id = :cid"
+
+    def query_wallet_revenue_until(self, *, target_date: str, cutoff_at: datetime) -> int:
+        """Phần thu qua ví từ sổ cái (cùng công thức ledger_rev trong query_revenue_rows), cắt tới cutoff_at."""
+        params: dict[str, object] = {
+            "target_date": target_date,
+            "cutoff_at": cutoff_at,
+            "tz": self.tz,
+        }
+        cond = self._company_clause("s", params)
+        val = self.db.execute(
+            text(
+                f"""
+                SELECT COALESCE(SUM(-wt.amount), 0) AS ledger_amount
+                FROM wallet_transactions wt
+                JOIN scan_logs w_sl ON w_sl.id = wt.scan_log_id
+                -- Bút toán hoàn lúc xuống xe gắn vào lượt xuống: quy về lượt lên
+                JOIN scan_logs sl ON sl.id = COALESCE(w_sl.matched_on_id, w_sl.id)
+                JOIN trips t ON t.id = sl.trip_id
+                JOIN shifts s ON s.id = t.shift_id
+                WHERE {cond}
+                  AND wt.type IN ('FARE', 'DEBT', 'FARE_ADJUST_REFUND', 'FARE_ADJUST_CHARGE')
+                  AND (sl.scanned_at AT TIME ZONE :tz)::date = CAST(:target_date AS date)
+                  AND sl.scanned_at <= :cutoff_at
+                """
+            ),
+            params,
+        ).scalar_one()
+        return int(val or 0)
+
+    def query_top_routes(self, *, today: str, limit: int = 5) -> list[dict[str, Any]]:
+        """Tối đa 5 tuyến có lượt > 0 hôm nay kèm mức độ đông (chỉ mức LOW/MEDIUM/HIGH/UNKNOWN)."""
+        if not self.scope.global_access:
+            return []
+        params: dict[str, object] = {"today": today, "tz": self.tz, "lim": limit}
+        route_rows = (
+            self.db.execute(
+                text(
+                    """
+                    WITH scoped_scans AS (
+                        SELECT
+                            s.route_id,
+                            r.ref,
+                            r.name,
+                            sl.method,
+                            COALESCE(v.fare, sl.fare_charged) AS fare_charged
+                        FROM scan_logs sl
+                        LEFT JOIN v_ride_fares v ON v.scan_log_id = sl.id
+                        JOIN trips t ON t.id = sl.trip_id
+                        JOIN shifts s ON s.id = t.shift_id
+                        JOIN routes r ON r.id = s.route_id
+                        WHERE sl.tap = 'ON'
+                          AND sl.pos_result = 'GREEN'
+                          AND (sl.scanned_at AT TIME ZONE :tz)::date = CAST(:today AS date)
+                          AND COALESCE(sl.manual_reason, '') <> 'VEHICLE_TRANSFER'
+                          AND (sl.method <> 'CASH' OR s.status IN ('RECONCILED', 'DISCREPANCY'))
+                    ),
+                    ledger_rev AS (
+                        SELECT
+                            s.route_id,
+                            COALESCE(SUM(-wt.amount), 0) AS ledger_amount
+                        FROM wallet_transactions wt
+                        JOIN scan_logs w_sl ON w_sl.id = wt.scan_log_id
+                        -- Bút toán hoàn lúc xuống xe gắn vào lượt xuống: quy về lượt lên
+                        JOIN scan_logs sl ON sl.id = COALESCE(w_sl.matched_on_id, w_sl.id)
+                        JOIN trips t ON t.id = sl.trip_id
+                        JOIN shifts s ON s.id = t.shift_id
+                        WHERE wt.type IN ('FARE', 'DEBT', 'FARE_ADJUST_REFUND', 'FARE_ADJUST_CHARGE')
+                          AND (sl.scanned_at AT TIME ZONE :tz)::date = CAST(:today AS date)
+                        GROUP BY s.route_id
+                    )
+                    SELECT
+                        ss.route_id,
+                        ss.ref,
+                        ss.name,
+                        COUNT(*) AS rides,
+                        COALESCE(SUM(CASE WHEN ss.method = 'CASH' THEN COALESCE(ss.fare_charged, 0) ELSE 0 END), 0)
+                          + COALESCE(MAX(lr.ledger_amount), 0) AS revenue
+                    FROM scoped_scans ss
+                    LEFT JOIN ledger_rev lr ON lr.route_id = ss.route_id
+                    GROUP BY ss.route_id, ss.ref, ss.name
+                    HAVING COUNT(*) > 0
+                    ORDER BY rides DESC, revenue DESC, ss.ref ASC
+                    LIMIT :lim
+                    """
+                ),
+                params,
+            )
+            .mappings()
+            .all()
+        )
+        if not route_rows:
+            return []
+
+        policy_rows = (
+            self.db.execute(
+                text(
+                    """
+                    SELECT DISTINCT ON (key) key, value
+                    FROM fare_policies
+                    WHERE key IN ('CROWDING_LOW_PCT', 'CROWDING_HIGH_PCT', 'CROWDING_DEFAULT_SEATS')
+                      AND valid_from <= CAST(:today AS date)
+                      AND (valid_to IS NULL OR valid_to >= CAST(:today AS date))
+                    ORDER BY key ASC, valid_from DESC
+                    """
+                ),
+                {"today": today},
+            )
+            .mappings()
+            .all()
+        )
+        policies = {str(p["key"]): str(p["value"]) for p in policy_rows}
+        low_pct = int(policies.get("CROWDING_LOW_PCT") or "40")
+        high_pct = int(policies.get("CROWDING_HIGH_PCT") or "75")
+        default_seats = max(1, int(policies.get("CROWDING_DEFAULT_SEATS") or "50"))
+
+        has_vehicles = bool(
+            self.db.execute(text("SELECT to_regclass('public.vehicles') IS NOT NULL")).scalar_one()
+        )
+        vehicles_join = "LEFT JOIN vehicles v ON v.plate = ro.vehicle_plate" if has_vehicles else ""
+        seats_expr = (
+            "CASE WHEN v.seats > 0 THEN v.seats ELSE :default_seats END"
+            if has_vehicles
+            else ":default_seats"
+        )
+        route_ids = [r["route_id"] for r in route_rows]
+        crowd_rows = (
+            self.db.execute(
+                text(
+                    f"""
+                    WITH ranked_occ AS (
+                        SELECT
+                            sh.route_id,
+                            GREATEST(0, o.boarded - o.exited) AS onboard,
+                            sh.vehicle_plate,
+                            ROW_NUMBER() OVER (PARTITION BY sh.route_id ORDER BY o.updated_at DESC) AS rn
+                        FROM trip_occupancy o
+                        JOIN trips t ON t.id = o.trip_id
+                        JOIN shifts sh ON sh.id = t.shift_id
+                        WHERE sh.route_id = ANY(:rids)
+                          AND t.ended_at IS NULL
+                          AND sh.status = 'OPEN'
+                    ),
+                    occ_pct AS (
+                        SELECT
+                            ro.route_id,
+                            AVG(LEAST(100.0, ro.onboard * 100.0 / {seats_expr})) AS avg_pct
+                        FROM ranked_occ ro
+                        {vehicles_join}
+                        WHERE ro.rn <= 10
+                        GROUP BY ro.route_id
+                    ),
+                    latest_rating AS (
+                        SELECT DISTINCT ON (sh.route_id)
+                            sh.route_id,
+                            tr.crowd
+                        FROM trip_ratings tr
+                        JOIN scan_logs sl ON sl.id = tr.scan_log_id
+                        JOIN trips t ON t.id = sl.trip_id
+                        JOIN shifts sh ON sh.id = t.shift_id
+                        WHERE sh.route_id = ANY(:rids)
+                          AND tr.created_at >= now() - interval '60 minutes'
+                        ORDER BY sh.route_id, tr.created_at DESC
+                    )
+                    SELECT
+                        r.id AS route_id,
+                        op.avg_pct,
+                        lr.crowd
+                    FROM routes r
+                    LEFT JOIN occ_pct op ON op.route_id = r.id
+                    LEFT JOIN latest_rating lr ON lr.route_id = r.id
+                    WHERE r.id = ANY(:rids)
+                    """
+                ),
+                {"rids": route_ids, "default_seats": default_seats},
+            )
+            .mappings()
+            .all()
+        )
+        crowd_map: dict[uuid.UUID, str] = {}
+        for cr in crowd_rows:
+            if cr["avg_pct"] is not None:
+                avg_pct = round(float(cr["avg_pct"]))
+                if avg_pct < low_pct:
+                    lvl = "LOW"
+                elif avg_pct <= high_pct:
+                    lvl = "MEDIUM"
+                else:
+                    lvl = "HIGH"
+            elif cr["crowd"] in ("LOW", "MEDIUM", "HIGH"):
+                lvl = str(cr["crowd"])
+            else:
+                lvl = "UNKNOWN"
+            crowd_map[cr["route_id"]] = lvl
+
+        return [
+            {
+                "route_id": str(r["route_id"]),
+                "ref": r["ref"],
+                "name": r["name"],
+                "rides": int(r["rides"]),
+                "revenue": int(r["revenue"]),
+                "crowding": crowd_map.get(r["route_id"], "UNKNOWN"),
+            }
+            for r in route_rows
+        ]
+
+    def query_phone_only_exits(self, *, from_date: date, to_date: date) -> list[dict[str, Any]]:
+        rows = (
+            self.db.execute(
+                text(
+                    """
+                    SELECT r.id AS route_id, r.ref, r.name,
+                           COUNT(off_sl.id) AS total_app_exits,
+                           COUNT(off_sl.id) FILTER (WHERE off_sl.gps_check = 'PHONE_ONLY') AS phone_only_exits
+                    FROM scan_logs off_sl
+                    JOIN scan_logs on_sl ON on_sl.id = off_sl.matched_on_id
+                    JOIN trips t ON t.id = on_sl.trip_id
+                    JOIN shifts sh ON sh.id = t.shift_id
+                    JOIN routes r ON r.id = sh.route_id
+                    WHERE off_sl.tap = 'OFF'
+                      AND off_sl.method = 'APP_GPS'
+                      AND (off_sl.scanned_at AT TIME ZONE :tz)::date BETWEEN :d1 AND :d2
+                    GROUP BY r.id, r.ref, r.name
+                    ORDER BY r.ref ASC
+                    """
+                ),
+                {"d1": from_date, "d2": to_date, "tz": self.tz},
+            )
+            .mappings()
+            .all()
+        )
+        return [dict(r) for r in rows]
+
+    def get_trip_match_minutes(self) -> int:
+        val = self.db.execute(
+            text("SELECT value FROM ops_settings WHERE key = 'TRIP_MATCH_MINUTES'")
+        ).scalar_one_or_none()
+        return int(val or "30")
+
+    def query_schedule_adherence(
+        self,
+        *,
+        from_date: date,
+        to_date: date,
+        route_id: uuid.UUID | None = None,
+        company_id: uuid.UUID | None = None,
+    ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+        params: dict[str, object] = {"d1": from_date, "d2": to_date, "tz": self.tz}
+        sa_clauses = [
+            "sa.work_date BETWEEN :d1 AND :d2",
+            "sa.status <> 'CANCELLED'",
+            self._effective_company_clause("sa", company_id, params),
+        ]
+        trip_clauses = [
+            "(tr.started_at AT TIME ZONE :tz)::date BETWEEN :d1 AND :d2",
+            self._effective_company_clause("sh", company_id, params),
+        ]
+        if route_id is not None:
+            sa_clauses.append("sa.route_id = :rid")
+            trip_clauses.append("sh.route_id = :rid")
+            params["rid"] = route_id
+
+        planned_rows = (
+            self.db.execute(
+                text(
+                    f"""
+                    SELECT sa.id AS sa_id, sa.work_date, sa.route_id, r.ref AS route_ref, r.name AS route_name,
+                           pt.id AS pt_id, pt.departure_time, tt.direction
+                    FROM shift_assignments sa
+                    JOIN shift_assignment_trips sat ON sat.shift_assignment_id = sa.id
+                    JOIN planned_trips pt ON pt.id = sat.planned_trip_id
+                    JOIN timetables tt ON tt.id = pt.timetable_id
+                    JOIN routes r ON r.id = sa.route_id
+                    WHERE {' AND '.join(sa_clauses)}
+                    ORDER BY sa.work_date ASC, pt.departure_time ASC
+                    """
+                ),
+                params,
+            )
+            .mappings()
+            .all()
+        )
+        actual_rows = (
+            self.db.execute(
+                text(
+                    f"""
+                    SELECT tr.id, tr.shift_id, tr.planned_trip_id, tr.direction, tr.started_at,
+                           sh.shift_assignment_id, sh.route_id, r.ref AS route_ref, r.name AS route_name,
+                           (tr.started_at AT TIME ZONE :tz)::date AS trip_date,
+                           (tr.started_at AT TIME ZONE :tz)::time AS trip_time
+                    FROM trips tr
+                    JOIN shifts sh ON sh.id = tr.shift_id
+                    JOIN routes r ON r.id = sh.route_id
+                    WHERE {' AND '.join(trip_clauses)}
+                    ORDER BY tr.started_at ASC
+                    """
+                ),
+                params,
+            )
+            .mappings()
+            .all()
+        )
+        return [dict(r) for r in planned_rows], [dict(r) for r in actual_rows]
+
+    def query_offline_sync(
+        self,
+        *,
+        from_date: date,
+        to_date: date,
+        company_id: uuid.UUID | None = None,
+    ) -> list[dict[str, Any]]:
+        """Lọc giống query_offline_rows: chỉ lượt lên hợp lệ, bỏ VEHICLE_TRANSFER và vé lẻ ca chưa nhận tiền."""
+        params: dict[str, object] = {"d1": from_date, "d2": to_date, "tz": self.tz}
+        clauses = [
+            "(sl.scanned_at AT TIME ZONE :tz)::date BETWEEN :d1 AND :d2",
+            self._effective_company_clause("sh", company_id, params),
+            "sl.tap = 'ON'",
+            "sl.pos_result = 'GREEN'",
+            "COALESCE(sl.manual_reason, '') <> 'VEHICLE_TRANSFER'",
+            "(sl.method <> 'CASH' OR sh.status IN ('RECONCILED', 'DISCREPANCY'))",
+        ]
+        rows = (
+            self.db.execute(
+                text(
+                    f"""
+                    SELECT d.id AS device_id, d.name AS device_name,
+                           COUNT(sl.id) AS total_scans,
+                           COUNT(sl.id) FILTER (WHERE sl.mode = 'OFFLINE') AS offline_scans,
+                           AVG(EXTRACT(EPOCH FROM (sl.synced_at - sl.scanned_at)))
+                               FILTER (WHERE sl.mode = 'OFFLINE' AND sl.synced_at IS NOT NULL) AS avg_delay_s
+                    FROM scan_logs sl
+                    JOIN trips t ON t.id = sl.trip_id
+                    JOIN shifts sh ON sh.id = t.shift_id
+                    JOIN devices d ON d.id = sl.device_id
+                    WHERE {' AND '.join(clauses)}
+                    GROUP BY d.id, d.name
+                    ORDER BY offline_scans DESC, total_scans DESC
+                    """
+                ),
+                params,
+            )
+            .mappings()
+            .all()
+        )
+        return [dict(r) for r in rows]
+
+    def query_dashboard(self, *, today: str, prev_week: str, as_of: datetime, prev_as_of: datetime) -> dict[str, object]:
         params: dict[str, object] = {"today": today, "prev": prev_week, "tz": self.tz}
         cond = self._company_clause("s", params)
         group_by = "company" if self.scope.global_access else "route"
         rev_rows = self.query_revenue_rows(date_from=today, date_to=today, group_by=group_by)
         prev_rows = self.query_revenue_rows(date_from=prev_week, date_to=prev_week, group_by=group_by)
+        wallet_today = self.query_wallet_revenue_until(target_date=today, cutoff_at=as_of)
+        wallet_prev_week = self.query_wallet_revenue_until(target_date=prev_week, cutoff_at=prev_as_of)
+        top_routes = self.query_top_routes(today=today, limit=5) if self.scope.global_access else None
 
         open_shift_rows = (
             self.db.execute(
@@ -365,6 +730,11 @@ class ScopedReportRepository:
             "group_by": group_by,
             "rev_rows": rev_rows,
             "prev_revenue": sum(int(r["revenue"]) for r in prev_rows),
+            "compare": {
+                "wallet_today": wallet_today,
+                "wallet_prev_week": wallet_prev_week,
+            },
+            "top_routes": top_routes,
             "shift_map": shift_map,
             "open_shifts": sum(int(r["open_shifts"]) for r in open_shift_rows),
             "discrepancy_shifts": sum(int(r["discrepancy_shifts"]) for r in open_shift_rows),
@@ -372,4 +742,116 @@ class ScopedReportRepository:
             "debt": debt_info,
             "open_review_flags": open_flags,
             "top_offline_route": top_offline_route,
+        }
+
+    def query_attention(self, *, today: str) -> dict[str, object]:
+        """Số liệu khối Cần xử lý cho Admin; chỉ đọc qua tb_report."""
+        params: dict[str, object] = {"today": today, "uid": self.scope.user_id}
+
+        open_sos = int(
+            self.db.execute(
+                text("SELECT COUNT(*) FROM incidents WHERE status <> 'RESOLVED'")
+            ).scalar_one()
+        )
+
+        cr_row = (
+            self.db.execute(
+                text(
+                    """
+                    SELECT
+                        COUNT(*) AS total,
+                        COUNT(*) FILTER (
+                            WHERE kind NOT IN ('REFUND', 'COMPANY', 'PAYEE')
+                              AND (effective_from IS NULL OR effective_from <= CAST(:today AS date))
+                        ) AS overdue,
+                        COUNT(*) FILTER (
+                            WHERE NOT (
+                                kind NOT IN ('REFUND', 'COMPANY', 'PAYEE')
+                                AND (effective_from IS NULL OR effective_from <= CAST(:today AS date))
+                            )
+                              AND created_by <> :uid
+                        ) AS actionable,
+                        MIN(effective_from) FILTER (
+                            WHERE kind NOT IN ('REFUND', 'COMPANY', 'PAYEE')
+                              AND effective_from > CAST(:today AS date)
+                        ) AS nearest_effective_from
+                    FROM change_requests
+                    WHERE status = 'PENDING'
+                    """
+                ),
+                params,
+            )
+            .mappings()
+            .one()
+        )
+
+        # Khớp quy tắc confirm_user: tài khoản cấp quản lý đang PENDING và không do chính Admin này tạo
+        pending_users = int(
+            self.db.execute(
+                text(
+                    """
+                    SELECT COUNT(*) FROM users u
+                    WHERE u.status = 'PENDING'
+                      AND EXISTS (
+                          SELECT 1 FROM user_roles ur
+                          WHERE ur.user_id = u.id AND ur.role IN ('MANAGER', 'IT', 'ADMIN')
+                      )
+                      AND (u.created_by IS NULL OR u.created_by <> :uid)
+                    """
+                ),
+                params,
+            ).scalar_one()
+        )
+
+        # Khớp quy tắc confirm_phone_change cho Admin:
+        # - tài khoản cấp quản lý, status <> 'PENDING'
+        # - pending_phone IS NOT NULL
+        # - người đề nghị phải có vai trò ADMIN (loại PHONE_CHANGE_STALE) và khác Admin đang đăng nhập
+        # - Admin được trả lời đề nghị đổi số của chính mình nếu do Admin khác lập
+        pending_phone_changes = int(
+            self.db.execute(
+                text(
+                    """
+                    SELECT COUNT(*) FROM users u
+                    WHERE u.pending_phone IS NOT NULL
+                      AND u.status <> 'PENDING'
+                      AND EXISTS (
+                          SELECT 1 FROM user_roles ur
+                          WHERE ur.user_id = u.id AND ur.role IN ('MANAGER', 'IT', 'ADMIN')
+                      )
+                      AND u.pending_phone_by IS NOT NULL
+                      AND u.pending_phone_by <> :uid
+                      AND EXISTS (
+                          SELECT 1 FROM user_roles ur2
+                          WHERE ur2.user_id = u.pending_phone_by AND ur2.role = 'ADMIN'
+                      )
+                    """
+                ),
+                params,
+            ).scalar_one()
+        )
+
+        discrepancy_shifts = int(
+            self.db.execute(
+                text("SELECT COUNT(*) FROM shifts WHERE status = 'DISCREPANCY' AND resolved_by IS NULL")
+            ).scalar_one()
+        )
+
+        open_review_flags = int(
+            self.db.execute(text("SELECT COUNT(*) FROM review_flags WHERE status = 'OPEN'")).scalar_one()
+        )
+
+        nearest = cr_row["nearest_effective_from"]
+        return {
+            "open_sos": open_sos,
+            "change_requests": {
+                "total": int(cr_row["total"]),
+                "actionable": int(cr_row["actionable"]),
+                "overdue": int(cr_row["overdue"]),
+                "nearest_effective_from": nearest.isoformat() if nearest is not None else None,
+            },
+            "pending_users": pending_users,
+            "pending_phone_changes": pending_phone_changes,
+            "discrepancy_shifts": discrepancy_shifts,
+            "open_review_flags": open_review_flags,
         }

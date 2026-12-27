@@ -1,5 +1,11 @@
 import React, { useCallback, useState } from "react";
-import type { OfflineSyncReport, ReportKind, ReportRows, ScheduleAdherenceReport } from "@ticketbus/api-client";
+import type {
+  CounterCollectionsReport,
+  OfflineSyncReport,
+  ReportKind,
+  ReportRows,
+  ScheduleAdherenceReport,
+} from "@ticketbus/api-client";
 import {
   AlertBanner,
   Button,
@@ -13,9 +19,14 @@ import {
   type Column,
   type Stat,
 } from "../components";
+import {
+  buildReportSearch,
+  parseReportQuery,
+  type ReportTab,
+} from "../features/adminDashboard";
 import { useAuth } from "../features/auth/AuthContext";
 import { useAsyncAction } from "../features/auth/useAsyncAction";
-import { downloadBlob, downloadCsv } from "../features/csv";
+import { downloadBlob } from "../features/csv";
 import { errorText } from "../features/errors";
 import {
   formatBigMoney,
@@ -30,10 +41,12 @@ import { reportHeading, routeRefOf } from "../features/views";
 
 export interface ReportsPageProps {
   mode: "admin" | "center" | "company";
+  search?: string;
+  onNavigate?: (path: string, replace?: boolean) => void;
 }
 
 type VisibleReportKind = Exclude<ReportKind, "offline">;
-type ExtendedReportTab = VisibleReportKind | "adherence" | "offline_sync";
+type ExtendedReportTab = ReportTab;
 type Row<K extends VisibleReportKind> = ReportRows[K] & {
   id: string;
   label: string;
@@ -46,29 +59,41 @@ const TABS: Array<{ value: ExtendedReportTab; label: string }> = [
   { value: "reconciliation", label: "Đối soát tiền" },
   { value: "adherence", label: "Đúng lịch" },
   { value: "offline_sync", label: "Mất mạng" },
+  { value: "counter_collections", label: "Thu hộ tại quầy" },
 ];
+
+const REPORT_BASE: Record<ReportsPageProps["mode"], string> = {
+  admin: "/admin/reports",
+  center: "/center/reports",
+  company: "/company/reports",
+};
 
 const fig = (text: string) => <span className="tb-fig">{text}</span>;
 
-export function ReportsPage({ mode }: ReportsPageProps) {
+export function ReportsPage({ mode, search = "", onNavigate }: ReportsPageProps) {
   const { api, adminMe } = useAuth();
-  const [kind, setKind] = useState<ExtendedReportTab>("revenue");
+  const parsed = parseReportQuery(search, mode);
+  const kind = parsed.tab;
+  const groupBy = parsed.group;
   const today = todayIsoLocal();
   const [from, setFrom] = useState(`${today.slice(0, 8)}01`);
   const [to, setTo] = useState(today);
-  const [groupBy, setGroupBy] = useState<"company" | "route">(
-    mode === "company" ? "route" : "company",
-  );
   const [exportErr, setExportErr] = useState<string | null>(null);
   const { busy: exporting, run: runExport } = useAsyncAction();
 
+  const updateQuery = (nextTab: ExtendedReportTab, nextGroup: "company" | "route") => {
+    setExportErr(null);
+    onNavigate?.(`${REPORT_BASE[mode]}${buildReportSearch(nextTab, nextGroup, mode)}`, true);
+  };
+
+  const isStandardReport = kind === "revenue" || kind === "debt" || kind === "reconciliation";
   const rangeErr = !from || !to ? "Chọn đủ từ ngày và đến ngày." : from > to ? "Từ ngày phải trước hoặc trùng đến ngày." : null;
   const load = useCallback(
     () =>
-      rangeErr || kind === "adherence" || kind === "offline_sync"
+      rangeErr || !isStandardReport
         ? Promise.resolve(null)
         : api.getReport(kind, { from, to, group_by: groupBy }),
-    [api, kind, from, to, groupBy, rangeErr],
+    [api, kind, from, to, groupBy, rangeErr, isStandardReport],
   );
   const state = useResource(load);
   const adhRes = useResource<ScheduleAdherenceReport | null>(
@@ -83,6 +108,15 @@ export function ReportsPage({ mode }: ReportsPageProps) {
       [api, kind, from, to, rangeErr],
     ),
   );
+  const ccRes = useResource<CounterCollectionsReport | null>(
+    useCallback(
+      () =>
+        rangeErr || kind !== "counter_collections"
+          ? Promise.resolve(null)
+          : api.getCounterCollectionsReport({ from_date: from, to_date: to }),
+      [api, kind, from, to, rangeErr],
+    ),
+  );
 
   const scope = mode === "company" ? (adminMe?.company?.name ?? "Đơn vị của bạn") : "Toàn hệ thống";
   const heading = rangeErr
@@ -93,32 +127,19 @@ export function ReportsPage({ mode }: ReportsPageProps) {
     runExport(async () => {
       setExportErr(null);
       try {
-        // BUG-013: xuất đúng dữ liệu cho tab adherence & offline_sync (không âm thầm xuất nhầm revenue)
-        if (kind === "adherence" || kind === "offline_sync") {
-          const rows: string[][] =
-            kind === "adherence"
-              ? [
-                  ["Tuyến", "Tên tuyến", "Kế hoạch", "Đúng giờ", "Trễ", "Bỏ chuyến", "Ngoài lịch"],
-                  ...(adhRes.data?.by_route ?? []).map((r) => [
-                    r.ref,
-                    r.name,
-                    String(r.planned),
-                    String(r.on_time),
-                    String(r.late),
-                    String(r.missed),
-                    String(r.unscheduled),
-                  ]),
-                ]
-              : [
-                  ["Thiết bị POS", "Tổng lượt", "Lượt mất mạng", "Trễ đồng bộ TB (giây)"],
-                  ...(offRes.data?.by_device ?? []).map((d) => [
-                    d.device_name,
-                    String(d.total_scans),
-                    String(d.offline_scans),
-                    String(d.avg_delay_s),
-                  ]),
-                ];
-          downloadCsv(rows, `ticketbus-${kind}-${from}-${to}.csv`);
+        if (kind === "adherence") {
+          const blob = await api.downloadScheduleAdherenceReport({ from_date: from, to_date: to });
+          downloadBlob(blob, `ticketbus-schedule-adherence-${from}-${to}.xlsx`);
+          return;
+        }
+        if (kind === "offline_sync") {
+          const blob = await api.downloadOfflineSyncReport({ from_date: from, to_date: to });
+          downloadBlob(blob, `ticketbus-offline-sync-${from}-${to}.xlsx`);
+          return;
+        }
+        if (kind === "counter_collections") {
+          const blob = await api.downloadCounterCollectionsReport({ from_date: from, to_date: to });
+          downloadBlob(blob, `ticketbus-counter-collections-${from}-${to}.xlsx`);
           return;
         }
         const blob = await api.downloadReport(kind, { from, to, group_by: groupBy });
@@ -274,7 +295,14 @@ export function ReportsPage({ mode }: ReportsPageProps) {
       {exportErr ? <AlertBanner tone="error">{exportErr}</AlertBanner> : null}
 
       <div className="tb-filter-row">
-        <Tabs label="Loại báo cáo" items={TABS} value={kind} onChange={setKind} />
+        <div className="tb-tabs-scroll">
+          <Tabs
+            label="Loại báo cáo"
+            items={TABS}
+            value={kind}
+            onChange={(next) => updateQuery(next, groupBy)}
+          />
+        </div>
         <div className="tb-date-filters">
           <label className="tb-inline-label">
             Từ ngày
@@ -284,13 +312,13 @@ export function ReportsPage({ mode }: ReportsPageProps) {
             Đến ngày
             <input type="date" className="tb-input tb-input--compact" value={to} min={from} onChange={(e) => setTo(e.target.value)} />
           </label>
-          {mode !== "company" ? (
+          {mode !== "company" && isStandardReport ? (
             <label className="tb-inline-label">
               Nhóm theo
               <select
                 className="tb-input tb-input--compact"
                 value={groupBy}
-                onChange={(e) => setGroupBy(e.target.value as "company" | "route")}
+                onChange={(e) => updateQuery(kind, e.target.value as "company" | "route")}
               >
                 <option value="company">Đơn vị</option>
                 <option value="route">Tuyến</option>
@@ -309,38 +337,42 @@ export function ReportsPage({ mode }: ReportsPageProps) {
           <div>
             <StatPanel
               stats={[
-                { label: "Tỷ lệ thực hiện", value: `${adhRes.data.adherence_pct}%` },
+                { label: "Tỷ lệ thực hiện", value: adhRes.data.total_planned > 0 ? `${adhRes.data.adherence_pct}%` : "—" },
                 { label: "Đúng giờ", value: formatNumber(adhRes.data.on_time) },
                 { label: "Trễ", value: formatNumber(adhRes.data.late) },
                 { label: "Bỏ chuyến / Ngoài lịch", value: `${adhRes.data.missed} / ${adhRes.data.unscheduled}` },
               ]}
             />
-            <table className="tb-table" style={{ marginTop: 16 }}>
-              <thead>
-                <tr>
-                  <th>Tuyến</th>
-                  <th>Kế hoạch</th>
-                  <th>Đúng giờ</th>
-                  <th>Trễ</th>
-                  <th>Bỏ chuyến</th>
-                  <th>Ngoài lịch</th>
-                </tr>
-              </thead>
-              <tbody>
-                {adhRes.data.by_route.map((r) => (
-                  <tr key={r.route_id}>
-                    <td>
-                      <RoutePlate routeRef={r.ref} /> {r.name}
-                    </td>
-                    <td className="tb-num">{r.planned}</td>
-                    <td className="tb-num">{r.on_time}</td>
-                    <td className="tb-num">{r.late}</td>
-                    <td className="tb-num">{r.missed}</td>
-                    <td className="tb-num">{r.unscheduled}</td>
+            {adhRes.data.by_route.length === 0 ? (
+              <StateView kind="empty" title="Chưa có dữ liệu lịch chạy trong khoảng ngày này." />
+            ) : (
+              <table className="tb-table" style={{ marginTop: 16 }}>
+                <thead>
+                  <tr>
+                    <th>Tuyến</th>
+                    <th>Kế hoạch</th>
+                    <th>Đúng giờ</th>
+                    <th>Trễ</th>
+                    <th>Bỏ chuyến</th>
+                    <th>Ngoài lịch</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {adhRes.data.by_route.map((r) => (
+                    <tr key={r.route_id}>
+                      <td>
+                        <RoutePlate routeRef={r.ref} /> {r.name}
+                      </td>
+                      <td className="tb-num">{r.planned}</td>
+                      <td className="tb-num">{r.on_time}</td>
+                      <td className="tb-num">{r.late}</td>
+                      <td className="tb-num">{r.missed}</td>
+                      <td className="tb-num">{r.unscheduled}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
           </div>
         ) : null
       ) : kind === "offline_sync" ? (
@@ -357,32 +389,111 @@ export function ReportsPage({ mode }: ReportsPageProps) {
                 { label: "Tỷ lệ mất mạng", value: `${offRes.data.offline_pct}%` },
               ]}
             />
-            <table className="tb-table" style={{ marginTop: 16 }}>
-              <thead>
-                <tr>
-                  <th>Thiết bị POS</th>
-                  <th>Tổng lượt</th>
-                  <th>Lượt mất mạng</th>
-                  <th>Trễ đồng bộ TB (giây)</th>
-                </tr>
-              </thead>
-              <tbody>
-                {offRes.data.by_device.map((d) => (
-                  <tr key={d.device_id}>
-                    <td>{d.device_name}</td>
-                    <td className="tb-num">{d.total_scans}</td>
-                    <td className="tb-num">{d.offline_scans}</td>
-                    <td className="tb-num">{d.avg_delay_s}s</td>
+            {offRes.data.by_device.length === 0 ? (
+              <StateView kind="empty" title="Chưa có dữ liệu đồng bộ trong khoảng ngày này." />
+            ) : (
+              <table className="tb-table" style={{ marginTop: 16 }}>
+                <thead>
+                  <tr>
+                    <th>Thiết bị POS</th>
+                    <th>Tổng lượt</th>
+                    <th>Lượt mất mạng</th>
+                    <th>Trễ đồng bộ TB (giây)</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {offRes.data.by_device.map((d) => (
+                    <tr key={d.device_id}>
+                      <td>{d.device_name}</td>
+                      <td className="tb-num">{d.total_scans}</td>
+                      <td className="tb-num">{d.offline_scans}</td>
+                      <td className="tb-num">{d.avg_delay_s}s</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
           </div>
+        ) : null
+      ) : kind === "counter_collections" ? (
+        rangeErr ? (
+          <AlertBanner tone="error">{rangeErr}</AlertBanner>
+        ) : ccRes.loading && !ccRes.data ? (
+          <StateView kind="loading" />
+        ) : ccRes.error ? (
+          <LoadError error={ccRes.error} onRetry={() => void ccRes.reload()} />
+        ) : ccRes.data ? (
+          <CounterCollectionsView report={ccRes.data} totalLabel={totalLabel} />
         ) : null
       ) : (
         renderReport()
       )}
     </section>
+  );
+}
+
+function CounterCollectionsView({
+  report,
+  totalLabel,
+}: {
+  report: CounterCollectionsReport;
+  totalLabel: string;
+}) {
+  const cashTopup = report.items.reduce((s, r) => s + r.cash_topup, 0);
+  const cardDeposit = report.items.reduce((s, r) => s + r.card_deposit, 0);
+  const cardRefund = report.items.reduce((s, r) => s + r.card_refund, 0);
+  const netCollected = report.items.reduce((s, r) => s + r.net_collected, 0);
+
+  type CounterRow = CounterCollectionsReport["items"][number] & { id: string; total?: boolean };
+  const rows: CounterRow[] = [
+    ...report.items.map((r) => ({ ...r, id: r.company_id })),
+    {
+      id: "total",
+      company_id: "total",
+      company_name: totalLabel,
+      cash_topup: cashTopup,
+      card_deposit: cardDeposit,
+      card_refund: cardRefund,
+      net_collected: netCollected,
+      total: true,
+    },
+  ];
+
+  const cols: Column<CounterRow>[] = [
+    {
+      key: "company",
+      header: "Đơn vị vận tải",
+      width: 300,
+      render: (r) => <strong>{r.company_name}</strong>,
+    },
+    { key: "topup", header: "Nạp tiền mặt", width: 170, align: "right", render: (r) => fig(formatMoney(r.cash_topup)) },
+    { key: "deposit", header: "Cọc thẻ", width: 160, align: "right", render: (r) => fig(formatMoney(r.card_deposit)) },
+    { key: "refund", header: "Hoàn cọc / trả thẻ", width: 180, align: "right", render: (r) => fig(formatMoney(r.card_refund)) },
+    { key: "net", header: "Thực thu ròng", width: 180, align: "right", render: (r) => fig(formatMoney(r.net_collected)) },
+  ];
+
+  return (
+    <>
+      <StatPanel
+        stats={[
+          { label: "Thực thu ròng", value: formatBigMoney(netCollected), accent: true, main: true },
+          { label: "Nạp tiền mặt", value: formatMoney(cashTopup) },
+          { label: "Cọc thẻ", value: formatMoney(cardDeposit) },
+          { label: "Hoàn cọc / trả thẻ", value: formatMoney(cardRefund) },
+        ]}
+      />
+      {report.items.length === 0 ? (
+        <StateView kind="empty" title="Chưa có giao dịch thu hộ tại quầy trong khoảng ngày này." />
+      ) : (
+        <DataTable
+          className="tb-table--r58"
+          columns={cols}
+          rows={rows}
+          rowClassName={(r) => (r.total ? "tb-row--total" : "")}
+          caption="Báo cáo thu hộ tại quầy"
+        />
+      )}
+    </>
   );
 }
 

@@ -3,6 +3,7 @@ import type { AuditLogItem } from "@ticketbus/api-client";
 import {
   AlertBanner,
   Badge,
+  Button,
   DataTable,
   FormField,
   ListState,
@@ -11,6 +12,8 @@ import {
   type BadgeTone,
   type Column,
 } from "../components";
+import { auditDiffRows, auditSummary } from "../features/auditDiff";
+import { auditActionLabel, auditEntityLabel } from "../features/auditLabels";
 import { useAuth } from "../features/auth/AuthContext";
 import { formatDayTime } from "../features/format";
 import { PAGE_SIZE, usePagedList } from "../features/list/usePagedList";
@@ -32,11 +35,7 @@ function actionTone(action: string): BadgeTone {
 function summarizeDiff(item: AuditLogItem): string {
   if (item.reason) return item.reason;
   if (item.reference) return `Mã tham chiếu: ${item.reference}`;
-  if (item.after) {
-    const entries = Object.entries(item.after).slice(0, 2);
-    return entries.map(([k, v]) => `${k}: ${String(v)}`).join(", ");
-  }
-  return "—";
+  return auditSummary(item) || "—";
 }
 
 export function AuditLogsPage() {
@@ -44,6 +43,7 @@ export function AuditLogsPage() {
   const [entityTab, setEntityTab] = useState("");
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
+  const [expandedId, setExpandedId] = useState<string | null>(null);
 
   const list = usePagedList<AuditLogItem>(
     useCallback(
@@ -59,21 +59,43 @@ export function AuditLogsPage() {
     ),
   );
 
+  const expandedItem = expandedId ? list.items.find((i) => i.id === expandedId) ?? null : null;
+
   const cols: Column<AuditLogItem>[] = [
-    { key: "at", header: "Lúc", width: 160, render: (r) => formatDayTime(r.at) },
+    { key: "at", header: "Lúc", width: 145, render: (r) => formatDayTime(r.at) },
     {
       key: "actor",
       header: "Người làm",
-      width: 200,
+      width: 190,
       render: (r) => <strong>{r.actor_name || (r.actor_id ? r.actor_id.slice(0, 8) : "Hệ thống")}</strong>,
     },
-    { key: "action", header: "Nội dung", width: 230, render: (r) => r.action },
-    { key: "diff", header: "Thay đổi / lý do", width: 320, render: (r) => summarizeDiff(r) },
+    { key: "action", header: "Nội dung", width: 225, render: (r) => auditActionLabel(r.action) },
+    { key: "diff", header: "Thay đổi / lý do", width: 265, render: (r) => summarizeDiff(r) },
     {
       key: "entity",
-      header: "Kết quả",
-      width: 140,
-      render: (r) => <Badge tone={actionTone(r.action)}>{r.entity}</Badge>,
+      header: "Đối tượng",
+      width: 155,
+      render: (r) => <Badge tone={actionTone(r.action)}>{auditEntityLabel(r.entity)}</Badge>,
+    },
+    {
+      key: "detail",
+      header: "Chi tiết",
+      width: 110,
+      render: (r) => {
+        const hasDiff = Boolean(r.before || r.after);
+        if (!hasDiff) return <span className="tb-muted">—</span>;
+        const open = expandedId === r.id;
+        return (
+          <Button
+            size="table"
+            variant="secondary"
+            aria-expanded={open}
+            onClick={() => setExpandedId(open ? null : r.id)}
+          >
+            {open ? "Ẩn" : "Xem"}
+          </Button>
+        );
+      },
     },
   ];
 
@@ -84,7 +106,7 @@ export function AuditLogsPage() {
         title="Nhật ký thay đổi"
         subtitle="Ai đổi gì, lúc nào, trên toàn hệ thống"
       >
-        <Tabs label="Nhóm nhật ký" items={TABS} value={entityTab} onChange={setEntityTab} />
+        <Tabs label="Nhóm nhật ký" items={TABS} value={entityTab} onChange={(next) => { setEntityTab(next); setExpandedId(null); }} />
       </PageHeader>
 
       <div style={{ display: "flex", gap: 16, alignItems: "end", flexWrap: "wrap", marginBottom: 16 }}>
@@ -96,6 +118,44 @@ export function AuditLogsPage() {
           <input id="aa8-to" type="date" className="tb-input" value={dateTo} onChange={(e) => setDateTo(e.target.value)} />
         </FormField>
       </div>
+
+      {expandedItem ? (
+        <div className="tb-audit-detail" role="region" aria-label="Chi tiết thay đổi nhật ký">
+          <div className="tb-audit-detail-head">
+            <div>
+              <strong>{auditActionLabel(expandedItem.action)}</strong>{" "}
+              <span className="tb-muted">
+                · {auditEntityLabel(expandedItem.entity)} · {formatDayTime(expandedItem.at)}
+              </span>
+            </div>
+            <Button size="table" variant="secondary" onClick={() => setExpandedId(null)}>
+              Đóng
+            </Button>
+          </div>
+          {expandedItem.reason ? <p className="tb-audit-reason">Lý do: {expandedItem.reason}</p> : null}
+          <div className="tb-table-wrap">
+            <table className="tb-cr-diff-table">
+              <caption className="tb-sr-only">So sánh trước và sau</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Hạng mục</th>
+                  <th scope="col">Trước</th>
+                  <th scope="col">Sau</th>
+                </tr>
+              </thead>
+              <tbody>
+                {auditDiffRows(expandedItem).map((row) => (
+                  <tr key={row.key} className={row.changed ? "tb-cr-row--changed" : ""}>
+                    <td className="tb-cr-col-label">{row.label}</td>
+                    <td className="tb-cr-col-before">{row.before}</td>
+                    <td className="tb-cr-col-after">{row.after}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      ) : null}
 
       <ListState
         list={{ ...list, loading: list.loading && !list.items.length }}

@@ -12,6 +12,9 @@ export interface NavItem {
   group?: "readonly";
   /** Đường dẫn khác cũng làm mục này sáng lên. */
   also?: string[];
+  badge?: number;
+  badgeLabel?: string;
+  badgeTone?: "danger" | "warn";
 }
 
 export interface SidebarProps {
@@ -32,6 +35,9 @@ interface SidebarEntry {
   icon: IconName;
   targetPath: string;
   members: NavItem[];
+  badge?: number;
+  badgeLabel?: string;
+  badgeTone?: "danger" | "warn";
 }
 
 function initialsOf(name: string): string {
@@ -59,6 +65,9 @@ function buildEntries(items: NavItem[]): SidebarEntry[] {
         icon: item.icon,
         targetPath: item.path,
         members: [item],
+        badge: item.badge,
+        badgeLabel: item.badgeLabel,
+        badgeTone: item.badgeTone,
       });
       continue;
     }
@@ -124,7 +133,20 @@ export function Sidebar({
         onClick={() => onNavigate(entry.targetPath)}
       >
         <Icon name={entry.icon} size={17} />
-        <span>{entry.label}</span>
+        <span className="tb-nav-label">{entry.label}</span>
+        {entry.badge && entry.badge > 0 ? (
+          <>
+            <span
+              className={`tb-nav-badge${entry.badgeTone === "danger" ? " tb-nav-badge--danger" : ""}`}
+              aria-hidden="true"
+            >
+              {entry.badge > 99 ? "99+" : entry.badge}
+            </span>
+            <span className="tb-sr-only">
+              {entry.badgeLabel ?? `${entry.badge} mục cần xử lý`}
+            </span>
+          </>
+        ) : null}
       </button>
     );
   };

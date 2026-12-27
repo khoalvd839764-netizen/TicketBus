@@ -15,6 +15,22 @@ export interface PayeeAccountState {
 }
 export type ChangeStatus = "DRAFT" | "PENDING" | "APPROVED" | "REJECTED" | "CANCELLED";
 
+export type CompanyChangeAction =
+  | "NEW_COMPANY"
+  | "ADD_CONTRACT"
+  | "ROUTE_TRANSFER"
+  | "REOPEN"
+  | "TERMINATE";
+
+export interface CompanyChangeDisplay {
+  action: CompanyChangeAction;
+  company?: { id: string | null; name: string | null } | null;
+  from_company?: { id: string; name: string } | null;
+  to_company?: { id: string; name: string } | null;
+  route?: { id: string; ref: string; name: string } | null;
+  routes?: Array<{ id: string; ref: string; name: string }>;
+}
+
 export interface ChangeRequestItem {
   id: string;
   kind: ChangeKind;
@@ -35,6 +51,7 @@ export interface ChangeRequestItem {
   created_at: string | null;
   reviewed_at: string | null;
   affected_routes?: Array<{ id: string; ref: string; name: string }>;
+  company_change?: CompanyChangeDisplay | null;
 }
 
 export interface CreateChangeRequestPayload {

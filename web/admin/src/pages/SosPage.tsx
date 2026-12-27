@@ -130,18 +130,20 @@ export function SosPage({ center, readOnly = false }: { center: boolean; readOnl
   return (
     <section className="tb-page" aria-labelledby="sos-title">
       <PageHeader id="sos-title" title="Báo động SOS" subtitle={center ? "Mọi đơn vị vận tải" : "Báo động từ xe của đơn vị"}>
-        <Tabs
-          label="Loại báo động"
-          items={[
-            { value: "" as const, label: "Tất cả" },
-            ...(["ASSAULT", "MEDICAL", "FIRE", "ACCIDENT", "BREAKDOWN", "OTHER", "UNSPECIFIED"] as const).map((k) => ({
-              value: k,
-              label: KIND[k],
-            })),
-          ]}
-          value={kind}
-          onChange={setKind}
-        />
+        <div className="tb-sos-tabs-wrap">
+          <Tabs
+            label="Loại báo động"
+            items={[
+              { value: "" as const, label: "Tất cả" },
+              ...(["ASSAULT", "MEDICAL", "FIRE", "ACCIDENT", "BREAKDOWN", "OTHER", "UNSPECIFIED"] as const).map((k) => ({
+                value: k,
+                label: KIND[k],
+              })),
+            ]}
+            value={kind}
+            onChange={setKind}
+          />
+        </div>
       </PageHeader>
 
       <div style={{ display: "flex", gap: 16, alignItems: "end", flexWrap: "wrap", marginBottom: 16 }}>

@@ -105,7 +105,7 @@ class RouteService:
             )
         low_pct = int(self.repo.get_policy("CROWDING_LOW_PCT") or "40")
         high_pct = int(self.repo.get_policy("CROWDING_HIGH_PCT") or "75")
-        default_seats = max(1, int(self.repo.get_policy("CROWDING_DEFAULT_SEATS") or "45"))
+        default_seats = max(1, int(self.repo.get_policy("CROWDING_DEFAULT_SEATS") or "50"))
 
         occ_rows = self.repo.db.execute(
             text(
@@ -141,7 +141,7 @@ class RouteService:
             avg_pct = round(sum(pcts) / len(pcts))
             if avg_pct < low_pct:
                 level, label = "LOW", "Vắng"
-            elif avg_pct < high_pct:
+            elif avg_pct <= high_pct:
                 level, label = "MEDIUM", "Vừa"
             else:
                 level, label = "HIGH", "Đông"

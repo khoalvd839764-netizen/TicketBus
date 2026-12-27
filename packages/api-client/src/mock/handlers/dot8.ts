@@ -8,7 +8,9 @@ import type {
   TimetableItem,
   VehicleItem,
 } from "../../types/dot8";
-import { created, fail, notFound, type Endpoint } from "../core";
+import { created, fail, notFound, Reply, type Endpoint } from "../core";
+
+const XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 
 const mockTimetables: TimetableItem[] = [
   {
@@ -638,6 +640,12 @@ export const dot8Endpoints: Endpoint[] = [
   },
   {
     method: "GET",
+    pattern: "/api/v1/admin/reports/schedule-adherence/export",
+    roles: ["ADMIN", "MANAGER:CENTER_OPS", "MANAGER:CENTER_CARE", "MANAGER:COMPANY"],
+    handle: () => new Reply("PK mock schedule-adherence", 200, XLSX),
+  },
+  {
+    method: "GET",
     pattern: "/api/v1/admin/reports/schedule-adherence",
     roles: ["ADMIN", "MANAGER:CENTER_OPS", "MANAGER:CENTER_CARE", "MANAGER:COMPANY"],
     handle: ({ query }) => ({
@@ -653,6 +661,12 @@ export const dot8Endpoints: Endpoint[] = [
         { route_id: "route-150", ref: "150", name: "Bến xe Chợ Lớn – Ngã ba Tân Vạn", planned: 120, on_time: 108, late: 8, missed: 4, unscheduled: 2 },
       ],
     }),
+  },
+  {
+    method: "GET",
+    pattern: "/api/v1/admin/reports/offline-sync/export",
+    roles: ["ADMIN", "MANAGER:CENTER_OPS", "MANAGER:CENTER_CARE", "MANAGER:COMPANY"],
+    handle: () => new Reply("PK mock offline-sync", 200, XLSX),
   },
   {
     method: "GET",

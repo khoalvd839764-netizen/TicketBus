@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { Sidebar, Splash } from "./components";
 import { CommandPalette } from "./components/CommandPalette";
+import { AttentionProvider, useAttention } from "./features/attention/AttentionContext";
 import { AuthProvider, useAuth } from "./features/auth/AuthContext";
 import { centerScopes, getRoleMeta } from "./features/auth/roles";
 import { WelcomeSplash } from "./features/auth/WelcomeSplash";
@@ -57,17 +58,17 @@ import { FeedbackPage } from "./pages/FeedbackPage";
 import { UnitAuditPage } from "./pages/UnitAuditPage";
 import { WrongCompanyPage } from "./pages/WrongCompanyPage";
 
-type Navigate = (path: string) => void;
+type Navigate = (path: string, replace?: boolean) => void;
 
-const PAGES: Record<PageName, (id: string, go: Navigate) => React.ReactElement> = {
-  "admin-dashboard": () => <DashboardPage mode="admin" />,
+const PAGES: Record<PageName, (id: string, go: Navigate, search: string) => React.ReactElement> = {
+  "admin-dashboard": (_, go) => <DashboardPage mode="admin" onNavigate={go} />,
   "admin-sos": () => <SosPage center readOnly />,
   "admin-companies": () => <CompaniesPage readOnly />,
   "center-sos": () => <SosPage center />,
   "company-sos": () => <SosPage center={false} />,
   "admin-change-requests": (_, go) => <ChangeRequestsPage onNavigate={go} />,
   "admin-change-request-detail": (id, go) => <ChangeRequestDetailPage requestId={id} onNavigate={go} />,
-  "admin-reports": () => <ReportsPage mode="admin" />,
+  "admin-reports": (_, go, search) => <ReportsPage mode="admin" search={search} onNavigate={go} />,
   "admin-users": (_, go) => <AdminUsersPage onNavigate={go} />,
   "admin-user-form": (id, go) => <AdminUserFormPage userId={id || null} onNavigate={go} />,
   "admin-sessions": (_, go) => <AdminSessionsPage onNavigate={go} />,
@@ -106,7 +107,7 @@ const PAGES: Record<PageName, (id: string, go: Navigate) => React.ReactElement> 
   "company-shifts": (_, go) => <ShiftReconciliationPage onNavigate={go} />,
   "company-shift-receive": (id, go) => <ReceiveCashPage shiftId={id} onNavigate={go} />,
   "company-shift-force-close": (_, go) => <ForceCloseShiftPage onNavigate={go} />,
-  "company-reports": () => <ReportsPage mode="company" />,
+  "company-reports": (_, go, search) => <ReportsPage mode="company" search={search} onNavigate={go} />,
   "center-dashboard": () => <DashboardPage mode="center" />,
   "center-routes": () => <RoutesCenterPage />,
   "center-fares": () => <FaresPoliciesPage />,
@@ -121,7 +122,7 @@ const PAGES: Record<PageName, (id: string, go: Navigate) => React.ReactElement> 
   "center-complaint-detail": (id, go) => <ComplaintDetailPage complaintId={id} onNavigate={go} />,
   "center-review-flags": (_, go) => <ReviewFlagsPage onNavigate={go} />,
   "center-review-flag-detail": (id, go) => <ReviewFlagDetailPage flagId={id} onNavigate={go} />,
-  "center-reports": () => <ReportsPage mode="center" />,
+  "center-reports": (_, go, search) => <ReportsPage mode="center" search={search} onNavigate={go} />,
   "center-staff": (_, go) => <StaffListPage mode="center" onNavigate={go} />,
   "center-devices": (_, go) => <DevicesPage mode="center" onNavigate={go} />,
   "center-companies": () => <CompaniesPage />,
@@ -140,16 +141,29 @@ function Redirect({
 
 function RouterView() {
   const { adminMe, primaryRole, sessionConfirmed, restoring, logout } = useAuth();
-  const [pathname, setPathname] = useState(() => window.location.pathname || "/");
+  const { data: attention } = useAttention();
+  const [loc, setLoc] = useState(() => ({
+    pathname: window.location.pathname || "/",
+    search: window.location.search || "",
+  }));
+  const { pathname, search } = loc;
   const [showWelcome, setShowWelcome] = useState(false);
   const [cmdOpen, setCmdOpen] = useState(false);
 
   const navigate = useCallback((next: string, replace = false) => {
-    if (window.location.pathname !== next) {
-      window.history[replace ? "replaceState" : "pushState"]({}, "", next);
+    const url = new URL(next, window.location.origin);
+    const nextPath = url.pathname || "/";
+    const nextSearch = url.search || "";
+    const target = `${nextPath}${nextSearch}`;
+    const prevPath = window.location.pathname;
+    const current = `${prevPath}${window.location.search}`;
+    if (current !== target) {
+      window.history[replace ? "replaceState" : "pushState"]({}, "", target);
     }
-    setPathname(next);
-    window.scrollTo({ top: 0 });
+    setLoc({ pathname: nextPath, search: nextSearch });
+    if (!replace || nextPath !== prevPath) {
+      window.scrollTo({ top: 0 });
+    }
   }, []);
 
   // Giữ màn chờ đủ cho xe chạy một lượt.
@@ -160,7 +174,11 @@ function RouterView() {
   }, []);
 
   useEffect(() => {
-    const onPop = () => setPathname(window.location.pathname || "/");
+    const onPop = () =>
+      setLoc({
+        pathname: window.location.pathname || "/",
+        search: window.location.search || "",
+      });
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
   }, []);
@@ -237,6 +255,29 @@ function RouterView() {
       )
     : [];
 
+  const navItems =
+    primaryRole === "ADMIN" && attention
+      ? meta.navItems.map((item) => {
+          if (item.path === "/admin/sos" && attention.open_sos > 0) {
+            return {
+              ...item,
+              badge: attention.open_sos,
+              badgeTone: "danger" as const,
+              badgeLabel: `${attention.open_sos} báo động SOS đang mở`,
+            };
+          }
+          if (item.path === "/admin/change-requests" && attention.change_requests.total > 0) {
+            return {
+              ...item,
+              badge: attention.change_requests.total,
+              badgeTone: "warn" as const,
+              badgeLabel: `${attention.change_requests.total} yêu cầu chờ duyệt`,
+            };
+          }
+          return item;
+        })
+      : meta.navItems;
+
   return (
     <div className={`tb-app-shell tb-app-shell--${meta.theme}`}>
       <a className="tb-skip-link" href="#main-content">
@@ -247,7 +288,7 @@ function RouterView() {
         roleTitle={meta.roleTitle}
         scopeLabel={meta.scopeLabel}
         userName={adminMe.session.full_name || adminMe.session.phone_masked}
-        items={meta.navItems}
+        items={navItems}
         currentPath={pathname}
         onNavigate={navigate}
         onOpenSearch={() => setCmdOpen(true)}
@@ -277,7 +318,7 @@ function RouterView() {
         {/* key: đổi bản ghi thì dựng màn mới, không giữ dữ liệu của bản ghi trước */}
         <React.Fragment key={pathname}>
           {route.kind === "page" ? (
-            PAGES[route.page](route.id ?? "", navigate)
+            PAGES[route.page](route.id ?? "", navigate, search)
           ) : route.kind === "forbidden" ? (
             <ForbiddenPage onGoHome={goHome} />
           ) : (
@@ -287,7 +328,7 @@ function RouterView() {
       </main>
       <CommandPalette
         open={cmdOpen}
-        items={meta.navItems}
+        items={navItems}
         onSelect={navigate}
         onClose={() => setCmdOpen(false)}
       />
@@ -301,7 +342,9 @@ function RouterView() {
 export function App() {
   return (
     <AuthProvider>
-      <RouterView />
+      <AttentionProvider>
+        <RouterView />
+      </AttentionProvider>
     </AuthProvider>
   );
 }

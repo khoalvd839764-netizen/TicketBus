@@ -35,7 +35,7 @@ Nguồn chuẩn: [../00-dac-ta-tong-quan.md – mục 4](../00-dac-ta-tong-quan.
   - Ý tưởng: mỗi màn là đầu xe buýt trong logo. Thân xanh, một mặt kính viền đồng chứa điều quan trọng nhất, phần nhiều chữ nằm trên tấm ngà.
   - Quy tắc màu, chữ, bo góc: trang `02 · Foundations`. Component: trang `03 · Components`.
   - Trang `09 · Hướng thiết kế` giữ 2 hướng đã so sánh; hướng B "Đường tuyến" không dùng.
-- **Phân biệt vai trò trên Web Admin (2026-12-22):** Admin nền menu `#06281C`, Quản lý Trung tâm nền `#075B3C`, Quản lý đơn vị và IT đơn vị nền sáng; dưới logo có nhãn vai trò và phạm vi (Trung tâm: Khai thác, Vé và khách hàng, hoặc cả hai với menu gộp). Không cho mỗi vai trò một màu riêng, vì Xanh, Đỏ, Vàng dành cho kết quả quét.
+- **Phân biệt vai trò trên Web Admin (2026-12-22; cập nhật màu IT 2026-12-27):** Admin nền menu `#06281C`, Quản lý Trung tâm nền `#075B3C`, IT đơn vị nền xám đá tối (pha từ `--mau-mat-mang`), Quản lý đơn vị nền sáng `#EDF3EC`; dưới logo có nhãn vai trò và phạm vi (Trung tâm: Khai thác, Vé và khách hàng, hoặc cả hai với menu gộp). Không cho mỗi vai trò một màu riêng, vì Xanh, Đỏ, Vàng dành cho kết quả quét.
   - Mục chỉ được xem nằm trong nhóm "Chỉ xem" ở cuối menu; trên màn có component `Dải chỉ xem` ghi ai là người sửa được.
   - Trang `07 · Web Admin` chia 4 khu theo vai trò; mỗi hàng là một mục menu, màn bên trong mục đó nằm cùng hàng. Không vẽ, không liệt kê màn mà vai trò không dùng (người dùng yêu cầu).
 - **Màn chờ (người dùng duyệt 2026-12-24, chưa vẽ trên Figma; bản mẫu [loading.html](../../demo/loading.html)):** ý "xe nổ máy", dùng logo và trống đồng nguyên bản, không xoay, không vẽ lại. Mới áp cho App Hành khách; app nhân viên chỉ nên dùng cần gạt nước.
@@ -129,7 +129,8 @@ Font tải riêng: Be Vietnam Pro, Saira SemiCondensed, Barlow. Mã QR trên Fig
 ## Cần làm
 - TODO: bấm thử toàn bộ flow bằng Present và chỉnh theo góp ý.
 - TODO: đo tương phản (WCAG AA) và thử ngoài nắng, vì nền xanh đậm là rủi ro chính của hướng "Kính trước".
-- TODO: H1, H2, B1, B2, AA1 phần lớn còn là hình rời, chưa dùng component.
+- **Tổng quan Admin (2026-12-27, khác khung Figma AA1):** mở trang ưu tiên khối "Cần xử lý" (5 ô: Báo động SOS, Chờ duyệt, Tài khoản chờ xác nhận, Ca lệch tiền, Lượt nghi vấn — ô bằng 0 làm mờ nhưng giữ vị trí), tiếp theo là số liệu hôm nay (doanh thu kèm so sánh phần thu qua ví cùng giờ, tách riêng "Nợ chưa thu" cộng dồn đến nay), biểu đồ lượt khách theo giờ, và hai bảng theo đơn vị / 5 tuyến nhiều lượt nhất. Mục tiêu là người quản trị thấy việc cần xử lý trước khi đọc số liệu; khung hẹp ẩn hình trống đồng để không đè chữ. Không đổi trang Tổng quan của Trung tâm và đơn vị.
+- TODO: H1, H2, B1, B2 còn là hình rời, chưa dùng component.
 
 ## File con
 
