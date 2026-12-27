@@ -48,6 +48,19 @@ Ngưỡng chuẩn WCAG AA: chữ thường **≥ 4.5:1**, chữ lớn (≥ 18pt 
 
 Khác Figma để đạt AA: ba nền dùng xanh đậm thêm 8%, chữ nhãn Tốt đậm hơn, viền ô nhập đậm hơn.
 
+## Web Admin — vai trò IT đơn vị (2026-12-27)
+Bảng màu riêng trong `.tb-app-shell--it` (`web/admin/src/index.css`), không sửa `packages/tokens`.
+
+| Cặp màu (nơi dùng) | Chữ / viền | Nền | Tỉ lệ | Đánh giá AA |
+|---|---|---|---:|---|
+| Trắng ngà / mặt thẻ trên khoang máy (menu, tấm số liệu, tấm quyền) | `#FFFDF7` / `#FBFDFD` | `#10303F` | 13.61:1 | Đạt |
+| Vàng đồng trên khoang máy (tên vai trò, nhấn trong tấm tối) | `#E9B44C` | `#10303F` | 7.32:1 | Đạt |
+| Vàng đồng trên thép nổi (mục menu đang chọn, thẻ vai trò) | `#E9B44C` | `#1B4557` | 5.45:1 | Đạt |
+| Chữ mặt thẻ trên xanh thép (nút chính) | `#FBFDFD` | `#1D5B75` | 7.36:1 | Đạt |
+| Chữ phụ trên mặt xưởng (nền trang) | `#475962` | `#EEF3F5` | 6.53:1 | Đạt |
+| Chữ phụ trên khối nền | `#475962` | `#E1EBEF` | 6.03:1 | Đạt |
+| Viền ô nhập trên mặt thẻ | `#6B828E` | `#FBFDFD` | 3.95:1 | Đạt thành phần UI (≥ 3:1) |
+
 ## Ghi chú và rủi ro
 - **Nhãn Tốt** (`#15803D` trên `#DCF3E3`): **4.29:1**, không đạt chữ thường (13px). Web Admin dùng `#116631`; app cần kiểm riêng.
 - **Vàng đồng trên xanh xe buýt** (`#E9B44C` trên `#075B3C`): **4.32:1**, chỉ đạt chữ lớn (≥ 24px, hoặc ≥ 18,66px đậm).

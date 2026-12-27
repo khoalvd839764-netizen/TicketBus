@@ -96,7 +96,13 @@ function Approve({ device, mode, onNavigate }: Omit<Props, "deviceId"> & { devic
         id="approve-title"
         title={emergency ? `Duyệt khẩn cấp máy ${code}?` : `Duyệt máy mới ${code}`}
         subtitle={subtitle}
-      />
+      >
+        {!emergency ? (
+          <Button variant="secondary" onClick={() => onNavigate(back)}>
+            Quay lại
+          </Button>
+        ) : null}
+      </PageHeader>
 
       <form onSubmit={handleApprove}>
         {emergency ? (
@@ -113,33 +119,35 @@ function Approve({ device, mode, onNavigate }: Omit<Props, "deviceId"> & { devic
           </>
         ) : (
           <>
-            <table className="tb-table">
-              <caption className="tb-sr-only">Thông tin máy chờ duyệt</caption>
-              <colgroup>
-                <col style={{ width: "58%" }} />
-                <col />
-              </colgroup>
-              <thead>
-                <tr>
-                  <th scope="col">Mục</th>
-                  <th scope="col">Nội dung</th>
-                </tr>
-              </thead>
-              <tbody>
-                {[
-                  ["Loại máy", deviceKindLabel(device.kind)],
-                  ["Người đăng nhập đầu tiên", [who, shift].filter(Boolean).join(", ")],
-                  ["Mã trên màn hình máy", code],
-                ].map(([label, value]) => (
-                  <tr key={label}>
-                    <td>{label}</td>
-                    <td>
-                      <strong>{value}</strong>
-                    </td>
+            <div className="tb-table-wrap">
+              <table className="tb-table tb-table--kv">
+                <caption className="tb-sr-only">Thông tin máy chờ duyệt</caption>
+                <colgroup>
+                  <col style={{ width: "58%" }} />
+                  <col />
+                </colgroup>
+                <thead>
+                  <tr>
+                    <th scope="col">Mục</th>
+                    <th scope="col">Nội dung</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {[
+                    ["Loại máy", deviceKindLabel(device.kind)],
+                    ["Người đăng nhập đầu tiên", [who, shift].filter(Boolean).join(", ")],
+                    ["Mã trên màn hình máy", code],
+                  ].map(([label, value]) => (
+                    <tr key={label}>
+                      <td>{label}</td>
+                      <td>
+                        <strong>{value}</strong>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
             <div className="tb-form-row tb-bottom">
               <FormField id="dev-name" label="Tên máy">
                 <input
@@ -158,6 +166,13 @@ function Approve({ device, mode, onNavigate }: Omit<Props, "deviceId"> & { devic
                   readOnly
                 />
               </FormField>
+            </div>
+            <div className="tb-soft-box tb-bottom">
+              <h2>Trước khi duyệt</h2>
+              <ul>
+                <li>Đối chiếu mã {code} với màn hình của máy thật trước khi duyệt.</li>
+                <li>Máy vào ca ngay sau khi duyệt.</li>
+              </ul>
             </div>
           </>
         )}
@@ -180,7 +195,11 @@ function Approve({ device, mode, onNavigate }: Omit<Props, "deviceId"> & { devic
                   Không phải máy của đơn vị, từ chối
                 </Button>
               )}
-              <Button type="submit" size="lg" disabled={busy || !name.trim()}>
+              <Button
+                type="submit"
+                size="lg"
+                disabled={busy || !name.trim() || (emergency && !reason.value)}
+              >
                 {busy ? "Đang duyệt..." : emergency ? "Duyệt máy này" : "Duyệt máy"}
               </Button>
             </div>

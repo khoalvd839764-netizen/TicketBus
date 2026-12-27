@@ -178,6 +178,7 @@ class SupportTicketService:
         action: str,
         device_id: uuid.UUID | None = None,
         reason: str | None = None,
+        name: str | None = None,
     ) -> dict[str, Any]:
         """IT xử lý ngay trong yêu cầu. Quyền do chính service của từng thao tác kiểm."""
         row = self.db.execute(
@@ -205,7 +206,7 @@ class SupportTicketService:
                 IdentityService(self.db).unlock_user(scope, row["user_id"], note or f"Yêu cầu hỗ trợ {ticket_id}")
             elif action == "APPROVE_DEVICE":
                 outcome = DeviceService(self.db).approve_devices(
-                    scope, items=[{"device_id": str(device_id), "name": ""}]
+                    scope, items=[{"device_id": str(device_id), "name": (name or "").strip()}]
                 )["results"][0]
                 if not outcome["ok"]:
                     raise ProblemException(
@@ -259,6 +260,22 @@ class SupportTicketService:
         device_id: uuid.UUID | None = None,
         for_user_id: uuid.UUID | None = None,
     ) -> dict[str, Any]:
+        is_it = scope.has_role("IT") and not scope.has_role("MANAGER:COMPANY")
+        if is_it:
+            if not for_user_id:
+                raise ProblemException(
+                    status=422,
+                    code="VALIDATION_ERROR",
+                    title="Thiếu nhân viên",
+                    detail="IT đơn vị bắt buộc chọn nhân viên trong đơn vị khi ghi nhận sự cố hộ.",
+                )
+            if for_user_id == scope.user_id:
+                raise ProblemException(
+                    status=403,
+                    code="SELF_ACTION_FORBIDDEN",
+                    title="Không được ghi cho chính mình",
+                    detail="IT đơn vị chỉ ghi nhận sự cố hộ nhân viên trong đơn vị.",
+                )
         target_uid = for_user_id or scope.user_id
         user = self.db.execute(
             text("SELECT id, company_id FROM users WHERE id = :id"), {"id": target_uid}
@@ -266,6 +283,20 @@ class SupportTicketService:
         if not user or not user["company_id"]:
             raise not_found("Nhân viên")
         assert_company_access(scope, user["company_id"], "Nhân viên")
+        if is_it:
+            roles = {
+                r[0]
+                for r in self.db.execute(
+                    text("SELECT role FROM user_roles WHERE user_id = :id"), {"id": target_uid}
+                ).all()
+            }
+            if not (roles & {"CREW", "CASHIER"}) or not (roles <= {"CREW", "CASHIER", "PASSENGER"}):
+                raise ProblemException(
+                    status=403,
+                    code="IT_ROLE_LIMIT",
+                    title="Vượt quyền IT",
+                    detail="IT đơn vị chỉ ghi nhận sự cố hộ nhân viên xe và thu ngân trong đơn vị.",
+                )
         if device_id:
             dev = self.db.execute(
                 text("SELECT company_id FROM devices WHERE id = :id"), {"id": device_id}

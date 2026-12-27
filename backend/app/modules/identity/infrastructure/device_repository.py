@@ -506,6 +506,7 @@ class DeviceRepository:
         self,
         scope: DataScope,
         *,
+        q: str | None = None,
         status: str | None = None,
         kind: str | None = None,
         limit: int = 50,
@@ -522,6 +523,15 @@ class DeviceRepository:
         if kind:
             clauses.append("d.kind = :kind")
             params["kind"] = kind
+        if q and q.strip():
+            clauses.append(
+                "(d.name ILIKE :q OR d.pairing_code ILIKE :q_code OR u.full_name ILIKE :q"
+                " OR EXISTS (SELECT 1 FROM sessions sq JOIN users uq ON uq.id = sq.user_id"
+                "             WHERE sq.device_id = d.id AND uq.full_name ILIKE :q))"
+            )
+            params["q"] = f"%{q.strip()}%"
+            # Web hiện mã máy cách ở giữa (A7K 92M)
+            params["q_code"] = f"%{q.replace(' ', '')}%"
         where = " AND ".join(clauses)
         rows = (
             self.db.execute(

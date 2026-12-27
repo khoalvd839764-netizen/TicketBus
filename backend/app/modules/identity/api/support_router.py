@@ -24,13 +24,14 @@ class CreateAdminSupportTicketBody(BaseModel):
 class UpdateSupportTicketBody(BaseModel):
     status: Literal["IN_PROGRESS", "WAITING_MANAGER", "RESOLVED"]
     resolution: str | None = Field(default=None, max_length=2000)
-    new_phone: str | None = Field(default=None, min_length=8, max_length=20)
+    new_phone: str | None = Field(default=None, max_length=20)
 
 
 class SupportTicketActionBody(BaseModel):
     action: Literal["SEND_RESET_LINK", "UNLOCK", "APPROVE_DEVICE", "REVOKE_DEVICE"]
     device_id: uuid.UUID | None = None
     reason: str | None = Field(default=None, max_length=500)
+    name: str | None = Field(default=None, max_length=100)
 
 
 class SupportTicketMessageBody(BaseModel):
@@ -99,7 +100,7 @@ def run_support_ticket_action(
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     return SupportTicketService(db).run_action(
-        scope, ticket_id, action=body.action, device_id=body.device_id, reason=body.reason
+        scope, ticket_id, action=body.action, device_id=body.device_id, reason=body.reason, name=body.name
     )
 
 

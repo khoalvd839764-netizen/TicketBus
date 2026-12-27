@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from "react";
-import type { SupportTicketItem } from "@ticketbus/api-client";
+import type { AdminUser, SupportTicketItem } from "@ticketbus/api-client";
 import {
   AlertBanner,
   Badge,
@@ -10,9 +10,13 @@ import {
   type BadgeTone,
 } from "../components";
 import { useAuth } from "../features/auth/AuthContext";
+import { formatRoleList } from "../features/auth/roles";
 import { useAsyncAction } from "../features/auth/useAsyncAction";
 import { errorText } from "../features/errors";
-import { PAGE_SIZE, usePagedList } from "../features/list/usePagedList";
+import { ensureMaskedPhone, formatDateTime } from "../features/format";
+import { PAGE_SIZE, useDebounced, usePagedList } from "../features/list/usePagedList";
+import { isValidVnPhone, phoneValidationError } from "../features/phone";
+import { canResolveTicket } from "../features/support/helpers";
 import { TicketThread } from "../features/support/TicketThread";
 import { TicketActions } from "../features/support/TicketActions";
 
@@ -42,13 +46,46 @@ export function SupportTicketsPage({ mode }: { mode: "it" | "company" }) {
   const { api } = useAuth();
   const { busy, run } = useAsyncAction();
   const [statusFilter, setStatusFilter] = useState("");
+  const [inShiftOnly, setInShiftOnly] = useState(false);
   const [showNew, setShowNew] = useState(false);
   const [kind, setKind] = useState<"ACCOUNT" | "DEVICE" | "NETWORK" | "OTHER">("DEVICE");
   const [desc, setDesc] = useState("");
+  const [forUserId, setForUserId] = useState("");
+  const [staffSearch, setStaffSearch] = useState("");
+  const [unitStaff, setUnitStaff] = useState<AdminUser[]>([]);
+  const [staffLoading, setStaffLoading] = useState(false);
+  const [staffError, setStaffError] = useState<string | null>(null);
+  const staffQuery = useDebounced(staffSearch.trim());
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [resolution, setResolution] = useState("");
   const [newPhone, setNewPhone] = useState("");
   const [msg, setMsg] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
+
+  useEffect(() => {
+    if (mode !== "it" || !showNew) return;
+    let alive = true;
+    setStaffLoading(true);
+    setStaffError(null);
+    void api
+      .listAdminUsers({ q: staffQuery || undefined, limit: 50 })
+      .then((page) => {
+        if (!alive) return;
+        setUnitStaff(page.items);
+        // Người đã chọn không còn trong kết quả tìm thì bỏ chọn, tránh ghi nhầm người
+        setForUserId((id) => (page.items.some((u) => u.id === id) ? id : ""));
+      })
+      .catch((err) => {
+        if (alive) setStaffError(errorText(err, "Không tải được danh sách nhân viên."));
+      })
+      .finally(() => {
+        if (alive) setStaffLoading(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [api, mode, showNew, staffQuery]);
+
+  const newPhoneErr = phoneValidationError(newPhone);
 
   const res = usePagedList<SupportTicketItem>(
     useCallback(
@@ -63,40 +100,43 @@ export function SupportTicketsPage({ mode }: { mode: "it" | "company" }) {
   );
 
   const items = res.items;
+  const visibleItems = inShiftOnly
+    ? items.filter((t) => t.during_shift && t.status !== "RESOLVED")
+    : items;
 
   // Tự chọn ticket đầu tiên khi tải xong hoặc đổi bộ lọc.
   useEffect(() => {
-    if (items.length === 0) {
+    if (visibleItems.length === 0) {
       setSelectedId(null);
       return;
     }
-    if (!selectedId || !items.some((t) => t.id === selectedId)) {
-      setSelectedId(items[0].id);
+    if (!selectedId || !visibleItems.some((t) => t.id === selectedId)) {
+      setSelectedId(visibleItems[0].id);
       setResolution("");
       setNewPhone("");
     }
-  }, [items, selectedId]);
+  }, [visibleItems, selectedId]);
 
-  const active = items.find((t) => t.id === selectedId) ?? items[0] ?? null;
+  const active = visibleItems.find((t) => t.id === selectedId) ?? visibleItems[0] ?? null;
 
   // Phím J / K hoặc mũi tên để chuyển nhanh giữa các yêu cầu.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
-      if (!items.length || !active) return;
-      const idx = items.findIndex((t) => t.id === active.id);
+      if (!visibleItems.length || !active) return;
+      const idx = visibleItems.findIndex((t) => t.id === active.id);
       if (idx < 0) return;
       if (e.key === "ArrowDown" || e.key === "j") {
         e.preventDefault();
-        const next = items[Math.min(items.length - 1, idx + 1)];
+        const next = visibleItems[Math.min(visibleItems.length - 1, idx + 1)];
         setSelectedId(next.id);
         setResolution("");
         setNewPhone("");
         setMsg(null);
       } else if (e.key === "ArrowUp" || e.key === "k") {
         e.preventDefault();
-        const prev = items[Math.max(0, idx - 1)];
+        const prev = visibleItems[Math.max(0, idx - 1)];
         setSelectedId(prev.id);
         setResolution("");
         setNewPhone("");
@@ -105,17 +145,33 @@ export function SupportTicketsPage({ mode }: { mode: "it" | "company" }) {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [items, active]);
+  }, [visibleItems, active]);
 
   async function onCreate(e: React.FormEvent) {
     e.preventDefault();
     if (!desc.trim()) return;
+    if (mode === "it" && !forUserId) {
+      setMsg({ tone: "error", text: "Vui lòng chọn nhân viên cần ghi nhận sự cố." });
+      return;
+    }
     setMsg(null);
     await run(async () => {
       try {
-        await api.createAdminSupportTicket({ kind, description: desc.trim() });
-        setMsg({ tone: "ok", text: "Đã gửi yêu cầu hỗ trợ cho IT đơn vị." });
+        await api.createAdminSupportTicket({
+          kind,
+          description: desc.trim(),
+          ...(mode === "it" ? { for_user_id: forUserId } : {}),
+        });
+        setMsg({
+          tone: "ok",
+          text:
+            mode === "it"
+              ? "Đã ghi nhận sự cố hộ nhân viên."
+              : "Đã gửi yêu cầu hỗ trợ cho IT đơn vị.",
+        });
         setDesc("");
+        setForUserId("");
+        setStaffSearch("");
         setShowNew(false);
         await res.reload();
       } catch (err) {
@@ -166,20 +222,34 @@ export function SupportTicketsPage({ mode }: { mode: "it" | "company" }) {
         <div className="tb-st-kpis" role="region" aria-label="Tổng hợp nhanh yêu cầu hỗ trợ">
           <button
             type="button"
-            className={`tb-st-kpi${inShiftCount > 0 ? " tb-st-kpi--urgent" : ""}`}
-            onClick={() => setStatusFilter("")}
+            className={`tb-st-kpi${inShiftCount > 0 ? " tb-st-kpi--urgent" : ""}${inShiftOnly ? " tb-st-kpi--active" : ""}`}
+            aria-pressed={inShiftOnly}
+            onClick={() => {
+              setInShiftOnly((v) => !v);
+              setStatusFilter("");
+            }}
           >
             <span className="tb-st-kpi-label">Ưu tiên trong ca</span>
             <span className="tb-st-kpi-val tb-fig">{inShiftCount}</span>
           </button>
-          <button type="button" className="tb-st-kpi" onClick={() => setStatusFilter("OPEN")}>
+          <button
+            type="button"
+            className="tb-st-kpi"
+            onClick={() => {
+              setInShiftOnly(false);
+              setStatusFilter("OPEN");
+            }}
+          >
             <span className="tb-st-kpi-label">Mới</span>
             <span className="tb-st-kpi-val tb-fig">{openCount}</span>
           </button>
           <button
             type="button"
             className="tb-st-kpi"
-            onClick={() => setStatusFilter("IN_PROGRESS")}
+            onClick={() => {
+              setInShiftOnly(false);
+              setStatusFilter("IN_PROGRESS");
+            }}
           >
             <span className="tb-st-kpi-label">Đang xử lý</span>
             <span className="tb-st-kpi-val tb-fig">{progressCount}</span>
@@ -187,7 +257,10 @@ export function SupportTicketsPage({ mode }: { mode: "it" | "company" }) {
           <button
             type="button"
             className="tb-st-kpi"
-            onClick={() => setStatusFilter("WAITING_MANAGER")}
+            onClick={() => {
+              setInShiftOnly(false);
+              setStatusFilter("WAITING_MANAGER");
+            }}
           >
             <span className="tb-st-kpi-label">Chờ quản lý</span>
             <span className="tb-st-kpi-val tb-fig">{waitMgrCount}</span>
@@ -198,7 +271,7 @@ export function SupportTicketsPage({ mode }: { mode: "it" | "company" }) {
       <div className="tb-cr-toolbar">
         <div className="tb-cr-chips" role="group" aria-label="Lọc trạng thái yêu cầu">
           {STATUS_CHIPS.map((chip) => {
-            const on = statusFilter === chip.value;
+            const on = !inShiftOnly && statusFilter === chip.value;
             return (
               <button
                 key={chip.value || "ALL"}
@@ -206,6 +279,7 @@ export function SupportTicketsPage({ mode }: { mode: "it" | "company" }) {
                 className={`tb-cr-chip${on ? " tb-cr-chip--active" : ""}`}
                 aria-pressed={on}
                 onClick={() => {
+                  setInShiftOnly(false);
                   setStatusFilter(chip.value);
                   setMsg(null);
                 }}
@@ -230,7 +304,39 @@ export function SupportTicketsPage({ mode }: { mode: "it" | "company" }) {
 
       {showNew ? (
         <form onSubmit={(e) => void onCreate(e)} className="tb-st-new">
-          <div className="tb-st-new-grid">
+          <div className={`tb-st-new-grid${mode === "it" ? " tb-st-new-grid--it" : ""}`}>
+            {mode === "it" ? (
+              <>
+                <FormField id="st-staff-q" label="Tìm nhân viên">
+                  <input
+                    id="st-staff-q"
+                    className="tb-input"
+                    value={staffSearch}
+                    onChange={(e) => setStaffSearch(e.target.value)}
+                    placeholder="Gõ tên hoặc số điện thoại"
+                  />
+                </FormField>
+                <FormField id="st-staff-id" label="Nhân viên (bắt buộc)" error={staffError}>
+                  <select
+                    id="st-staff-id"
+                    className="tb-select"
+                    value={forUserId}
+                    onChange={(e) => setForUserId(e.target.value)}
+                    required
+                  >
+                    <option value="">
+                      {staffLoading ? "Đang tải nhân viên..." : "Chọn nhân viên..."}
+                    </option>
+                    {unitStaff.map((u) => (
+                      <option key={u.id} value={u.id}>
+                        {u.full_name || u.username} · {formatRoleList(u.roles)} ·{" "}
+                        {ensureMaskedPhone(u.phone)}
+                      </option>
+                    ))}
+                  </select>
+                </FormField>
+              </>
+            ) : null}
             <FormField id="st-kind" label="Loại">
               <select
                 id="st-kind"
@@ -253,17 +359,24 @@ export function SupportTicketsPage({ mode }: { mode: "it" | "company" }) {
                 placeholder="Ghi rõ tình trạng thiết bị hoặc tài khoản"
               />
             </FormField>
-            <Button type="submit" variant="primary" disabled={busy || !desc.trim()}>
-              {busy ? "Đang gửi..." : "Gửi yêu cầu"}
+            <Button
+              type="submit"
+              variant="primary"
+              disabled={busy || !desc.trim() || (mode === "it" && !forUserId)}
+            >
+              {busy ? "Đang gửi..." : mode === "it" ? "Ghi nhận sự cố" : "Gửi yêu cầu"}
             </Button>
           </div>
         </form>
       ) : null}
 
       <ListState list={res} emptyTitle="Chưa có yêu cầu hỗ trợ nào">
+        {visibleItems.length === 0 ? (
+          <AlertBanner tone="info">Không có yêu cầu nào đang ưu tiên trong ca.</AlertBanner>
+        ) : (
         <div className="tb-cr-split">
           <div className="tb-cr-queue" role="listbox" aria-label="Danh sách yêu cầu hỗ trợ">
-            {items.map((t) => {
+            {visibleItems.map((t) => {
               const isSelected = active?.id === t.id;
               const status = STATUS_META[t.status];
               const lastMsg = t.messages?.[t.messages.length - 1];
@@ -300,6 +413,14 @@ export function SupportTicketsPage({ mode }: { mode: "it" | "company" }) {
                   <div className="tb-cr-item-title">{t.description}</div>
                   <div className="tb-cr-item-meta">
                     <span>{t.user_name ?? t.user_id}</span>
+                    <span>·</span>
+                    <span>{formatDateTime(t.created_at)}</span>
+                    {t.handled_by_name ? (
+                      <>
+                        <span>·</span>
+                        <span>Xử lý: {t.handled_by_name}</span>
+                      </>
+                    ) : null}
                     {lastMsg ? (
                       <>
                         <span>·</span>
@@ -329,7 +450,13 @@ export function SupportTicketsPage({ mode }: { mode: "it" | "company" }) {
                     </Badge>
                   </div>
                   <h2 className="tb-cr-detail-title">{active.description}</h2>
-                  <p className="tb-muted">Người gửi: {active.user_name ?? active.user_id}</p>
+                  <p className="tb-muted">
+                    Người gửi: {active.user_name ?? active.user_id} · Gửi lúc{" "}
+                    {formatDateTime(active.created_at)}
+                    {active.handled_by_name
+                      ? ` · ${active.status === "RESOLVED" ? "Người xử lý" : "Đang xử lý"}: ${active.handled_by_name}`
+                      : ""}
+                  </p>
                 </div>
                 {mode === "it" && active.status === "OPEN" ? (
                   <Button
@@ -374,11 +501,16 @@ export function SupportTicketsPage({ mode }: { mode: "it" | "company" }) {
                       />
                     </FormField>
                     {mode === "it" ? (
-                      <FormField id="st-phone" label="Số điện thoại mới (nếu đổi SĐT)">
+                      <FormField
+                        id="st-phone"
+                        label="Số điện thoại mới (nếu đổi SĐT)"
+                        error={newPhoneErr}
+                      >
                         <input
                           id="st-phone"
                           className="tb-input"
                           value={newPhone}
+                          aria-invalid={Boolean(newPhoneErr)}
                           onChange={(e) => setNewPhone(e.target.value)}
                           placeholder="Chỉ nhập khi đổi SĐT"
                         />
@@ -388,7 +520,7 @@ export function SupportTicketsPage({ mode }: { mode: "it" | "company" }) {
                   <div className="tb-cr-action-row" style={{ marginTop: 12 }}>
                     <Button
                       variant="primary"
-                      disabled={busy}
+                      disabled={busy || !canResolveTicket(active, mode, resolution)}
                       onClick={() => void onUpdate(active.id, "RESOLVED")}
                     >
                       {busy ? "Đang cập nhật..." : mode === "it" ? "Hoàn tất" : "Xác nhận xong"}
@@ -396,7 +528,7 @@ export function SupportTicketsPage({ mode }: { mode: "it" | "company" }) {
                     {mode === "it" ? (
                       <Button
                         variant="secondary"
-                        disabled={busy || !newPhone.trim()}
+                        disabled={busy || !newPhone.trim() || !isValidVnPhone(newPhone)}
                         onClick={() => void onUpdate(active.id, "WAITING_MANAGER")}
                       >
                         Chuyển Quản lý xác nhận
@@ -408,6 +540,7 @@ export function SupportTicketsPage({ mode }: { mode: "it" | "company" }) {
             </aside>
           ) : null}
         </div>
+        )}
       </ListState>
     </section>
   );

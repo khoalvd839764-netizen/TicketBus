@@ -21,7 +21,7 @@ import { errorText } from "../features/errors";
 import { downloadCsv } from "../features/csv";
 import { formatRecent, lowerFirst, todayIsoLocal } from "../features/format";
 import { fetchAllPages } from "../features/list/pagedList";
-import { PAGE_SIZE, usePagedList } from "../features/list/usePagedList";
+import { PAGE_SIZE, useDebounced, usePagedList } from "../features/list/usePagedList";
 
 const SILENT_AFTER_MS = 24 * 3600_000;
 
@@ -41,18 +41,21 @@ export function DevicesPage({
 }) {
   const { api } = useAuth();
   const { busy, run } = useAsyncAction();
+  const [q, setQ] = useState("");
   const [status, setStatus] = useState<DeviceStatus | "">("");
   const [kind, setKind] = useState<DeviceKind | "">("");
+  const search = useDebounced(q.trim());
   const list = usePagedList<AdminDevice, DevicePage>(
     useCallback(
       (cursor) =>
         api.listAdminDevices({
+          q: search || undefined,
           status: status || undefined,
           kind: kind || undefined,
           limit: PAGE_SIZE,
           cursor,
         }),
-      [api, status, kind],
+      [api, search, status, kind],
     ),
   );
   const [target, setTarget] = useState<AdminDevice | null>(null);
@@ -104,7 +107,13 @@ export function DevicesPage({
     await run(async () => {
       try {
         const all = await fetchAllPages<AdminDevice>((cursor) =>
-          api.listAdminDevices({ status: status || undefined, kind: kind || undefined, limit: 100, cursor }),
+          api.listAdminDevices({
+            q: search || undefined,
+            status: status || undefined,
+            kind: kind || undefined,
+            limit: 100,
+            cursor,
+          }),
         );
         downloadCsv(
           [
@@ -113,7 +122,7 @@ export function DevicesPage({
               deviceName(d),
               deviceKindLabel(d.kind),
               d.attached_to || "Kho chung",
-              d.status,
+              deviceStatusMeta(d.status, d.suspicious).label,
               d.last_user_name || "",
               d.app_version || "",
               d.battery_pct != null ? String(d.battery_pct) : "",
@@ -276,7 +285,11 @@ export function DevicesPage({
 
       {mode === "center" ? <ReadOnlyBanner owner="IT đơn vị" /> : null}
 
-      <FilterBar>
+      <FilterBar
+        searchValue={q}
+        onSearchChange={setQ}
+        searchPlaceholder="Tìm theo tên máy, mã hoặc người dùng"
+      >
         <FilterSelect
           label="Trạng thái"
           value={status}

@@ -102,6 +102,14 @@ export interface UnitAuditLog {
   target_name: string | null;
   reason: string | null;
   reference: string | null;
+  roles_before?: string[] | null;
+  roles_after?: string[] | null;
+}
+
+export interface UnitAuditQuery extends PageQuery {
+  group?: "account" | "device" | "session";
+  from?: string;
+  to?: string;
 }
 
 export interface DeviceStatusReport {
@@ -111,6 +119,7 @@ export interface DeviceStatusReport {
 }
 
 export interface DeviceQuery extends PageQuery {
+  q?: string;
   status?: DeviceStatus;
   kind?: DeviceKind;
 }
@@ -240,6 +249,7 @@ export interface ReasonRequest {
 export interface PhoneChangeRequest {
   new_phone: string;
   reason: string;
+  replace_pending?: boolean;
 }
 
 export interface ReceiveCashRequest {

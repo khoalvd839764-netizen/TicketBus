@@ -40,7 +40,7 @@ Nguồn chuẩn về vai trò và lý do: [../00-dac-ta-tong-quan.md – mục 3
 | Tài khoản `CREW`, `CASHIER`; thiết bị (POS, đầu đọc cửa ra, máy quầy), gồm duyệt máy mới | | | | ✓ | xem; khóa, thu hồi, duyệt máy mới khi khẩn cấp | xem | xem | |
 | Xem lịch sử đăng nhập của `CREW`, `CASHIER` | | | | ✓ | ✓ | | | |
 | Xem nhật ký tài khoản, thiết bị, phiên của đơn vị | | | | ✓ | | | | |
-| Gửi yêu cầu hỗ trợ kỹ thuật | | ✓ | ✓ | | ✓ | | | |
+| Gửi yêu cầu hỗ trợ kỹ thuật | | ✓ | ✓ | ghi hộ | ✓ | | | |
 | Xử lý yêu cầu hỗ trợ kỹ thuật | | | | ✓ | xem | | | |
 | Sinh ca, phân ca tuần, điều độ trong ngày, đơn giá lương | | | | | ✓ | xem | | |
 | Bấm SOS từ POS (`CREW`, ca đang mở) | | ✓ | | | | | | |
@@ -90,7 +90,7 @@ Nguồn chuẩn về vai trò và lý do: [../00-dac-ta-tong-quan.md – mục 3
   - Người chỉ giữ Khai thác (lập hợp đồng đơn vị) không kết luận lượt nghi vấn.
   - Yêu cầu duyệt: Khai thác thấy loại giá, chính sách, tuyến, đơn vị, tài khoản nhận tiền; Vé và khách hàng thấy loại hoàn tiền.
   - Nhật ký thay đổi: cả hai phạm vi và Admin xem.
-- **IT đơn vị:** chỉ gán được `CREW`, `CASHIER`, không tự cấp quyền quản lý; không thấy số tiền, lương, lượt khách; không đặt, không thấy mật khẩu. Đổi số điện thoại của nhân viên phải có Quản lý đơn vị xác nhận, vì link đặt lại mật khẩu gửi tới số đó.
+- **IT đơn vị:** chỉ gán được `CREW`, `CASHIER`, không tự cấp quyền quản lý; không thấy số tiền, lương, lượt khách; không thấy giờ làm tuần của nhân viên (căn cứ tính lương); không đặt, không thấy mật khẩu. Đổi số điện thoại của nhân viên phải có Quản lý đơn vị xác nhận, vì link đặt lại mật khẩu gửi tới số đó.
 - Luôn có ít nhất 2 tài khoản `ADMIN` đang hoạt động; không tự khóa hay tự đổi vai trò của mình.
 
 ## File con

@@ -4,7 +4,7 @@ import { buildReason } from "../staff/forms";
 
 /** Chọn một lý do có sẵn kèm ghi chú (AD6, AE8, AE17). "Lý do khác" bắt buộc ghi. */
 export function useReason(choices: string[]) {
-  const [choice, setChoice] = useState(choices[0]);
+  const [choice, setChoice] = useState("");
   const [note, setNote] = useState("");
   return { choices, choice, setChoice, note, setNote, value: buildReason(choice, note) };
 }

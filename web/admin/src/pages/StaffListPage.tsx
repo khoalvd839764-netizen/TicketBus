@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import type { AdminUser, UserStatus } from "@ticketbus/api-client";
 import {
+  AlertBanner,
   Badge,
   Button,
   DataTable,
@@ -13,6 +14,7 @@ import {
 } from "../components";
 import { useAuth } from "../features/auth/AuthContext";
 import { formatRoleList, userStatusMeta } from "../features/auth/roles";
+import { clearFlash, peekFlash } from "../features/flash";
 import { ensureMaskedPhone } from "../features/format";
 import { PAGE_SIZE, useDebounced, usePagedList } from "../features/list/usePagedList";
 
@@ -27,6 +29,8 @@ export function StaffListPage({
   const [q, setQ] = useState("");
   const [status, setStatus] = useState<UserStatus | "">("");
   const [roleFilter, setRoleFilter] = useState<"" | "CREW" | "CASHIER">("");
+  const [flash] = useState<string | null>(() => (mode === "it" ? peekFlash("/it/staff") : null));
+  useEffect(() => clearFlash("/it/staff"), []);
   const search = useDebounced(q.trim());
   const list = usePagedList(
     useCallback(
@@ -64,14 +68,14 @@ export function StaffListPage({
       render: (u) => u.company_name || "Trung tâm",
     });
   }
-  columns.push(
-    {
-      key: "phone",
-      header: "Số điện thoại",
-      width: 232,
-      render: (u) => ensureMaskedPhone(u.phone),
-    },
-    {
+  columns.push({
+    key: "phone",
+    header: "Số điện thoại",
+    width: 232,
+    render: (u) => ensureMaskedPhone(u.phone),
+  });
+  if (mode !== "it") {
+    columns.push({
       key: "hours",
       header: "Giờ làm tuần này",
       width: 144,
@@ -81,19 +85,27 @@ export function StaffListPage({
           {u.week_hours !== null ? `${u.week_hours} giờ` : "—"}
         </span>
       ),
+    });
+  }
+  columns.push({
+    key: "status",
+    header: "Trạng thái",
+    width: 180,
+    render: (u) => {
+      // AD4: đề nghị đổi số đang chờ Quản lý đơn vị xác nhận.
+      if (mode === "company" && u.pending_phone) return <Badge tone="cho">Chờ xác nhận</Badge>;
+      const meta = userStatusMeta(u.status, true);
+      if (mode === "it" && u.pending_phone) {
+        return (
+          <span style={{ display: "inline-flex", gap: 6, flexWrap: "wrap" }}>
+            <Badge tone={meta.tone}>{meta.label}</Badge>
+            <Badge tone="cho">Chờ đổi số</Badge>
+          </span>
+        );
+      }
+      return <Badge tone={meta.tone}>{meta.label}</Badge>;
     },
-    {
-      key: "status",
-      header: "Trạng thái",
-      width: 146,
-      render: (u) => {
-        // AD4: đề nghị đổi số đang chờ Quản lý đơn vị xác nhận.
-        if (mode === "company" && u.pending_phone) return <Badge tone="cho">Chờ xác nhận</Badge>;
-        const meta = userStatusMeta(u.status, true);
-        return <Badge tone={meta.tone}>{meta.label}</Badge>;
-      },
-    },
-  );
+  });
   if (mode !== "center") {
     const label = mode === "it" ? "Mở" : "Xem";
     columns.push({
@@ -137,6 +149,7 @@ export function StaffListPage({
       </PageHeader>
 
       {mode === "center" ? <ReadOnlyBanner owner="IT đơn vị" /> : null}
+      {flash ? <AlertBanner tone="ok">{flash}</AlertBanner> : null}
 
       <FilterBar searchValue={q} onSearchChange={setQ}>
         <FilterSelect
@@ -158,7 +171,6 @@ export function StaffListPage({
             ["ACTIVE", "Đang làm"],
             ["LOCKED", "Đã khóa"],
             ["PENDING", "Chờ xác nhận"],
-            ["DELETED", "Đã nghỉ việc"],
           ]}
         />
       </FilterBar>

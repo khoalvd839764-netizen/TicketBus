@@ -760,13 +760,14 @@ class DeviceService:
         self,
         scope: DataScope,
         *,
+        q: str | None = None,
         status: str | None = None,
         kind: str | None = None,
         cursor: str | None = None,
         limit: int = 50,
     ) -> dict[str, Any]:
         offset = _decode_offset_cursor(cursor)
-        rows = self.repo.list_devices(scope, status=status, kind=kind, limit=limit + 1, offset=offset)
+        rows = self.repo.list_devices(scope, q=q, status=status, kind=kind, limit=limit + 1, offset=offset)
         return {
             "items": [_serialize_admin_device(r, self.repo) for r in rows[:limit]],
             "next_cursor": _encode_offset_cursor(offset + limit) if len(rows) > limit else None,

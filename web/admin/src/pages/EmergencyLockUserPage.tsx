@@ -45,7 +45,13 @@ function Lock({ user, onNavigate }: { user: AdminUser; onNavigate: (path: string
 
   async function handleLock(e: React.FormEvent) {
     e.preventDefault();
-    if (!reason.value) return setMsg("Chọn “Lý do khác” thì phải ghi rõ.");
+    if (!reason.value) {
+      return setMsg(
+        reason.choice === "Lý do khác"
+          ? "Chọn “Lý do khác” thì phải ghi rõ."
+          : "Vui lòng chọn lý do khóa tài khoản.",
+      );
+    }
     setMsg(null);
     await run(async () => {
       try {
@@ -95,7 +101,7 @@ function Lock({ user, onNavigate }: { user: AdminUser; onNavigate: (path: string
               <Button size="lg" variant="secondary" onClick={() => onNavigate(back)}>
                 Hủy
               </Button>
-              <Button type="submit" size="lg" variant="danger" disabled={busy}>
+              <Button type="submit" size="lg" variant="danger" disabled={busy || !reason.value}>
                 {busy ? "Đang khóa..." : "Khóa tài khoản ngay"}
               </Button>
             </div>

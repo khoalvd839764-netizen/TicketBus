@@ -1,11 +1,11 @@
 import React, { useCallback, useState } from "react";
 import type { VehicleItem } from "@ticketbus/api-client";
-import { AlertBanner, Badge, Button, FormField, Modal, PageHeader, StateView } from "../components";
+import { AlertBanner, Badge, Button, FormField, LoadError, Modal, PageHeader, StateView } from "../components";
 import { useAuth } from "../features/auth/AuthContext";
 import { useAsyncAction } from "../features/auth/useAsyncAction";
 import { errorText } from "../features/errors";
 import { useResource } from "../features/list/useResource";
-import { daysUntil } from "../features/format";
+import { daysUntil, formatVnDate } from "../features/format";
 
 export function VehiclesPage({ readOnly = false, companyId }: { readOnly?: boolean; companyId?: string }) {
   const { api } = useAuth();
@@ -132,7 +132,7 @@ export function VehiclesPage({ readOnly = false, companyId }: { readOnly?: boole
       {showAdd && !readOnly ? (
         <form onSubmit={(e) => void onCreate(e)} className="tb-card" style={{ marginBottom: 20, padding: 20 }}>
           <h3 style={{ marginTop: 0 }}>Thêm xe mới (AD14)</h3>
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 0.7fr 1fr 1fr auto", gap: 12, alignItems: "end" }}>
+          <div className="tb-vehicle-add-grid">
             <FormField id="v-plate" label="Biển số">
               <input id="v-plate" className="tb-input" value={plate} onChange={(e) => setPlate(e.target.value)} placeholder="51B-12345" />
             </FormField>
@@ -179,79 +179,81 @@ export function VehiclesPage({ readOnly = false, companyId }: { readOnly?: boole
       {res.loading && !res.data ? (
         <StateView kind="loading" />
       ) : res.error ? (
-        <StateView kind="error" message={errorText(res.error, "Không tải được danh sách xe.")} />
+        <LoadError error={res.error} onRetry={() => void res.reload()} />
       ) : items.length === 0 ? (
         <StateView kind="empty" message="Chưa có xe nào." />
       ) : (
-        <table className="tb-table">
-          <thead>
-            <tr>
-              <th>Biển số</th>
-              <th>Số ghế</th>
-              <th>Số phù hiệu</th>
-              <th>Hạn phù hiệu</th>
-              <th>Đầu đọc cửa ra</th>
-              <th>Trạng thái</th>
-              {!readOnly ? <th>Thao tác</th> : null}
-            </tr>
-          </thead>
-          <tbody>
-            {items.map((v) => (
-              <tr key={v.id}>
-                <td className="tb-num">
-                  <strong>{v.plate}</strong>
-                </td>
-                <td className="tb-num">{v.seats}</td>
-                <td>{v.badge_no}</td>
-                <td className="tb-num">
-                  {v.badge_expires_on}{" "}
-                  {v.badge_expired ? (
-                    <Badge tone="xau">Hết hạn</Badge>
-                  ) : (() => {
-                    const daysLeft = daysUntil(v.badge_expires_on);
-                    return daysLeft >= 0 && daysLeft <= 30 ? (
-                      <Badge tone="cho">Sắp hết hạn ({daysLeft} ngày)</Badge>
-                    ) : null;
-                  })()}
-                </td>
-                <td>{v.has_exit_reader ? <Badge tone="tot">Đã gắn</Badge> : <span className="tb-muted">Chưa có</span>}</td>
-                <td>
-                  <Badge tone={v.status === "ACTIVE" ? "tot" : "trung-tinh"}>
-                    {v.status === "ACTIVE" ? "Đang dùng" : "Ngừng dùng"}
-                  </Badge>
-                </td>
-                {!readOnly ? (
-                  <td>
-                    <div style={{ display: "flex", gap: 8 }}>
-                      <Button
-                        variant="secondary"
-                        disabled={busy}
-                        onClick={() => {
-                          setEditing(v);
-                          setEditSeats(String(v.seats));
-                          setEditBadgeNo(v.badge_no);
-                          setEditBadgeExp(v.badge_expires_on);
-                        }}
-                      >
-                        Sửa
-                      </Button>
-                      <Button
-                        variant="secondary"
-                        disabled={busy}
-                        onClick={() => {
-                          setToggling(v);
-                          setToggleReason("");
-                        }}
-                      >
-                        {v.status === "ACTIVE" ? "Tạm ngưng" : "Kích hoạt lại"}
-                      </Button>
-                    </div>
-                  </td>
-                ) : null}
+        <div className="tb-table-wrap">
+          <table className="tb-table">
+            <thead>
+              <tr>
+                <th>Biển số</th>
+                <th>Số ghế</th>
+                <th>Số phù hiệu</th>
+                <th>Hạn phù hiệu</th>
+                <th>Đầu đọc cửa ra</th>
+                <th>Trạng thái</th>
+                {!readOnly ? <th>Thao tác</th> : null}
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {items.map((v) => (
+                <tr key={v.id}>
+                  <td className="tb-num">
+                    <strong>{v.plate}</strong>
+                  </td>
+                  <td className="tb-num">{v.seats}</td>
+                  <td>{v.badge_no}</td>
+                  <td className="tb-num">
+                    {formatVnDate(v.badge_expires_on)}{" "}
+                    {v.badge_expired ? (
+                      <Badge tone="xau">Hết hạn</Badge>
+                    ) : (() => {
+                      const daysLeft = daysUntil(v.badge_expires_on);
+                      return daysLeft >= 0 && daysLeft <= 30 ? (
+                        <Badge tone="cho">Sắp hết hạn ({daysLeft} ngày)</Badge>
+                      ) : null;
+                    })()}
+                  </td>
+                  <td>{v.has_exit_reader ? <Badge tone="tot">Đã gắn</Badge> : <span className="tb-muted">Chưa có</span>}</td>
+                  <td>
+                    <Badge tone={v.status === "ACTIVE" ? "tot" : "trung-tinh"}>
+                      {v.status === "ACTIVE" ? "Đang dùng" : "Ngừng dùng"}
+                    </Badge>
+                  </td>
+                  {!readOnly ? (
+                    <td>
+                      <div style={{ display: "flex", gap: 8 }}>
+                        <Button
+                          variant="secondary"
+                          disabled={busy}
+                          onClick={() => {
+                            setEditing(v);
+                            setEditSeats(String(v.seats));
+                            setEditBadgeNo(v.badge_no);
+                            setEditBadgeExp(v.badge_expires_on);
+                          }}
+                        >
+                          Sửa
+                        </Button>
+                        <Button
+                          variant="secondary"
+                          disabled={busy}
+                          onClick={() => {
+                            setToggling(v);
+                            setToggleReason("");
+                          }}
+                        >
+                          {v.status === "ACTIVE" ? "Tạm ngưng" : "Kích hoạt lại"}
+                        </Button>
+                      </div>
+                    </td>
+                  ) : null}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
 
       {editing ? (

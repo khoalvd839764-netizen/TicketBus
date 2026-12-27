@@ -32,13 +32,14 @@ export function ItSessionsPage({ onNavigate }: { onNavigate: (path: string) => v
           ["Phiên đang mở", items.length],
           ["Trên máy POS", items.filter((s) => s.client === "pos").length],
           ["Trên máy quầy", items.filter((s) => s.client === "counter").length],
-          ["Cần kiểm tra", items.filter((s) => s.multi_device).length],
+          ["Ngoài ca", items.filter((s) => !s.multi_device && !s.shift_match).length],
+          ["Đăng nhập hai máy", items.filter((s) => s.multi_device).length],
         ]}
         columns={[
           {
             key: "user",
             header: "Nhân viên",
-            width: 174,
+            width: 220,
             render: (s) => (
               <>
                 <strong>{s.full_name || s.phone_masked}</strong>
@@ -46,19 +47,18 @@ export function ItSessionsPage({ onNavigate }: { onNavigate: (path: string) => v
               </>
             ),
           },
-          { key: "company", header: "Đơn vị", width: 160, render: (s) => s.company_name || "—" },
           {
             key: "device",
             header: "Máy",
-            width: 160,
+            width: 190,
             render: (s) => s.device_label || "Chưa đặt tên",
           },
-          { key: "in", header: "Vào lúc", width: 90, render: (s) => formatTime(s.created_at) },
-          { key: "shift", header: "Phiên khớp với", width: 260, render: shiftText },
+          { key: "in", header: "Vào lúc", width: 100, render: (s) => formatTime(s.created_at) },
+          { key: "shift", header: "Phiên khớp với", width: 310, render: shiftText },
           {
             key: "state",
             header: "Tình trạng",
-            width: 140,
+            width: 150,
             render: (s) =>
               s.multi_device ? (
                 <Badge tone="xau">Hai máy</Badge>

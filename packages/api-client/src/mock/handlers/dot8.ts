@@ -8,7 +8,8 @@ import type {
   TimetableItem,
   VehicleItem,
 } from "../../types/dot8";
-import { created, fail, notFound, Reply, type Endpoint } from "../core";
+import { created, fail, iso, notFound, Reply, requireValidPhone, str, type Endpoint } from "../core";
+import { appendUnitAudit, maskPhone, type MockState } from "../state";
 
 const XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 
@@ -73,25 +74,57 @@ const mockPayRates: PayRateItem[] = [
   { id: "pr-3", company_id: "comp-samco", duty: "CASHIER", unit: "HOUR", rate: 45000, valid_from: "2026-01-01", valid_to: null },
 ];
 
-const mockTickets: SupportTicketItem[] = [
-  {
-    id: "st-1",
-    user_id: "user-crew-1",
-    user_name: "Nguyễn Minh Quân",
-    company_id: "comp-samco",
-    device_id: "dev-pos-1",
-    device_name: "POS-150-01",
-    kind: "DEVICE",
-    description: "Máy in biên lai bị kẹt giấy trong ca",
-    during_shift: true,
-    status: "OPEN",
-    handled_by: null,
-    handled_by_name: null,
-    resolution: null,
-    created_at: new Date().toISOString(),
-    resolved_at: null,
-  },
-];
+function serializeSupportTicket(state: MockState, t: SupportTicketItem, includeItDetails: boolean): SupportTicketItem {
+  const user = state.users.find((u) => u.id === t.user_id);
+  const linkedDevice = t.device_id ? state.devices.find((d) => d.id === t.device_id) : null;
+  const base: SupportTicketItem = {
+    ...t,
+    user_name: user?.full_name ?? t.user_name,
+    device_name: linkedDevice?.name ?? t.device_name,
+    pending_phone:
+      t.status === "WAITING_MANAGER" && user?.pending_phone
+        ? maskPhone(user.pending_phone.phone)
+        : t.status === "WAITING_MANAGER"
+          ? t.pending_phone ?? null
+          : null,
+  };
+  if (!includeItDetails) return base;
+  const isStaffUser =
+    user &&
+    user.roles.some((r) => r.role === "CREW" || r.role === "CASHIER") &&
+    !user.roles.some((r) => ["MANAGER", "IT", "ADMIN"].includes(r.role));
+  const related = state.devices
+    .filter(
+      (d) =>
+        d.company_id === t.company_id &&
+        ["POS", "EXIT_READER", "COUNTER"].includes(d.kind) &&
+        (d.id === t.device_id || (user?.full_name && d.last_user_name === user.full_name)),
+    )
+    .sort((a, b) => Number(b.id === t.device_id) - Number(a.id === t.device_id))
+    .slice(0, 10)
+    .map((d) => ({
+      id: d.id,
+      name: d.name,
+      kind: d.kind as "POS" | "EXIT_READER" | "COUNTER",
+      status: d.status,
+      pairing_code: d.status === "PENDING" ? d.pairing_code : null,
+    }));
+  return {
+    ...base,
+    requester:
+      isStaffUser && user
+        ? {
+            user_id: user.id,
+            roles: user.roles.filter((r) => r.role !== "PASSENGER").map((r) => r.role),
+            phone_masked: maskPhone(user.phone),
+            status: user.status === "DELETED" ? "LOCKED" : user.status,
+            last_login_at: user.last_login_at,
+            last_login_device: user.last_login_device,
+          }
+        : null,
+    related_devices: related,
+  };
+}
 
 const mockVehicles: VehicleItem[] = [
   {
@@ -500,101 +533,233 @@ export const dot8Endpoints: Endpoint[] = [
     method: "GET",
     pattern: "/api/v1/admin/support-tickets",
     roles: ["IT", "MANAGER:COMPANY", "ADMIN"],
-    handle: ({ query }) => {
+    handle: ({ state, auth, query }) => {
       const st = query.get("status");
-      return { items: mockTickets.filter((t) => !st || t.status === st), next_cursor: null };
+      const cid = auth.has("ADMIN") ? query.get("company_id") : auth.user.company_id;
+      const list = state.supportTickets
+        .filter((t) => (!cid || t.company_id === cid) && (!st || t.status === st))
+        .sort((a, b) => {
+          const resDiff = Number(a.status === "RESOLVED") - Number(b.status === "RESOLVED");
+          if (resDiff !== 0) return resDiff;
+          const shiftDiff = Number(b.during_shift) - Number(a.during_shift);
+          if (shiftDiff !== 0) return shiftDiff;
+          return b.created_at.localeCompare(a.created_at);
+        })
+        .map((t) => serializeSupportTicket(state, t, false));
+      return { items: list, next_cursor: null };
     },
   },
   {
     method: "POST",
     pattern: "/api/v1/admin/support-tickets",
-    roles: ["MANAGER:COMPANY"],
-    handle: ({ body }) => {
+    roles: ["MANAGER:COMPANY", "IT"],
+    handle: ({ state, auth, body }) => {
+      const isIt = auth.has("IT") && !auth.has("MANAGER:COMPANY");
+      const forUserId = str(body.for_user_id) || null;
+      if (isIt) {
+        if (!forUserId) fail(422, "VALIDATION_ERROR", "IT đơn vị bắt buộc chọn nhân viên trong đơn vị.");
+        if (forUserId === auth.user.id) fail(403, "SELF_ACTION_FORBIDDEN", "IT đơn vị không ghi nhận sự cố cho chính mình.");
+      }
+      const targetUid = forUserId ?? auth.user.id;
+      const target = state.users.find((u) => u.id === targetUid);
+      if (!target || !target.company_id || target.company_id !== auth.user.company_id) {
+        notFound("Nhân viên");
+      }
+      if (isIt) {
+        const hasStaff = target.roles.some((r) => r.role === "CREW" || r.role === "CASHIER");
+        const hasOther = target.roles.some((r) => !["CREW", "CASHIER", "PASSENGER"].includes(r.role));
+        if (!hasStaff || hasOther) {
+          fail(403, "IT_ROLE_LIMIT", "IT đơn vị chỉ ghi nhận sự cố hộ nhân viên xe và thu ngân trong đơn vị.");
+        }
+      }
+      const deviceId = str(body.device_id) || null;
+      const device = deviceId ? state.devices.find((d) => d.id === deviceId && d.company_id === target.company_id) : null;
+      if (deviceId && !device) notFound("Thiết bị");
+      const during = state.shifts.some((s) => s.user_id === target.id && s.status === "OPEN");
       const item: SupportTicketItem = {
-        id: `st-${Date.now()}`,
-        user_id: String(body.for_user_id ?? "user-crew-1"),
-        user_name: "Nguyễn Minh Quân",
-        company_id: "comp-samco",
-        device_id: (body.device_id as string | null) ?? null,
-        device_name: null,
+        id: `st-${Date.now()}-${state.supportTickets.length + 1}`,
+        user_id: target.id,
+        user_name: target.full_name,
+        company_id: target.company_id,
+        device_id: device?.id ?? null,
+        device_name: device?.name ?? null,
         kind: (body.kind as SupportTicketItem["kind"]) ?? "DEVICE",
-        description: String(body.description ?? ""),
-        during_shift: false,
+        description: str(body.description),
+        during_shift: during,
         status: "OPEN",
         handled_by: null,
         handled_by_name: null,
         resolution: null,
-        created_at: new Date().toISOString(),
+        pending_phone: null,
+        created_at: iso(),
         resolved_at: null,
+        messages: [],
       };
-      mockTickets.unshift(item);
-      return created(item);
+      state.supportTickets.unshift(item);
+      return created(serializeSupportTicket(state, item, auth.has("IT")));
     },
   },
   {
     method: "GET",
     pattern: "/api/v1/admin/support-tickets/{id}",
     roles: ["IT", "MANAGER:COMPANY", "ADMIN"],
-    handle: ({ params, auth }) => {
-      const t = mockTickets.find((x) => x.id === params.id);
-      if (!t) notFound("Yêu cầu hỗ trợ");
-      if (!auth.has("IT")) return t;
-      return {
-        ...t,
-        requester: {
-          user_id: t.user_id,
-          roles: ["CREW"],
-          phone_masked: "*******206",
-          status: "ACTIVE",
-          last_login_at: new Date().toISOString(),
-          last_login_device: t.device_name,
-        },
-        related_devices: t.device_id
-          ? [{ id: t.device_id, name: t.device_name, kind: "POS", status: "ACTIVE", pairing_code: null }]
-          : [],
-      };
+    handle: ({ state, params, auth }) => {
+      const t = state.supportTickets.find((x) => x.id === params.id);
+      if (!t || (!auth.has("ADMIN") && t.company_id !== auth.user.company_id)) notFound("Yêu cầu hỗ trợ");
+      return serializeSupportTicket(state, t, auth.has("IT"));
     },
   },
   {
     method: "POST",
     pattern: "/api/v1/admin/support-tickets/{id}/messages",
     roles: ["IT", "MANAGER:COMPANY"],
-    handle: ({ params, body, auth }) => {
-      const t = mockTickets.find((x) => x.id === params.id);
-      if (!t) notFound("Yêu cầu hỗ trợ");
+    handle: ({ state, params, body, auth }) => {
+      const t = state.supportTickets.find((x) => x.id === params.id);
+      if (!t || t.company_id !== auth.user.company_id) notFound("Yêu cầu hỗ trợ");
       if (t.status === "RESOLVED") fail(409, "INVALID_STATUS", "Yêu cầu đã xử lý xong.");
       (t.messages ??= []).push({
         id: `msg-${Date.now()}`,
         author_name: auth.user.full_name,
         from_it: auth.has("IT"),
         body: String(body.body ?? ""),
-        created_at: new Date().toISOString(),
+        created_at: iso(),
       });
-      return created(t);
+      return created(serializeSupportTicket(state, t, auth.has("IT")));
     },
   },
   {
     method: "POST",
     pattern: "/api/v1/admin/support-tickets/{id}/actions",
     roles: ["IT"],
-    handle: ({ params }) => {
-      const t = mockTickets.find((x) => x.id === params.id);
-      if (!t) notFound("Yêu cầu hỗ trợ");
+    handle: ({ state, auth, params, body }) => {
+      const t = state.supportTickets.find((x) => x.id === params.id);
+      if (!t || t.company_id !== auth.user.company_id) notFound("Yêu cầu hỗ trợ");
       if (t.status !== "IN_PROGRESS") fail(409, "INVALID_STATUS", "Nhận yêu cầu trước khi thao tác.");
-      return t;
+      const targetUser = state.users.find((u) => u.id === t.user_id);
+      const companyId = (auth.user.company_id ?? "comp-samco") as typeof state.devices[number]["company_id"];
+      if (body.action === "SEND_RESET_LINK") {
+        appendUnitAudit(state, {
+          company_id: companyId,
+          action: "USER_PASSWORD_RESET_LINK",
+          entity: "users",
+          actor_name: auth.user.full_name,
+          target_name: targetUser?.full_name ?? t.user_name,
+          reason: null,
+          reference: t.id,
+          roles_before: null,
+          roles_after: null,
+        });
+      } else if (body.action === "UNLOCK") {
+        if (!targetUser) notFound("Tài khoản");
+        if (targetUser.status !== "LOCKED") fail(409, "USER_NOT_LOCKED", "Tài khoản không bị khóa.");
+        targetUser.status = "ACTIVE";
+        appendUnitAudit(state, {
+          company_id: companyId,
+          action: "USER_UNLOCK",
+          entity: "users",
+          actor_name: auth.user.full_name,
+          target_name: targetUser.full_name,
+          reason: str(body.reason) || `Yêu cầu hỗ trợ ${t.id}`,
+          reference: t.id,
+          roles_before: null,
+          roles_after: null,
+        });
+      } else if (body.action === "APPROVE_DEVICE") {
+        const dev = state.devices.find((d) => d.id === body.device_id && d.company_id === companyId);
+        if (!dev) notFound("Thiết bị");
+        if (dev.status !== "PENDING" && dev.status !== "REJECTED") {
+          fail(409, "DEVICE_NOT_PENDING", "Máy không ở trạng thái chờ duyệt.");
+        }
+        dev.status = "ACTIVE";
+        const customName = str(body.name);
+        if (customName) dev.name = customName;
+        else if (!dev.name) dev.name = dev.pairing_code ?? "POS";
+        dev.pairing_code = null;
+        if (t.device_id === dev.id) t.device_name = dev.name;
+        appendUnitAudit(state, {
+          company_id: companyId,
+          action: "DEVICE_APPROVE",
+          entity: "devices",
+          actor_name: auth.user.full_name,
+          target_name: dev.name,
+          reason: null,
+          reference: t.id,
+          roles_before: null,
+          roles_after: null,
+        });
+      } else if (body.action === "REVOKE_DEVICE") {
+        const reason = str(body.reason);
+        if (!reason) fail(400, "REASON_REQUIRED", "Phải ghi lý do thu hồi máy.");
+        const dev = state.devices.find((d) => d.id === body.device_id && d.company_id === companyId);
+        if (!dev) notFound("Thiết bị");
+        if (dev.status === "REVOKED") fail(409, "DEVICE_ALREADY_REVOKED", "Máy đã thu hồi.");
+        dev.status = "REVOKED";
+        dev.decision_note = reason;
+        appendUnitAudit(state, {
+          company_id: companyId,
+          action: "DEVICE_REVOKE",
+          entity: "devices",
+          actor_name: auth.user.full_name,
+          target_name: dev.name ?? dev.pairing_code,
+          reason,
+          reference: t.id,
+          roles_before: null,
+          roles_after: null,
+        });
+      }
+      return serializeSupportTicket(state, t, true);
     },
   },
   {
     method: "POST",
     pattern: "/api/v1/admin/support-tickets/{id}/update",
     roles: ["IT", "MANAGER:COMPANY"],
-    handle: ({ params, body }) => {
-      const t = mockTickets.find((x) => x.id === params.id);
-      if (!t) notFound("Yêu cầu hỗ trợ");
-      t.status = (body.status as SupportTicketItem["status"]) ?? "RESOLVED";
-      if (body.resolution) t.resolution = String(body.resolution);
-      if (t.status === "RESOLVED") t.resolved_at = new Date().toISOString();
-      return t;
+    handle: ({ state, auth, params, body }) => {
+      const t = state.supportTickets.find((x) => x.id === params.id);
+      if (!t || t.company_id !== auth.user.company_id) notFound("Yêu cầu hỗ trợ");
+      const nextStatus = (body.status as SupportTicketItem["status"]) ?? "RESOLVED";
+      const resolution = str(body.resolution);
+      if (nextStatus === "RESOLVED" && !resolution) {
+        fail(422, "VALIDATION_ERROR", "Bắt buộc ghi cách xử lý khi hoàn tất.");
+      }
+      if (t.status === "RESOLVED") fail(409, "INVALID_STATUS", "Yêu cầu đã xử lý xong.");
+      const target = state.users.find((u) => u.id === t.user_id);
+      if (nextStatus === "WAITING_MANAGER") {
+        const rawPhone = str(body.new_phone);
+        if (!rawPhone) fail(422, "VALIDATION_ERROR", "Chỉ chuyển Quản lý khi đổi số điện thoại; nhập số mới trước.");
+        const normalized = requireValidPhone(rawPhone);
+        if (target) {
+          if (target.roles.some((r) => !["CREW", "CASHIER", "PASSENGER"].includes(r.role))) {
+            fail(403, "IT_ROLE_LIMIT", "IT đơn vị chỉ đổi số cho nhân viên xe và thu ngân.");
+          }
+          if (target.pending_phone) {
+            fail(409, "PHONE_CHANGE_EXISTS", "Tài khoản đang có đề nghị đổi số chờ xác nhận.");
+          }
+          if (state.users.some((u) => u.phone === normalized)) {
+            fail(409, "PHONE_EXISTS", "Số điện thoại đã được đăng ký.");
+          }
+          target.pending_phone = { phone: normalized, by: auth.user.full_name ?? "", by_id: auth.user.id, at: iso() };
+        }
+        t.pending_phone = maskPhone(normalized);
+      } else if (t.status === "WAITING_MANAGER" && (target?.pending_phone || t.pending_phone)) {
+        if (nextStatus !== "RESOLVED") {
+          fail(409, "PHONE_CHANGE_PENDING", "Quản lý đơn vị phải xác nhận hoặc từ chối đổi số trước.");
+        }
+        if (auth.has("IT") && !auth.has("MANAGER:COMPANY")) {
+          fail(403, "FORBIDDEN", "Đổi số điện thoại phải được Quản lý đơn vị xác nhận.");
+        }
+        if (target?.pending_phone) {
+          target.phone = target.pending_phone.phone;
+          target.pending_phone = null;
+        }
+        t.pending_phone = null;
+      }
+      t.status = nextStatus;
+      t.handled_by = auth.user.id;
+      t.handled_by_name = auth.user.full_name;
+      if (resolution) t.resolution = resolution;
+      if (t.status === "RESOLVED") t.resolved_at = iso();
+      return serializeSupportTicket(state, t, auth.has("IT"));
     },
   },
   {

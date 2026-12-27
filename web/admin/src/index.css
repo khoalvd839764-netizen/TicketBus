@@ -368,20 +368,44 @@ textarea {
 }
 
 .tb-sidebar--it {
-  background: color-mix(in srgb, var(--mau-mat-mang) 38%, black);
+  background: var(--it-khoang-may);
   color: var(--mau-trang-nga);
 }
 
+/* Bảng màu riêng của Web IT đơn vị (xưởng kỹ thuật bến xe; không sửa packages/tokens). */
 .tb-app-shell--it {
-  background: color-mix(in srgb, var(--mau-mat-mang) 11%, var(--mau-trang-nga));
+  --it-khoang-may: #10303F;
+  --it-thep-noi: #1B4557;
+  --it-xanh-thep: #1D5B75;
+  --it-mat-xuong: #EEF3F5;
+  --it-mat-the: #FBFDFD;
+  --it-chu: #14232B;
+  --it-chu-phu: #475962;
+  --it-khoi-nen: #E1EBEF;
+  --it-duong-ke: #C6D3D9;
+  --it-vien-nhap: #6B828E;
+
+  --mau-xanh-dong-co: var(--it-khoang-may);
+  --mau-xanh-xe-buyt: var(--it-xanh-thep);
+  --mau-trang-nga: var(--it-mat-the);
+  --mau-muc: var(--it-chu);
+  --mau-chu-phu: var(--it-chu-phu);
+  --mau-khoi-nen: var(--it-khoi-nen);
+  --mau-duong-ke: var(--it-duong-ke);
+  --mau-vien-nhap: var(--it-vien-nhap);
+  --nhan-trung-tinh-nen: var(--it-khoi-nen);
+  --nhan-trung-tinh-chu: var(--it-chu-phu);
+
+  background: var(--it-mat-xuong);
+  color: var(--mau-muc);
 }
 
 .tb-app-shell--it .tb-main {
-  background: color-mix(in srgb, var(--mau-mat-mang) 11%, var(--mau-trang-nga));
+  background: var(--it-mat-xuong);
 }
 
 .tb-app-shell--it .tb-page-title {
-  color: color-mix(in srgb, var(--mau-mat-mang) 34%, black);
+  color: var(--it-khoang-may);
 }
 
 .tb-app-shell--it .tb-st-kpi:not(.tb-st-kpi--urgent),
@@ -390,25 +414,58 @@ textarea {
 .tb-app-shell--it .tb-cr-chip:not(.tb-cr-chip--active),
 .tb-app-shell--it .tb-table-wrap,
 .tb-app-shell--it .tb-card {
-  background: color-mix(in srgb, var(--mau-mat-mang) 3%, var(--mau-trang-nga));
-  border-color: color-mix(in srgb, var(--mau-mat-mang) 22%, var(--mau-duong-ke));
+  background: var(--it-mat-the);
+  border-color: var(--it-duong-ke);
+}
+
+.tb-app-shell--it .tb-table-wrap {
+  border: 1px solid var(--it-duong-ke);
+  border-radius: var(--bo-nhan);
 }
 
 .tb-app-shell--it .tb-cr-item--active {
-  background: color-mix(in srgb, var(--mau-mat-mang) 8%, var(--mau-trang-nga));
-  border-color: color-mix(in srgb, var(--mau-mat-mang) 52%, var(--mau-xanh-xe-buyt));
-  box-shadow: inset 3px 0 0 color-mix(in srgb, var(--mau-mat-mang) 52%, var(--mau-xanh-xe-buyt));
+  background: var(--it-khoi-nen);
+  border-color: var(--it-xanh-thep);
+  box-shadow: inset 3px 0 0 var(--it-xanh-thep);
 }
 
 .tb-app-shell--it .tb-st-tag {
-  background: color-mix(in srgb, var(--mau-mat-mang) 14%, var(--mau-trang-nga));
-  color: color-mix(in srgb, var(--mau-mat-mang) 32%, black);
+  background: var(--it-khoi-nen);
+  color: var(--it-khoang-may);
 }
 
 .tb-app-shell--it .tb-input,
 .tb-app-shell--it .tb-select {
-  background: var(--mau-trang-nga);
-  border-color: color-mix(in srgb, var(--mau-mat-mang) 28%, var(--mau-duong-ke));
+  background: var(--it-mat-the);
+  border-color: var(--it-vien-nhap);
+}
+
+.tb-sidebar-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--cach-12);
+}
+
+.tb-sidebar-toggle {
+  display: none;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 1.5px solid color-mix(in srgb, currentColor 28%, transparent);
+  background: transparent;
+  color: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.tb-sidebar-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
 }
 
 .tb-sidebar-brand {
@@ -458,8 +515,8 @@ textarea {
 }
 
 .tb-sidebar--it .tb-role-card {
-  border-color: color-mix(in srgb, var(--mau-mat-mang) 75%, var(--mau-trang-nga));
-  background: color-mix(in srgb, var(--mau-mat-mang) 56%, black);
+  border-color: var(--it-thep-noi);
+  background: var(--it-thep-noi);
 }
 
 .tb-sidebar--center .tb-role-card {
@@ -743,7 +800,7 @@ button.tb-nav-section-toggle:hover {
 }
 
 .tb-sidebar--it .tb-nav-item--active {
-  background: color-mix(in srgb, var(--mau-mat-mang) 76%, black);
+  background: var(--it-thep-noi);
   color: var(--mau-vang-dong);
   font-weight: 600;
 }
@@ -1098,7 +1155,9 @@ button.tb-nav-section-toggle:hover {
 }
 
 /* ---------- Bảng ---------- */
+/* relative: giữ chữ ẩn (tb-sr-only) trong khung cuộn, không làm rộng cả trang */
 .tb-table-wrap {
+  position: relative;
   width: 100%;
   overflow-x: auto;
 }
@@ -1698,6 +1757,11 @@ button.tb-nav-section-toggle:hover {
     grid-template-columns: minmax(0, 1fr);
   }
 
+  /* Menu chỉ cao vừa nội dung, phần còn lại cho trang */
+  .tb-app-shell {
+    grid-template-rows: auto 1fr;
+  }
+
   .tb-auth-panel {
     border-radius: 36px 36px 0 0;
   }
@@ -1705,6 +1769,20 @@ button.tb-nav-section-toggle:hover {
   .tb-sidebar {
     position: static;
     height: auto;
+    padding: 12px var(--cach-16);
+  }
+
+  .tb-sidebar-toggle {
+    display: inline-flex;
+  }
+
+  .tb-sidebar-body {
+    display: none;
+    padding-top: var(--cach-8);
+  }
+
+  .tb-sidebar-body--open {
+    display: flex;
   }
 }
 
@@ -2604,8 +2682,69 @@ button.tb-nav-section-toggle:hover {
 
 }
 
-/* Màn hẹp: nhóm tab và biểu đồ cuộn trong khung của mình, không đẩy ngang cả trang */
+/* C2: tách lịch sử đăng nhập khỏi hàng nút hành động của biểu mẫu nhân viên */
+.tb-staff-history-section {
+  margin-top: var(--cach-24);
+  padding-top: var(--cach-24);
+  border-top: 1.5px solid var(--mau-duong-ke);
+}
+
+/* C4/C1: lưới thêm xe gọn trên màn rộng, xếp cột trên màn hẹp */
+.tb-vehicle-add-grid {
+  display: grid;
+  grid-template-columns: 1fr 0.7fr 1fr 1fr auto;
+  gap: 12px;
+  align-items: end;
+}
+
+/* B1: ô bộ lọc Ưu tiên trong ca đang bật */
+.tb-st-kpi--active {
+  border-color: var(--mau-xanh-xe-buyt);
+  box-shadow: inset 0 0 0 1.5px var(--mau-xanh-xe-buyt);
+}
+
+/* A5: IT ghi hộ có thêm hai ô, mô tả xuống hàng riêng cạnh nút */
+@media (min-width: 641px) {
+  .tb-st-new-grid.tb-st-new-grid--it {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr) minmax(170px, auto);
+  }
+
+  .tb-st-new-grid--it > :nth-child(4) {
+    grid-column: 1 / 3;
+  }
+}
+
+/* B2: hàng lọc nhật ký đơn vị */
+.tb-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--cach-12);
+  align-items: center;
+  margin-bottom: var(--cach-16);
+}
+
+.tb-filter-date {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--cach-8);
+  white-space: nowrap;
+}
+
+/* Màn hẹp: nhóm tab, bảng và biểu đồ cuộn trong khung của mình, không đẩy ngang cả trang */
 @media (max-width: 640px) {
+  .tb-main {
+    padding: var(--cach-16);
+  }
+
+  .tb-page {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .tb-page-title {
+    font-size: 24px;
+  }
+
   .tb-page-actions {
     max-width: 100%;
   }
@@ -2618,6 +2757,41 @@ button.tb-nav-section-toggle:hover {
   .tb-page-actions .tb-seg-btn {
     flex-shrink: 0;
     white-space: nowrap;
+  }
+
+  .tb-table-wrap {
+    max-width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .tb-table-wrap > .tb-table:not(.tb-table--kv) {
+    min-width: 600px;
+  }
+
+  .tb-form-row,
+  .tb-vehicle-add-grid,
+  .tb-st-new-grid,
+  .tb-st-resolve-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .tb-filter-bar,
+  .tb-filters,
+  .tb-action-bar,
+  .tb-action-group {
+    flex-wrap: wrap;
+  }
+
+  .tb-filter-search,
+  .tb-filter-select,
+  .tb-filter-date {
+    width: 100%;
+    max-width: 100%;
+  }
+
+  .tb-stats--panel {
+    gap: var(--cach-12) var(--cach-20);
   }
 
   .tb-bar-wrap {

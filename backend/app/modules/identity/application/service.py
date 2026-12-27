@@ -12,6 +12,7 @@ from app.core.audit import write_audit_log
 from app.core.config import get_settings
 from app.core.dev_otp_inbox import mark_otp_used, record_failed_attempt, record_otp
 from app.core.errors import ProblemException
+from app.core.phone import require_valid_vn_phone
 from app.core.rbac import (
     assert_company_access,
     ensure_min_active_admins,
@@ -476,6 +477,7 @@ class IdentityService:
         company_id: uuid.UUID | None,
         roles: list[dict[str, str | None]],
     ) -> dict[str, Any]:
+        phone = require_valid_vn_phone(phone)
         grants = validate_role_combination([RoleGrant(role=r["role"] or "", scope=r.get("scope")) for r in roles])
         role_names = {g.role for g in grants}
 
@@ -708,14 +710,30 @@ class IdentityService:
             )
         return user, True
 
-    def request_phone_change(self, scope: DataScope, user_id: uuid.UUID, new_phone: str, reason: str) -> dict[str, Any]:
+    def request_phone_change(
+        self,
+        scope: DataScope,
+        user_id: uuid.UUID,
+        new_phone: str,
+        reason: str,
+        *,
+        replace_pending: bool = False,
+    ) -> dict[str, Any]:
         user, _ = self._phone_change_target(scope, user_id)
-        if self.repo.get_user_by_phone(new_phone):
+        normalized = require_valid_vn_phone(new_phone)
+        if user.pending_phone and not replace_pending:
+            raise ProblemException(
+                status=409,
+                code="PHONE_CHANGE_EXISTS",
+                title="Đang có đề nghị đổi số chờ xác nhận",
+                detail="Tài khoản đang có đề nghị đổi số chờ xác nhận.",
+            )
+        if self.repo.get_user_by_phone(normalized):
             raise phone_exists()
         self.repo.update_user_fields(
             user.id,
             {
-                "pending_phone": new_phone,
+                "pending_phone": normalized,
                 "pending_phone_by": scope.user_id,
                 "pending_phone_requested_at": datetime.now(timezone.utc),
             },
@@ -726,7 +744,7 @@ class IdentityService:
             action="USER_PHONE_CHANGE_REQUEST",
             entity="users",
             entity_id=user.id,
-            after={"pending_phone": mask_phone(new_phone)},
+            after={"pending_phone": mask_phone(normalized)},
             reason=reason,
         )
         updated = self.repo.get_user_by_id_raw(user.id)

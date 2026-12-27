@@ -121,13 +121,13 @@ Mỗi sự kiện là một giao dịch: lỗi giữa lô (vd 422) thì các s�
 | POST | `/api/v1/admin/auth/report-wrong-company` | `IT`, `MANAGER:COMPANY` | AG10 | BE01 | `NOT_FOUND` | Đã có |
 | GET | `/api/v1/admin/users` | `ADMIN`, `MANAGER:CENTER_OPS`, `MANAGER:CENTER_CARE`, `MANAGER:COMPANY`, `IT` | AA4, AF3, AD4, AD2 | BE00 | — | Đã có |
 | GET | `/api/v1/admin/users/{user_id}` | `ADMIN`, `MANAGER:CENTER_OPS`, `MANAGER:CENTER_CARE`, `MANAGER:COMPANY`, `IT` | AA6, AF5, AD5 | BE00 | `NOT_FOUND` | Đã có |
-| POST | `/api/v1/admin/users` | `ADMIN`, `IT` | AA5, AA19, AF4, AF11 | BE00 | `ADMIN_ROLE_LIMIT`, `IT_ROLE_LIMIT`, `COMPANY_REQUIRED`, `COMPANY_NOT_ALLOWED`, `PHONE_EXISTS`, `PHONE_IN_OTHER_COMPANY`, `USER_CONFLICT`, `ROLES_REQUIRED`, `INVALID_ROLE_COMBINATION`, `INVALID_MANAGER_SCOPE`, `INVALID_ROLE_SCOPE`, `VALIDATION_ERROR` | Đã có |
-| PATCH | `/api/v1/admin/users/{user_id}` | `ADMIN`, `IT` | AA6, AF5 | BE01 | `NOT_FOUND`, `SELF_ACTION_FORBIDDEN`, `ADMIN_ROLE_LIMIT`, `IT_ROLE_LIMIT`, `COMPANY_REQUIRED`, `USER_NOT_ACTIVE`, `MIN_ACTIVE_ADMINS`, `INVALID_ROLE_COMBINATION`, `INVALID_MANAGER_SCOPE`, `INVALID_ROLE_SCOPE`, `ROLES_REQUIRED` | Đã có |
+| POST | `/api/v1/admin/users` | `ADMIN`, `IT` | AA5, AA19, AF4, AF11 | BE00 | `ADMIN_ROLE_LIMIT`, `IT_ROLE_LIMIT`, `COMPANY_REQUIRED`, `COMPANY_NOT_ALLOWED`, `PHONE_EXISTS`, `PHONE_INVALID`, `PHONE_IN_OTHER_COMPANY`, `USER_CONFLICT`, `ROLES_REQUIRED`, `INVALID_ROLE_COMBINATION`, `INVALID_MANAGER_SCOPE`, `INVALID_ROLE_SCOPE`, `VALIDATION_ERROR` | Đã có |
+| PATCH | `/api/v1/admin/users/{user_id}` | `ADMIN`, `IT` | AA6, AF5 | BE01 | `NOT_FOUND`, `SELF_ACTION_FORBIDDEN`, `ADMIN_ROLE_LIMIT`, `IT_ROLE_LIMIT`, `COMPANY_REQUIRED`, `USER_NOT_ACTIVE`, `MIN_ACTIVE_ADMINS`, `INVALID_ROLE_COMBINATION`, `INVALID_MANAGER_SCOPE`, `INVALID_ROLE_SCOPE`, `ROLES_REQUIRED`, `ROLE_IN_OPEN_SHIFT` | Đã có |
 | POST | `/api/v1/admin/users/{user_id}/confirm` | `ADMIN` | AA4, AA19 | BE00 | `NOT_FOUND`, `USER_NOT_PENDING`, `SELF_APPROVAL_FORBIDDEN` | Đã có |
 | POST | `/api/v1/admin/users/{user_id}/lock` | `ADMIN`, `IT`, `MANAGER:COMPANY` | AA6, AF5, AD6, AF10 | BE00 | `SELF_ACTION_FORBIDDEN`, `NOT_FOUND`, `USER_NOT_ACTIVE`, `MIN_ACTIVE_ADMINS` | Đã có |
 | POST | `/api/v1/admin/users/{user_id}/unlock` | `ADMIN`, `IT` | AA6, AF5 | BE00 | `NOT_FOUND`, `USER_NOT_LOCKED` | Đã có |
 | POST | `/api/v1/admin/users/{user_id}/password-reset-link` | `ADMIN`, `IT` | AA6, AF5 | BE01 | `NOT_FOUND` | Đã có |
-| POST | `/api/v1/admin/users/{user_id}/phone-change` | `IT`, `ADMIN` | AF5 | BE00 | `NOT_FOUND`, `PHONE_EXISTS`, `SELF_ACTION_FORBIDDEN`, `USER_NOT_ACTIVE` | Đã có |
+| POST | `/api/v1/admin/users/{user_id}/phone-change` | `IT`, `ADMIN` | AF5 | BE00 | `NOT_FOUND`, `PHONE_EXISTS`, `SELF_ACTION_FORBIDDEN`, `USER_NOT_ACTIVE`, `PHONE_INVALID`, `PHONE_CHANGE_EXISTS` | Đã có |
 | POST | `/api/v1/admin/users/{user_id}/confirm-phone-change` | `MANAGER:COMPANY`, `ADMIN` | AD5, AA6 | BE00 | `NOT_FOUND`, `NO_PENDING_PHONE`, `SELF_APPROVAL_FORBIDDEN`, `PHONE_EXISTS`, `SELF_ACTION_FORBIDDEN`, `PHONE_CHANGE_STALE` | Đã có |
 | POST | `/api/v1/admin/users/{user_id}/reject-phone-change` | `MANAGER:COMPANY`, `ADMIN` | AD5, AA6 | BE01 | `NOT_FOUND`, `NO_PENDING_PHONE` | Đã có |
 | GET | `/api/v1/admin/users/{user_id}/offboard-check` | `IT`, `MANAGER:COMPANY` | AF10 | BE01 | `NOT_FOUND` | Đã có |

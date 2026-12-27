@@ -13,7 +13,7 @@ const PREFIX: Partial<Record<AdminDevice["kind"], string>> = {
 };
 
 /** Tên gợi ý khi duyệt máy chưa đặt tên. */
-export function suggestName(d: AdminDevice): string {
+export function suggestName(d: Pick<AdminDevice, "kind" | "name" | "pairing_code">): string {
   return d.name || `${PREFIX[d.kind] ?? "MAY"}-${d.pairing_code?.slice(-3) ?? "MOI"}`;
 }
 

@@ -66,6 +66,7 @@ import type {
   TopupOptions,
   TopupOrder,
   UpdateUserRequest,
+  UnitAuditQuery,
   UserQuery,
   WalletTransaction,
   ExitSignalRequest,
@@ -1302,7 +1303,7 @@ export function createApiClient(config: ApiClientConfig) {
       return post<SupportTicketItem>(`/api/v1/admin/support-tickets/${id}/messages`, { body });
     },
 
-    listUnitAuditLogs(query?: PageQuery): Promise<Page<UnitAuditLog>> {
+    listUnitAuditLogs(query?: UnitAuditQuery): Promise<Page<UnitAuditLog>> {
       return request<Page<UnitAuditLog>>(`/api/v1/admin/unit-audit-logs${buildQuery(query)}`);
     },
 

@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timezone
+from datetime import date, datetime, time, timedelta, timezone
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -44,20 +44,26 @@ def _decode_offset_cursor(cursor: str | None) -> int:
 
 
 # Người trong đơn vị làm, hoặc Admin làm trên nhân viên đang thuộc đơn vị (từ sau lần cho nghỉ gần nhất)
-_UNIT_AUDIT = """
-    SELECT a.id, a.at, a.action, a.entity, a.reason, a.reference, actor.full_name AS actor_name,
+_UNIT_AUDIT_SELECT = """
+    SELECT a.id, a.at, a.action, a.entity, a.reason, a.reference,
+           CASE WHEN a.action = 'USER_UPDATE' THEN a.before ELSE NULL END AS before_data,
+           CASE WHEN a.action = 'USER_UPDATE' THEN a.after ELSE NULL END AS after_data,
+           actor.full_name AS actor_name,
            COALESCE(target.full_name, d.name) AS target_name
     FROM audit_logs a
     LEFT JOIN users actor ON actor.id = a.actor_id
     LEFT JOIN devices d ON a.entity = 'devices' AND d.id = a.entity_id
     LEFT JOIN sessions se ON a.entity = 'sessions' AND se.id = a.entity_id
     LEFT JOIN users target ON target.id = CASE a.entity WHEN 'users' THEN a.entity_id WHEN 'sessions' THEN se.user_id END
-    WHERE a.action IN (
-            'USER_CREATE', 'USER_UPDATE', 'USER_LOCK', 'USER_UNLOCK', 'USER_PASSWORD_RESET_LINK',
-            'USER_PHONE_CHANGE_REQUEST', 'USER_PHONE_CHANGE_CONFIRM', 'USER_PHONE_CHANGE_REJECT',
-            'USER_OFFBOARD', 'USER_JOIN_COMPANY', 'SESSION_REVOKE_REMOTE',
-            'DEVICE_APPROVE', 'DEVICE_APPROVE_EMERGENCY', 'DEVICE_REJECT', 'DEVICE_REVOKE')
-      AND (
+"""
+
+_UNIT_AUDIT_BASE_WHERE = """
+    a.action IN (
+        'USER_CREATE', 'USER_UPDATE', 'USER_LOCK', 'USER_UNLOCK', 'USER_PASSWORD_RESET_LINK',
+        'USER_PHONE_CHANGE_REQUEST', 'USER_PHONE_CHANGE_CONFIRM', 'USER_PHONE_CHANGE_REJECT',
+        'USER_OFFBOARD', 'USER_JOIN_COMPANY', 'SESSION_REVOKE_REMOTE',
+        'DEVICE_APPROVE', 'DEVICE_APPROVE_EMERGENCY', 'DEVICE_REJECT', 'DEVICE_REVOKE')
+    AND (
         d.company_id = :cid
         OR (a.entity <> 'devices' AND actor.company_id = :cid)
         OR (a.entity <> 'devices' AND actor.company_id IS NULL AND target.company_id = :cid
@@ -65,10 +71,28 @@ _UNIT_AUDIT = """
                             AND r.role IN ('MANAGER', 'IT', 'ADMIN'))
             AND a.at > COALESCE((SELECT max(o.at) FROM audit_logs o
                                  WHERE o.action = 'USER_OFFBOARD' AND o.entity_id = target.id), '-infinity'))
-      )
-    ORDER BY a.at DESC, a.id
-    LIMIT :lim OFFSET :off
+    )
 """
+
+_UNIT_AUDIT_GROUP_ENTITY = {
+    "account": "users",
+    "device": "devices",
+    "session": "sessions",
+}
+
+
+def _extract_staff_roles(payload: Any) -> list[str] | None:
+    if not isinstance(payload, dict):
+        return None
+    raw = payload.get("roles")
+    if not isinstance(raw, list):
+        return None
+    roles: list[str] = []
+    for item in raw:
+        role = item.get("role") if isinstance(item, dict) else item
+        if isinstance(role, str) and role != "PASSENGER" and role not in roles:
+            roles.append(role)
+    return roles
 
 
 class AdminExtraService:
@@ -77,7 +101,7 @@ class AdminExtraService:
         self.repo = IdentityRepository(db)
         self.identity_svc = IdentityService(db)
 
-    def _enrich_user(self, user: UserEntity) -> dict[str, Any]:
+    def _enrich_user(self, user: UserEntity, *, include_week_hours: bool = True) -> dict[str, Any]:
         base = serialize_user(user)
         company_name = None
         if user.company_id:
@@ -116,7 +140,7 @@ class AdminExtraService:
 
         is_staff = any(r.role in {"CREW", "CASHIER"} for r in user.roles)
         week_hours: float | None = None
-        if is_staff:
+        if is_staff and include_week_hours:
             wh = self.db.execute(
                 text(
                     """
@@ -397,7 +421,8 @@ class AdminExtraService:
         )
         has_more = len(rows) > limit
         page_rows = rows[:limit]
-        items = [self._enrich_user(self.repo._row_to_user(r)) for r in page_rows]
+        include_week_hours = not (scope.has_role("IT") and not scope.has_role("ADMIN"))
+        items = [self._enrich_user(self.repo._row_to_user(r), include_week_hours=include_week_hours) for r in page_rows]
         next_cursor = _encode_offset_cursor(offset + limit) if has_more else None
         return {"items": items, "next_cursor": next_cursor}
 
@@ -405,7 +430,8 @@ class AdminExtraService:
         user = self.repo.get_user_by_id(scope, user_id)
         if not user:
             raise not_found("Tài khoản")
-        return self._enrich_user(user)
+        include_week_hours = not (scope.has_role("IT") and not scope.has_role("ADMIN"))
+        return self._enrich_user(user, include_week_hours=include_week_hours)
 
     def update_user(
         self,
@@ -479,6 +505,20 @@ class AdminExtraService:
                 if (new - old) & central:
                     fields.update(status="PENDING", created_by=scope.user_id, approved_by=None)
                     revoke_sessions = True
+            removed_staff_roles = ({r.role for r in user.roles} - role_names) & {"CREW", "CASHIER"}
+            if removed_staff_roles:
+                has_open = self.db.execute(
+                    text("SELECT 1 FROM shifts WHERE user_id = :uid AND status = 'OPEN' AND role = ANY(:roles) LIMIT 1"),
+                    {"uid": user.id, "roles": list(removed_staff_roles)},
+                ).first()
+                if has_open:
+                    raise ProblemException(
+                        status=409,
+                        code="ROLE_IN_OPEN_SHIFT",
+                        title="Đang mở ca với vai trò bị bỏ",
+                        detail="Nhân viên đang mở ca với vai trò này. Kết ca trước rồi mới bỏ vai trò.",
+                    )
+                revoke_sessions = True
             self.db.execute(
                 text("DELETE FROM user_roles WHERE user_id = :uid AND role <> 'PASSENGER'"),
                 {"uid": user.id},
@@ -504,7 +544,7 @@ class AdminExtraService:
                 "roles": [{"role": r.role, "scope": r.scope} for r in updated.roles],
             },
         )
-        return self._enrich_user(updated)
+        return self._enrich_user(updated, include_week_hours=not is_it)
 
     def login_history(
         self, scope: DataScope, user_id: uuid.UUID, *, cursor: str | None = None, limit: int = 20
@@ -552,26 +592,55 @@ class AdminExtraService:
             "next_cursor": _encode_offset_cursor(offset + limit) if len(rows) > limit else None,
         }
 
-    def unit_audit_log(self, scope: DataScope, *, cursor: str | None = None, limit: int = 50) -> dict[str, Any]:
-        """Nhật ký tài khoản, thiết bị, phiên của riêng đơn vị; không trả dữ liệu trước/sau."""
+    def unit_audit_log(
+        self,
+        scope: DataScope,
+        *,
+        group: str | None = None,
+        from_date: date | None = None,
+        to_date: date | None = None,
+        cursor: str | None = None,
+        limit: int = 50,
+    ) -> dict[str, Any]:
+        """Nhật ký tài khoản, thiết bị, phiên của riêng đơn vị; riêng USER_UPDATE chỉ trả thêm vai trò trước/sau."""
         if scope.company_id is None:
             raise not_found("Đơn vị")
         offset = _decode_offset_cursor(cursor)
-        rows = self.db.execute(text(_UNIT_AUDIT), {"cid": scope.company_id, "lim": limit + 1, "off": offset}).mappings().all()
+        clauses = [_UNIT_AUDIT_BASE_WHERE]
+        params: dict[str, Any] = {"cid": scope.company_id, "lim": limit + 1, "off": offset}
+        if group and group in _UNIT_AUDIT_GROUP_ENTITY:
+            clauses.append("a.entity = :group_entity")
+            params["group_entity"] = _UNIT_AUDIT_GROUP_ENTITY[group]
+        tz = ZoneInfo(get_settings().business_timezone)
+        if from_date is not None:
+            clauses.append("a.at >= :from_ts")
+            params["from_ts"] = datetime.combine(from_date, time.min, tzinfo=tz)
+        if to_date is not None:
+            clauses.append("a.at < :to_ts")
+            params["to_ts"] = datetime.combine(to_date + timedelta(days=1), time.min, tzinfo=tz)
+        sql = f"{_UNIT_AUDIT_SELECT} WHERE {' AND '.join(clauses)} ORDER BY a.at DESC, a.id LIMIT :lim OFFSET :off"
+        rows = self.db.execute(text(sql), params).mappings().all()
+        items: list[dict[str, Any]] = []
+        for r in rows[:limit]:
+            item: dict[str, Any] = {
+                "id": str(r["id"]),
+                "at": r["at"].isoformat(),
+                "action": r["action"],
+                "entity": r["entity"],
+                "actor_name": r["actor_name"],
+                "target_name": r["target_name"],
+                "reason": r["reason"],
+                "reference": r["reference"],
+            }
+            if r["action"] == "USER_UPDATE":
+                item["roles_before"] = _extract_staff_roles(r["before_data"])
+                item["roles_after"] = _extract_staff_roles(r["after_data"])
+            else:
+                item["roles_before"] = None
+                item["roles_after"] = None
+            items.append(item)
         return {
-            "items": [
-                {
-                    "id": str(r["id"]),
-                    "at": r["at"].isoformat(),
-                    "action": r["action"],
-                    "entity": r["entity"],
-                    "actor_name": r["actor_name"],
-                    "target_name": r["target_name"],
-                    "reason": r["reason"],
-                    "reference": r["reference"],
-                }
-                for r in rows[:limit]
-            ],
+            "items": items,
             "next_cursor": _encode_offset_cursor(offset + limit) if len(rows) > limit else None,
         }
 

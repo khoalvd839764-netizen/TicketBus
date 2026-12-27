@@ -18,6 +18,7 @@ from app.core.audit import write_audit_log
 from app.core.config import get_settings
 from app.core.dev_otp_inbox import mark_otp_used, record_failed_attempt
 from app.core.errors import ProblemException
+from app.core.phone import normalize_phone as _normalize_phone
 from app.core.rbac import not_found
 from app.core.security import (
     DataScope,
@@ -61,13 +62,6 @@ def _short_name(full_name: str | None) -> str:
     if len(parts) <= 1:
         return full_name.strip()
     return f"{parts[0][0]}. {parts[-1]}"
-
-
-def _normalize_phone(phone: str) -> str:
-    cleaned = phone.strip().replace(" ", "").replace("-", "")
-    if cleaned.startswith("+84"):
-        cleaned = "0" + cleaned[3:]
-    return cleaned
 
 
 def _parse_cccd_dob(raw: str) -> date | None:

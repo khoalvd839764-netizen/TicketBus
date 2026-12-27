@@ -1,12 +1,14 @@
 import React, { useCallback, useState } from "react";
 import type { SupportDevice, SupportTicketAction, SupportTicketItem } from "@ticketbus/api-client";
-import { AlertBanner, Badge, Button, ConfirmModal, LoadError, StateView } from "../../components";
+import { AlertBanner, Badge, Button, ConfirmModal, FormField, LoadError, Modal, StateView } from "../../components";
 import { useAuth } from "../auth/AuthContext";
 import { deviceKindLabel, deviceStatusMeta, userStatusMeta } from "../auth/roles";
 import { useAsyncAction } from "../auth/useAsyncAction";
+import { suggestName } from "../devices/devices";
 import { errorText } from "../errors";
-import { formatDateTime } from "../format";
+import { formatDateTime, formatPairing } from "../format";
 import { useResource } from "../list/useResource";
+import { ticketActionHint } from "./helpers";
 
 const ROLE_LABELS: Record<string, string> = { CREW: "Nhân viên xe", CASHIER: "Thu ngân" };
 
@@ -17,6 +19,9 @@ export function TicketActions({ ticket }: { ticket: SupportTicketItem }) {
   const res = useResource(useCallback(() => api.getAdminSupportTicket(ticket.id), [api, ticket.id]));
   const [msg, setMsg] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
   const [revoking, setRevoking] = useState<SupportDevice | null>(null);
+  const [approving, setApproving] = useState<SupportDevice | null>(null);
+  const [approveName, setApproveName] = useState("");
+  const [resetOpen, setResetOpen] = useState(false);
 
   const detail = res.data;
   if (!detail) {
@@ -41,6 +46,8 @@ export function TicketActions({ ticket }: { ticket: SupportTicketItem }) {
         setMsg({ tone: "error", text: errorText(err, "Không thực hiện được thao tác.") });
       }
       setRevoking(null);
+      setApproving(null);
+      setResetOpen(false);
     });
   }
 
@@ -60,9 +67,9 @@ export function TicketActions({ ticket }: { ticket: SupportTicketItem }) {
           </p>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
             <Button
-              variant="amber"
+              variant="secondary"
               disabled={busy || !active}
-              onClick={() => void act({ action: "SEND_RESET_LINK" }, "Đã gửi link đặt lại mật khẩu.")}
+              onClick={() => setResetOpen(true)}
             >
               Gửi link đặt lại mật khẩu
             </Button>
@@ -88,7 +95,7 @@ export function TicketActions({ ticket }: { ticket: SupportTicketItem }) {
             return (
               <li key={d.id} style={{ display: "flex", gap: 12, alignItems: "center", marginTop: 8 }}>
                 <span>
-                  {d.name ?? d.pairing_code ?? "Máy chưa đặt tên"}{" "}
+                  {d.name ?? (d.pairing_code ? formatPairing(d.pairing_code) : "Máy chưa đặt tên")}{" "}
                   <span className="tb-muted">{deviceKindLabel(d.kind)}</span>
                 </span>
                 <Badge tone={status.tone}>{status.label}</Badge>
@@ -96,7 +103,10 @@ export function TicketActions({ ticket }: { ticket: SupportTicketItem }) {
                   <Button
                     variant="secondary"
                     disabled={busy || !active}
-                    onClick={() => void act({ action: "APPROVE_DEVICE", device_id: d.id }, "Đã duyệt máy.")}
+                    onClick={() => {
+                      setApproveName(suggestName(d));
+                      setApproving(d);
+                    }}
                   >
                     Duyệt máy
                   </Button>
@@ -112,8 +122,70 @@ export function TicketActions({ ticket }: { ticket: SupportTicketItem }) {
         </ul>
       ) : null}
 
-      {!active && detail.status !== "RESOLVED" ? <p className="tb-muted">Nhận yêu cầu rồi mới thao tác được.</p> : null}
+      {ticketActionHint(detail.status) ? (
+        <p className="tb-muted">{ticketActionHint(detail.status)}</p>
+      ) : null}
       {msg ? <AlertBanner tone={msg.tone}>{msg.text}</AlertBanner> : null}
+
+      <ConfirmModal
+        open={resetOpen}
+        title="Gửi link đặt lại mật khẩu?"
+        description="Link đặt lại mật khẩu sẽ gửi tới số điện thoại của nhân viên."
+        confirmLabel="Gửi link"
+        busy={busy}
+        onCancel={() => setResetOpen(false)}
+        onConfirm={() => void act({ action: "SEND_RESET_LINK" }, "Đã gửi link đặt lại mật khẩu.")}
+      />
+
+      {approving ? (
+        <Modal
+          title="Duyệt máy mới"
+          description={
+            approving.pairing_code
+              ? `Đối chiếu mã ${formatPairing(approving.pairing_code)} với màn hình máy thật trước khi duyệt.`
+              : "Đặt tên máy trước khi duyệt lại."
+          }
+          busy={busy}
+          onClose={() => setApproving(null)}
+        >
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              void act(
+                {
+                  action: "APPROVE_DEVICE",
+                  device_id: approving.id,
+                  name: approveName.trim() || undefined,
+                },
+                "Đã duyệt máy.",
+              );
+            }}
+          >
+            {approving.pairing_code ? (
+              <p style={{ marginTop: 0 }}>
+                Mã trên máy: <strong>{formatPairing(approving.pairing_code)}</strong>
+              </p>
+            ) : null}
+            <FormField id="ticket-dev-name" label="Tên máy">
+              <input
+                id="ticket-dev-name"
+                className="tb-input"
+                value={approveName}
+                onChange={(e) => setApproveName(e.target.value)}
+                required
+              />
+            </FormField>
+            <div className="tb-modal-actions">
+              <Button variant="secondary" disabled={busy} onClick={() => setApproving(null)}>
+                Hủy
+              </Button>
+              <Button type="submit" disabled={busy || !approveName.trim()}>
+                {busy ? "Đang duyệt..." : "Duyệt máy"}
+              </Button>
+            </div>
+          </form>
+        </Modal>
+      ) : null}
 
       <ConfirmModal
         open={revoking !== null}

@@ -1,4 +1,4 @@
-import React, { useLayoutEffect, useRef } from "react";
+import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Icon, type IconName } from "./Icon";
 
 export type SidebarTheme = "admin" | "center" | "light" | "it";
@@ -102,6 +102,11 @@ export function Sidebar({
 }: SidebarProps) {
   const mainEntries = buildEntries(items.filter((i) => i.group !== "readonly"));
   const readonlyEntries = buildEntries(items.filter((i) => i.group === "readonly"));
+  const [menuOpen, setMenuOpen] = useState(false);
+
+  useEffect(() => {
+    setMenuOpen(false);
+  }, [currentPath]);
 
   // Miếng kính trượt tới mục đang mở.
   const nav = useRef<HTMLElement>(null);
@@ -130,7 +135,10 @@ export function Sidebar({
         type="button"
         className={`tb-nav-item ${active ? "tb-nav-item--active" : ""}`}
         aria-current={active ? "page" : undefined}
-        onClick={() => onNavigate(entry.targetPath)}
+        onClick={() => {
+          setMenuOpen(false);
+          onNavigate(entry.targetPath);
+        }}
       >
         <Icon name={entry.icon} size={17} />
         <span className="tb-nav-label">{entry.label}</span>
@@ -153,63 +161,86 @@ export function Sidebar({
 
   return (
     <aside className={`tb-sidebar tb-sidebar--${theme}`} aria-label="Menu chính">
-      <div className="tb-sidebar-brand">
-        <span className="tb-sidebar-logo">
-          <img src="/assets/logo-nho.svg" alt="" />
-        </span>
-        <span className="tb-sidebar-brand-name">TicketBus</span>
-      </div>
-
-      <div className="tb-role-card">
-        <div className="tb-role-card-title">{roleTitle}</div>
-        <div className="tb-role-card-scope" title={scopeLabel}>
-          {scopeLabel}
+      <div className="tb-sidebar-head">
+        <div className="tb-sidebar-brand">
+          <span className="tb-sidebar-logo">
+            <img src="/assets/logo-nho.svg" alt="" />
+          </span>
+          <span className="tb-sidebar-brand-name">TicketBus</span>
         </div>
-      </div>
-
-      {onOpenSearch ? (
         <button
           type="button"
-          className="tb-sidebar-search"
-          onClick={onOpenSearch}
-          aria-label="Tìm nhanh trang (Ctrl+K)"
+          className="tb-sidebar-toggle"
+          aria-expanded={menuOpen}
+          aria-controls="tb-sidebar-menu"
+          onClick={() => setMenuOpen((v) => !v)}
         >
-          <span>Tìm nhanh</span>
-          <kbd>Ctrl K</kbd>
+          <Icon name={menuOpen ? "x" : "menu"} size={18} />
+          <span>{menuOpen ? "Đóng" : "Menu"}</span>
         </button>
-      ) : null}
+      </div>
 
-      <nav className="tb-nav" aria-label="Điều hướng" ref={nav}>
-        <span className="tb-nav-pill" aria-hidden="true" ref={pill} />
-        {mainEntries.map(renderEntry)}
-        {readonlyEntries.length > 0 ? (
-          <>
-            <div className="tb-nav-group-label">Chỉ xem</div>
-            {readonlyEntries.map(renderEntry)}
-          </>
-        ) : null}
-      </nav>
-
-      <div className="tb-sidebar-footer">
-        <div className="tb-account-card">
-          <span className="tb-account-avatar" aria-hidden="true">
-            {initialsOf(userName)}
-          </span>
-          <div className="tb-account-info">
-            <div className="tb-account-name" title={userName}>
-              {userName}
-            </div>
-            <div className="tb-account-role">{roleTitle}</div>
+      <div
+        id="tb-sidebar-menu"
+        className={`tb-sidebar-body${menuOpen ? " tb-sidebar-body--open" : ""}`}
+      >
+        <div className="tb-role-card">
+          <div className="tb-role-card-title">{roleTitle}</div>
+          <div className="tb-role-card-scope" title={scopeLabel}>
+            {scopeLabel}
           </div>
+        </div>
+
+        {onOpenSearch ? (
           <button
             type="button"
-            className="tb-account-logout"
-            onClick={onLogout}
-            aria-label="Đăng xuất"
-            title="Đăng xuất"
+            className="tb-sidebar-search"
+            onClick={() => {
+              setMenuOpen(false);
+              onOpenSearch();
+            }}
+            aria-label="Tìm nhanh trang (Ctrl+K)"
           >
-            <Icon name="logout" size={17} />
+            <span>Tìm nhanh</span>
+            <kbd>Ctrl K</kbd>
           </button>
+        ) : null}
+
+        <nav className="tb-nav" aria-label="Điều hướng" ref={nav}>
+          <span className="tb-nav-pill" aria-hidden="true" ref={pill} />
+          {mainEntries.map(renderEntry)}
+          {readonlyEntries.length > 0 ? (
+            <>
+              <div className="tb-nav-group-label">Chỉ xem</div>
+              {readonlyEntries.map(renderEntry)}
+            </>
+          ) : null}
+        </nav>
+
+        <div className="tb-sidebar-footer">
+          <div className="tb-account-card">
+            <span className="tb-account-avatar" aria-hidden="true">
+              {initialsOf(userName)}
+            </span>
+            <div className="tb-account-info">
+              <div className="tb-account-name" title={userName}>
+                {userName}
+              </div>
+              <div className="tb-account-role">{roleTitle}</div>
+            </div>
+            <button
+              type="button"
+              className="tb-account-logout"
+              onClick={() => {
+                setMenuOpen(false);
+                onLogout();
+              }}
+              aria-label="Đăng xuất"
+              title="Đăng xuất"
+            >
+              <Icon name="logout" size={17} />
+            </button>
+          </div>
         </div>
       </div>
     </aside>

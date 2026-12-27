@@ -15,6 +15,7 @@ import { useAuth } from "../features/auth/AuthContext";
 import { formatRoleGrants } from "../features/auth/roles";
 import { useAsyncAction } from "../features/auth/useAsyncAction";
 import { errorText } from "../features/errors";
+import { setFlash } from "../features/flash";
 import { useResource } from "../features/list/useResource";
 
 const CONDITIONS: Record<
@@ -67,6 +68,7 @@ export function StaffOffboardPage({
     await run(async () => {
       try {
         await api.offboardAdminUser(userId, { reason: reason.trim() });
+        setFlash("/it/staff", `Đã cho ${user.full_name || user.username} nghỉ việc.`);
         onNavigate("/it/staff");
       } catch (err) {
         setMsg({ tone: "error", text: errorText(err, "Không cho nghỉ việc được.") });
@@ -142,6 +144,14 @@ export function StaffOffboardPage({
           {msg ? <AlertBanner tone={msg.tone}>{msg.text}</AlertBanner> : null}
           <div className="tb-action-bar">
             <div className="tb-action-group tb-action-group--end">
+              <Button
+                size="lg"
+                variant="secondary"
+                disabled={busy}
+                onClick={() => onNavigate(`/it/staff/${userId}`)}
+              >
+                Hủy
+              </Button>
               {user.status === "ACTIVE" ? (
                 <Button
                   size="lg"

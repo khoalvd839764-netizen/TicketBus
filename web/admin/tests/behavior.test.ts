@@ -43,10 +43,14 @@ import {
   buildCreateRequest,
   buildReason,
   choiceFromRoles,
+  describeStaffRoleChange,
   MANAGER_ROLE_OPTIONS,
   managerRole,
   staffGrants,
 } from "../src/features/staff/forms";
+import { isValidVnPhone, normalizePhone, phoneValidationError } from "../src/features/phone";
+import { canResolveTicket, ticketActionHint } from "../src/features/support/helpers";
+import { clearFlash, peekFlash, setFlash } from "../src/features/flash";
 import { staffPermissions } from "../src/features/staff/permissions";
 import { buildRouteAfter, reenabledMethods, routeFieldLabel, routeFieldText } from "../src/features/routes/routeChange";
 import {
@@ -768,4 +772,186 @@ test("Don vi van tai: dieu kien hoat dong dung nguong cua server", () => {
   const base = { ready: false, missing: [], contract_started: true, managers_logged_in: 1, it_logged_in: 1, active_vehicles: 0 };
   assert.deepEqual(companyConditions(base).map((c) => c.ok), [true, false, true, false]);
   assert.ok(companyConditions({ ...base, managers_logged_in: 2, active_vehicles: 1 }).every((c) => c.ok));
+});
+
+test("Nhom A: so dien thoai, doi vai tro, ly do thu hoi va mock IT", async () => {
+  // A1: chuẩn hóa & kiểm tra SĐT VN
+  assert.equal(normalizePhone(" +84 912-345 678 "), "0912345678");
+  assert.equal(isValidVnPhone("+84 912-345-678"), true);
+  assert.equal(isValidVnPhone("091234567"), false);
+  assert.equal(phoneValidationError(""), null);
+  assert.ok(phoneValidationError("12345"));
+
+  // A1–A4: mã lỗi mới đều có câu tiếng Việt
+  for (const code of ["PHONE_INVALID", "PHONE_CHANGE_EXISTS", "ENROLLMENT_EXPIRED", "ROLE_IN_OPEN_SHIFT"]) {
+    assert.notEqual(friendlyErrorMessage(code, "fallback"), "fallback", code);
+  }
+
+  // A4: mô tả thay đổi vai trò
+  const same = describeStaffRoleChange([{ role: "CREW", scope: null }], [{ role: "CREW", scope: null }]);
+  assert.equal(same.changed, false);
+  const removed = describeStaffRoleChange(
+    [
+      { role: "CREW", scope: null },
+      { role: "CASHIER", scope: null },
+    ],
+    [{ role: "CREW", scope: null }],
+  );
+  assert.equal(removed.changed, true);
+  assert.deepEqual(removed.removed, ["Thu ngân"]);
+  assert.match(removed.description, /đăng xuất/i);
+
+  // A6: chưa chọn lý do thì buildReason trả null
+  assert.equal(buildReason("", ""), null);
+  assert.equal(buildReason("", "ghi chú"), null);
+
+  // Kiểm thử luồng mock với vai trò IT
+  const { api, signIn } = adminApi();
+  await signIn("it.samco");
+
+  // A7: IT không thấy giờ làm tuần
+  const staff = await api.listAdminUsers();
+  assert.ok(staff.items.length > 0);
+  assert.ok(staff.items.every((u) => u.week_hours === null));
+
+  // A1 + A2: mock từ chối SĐT sai và chặn đổi số khi đã có số chờ nếu không replace_pending
+  await assert.rejects(
+    api.createAdminUser({ phone: "123", full_name: "Sai", roles: [{ role: "CREW", scope: null }] }),
+    (err: { problem?: { code?: string } }) => err.problem?.code === "PHONE_INVALID",
+  );
+  await assert.rejects(
+    api.requestAdminPhoneChange("user-samco-cashier1", { new_phone: "0988777666", reason: "Đổi" }),
+    (err: { problem?: { code?: string } }) => err.problem?.code === "PHONE_CHANGE_EXISTS",
+  );
+  const replaced = await api.requestAdminPhoneChange("user-samco-cashier1", {
+    new_phone: "+84 988-777 666",
+    reason: "Thay",
+    replace_pending: true,
+  });
+  assert.ok(replaced.pending_phone?.endsWith("666"));
+
+  // A4: bỏ vai trò CREW khi nhân viên đang mở ca CREW bị 409 ROLE_IN_OPEN_SHIFT
+  await assert.rejects(
+    api.updateAdminUser("user-samco-crew2", { roles: [{ role: "CASHIER", scope: null }] }),
+    (err: { problem?: { code?: string } }) => err.problem?.code === "ROLE_IN_OPEN_SHIFT",
+  );
+
+  // A5: IT tạo sự cố hộ bắt buộc chọn nhân viên cùng đơn vị
+  await assert.rejects(
+    api.createAdminSupportTicket({ kind: "DEVICE", description: "Thiếu người" }),
+    (err: { problem?: { code?: string } }) => err.problem?.code === "VALIDATION_ERROR",
+  );
+  await assert.rejects(
+    api.createAdminSupportTicket({ kind: "DEVICE", description: "Đơn vị khác", for_user_id: "user-htx-crew1" }),
+    (err: { problem?: { code?: string } }) => err.problem?.code === "NOT_FOUND",
+  );
+  const createdTicket = await api.createAdminSupportTicket({
+    kind: "DEVICE",
+    description: "POS lỗi in",
+    for_user_id: "user-samco-crew1",
+  });
+  assert.equal(createdTicket.user_id, "user-samco-crew1");
+});
+
+test("Nhom B: ho tro, nhat ky don vi va flash cho nghi viec", async () => {
+  // B1: khóa Hoàn tất khi trống cách xử lý hoặc IT đang chờ quản lý còn pending_phone
+  assert.equal(canResolveTicket({ status: "IN_PROGRESS", pending_phone: null }, "it", "  "), false);
+  assert.equal(canResolveTicket({ status: "IN_PROGRESS", pending_phone: null }, "it", "Đã xử lý"), true);
+  assert.equal(canResolveTicket({ status: "WAITING_MANAGER", pending_phone: "*******666" }, "it", "Xong"), false);
+  assert.equal(canResolveTicket({ status: "WAITING_MANAGER", pending_phone: "*******666" }, "company", "Đã xác nhận"), true);
+  assert.equal(canResolveTicket({ status: "WAITING_MANAGER", pending_phone: null }, "it", "Xong"), true);
+  assert.match(ticketActionHint("OPEN") ?? "", /Nhận yêu cầu/);
+  assert.match(ticketActionHint("WAITING_MANAGER") ?? "", /Quản lý đơn vị/);
+  assert.equal(ticketActionHint("IN_PROGRESS"), null);
+  assert.equal(ticketActionHint("RESOLVED"), null);
+
+  // B3: vẽ hai lần vẫn còn thông báo, xóa rồi thì hết
+  setFlash("/it/staff", "Đã cho Nguyễn Văn A nghỉ việc.");
+  assert.equal(peekFlash("/it/staff"), "Đã cho Nguyễn Văn A nghỉ việc.");
+  assert.equal(peekFlash("/it/staff"), "Đã cho Nguyễn Văn A nghỉ việc.");
+  clearFlash("/it/staff");
+  assert.equal(peekFlash("/it/staff"), null);
+
+  // B1 + B2: mock trả 422 khi hoàn tất trống cách xử lý; nhật ký có sẵn mẫu, lọc theo nhóm/ngày và ghi thêm khi thao tác
+  const { api, signIn } = adminApi();
+  await signIn("it.samco");
+  const tk = await api.createAdminSupportTicket({
+    kind: "ACCOUNT",
+    description: "Kiểm tra B1",
+    for_user_id: "user-samco-crew1",
+  });
+  await assert.rejects(
+    api.updateAdminSupportTicket(tk.id, { status: "RESOLVED", resolution: "   " }),
+    (err: { problem?: { code?: string } }) => err.problem?.code === "VALIDATION_ERROR",
+  );
+
+  const allAudit = await api.listUnitAuditLogs();
+  assert.ok(allAudit.items.length >= 4);
+  const devAudit = await api.listUnitAuditLogs({ group: "device" });
+  assert.ok(devAudit.items.length >= 1 && devAudit.items.every((l) => l.entity === "devices"));
+  const sesAudit = await api.listUnitAuditLogs({ group: "session" });
+  assert.ok(sesAudit.items.length >= 1 && sesAudit.items.every((l) => l.entity === "sessions"));
+  const emptyRange = await api.listUnitAuditLogs({ from: "2020-01-01", to: "2020-01-02" });
+  assert.equal(emptyRange.items.length, 0);
+
+  // Thao tác cập nhật vai trò ghi thêm USER_UPDATE với roles_before/roles_after
+  await api.updateAdminUser("user-samco-crew1", {
+    roles: [
+      { role: "CREW", scope: null },
+      { role: "CASHIER", scope: null },
+    ],
+  });
+  const accAudit = await api.listUnitAuditLogs({ group: "account" });
+  assert.equal(accAudit.items[0].action, "USER_UPDATE");
+  assert.deepEqual(accAudit.items[0].roles_before, ["CREW"]);
+  assert.deepEqual(accAudit.items[0].roles_after, ["CREW", "CASHIER"]);
+});
+
+test("Nhom C: tim thiet bi q va mock yeu cau ho tro doi trang thai that", async () => {
+  const { api, signIn } = adminApi();
+  await signIn("it.samco");
+
+  // C5: tìm thiết bị theo tên, mã ghép, người dùng
+  const byName = await api.listAdminDevices({ q: "POS-08-01" });
+  assert.equal(byName.items.length, 1);
+  assert.equal(byName.items[0].id, "dev-pos-01");
+  const byCode = await api.listAdminDevices({ q: "A7K92M" });
+  assert.equal(byCode.items.length, 1);
+  assert.equal(byCode.items[0].id, "dev-pos-pending-001");
+  const byUser = await api.listAdminDevices({ q: "Lê Thu Hà" });
+  assert.equal(byUser.items.length, 1);
+  assert.equal(byUser.items[0].id, "dev-counter-01");
+
+  // C6: yêu cầu mẫu đủ loại & trạng thái, máy của yêu cầu mẫu có trong danh sách thiết bị
+  const allDevices = await api.listAdminDevices({ limit: 50 });
+  const deviceIds = new Set(allDevices.items.map((d) => d.id));
+  const tickets = await api.listAdminSupportTickets();
+  assert.ok(tickets.items.length >= 5);
+  assert.deepEqual(
+    new Set(tickets.items.map((t) => t.kind)),
+    new Set(["DEVICE", "ACCOUNT", "NETWORK", "OTHER"]),
+  );
+  assert.deepEqual(
+    new Set(tickets.items.map((t) => t.status)),
+    new Set(["OPEN", "IN_PROGRESS", "WAITING_MANAGER", "RESOLVED"]),
+  );
+  for (const t of tickets.items) {
+    if (t.device_id) assert.ok(deviceIds.has(t.device_id), `Thiếu máy ${t.device_id}`);
+  }
+
+  // C6: thao tác trong yêu cầu hỗ trợ đổi trạng thái máy và tài khoản thật trong mock
+  await api.updateAdminSupportTicket("st-1", { status: "IN_PROGRESS" });
+  await api.runSupportTicketAction("st-1", {
+    action: "APPROVE_DEVICE",
+    device_id: "dev-pos-pending-001",
+    name: "POS-DU-PHONG-01",
+  });
+  const afterApprove = await api.listAdminDevices({ q: "POS-DU-PHONG-01" });
+  assert.equal(afterApprove.items.length, 1);
+  assert.equal(afterApprove.items[0].status, "ACTIVE");
+
+  // Mở khóa tài khoản trong st-2 (đang IN_PROGRESS) làm đổi trạng thái thật của user-samco-locked
+  await api.runSupportTicketAction("st-2", { action: "UNLOCK" });
+  const unlockedUser = await api.getAdminUser("user-samco-locked");
+  assert.equal(unlockedUser.status, "ACTIVE");
 });

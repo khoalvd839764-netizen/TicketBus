@@ -34,7 +34,13 @@ function Revoke({ device, mode, onNavigate }: Omit<Props, "deviceId"> & { device
 
   async function handleRevoke(e: React.FormEvent) {
     e.preventDefault();
-    if (!reason.value) return setMsg("Chọn “Lý do khác” thì phải ghi rõ.");
+    if (!reason.value) {
+      return setMsg(
+        reason.choice === "Lý do khác"
+          ? "Chọn “Lý do khác” thì phải ghi rõ."
+          : "Vui lòng chọn lý do thu hồi máy.",
+      );
+    }
     setMsg(null);
     await run(async () => {
       try {
@@ -66,7 +72,11 @@ function Revoke({ device, mode, onNavigate }: Omit<Props, "deviceId"> & { device
         <div className="tb-soft-box">
           <h2>Sau khi thu hồi</h2>
           <ul>
-            <li>Máy không đăng nhập được nữa, IT đơn vị nhận thông báo.</li>
+            <li>
+              {mode === "it"
+                ? "Máy không đăng nhập được nữa."
+                : "Máy không đăng nhập được nữa, IT đơn vị nhận thông báo."}
+            </li>
             <li>Máy đang mất mạng thì chỉ bị chặn khi có mạng lại.</li>
             <li>Lượt máy gửi lên sau đó được giữ lại để xem xét.</li>
           </ul>
@@ -79,7 +89,7 @@ function Revoke({ device, mode, onNavigate }: Omit<Props, "deviceId"> & { device
               <Button size="lg" variant="secondary" onClick={() => onNavigate(back)}>
                 Hủy
               </Button>
-              <Button type="submit" size="lg" variant="danger" disabled={busy}>
+              <Button type="submit" size="lg" variant="danger" disabled={busy || !reason.value}>
                 {busy ? "Đang thu hồi..." : "Thu hồi máy ngay"}
               </Button>
             </div>

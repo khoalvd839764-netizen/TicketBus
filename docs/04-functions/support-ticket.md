@@ -5,7 +5,7 @@ Tính năng: F5 (mở rộng) · Gói: P10, P13 · Trạng thái: đặc tả đ
 Quyết định: [đặc tả 8.22](../00-dac-ta-tong-quan.md). Quyền: [03-rbac](../03-rbac/README.md). Chỉ dành cho lỗi kỹ thuật; khách bị trừ tiền sai đi theo [complaint](complaint.md).
 
 ## Đầu vào
-- Người gửi: `CREW`, `CASHIER` trên App Nhân viên; Quản lý đơn vị trên Web Admin.
+- Người gửi: `CREW`, `CASHIER` trên App Nhân viên; Quản lý đơn vị trên Web Admin; IT đơn vị ghi hộ nhân viên (`CREW`, `CASHIER`) trong đơn vị trên Web Admin (bắt buộc chọn nhân viên, không ghi cho chính mình).
 - Loại: tài khoản, máy, mạng, khác.
 - Mô tả, máy liên quan (điền sẵn máy dùng gần nhất). Người gửi đang có ca mở thì server tự đánh dấu "Trong ca".
 

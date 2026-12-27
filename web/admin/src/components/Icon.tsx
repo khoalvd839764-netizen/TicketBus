@@ -52,6 +52,7 @@ const PATHS = {
     "M16 17l5-5-5-5",
     "M21 12H9",
   ],
+  menu: ["M4 6h16", "M4 12h16", "M4 18h16"],
 } as const;
 
 export type IconName = keyof typeof PATHS;

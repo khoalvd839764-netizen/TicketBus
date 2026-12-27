@@ -102,7 +102,7 @@ class RoleInput(BaseModel):
 class CreateUserBody(BaseModel):
     model_config = {"extra": "forbid"}
 
-    phone: str = Field(min_length=8, max_length=20)
+    phone: str = Field(min_length=1, max_length=20)
     username: str | None = None
     full_name: str | None = None
     company_id: uuid.UUID | None = None
@@ -154,8 +154,9 @@ class ReasonBody(BaseModel):
 
 
 class PhoneChangeBody(BaseModel):
-    new_phone: str = Field(min_length=8, max_length=20)
+    new_phone: str = Field(min_length=1, max_length=20)
     reason: str = Field(min_length=1, max_length=500)
+    replace_pending: bool = False
 
 
 class ReportWrongCompanyBody(BaseModel):
@@ -477,12 +478,17 @@ def get_login_history(
 
 @router.get("/admin/unit-audit-logs")
 def list_unit_audit_logs(
+    group: Literal["account", "device", "session"] | None = Query(default=None),
+    from_date: date | None = Query(default=None, alias="from"),
+    to_date: date | None = Query(default=None, alias="to"),
     cursor: str | None = Query(default=None),
     limit: int = Query(default=50, ge=1, le=100),
     scope: DataScope = Depends(require_roles("IT")),
     db: Session = Depends(get_db),
 ):
-    return AdminExtraService(db).unit_audit_log(scope, cursor=cursor, limit=limit)
+    return AdminExtraService(db).unit_audit_log(
+        scope, group=group, from_date=from_date, to_date=to_date, cursor=cursor, limit=limit
+    )
 
 
 @router.post("/admin/users/{user_id}/password-reset-link")
@@ -501,7 +507,9 @@ def request_phone_change(
     scope: DataScope = Depends(require_roles("IT", "ADMIN")),
     db: Session = Depends(get_db),
 ):
-    return IdentityService(db).request_phone_change(scope, user_id, body.new_phone, body.reason)
+    return IdentityService(db).request_phone_change(
+        scope, user_id, body.new_phone, body.reason, replace_pending=body.replace_pending
+    )
 
 
 @router.post("/admin/users/{user_id}/confirm-phone-change")
@@ -583,6 +591,7 @@ def report_pos_device_status(
 # ---------- Devices ----------
 @router.get("/admin/devices")
 def list_admin_devices(
+    q: str | None = Query(default=None),
     status: Literal["PENDING", "ACTIVE", "REJECTED", "REVOKED"] | None = Query(default=None),
     kind: Literal["PASSENGER_PHONE", "POS", "EXIT_READER", "COUNTER", "STAFF_PHONE"] | None = Query(default=None),
     cursor: str | None = Query(default=None),
@@ -591,7 +600,7 @@ def list_admin_devices(
     db: Session = Depends(get_db),
 ):
     return DeviceService(db).list_admin_devices(
-        scope, status=status, kind=kind, cursor=cursor, limit=limit
+        scope, q=q, status=status, kind=kind, cursor=cursor, limit=limit
     )
 
 

@@ -199,9 +199,9 @@ Quy tắc `BE08`:
 | GET | `/api/v1/admin/ops-settings` | `MANAGER:CENTER_OPS`, `ADMIN`, `MANAGER:COMPANY` | AB3 | — |
 | PUT | `/api/v1/admin/ops-settings` | `MANAGER:CENTER_OPS`, `ADMIN` | AB3 | `VALIDATION_ERROR` |
 | GET | `/api/v1/admin/support-tickets` | `IT`, `MANAGER:COMPANY`, `ADMIN` | AF1, AF7, AE5, AE9 | — |
-| POST | `/api/v1/admin/support-tickets` | `MANAGER:COMPANY`, `IT` (đơn vị mình) | AE5 | `VALIDATION_ERROR` |
+| POST | `/api/v1/admin/support-tickets` | `MANAGER:COMPANY`, `IT` (đơn vị mình) | AE5 | `VALIDATION_ERROR`, `NOT_FOUND`, `IT_ROLE_LIMIT`, `SELF_ACTION_FORBIDDEN` |
 | GET | `/api/v1/admin/support-tickets/{id}` | `IT`, `MANAGER:COMPANY`, `ADMIN` | AF2 | `NOT_FOUND` |
-| POST | `/api/v1/admin/support-tickets/{id}/update` | `IT`, `MANAGER:COMPANY` | AF2 | `NOT_FOUND`, `INVALID_STATUS`, `FORBIDDEN`, `VALIDATION_ERROR` |
+| POST | `/api/v1/admin/support-tickets/{id}/update` | `IT`, `MANAGER:COMPANY` | AF2 | `NOT_FOUND`, `INVALID_STATUS`, `FORBIDDEN`, `VALIDATION_ERROR`, `PHONE_INVALID`, `PHONE_CHANGE_EXISTS` |
 | POST | `/api/v1/admin/support-tickets/{id}/actions` | `IT` | AF2 | `NOT_FOUND`, `INVALID_STATUS`, `USER_NOT_LOCKED`, `DEVICE_NOT_PENDING`, `ENROLLMENT_EXPIRED`, `DEVICE_ALREADY_REVOKED`, `REASON_REQUIRED` |
 | GET | `/api/v1/admin/users/{user_id}/login-history` | `IT`, `MANAGER:COMPANY` | AF5, AD5 | `NOT_FOUND` |
 | GET | `/api/v1/admin/reports/schedule-adherence` | `ADMIN`, `MANAGER:CENTER_OPS`, `MANAGER:CENTER_CARE`, `MANAGER:COMPANY` | AA11, AC11, AE10 | — |
@@ -382,6 +382,13 @@ Quy tắc: [shift-reconciliation](../04-functions/shift-reconciliation.md) mục
 | GET | `/api/v1/admin/unit-audit-logs` | `IT` | Web: Nhật ký đơn vị | `NOT_FOUND` |
 
 Người gửi trên App Nhân viên trả lời bằng `POST /api/v1/staff/support-tickets/{id}/notes`; trao đổi nằm ở `messages` của yêu cầu.
+
+Tham số thêm cho Web IT (2026-12-27):
+- `POST support-tickets`: `IT` chỉ ghi hộ, bắt buộc `for_user_id` là `CREW`, `CASHIER` của đơn vị.
+- `POST support-tickets/{id}/actions`: `name` là tên máy khi `APPROVE_DEVICE`.
+- `GET unit-audit-logs`: lọc `group` (`account`, `device`, `session`), `from`, `to`; `USER_UPDATE` có thêm `roles_before`, `roles_after`.
+- `GET devices`: `q` tìm theo tên, mã, người dùng.
+- `POST users/{user_id}/phone-change`: đang có đề nghị chờ thì phải gửi `replace_pending: true` mới thay được.
 
 ## Bổ sung 2026-12-26
 

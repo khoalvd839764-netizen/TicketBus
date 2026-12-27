@@ -160,6 +160,7 @@ export interface SupportTicketAction {
   action: "SEND_RESET_LINK" | "UNLOCK" | "APPROVE_DEVICE" | "REVOKE_DEVICE";
   device_id?: string;
   reason?: string;
+  name?: string;
 }
 
 export interface LoginHistoryItem {

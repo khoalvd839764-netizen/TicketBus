@@ -107,8 +107,35 @@ export function buildCreateRequest(input: {
   };
 }
 
+const STAFF_ROLE_LABELS: Record<string, string> = {
+  CREW: "Nhân viên xe",
+  CASHIER: "Thu ngân",
+};
+
+/** So sánh vai trò nhân viên trước/sau để hỏi lại trước khi lưu (A4). */
+export function describeStaffRoleChange(
+  oldRoles: RoleGrant[],
+  newRoles: RoleGrant[],
+): { changed: boolean; added: string[]; removed: string[]; description: string } {
+  const oldSet = new Set(oldRoles.filter((r) => r.role === "CREW" || r.role === "CASHIER").map((r) => r.role));
+  const newSet = new Set(newRoles.filter((r) => r.role === "CREW" || r.role === "CASHIER").map((r) => r.role));
+  const added = [...newSet].filter((r) => !oldSet.has(r)).map((r) => STAFF_ROLE_LABELS[r] ?? r);
+  const removed = [...oldSet].filter((r) => !newSet.has(r)).map((r) => STAFF_ROLE_LABELS[r] ?? r);
+  const changed = added.length > 0 || removed.length > 0;
+  const parts: string[] = [];
+  if (added.length) parts.push(`Thêm vai trò: ${added.join(", ")}.`);
+  if (removed.length) parts.push(`Bỏ vai trò: ${removed.join(", ")}.`);
+  if (removed.length) {
+    parts.push("Mọi phiên đăng nhập hiện tại của nhân viên sẽ bị đăng xuất.");
+  } else if (added.length) {
+    parts.push("Vai trò mới áp dụng ngay; không đăng xuất phiên đang mở vì không bỏ vai trò nào.");
+  }
+  return { changed, added, removed, description: parts.join(" ") };
+}
+
 /** Lý do gửi server từ lựa chọn và ghi chú; null = còn thiếu. */
 export function buildReason(choice: string, note: string): string | null {
+  if (!choice) return null;
   const extra = note.trim();
   if (choice === "Lý do khác") return extra || null;
   return extra ? `${choice} — ${extra}` : choice;

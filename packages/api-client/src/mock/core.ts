@@ -86,6 +86,20 @@ export function requireReason(v: unknown): string {
   return reason;
 }
 
+export function normalizePhone(raw: string): string {
+  let cleaned = raw.trim().replace(/[\s-]+/g, "");
+  if (cleaned.startsWith("+84")) cleaned = `0${cleaned.slice(3)}`;
+  return cleaned;
+}
+
+export function requireValidPhone(v: unknown): string {
+  const normalized = normalizePhone(str(v));
+  if (!/^0\d{9}$/.test(normalized)) {
+    fail(422, "PHONE_INVALID", "Số điện thoại phải gồm 10 chữ số và bắt đầu bằng số 0.");
+  }
+  return normalized;
+}
+
 /** Thời gian theo giờ Việt Nam. */
 const VN_OFFSET = 7 * 3600 * 1000;
 const DAY = 24 * 3600 * 1000;

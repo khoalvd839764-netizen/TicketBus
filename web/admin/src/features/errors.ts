@@ -17,6 +17,10 @@ const MESSAGES: Record<string, string> = {
   PHONE_IN_OTHER_COMPANY:
     "Số này đang thuộc đơn vị khác. Đơn vị cũ phải cho nghỉ việc trước, rồi bạn mới thêm được.",
   PHONE_EXISTS: "Số điện thoại này đã được dùng trong hệ thống.",
+  PHONE_INVALID: "Số điện thoại phải gồm 10 chữ số, bắt đầu bằng số 0.",
+  PHONE_CHANGE_EXISTS: "Nhân viên này đang có đề nghị đổi số chờ xác nhận.",
+  ENROLLMENT_EXPIRED: "Yêu cầu duyệt máy đã hết hiệu lực. Máy cần đăng nhập lại.",
+  ROLE_IN_OPEN_SHIFT: "Nhân viên đang mở ca với vai trò này. Kết ca trước rồi mới bỏ vai trò.",
   USER_CONFLICT: "Tài khoản này đã có trong hệ thống.",
   USER_NOT_PENDING: "Tài khoản không còn chờ xác nhận. Hãy tải lại danh sách.",
   USER_NOT_ACTIVE: "Tài khoản không đang hoạt động.",

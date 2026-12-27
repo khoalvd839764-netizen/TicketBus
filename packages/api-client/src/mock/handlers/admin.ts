@@ -1,7 +1,8 @@
 import type { AdminAssignment, AdminDevice, AdminShift, AdminUser, ReportKind, ReportRows, RoleGrant, SettledShift } from "../../types";
-import { created, fail, iso, notFound, now, page, Reply, requireReason, str, vnAt, vnDay, type Ctx, type Endpoint } from "../core";
+import { created, fail, iso, notFound, now, page, Reply, requireReason, requireValidPhone, str, vnAt, vnDay, type Ctx, type Endpoint } from "../core";
 import { COMPANY_NAMES, companyIdFor, getRouteDetail, getRouteRef, SEED_ROUTES } from "../routes";
 import {
+  appendUnitAudit,
   blockedItems,
   companyRef,
   maskPhone,
@@ -46,7 +47,9 @@ function visibleUsers(ctx: Ctx): MockUser[] {
 
 const findUser = (ctx: Ctx): MockUser => visibleUsers(ctx).find((u) => u.id === ctx.params.user_id) ?? notFound("Tài khoản");
 
-const serializeUser = (u: MockUser): AdminUser => ({
+const isItOnly = (ctx: Ctx) => ctx.auth.has("IT") && !ctx.auth.has("ADMIN");
+
+const serializeUser = (u: MockUser, hideWeekHours = false): AdminUser => ({
   id: u.id,
   full_name: u.full_name,
   username: u.username,
@@ -62,7 +65,7 @@ const serializeUser = (u: MockUser): AdminUser => ({
   created_by: u.created_by,
   last_login_at: u.last_login_at,
   last_login_device: u.last_login_device,
-  week_hours: u.week_hours,
+  week_hours: hideWeekHours ? null : u.week_hours,
 });
 
 const matches = (q: string | null, ...fields: Array<string | null>) =>
@@ -105,8 +108,9 @@ function createUser({ state, body, auth }: Ctx) {
     if (company && !COMPANY_NAMES[company]) notFound("Đơn vị");
     if (roles.some((r) => r.role === "ADMIN" || r.scope === "CENTER_OPS" || r.scope === "CENTER_CARE")) status = "PENDING";
   }
-  const phone = str(body.phone);
+  const phone = requireValidPhone(body.phone);
   const existing = state.users.find((u) => u.phone === phone);
+  const hideHours = auth.has("IT") && !auth.has("ADMIN");
   if (existing) {
     if (existing.company_id && !isGlobal({ auth } as Ctx) && existing.company_id !== company) {
       fail(409, "PHONE_IN_OTHER_COMPANY", "Số này đang thuộc đơn vị khác, cần đơn vị cũ cho nghỉ việc trước.");
@@ -116,7 +120,20 @@ function createUser({ state, body, auth }: Ctx) {
     }
     existing.company_id = company;
     existing.roles = [...existing.roles, ...roles];
-    return created(serializeUser(existing));
+    if (company) {
+      appendUnitAudit(state, {
+        company_id: company,
+        action: "USER_JOIN_COMPANY",
+        entity: "users",
+        actor_name: auth.user.full_name,
+        target_name: existing.full_name,
+        reason: null,
+        reference: null,
+        roles_before: null,
+        roles_after: null,
+      });
+    }
+    return created(serializeUser(existing, hideHours));
   }
   const user: MockUser = {
     id: nextId(state, "user"),
@@ -134,7 +151,20 @@ function createUser({ state, body, auth }: Ctx) {
     pending_phone: null,
   };
   state.users.push(user);
-  return created(serializeUser(user));
+  if (company) {
+    appendUnitAudit(state, {
+      company_id: company,
+      action: "USER_CREATE",
+      entity: "users",
+      actor_name: auth.user.full_name,
+      target_name: user.full_name,
+      reason: null,
+      reference: null,
+      roles_before: null,
+      roles_after: null,
+    });
+  }
+  return created(serializeUser(user, hideHours));
 }
 
 // ---------- Phiên ----------
@@ -174,7 +204,7 @@ function listDevices(ctx: Ctx) {
     (d) =>
       (!q.get("status") || d.status === q.get("status")) &&
       (!q.get("kind") || d.kind === q.get("kind")) &&
-      matches(q.get("q"), d.name, d.pairing_code, d.last_user_name),
+      (matches(q.get("q"), d.name, d.last_user_name) || matches((q.get("q") ?? "").replace(/\s/g, ""), d.pairing_code)),
   );
   const count = (kind: string) => all.filter((d) => d.kind === kind && d.status === "ACTIVE").length;
   return {
@@ -193,6 +223,17 @@ function approveDevices(ctx: Ctx) {
       const error_code = !d ? "NOT_FOUND" : d.status !== "PENDING" && (emergency || d.status !== "REJECTED") ? "DEVICE_NOT_PENDING" : null;
       if (d && !error_code) {
         Object.assign(d, { status: "ACTIVE", name, pairing_code: null, approved_in_emergency: emergency, decision_note: note });
+        appendUnitAudit(ctx.state, {
+          company_id: d.company_id,
+          action: emergency ? "DEVICE_APPROVE_EMERGENCY" : "DEVICE_APPROVE",
+          entity: "devices",
+          actor_name: ctx.auth.user.full_name,
+          target_name: d.name,
+          reason: note,
+          reference: null,
+          roles_before: null,
+          roles_after: null,
+        });
       }
       return { device_id, ok: !error_code, error_code };
     }),
@@ -606,15 +647,19 @@ export const adminEndpoints: Endpoint[] = [
   }),
   get("/users", ["ADMIN", "MANAGER:CENTER_OPS", "MANAGER:CENTER_CARE", "MANAGER:COMPANY", "IT"], (ctx) => {
     const status = ctx.query.get("status");
+    const hideHours = isItOnly(ctx);
     const found = visibleUsers(ctx).filter(
       (u) => (!status || u.status === status) && matches(ctx.query.get("q"), u.full_name, u.username, u.phone),
     );
-    return page(found.map(serializeUser), ctx.query);
+    return page(found.map((u) => serializeUser(u, hideHours)), ctx.query);
   }),
-  get("/users/{user_id}", ["ADMIN", "MANAGER:CENTER_OPS", "MANAGER:CENTER_CARE", "MANAGER:COMPANY", "IT"], (ctx) => serializeUser(findUser(ctx))),
+  get("/users/{user_id}", ["ADMIN", "MANAGER:CENTER_OPS", "MANAGER:CENTER_CARE", "MANAGER:COMPANY", "IT"], (ctx) =>
+    serializeUser(findUser(ctx), isItOnly(ctx)),
+  ),
   post("/users", ["ADMIN", "IT"], createUser),
   { method: "PATCH", pattern: "/api/v1/admin/users/{user_id}", roles: ["ADMIN", "IT"], handle: (ctx) => {
     const user = findUser(ctx);
+    const rolesBefore = user.roles.filter((r) => r.role !== "PASSENGER").map((r) => r.role);
     if (typeof ctx.body.full_name === "string") user.full_name = ctx.body.full_name;
     if (Array.isArray(ctx.body.roles)) {
       const roles = ctx.body.roles as RoleGrant[];
@@ -623,9 +668,34 @@ export const adminEndpoints: Endpoint[] = [
       if (!roles.length || !roles.every((r) => allowed.includes(r.role))) {
         fail(403, ctx.auth.has("IT") ? "IT_ROLE_LIMIT" : "ADMIN_ROLE_LIMIT", "Vai trò ngoài quyền được gán.");
       }
+      const newKeys = new Set(roles.map((r) => `${r.role}:${r.scope ?? ""}`));
+      const removedRoles = user.roles
+        .filter((r) => r.role !== "PASSENGER" && !newKeys.has(`${r.role}:${r.scope ?? ""}`))
+        .map((r) => r.role);
+      const removedStaff = removedRoles.filter((r) => r === "CREW" || r === "CASHIER");
+      if (
+        removedStaff.length &&
+        ctx.state.shifts.some((s) => s.user_id === user.id && s.status === "OPEN" && removedStaff.includes(s.role))
+      ) {
+        fail(409, "ROLE_IN_OPEN_SHIFT", "Nhân viên đang mở ca với vai trò bị bỏ. Kết ca trước rồi mới đổi vai trò.");
+      }
       user.roles = [...user.roles.filter((r) => r.role === "PASSENGER"), ...roles];
+      if (removedStaff.length) revokeSessions(ctx.state, user.id);
     }
-    return serializeUser(user);
+    if (user.company_id) {
+      appendUnitAudit(ctx.state, {
+        company_id: user.company_id,
+        action: "USER_UPDATE",
+        entity: "users",
+        actor_name: ctx.auth.user.full_name,
+        target_name: user.full_name,
+        reason: null,
+        reference: null,
+        roles_before: rolesBefore,
+        roles_after: user.roles.filter((r) => r.role !== "PASSENGER").map((r) => r.role),
+      });
+    }
+    return serializeUser(user, isItOnly(ctx));
   } },
   post("/users/{user_id}/confirm", ["ADMIN"], (ctx) => {
     const user = findUser(ctx);
@@ -637,20 +707,46 @@ export const adminEndpoints: Endpoint[] = [
   post("/users/{user_id}/lock", ["ADMIN", "IT", "MANAGER:COMPANY"], (ctx) => {
     if (ctx.params.user_id === ctx.auth.user.id) fail(403, "SELF_ACTION_FORBIDDEN", "Không tự khóa tài khoản của mình.");
     const user = findUser(ctx);
-    requireReason(ctx.body.reason);
+    const reason = requireReason(ctx.body.reason);
     if (user.status !== "ACTIVE") fail(409, "USER_NOT_ACTIVE", "Chỉ khóa được tài khoản đang hoạt động.");
     const admins = ctx.state.users.filter((u) => u.status === "ACTIVE" && u.roles.some((r) => r.role === "ADMIN")).length;
     if (user.roles.some((r) => r.role === "ADMIN") && admins <= 2) fail(409, "MIN_ACTIVE_ADMINS", "Phải còn ít nhất 2 Admin đang hoạt động.");
     user.status = "LOCKED";
     revokeSessions(ctx.state, user.id);
-    return serializeUser(user);
+    if (user.company_id) {
+      appendUnitAudit(ctx.state, {
+        company_id: user.company_id,
+        action: "USER_LOCK",
+        entity: "users",
+        actor_name: ctx.auth.user.full_name,
+        target_name: user.full_name,
+        reason,
+        reference: null,
+        roles_before: null,
+        roles_after: null,
+      });
+    }
+    return serializeUser(user, isItOnly(ctx));
   }),
   post("/users/{user_id}/unlock", ["ADMIN", "IT"], (ctx) => {
     const user = findUser(ctx);
-    requireReason(ctx.body.reason);
+    const reason = requireReason(ctx.body.reason);
     if (user.status !== "LOCKED") fail(409, "USER_NOT_LOCKED", "Tài khoản không bị khóa.");
     user.status = "ACTIVE";
-    return serializeUser(user);
+    if (user.company_id) {
+      appendUnitAudit(ctx.state, {
+        company_id: user.company_id,
+        action: "USER_UNLOCK",
+        entity: "users",
+        actor_name: ctx.auth.user.full_name,
+        target_name: user.full_name,
+        reason,
+        reference: null,
+        roles_before: null,
+        roles_after: null,
+      });
+    }
+    return serializeUser(user, isItOnly(ctx));
   }),
   get("/users/{user_id}/login-history", UNIT_ROLES, (ctx) => {
     const user = findUser(ctx);
@@ -660,17 +756,46 @@ export const adminEndpoints: Endpoint[] = [
     return { items, next_cursor: null };
   }),
   post("/users/{user_id}/password-reset-link", ["ADMIN", "IT"], (ctx) => {
-    findUser(ctx);
+    const user = findUser(ctx);
+    if (user.company_id) {
+      appendUnitAudit(ctx.state, {
+        company_id: user.company_id,
+        action: "USER_PASSWORD_RESET_LINK",
+        entity: "users",
+        actor_name: ctx.auth.user.full_name,
+        target_name: user.full_name,
+        reason: null,
+        reference: null,
+        roles_before: null,
+        roles_after: null,
+      });
+    }
     return { status: "ok" };
   }),
   post("/users/{user_id}/phone-change", ["IT", "ADMIN"], (ctx) => {
     const user = findUser(ctx);
     phoneChangeGuard(ctx, user);
-    requireReason(ctx.body.reason);
-    const phone = str(ctx.body.new_phone);
+    const reason = requireReason(ctx.body.reason);
+    const phone = requireValidPhone(ctx.body.new_phone);
+    if (user.pending_phone && !ctx.body.replace_pending) {
+      fail(409, "PHONE_CHANGE_EXISTS", "Tài khoản đang có đề nghị đổi số chờ xác nhận.");
+    }
     if (ctx.state.users.some((u) => u.phone === phone)) fail(409, "PHONE_EXISTS", "Số điện thoại đã được đăng ký.");
     user.pending_phone = { phone, by: ctx.auth.user.full_name ?? "", by_id: ctx.auth.user.id, at: iso() };
-    return serializeUser(user);
+    if (user.company_id) {
+      appendUnitAudit(ctx.state, {
+        company_id: user.company_id,
+        action: "USER_PHONE_CHANGE_REQUEST",
+        entity: "users",
+        actor_name: ctx.auth.user.full_name,
+        target_name: user.full_name,
+        reason,
+        reference: null,
+        roles_before: null,
+        roles_after: null,
+      });
+    }
+    return serializeUser(user, isItOnly(ctx));
   }),
   post("/users/{user_id}/confirm-phone-change", ["MANAGER:COMPANY", "ADMIN"], (ctx) => {
     const user = findUser(ctx);
@@ -679,6 +804,19 @@ export const adminEndpoints: Endpoint[] = [
     if (!user.pending_phone) fail(400, "NO_PENDING_PHONE", "Không có số chờ xác nhận.");
     user.phone = user.pending_phone.phone;
     user.pending_phone = null;
+    if (user.company_id) {
+      appendUnitAudit(ctx.state, {
+        company_id: user.company_id,
+        action: "USER_PHONE_CHANGE_CONFIRM",
+        entity: "users",
+        actor_name: ctx.auth.user.full_name,
+        target_name: user.full_name,
+        reason: null,
+        reference: null,
+        roles_before: null,
+        roles_after: null,
+      });
+    }
     return serializeUser(user);
   }),
   post("/users/{user_id}/reject-phone-change", ["MANAGER:COMPANY", "ADMIN"], (ctx) => {
@@ -686,24 +824,64 @@ export const adminEndpoints: Endpoint[] = [
     phoneChangeGuard(ctx, user, true);
     if (!user.pending_phone) fail(400, "NO_PENDING_PHONE", "Không có số chờ xác nhận.");
     user.pending_phone = null;
+    if (user.company_id) {
+      appendUnitAudit(ctx.state, {
+        company_id: user.company_id,
+        action: "USER_PHONE_CHANGE_REJECT",
+        entity: "users",
+        actor_name: ctx.auth.user.full_name,
+        target_name: user.full_name,
+        reason: str(ctx.body.reason) || null,
+        reference: null,
+        roles_before: null,
+        roles_after: null,
+      });
+    }
     return serializeUser(user);
   }),
   get("/users/{user_id}/offboard-check", UNIT_ROLES, (ctx) => offboardCheck(ctx.state, findUser(ctx))),
   post("/users/{user_id}/offboard", ["IT"], (ctx) => {
     const user = findUser(ctx);
-    requireReason(ctx.body.reason);
+    const reason = requireReason(ctx.body.reason);
     if (!offboardCheck(ctx.state, user).can_offboard) fail(409, "OFFBOARD_BLOCKED", "Còn ca hoặc phiên trên máy chưa xong.");
+    const oldCompany = user.company_id;
     revokeSessions(ctx.state, user.id);
     user.company_id = null;
     user.roles = user.roles.filter((r) => r.role === "PASSENGER");
     for (const a of ctx.state.assignments) if (a.user_id === user.id && a.status === "PUBLISHED") a.status = "CANCELLED";
-    return serializeUser(user);
+    if (oldCompany) {
+      appendUnitAudit(ctx.state, {
+        company_id: oldCompany,
+        action: "USER_OFFBOARD",
+        entity: "users",
+        actor_name: ctx.auth.user.full_name,
+        target_name: user.full_name,
+        reason,
+        reference: null,
+        roles_before: null,
+        roles_after: null,
+      });
+    }
+    return serializeUser(user, isItOnly(ctx));
   }),
   get("/sessions", ["ADMIN", "IT"], listSessions),
   post("/sessions/{session_id}/revoke", ["ADMIN", "IT"], (ctx) => {
     const found = visibleSessions(ctx).find((x) => x.session.id === ctx.params.session_id) ?? notFound("Phiên");
-    requireReason(ctx.body.reason);
+    const reason = requireReason(ctx.body.reason);
     found.session.revoked = true;
+    if (found.user.company_id) {
+      appendUnitAudit(ctx.state, {
+        company_id: found.user.company_id,
+        action: "SESSION_REVOKE_REMOTE",
+        entity: "sessions",
+        actor_name: ctx.auth.user.full_name,
+        target_name: found.user.full_name,
+        reason,
+        reference: null,
+        roles_before: null,
+        roles_after: null,
+      });
+    }
     return { status: "revoked", session_id: found.session.id };
   }),
   get("/devices", ["IT", ...MANAGERS], listDevices),
@@ -713,6 +891,17 @@ export const adminEndpoints: Endpoint[] = [
     const reason = requireReason(ctx.body.reason);
     if (d.status !== "PENDING") fail(409, "DEVICE_NOT_PENDING", "Máy không chờ duyệt.");
     Object.assign(d, { status: "REJECTED", decision_note: reason });
+    appendUnitAudit(ctx.state, {
+      company_id: d.company_id,
+      action: "DEVICE_REJECT",
+      entity: "devices",
+      actor_name: ctx.auth.user.full_name,
+      target_name: d.name ?? d.pairing_code,
+      reason,
+      reference: null,
+      roles_before: null,
+      roles_after: null,
+    });
     return serializeDevice(d);
   }),
   post("/devices/{device_id}/revoke", UNIT_ROLES, (ctx) => {
@@ -720,6 +909,17 @@ export const adminEndpoints: Endpoint[] = [
     const reason = requireReason(ctx.body.reason);
     if (d.status === "REVOKED") fail(409, "DEVICE_ALREADY_REVOKED", "Máy đã thu hồi.");
     Object.assign(d, { status: "REVOKED", decision_note: reason });
+    appendUnitAudit(ctx.state, {
+      company_id: d.company_id,
+      action: "DEVICE_REVOKE",
+      entity: "devices",
+      actor_name: ctx.auth.user.full_name,
+      target_name: d.name ?? d.pairing_code,
+      reason,
+      reference: null,
+      roles_before: null,
+      roles_after: null,
+    });
     return serializeDevice(d);
   }),
   get("/assignments", ["MANAGER:COMPANY", "MANAGER:CENTER_OPS"], listAssignments),

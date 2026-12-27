@@ -19,7 +19,8 @@ import { useAsyncAction } from "../features/auth/useAsyncAction";
 import { errorText } from "../features/errors";
 import { ensureMaskedPhone, formatRecent } from "../features/format";
 import { useResource } from "../features/list/useResource";
-import { buildCreateRequest, staffGrants } from "../features/staff/forms";
+import { isValidVnPhone, phoneValidationError } from "../features/phone";
+import { buildCreateRequest, describeStaffRoleChange, staffGrants } from "../features/staff/forms";
 import { LoginHistory } from "../features/staff/LoginHistory";
 import { staffPermissions } from "../features/staff/permissions";
 
@@ -45,7 +46,7 @@ function EditStaff({ userId, onNavigate }: { userId: string; onNavigate: (path: 
   return <StateView kind="loading" />;
 }
 
-type Dialog = "lock" | "unlock" | "phone" | null;
+type Dialog = "lock" | "unlock" | "phone" | "roles" | "reset" | null;
 
 function StaffForm({
   user,
@@ -72,6 +73,10 @@ function StaffForm({
   const [phoneReason, setPhoneReason] = useState("");
 
   const companyName = user?.company_name ?? adminMe?.company?.name ?? "đơn vị của bạn";
+  const phoneErr = !user ? phoneValidationError(phone) : null;
+  const newPhoneErr = phoneValidationError(newPhone);
+  const currentGrants = staffGrants(crew, cashier);
+  const roleChange = user ? describeStaffRoleChange(user.roles, currentGrants) : null;
 
   async function act(call: () => Promise<unknown>, ok: string, fallback: string) {
     setMsg(null);
@@ -87,6 +92,16 @@ function StaffForm({
     });
   }
 
+  async function saveExistingStaff() {
+    if (!user) return;
+    const roles = staffGrants(crew, cashier);
+    await act(
+      () => api.updateAdminUser(user.id, { full_name: fullName.trim(), roles }),
+      "Đã lưu thông tin nhân viên.",
+      "Không lưu được nhân viên.",
+    );
+  }
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     const roles = staffGrants(crew, cashier);
@@ -95,11 +110,15 @@ function StaffForm({
       return;
     }
     if (user) {
-      await act(
-        () => api.updateAdminUser(user.id, { full_name: fullName.trim(), roles }),
-        "Đã lưu thông tin nhân viên.",
-        "Không lưu được nhân viên.",
-      );
+      if (roleChange?.changed) {
+        setDialog("roles");
+        return;
+      }
+      await saveExistingStaff();
+      return;
+    }
+    if (!isValidVnPhone(phone)) {
+      setMsg({ tone: "error", text: "Số điện thoại phải gồm 10 chữ số, bắt đầu bằng số 0." });
       return;
     }
     setMsg(null);
@@ -118,14 +137,18 @@ function StaffForm({
 
   function requestPhoneChange(e: React.FormEvent) {
     e.preventDefault();
-    if (!user || !newPhone.trim() || !phoneReason.trim()) return;
+    if (!user || !newPhone.trim() || !phoneReason.trim() || !isValidVnPhone(newPhone)) return;
+    const replacing = Boolean(user.pending_phone);
     void act(
       () =>
         api.requestAdminPhoneChange(user.id, {
           new_phone: newPhone.trim(),
           reason: phoneReason.trim(),
+          replace_pending: replacing,
         }),
-      "Đã gửi đề nghị đổi số điện thoại. Chờ Quản lý đơn vị xác nhận.",
+      replacing
+        ? "Đã thay đề nghị đổi số điện thoại. Chờ Quản lý đơn vị xác nhận."
+        : "Đã gửi đề nghị đổi số điện thoại. Chờ Quản lý đơn vị xác nhận.",
       "Không gửi được đề nghị đổi số.",
     );
   }
@@ -140,7 +163,11 @@ function StaffForm({
             ? `${ensureMaskedPhone(user.phone)}, ${companyName}`
             : `Tài khoản thuộc ${companyName}`
         }
-      />
+      >
+        <Button variant="secondary" onClick={() => onNavigate("/it/staff")}>
+          Quay lại
+        </Button>
+      </PageHeader>
 
       <form onSubmit={handleSubmit}>
         <div className="tb-split">
@@ -156,13 +183,13 @@ function StaffForm({
                 />
               </FormField>
               {!user ? (
-                <FormField id="staff-phone" label="Số điện thoại">
+                <FormField id="staff-phone" label="Số điện thoại" error={phoneErr}>
                   <input
                     id="staff-phone"
                     type="tel"
                     className="tb-input"
                     value={phone}
-                    aria-invalid={otherCompany}
+                    aria-invalid={otherCompany || Boolean(phoneErr)}
                     onChange={(e) => {
                       setPhone(e.target.value);
                       setOtherCompany(false);
@@ -279,7 +306,11 @@ function StaffForm({
                   size="lg"
                   variant="secondary"
                   disabled={busy}
-                  onClick={() => setDialog("phone")}
+                  onClick={() => {
+                    setNewPhone("");
+                    setPhoneReason("");
+                    setDialog("phone");
+                  }}
                 >
                   Đề nghị đổi số
                 </Button>
@@ -287,13 +318,7 @@ function StaffForm({
                   size="lg"
                   variant="secondary"
                   disabled={busy}
-                  onClick={() =>
-                    void act(
-                      () => api.sendAdminPasswordResetLink(user.id),
-                      "Đã gửi link đặt lại mật khẩu tới số điện thoại nhân viên.",
-                      "Không gửi được link.",
-                    )
-                  }
+                  onClick={() => setDialog("reset")}
                 >
                   Gửi link đặt lại mật khẩu
                 </Button>
@@ -305,7 +330,7 @@ function StaffForm({
                   Hủy
                 </Button>
               ) : null}
-              <Button type="submit" size="lg" disabled={busy || otherCompany}>
+              <Button type="submit" size="lg" disabled={busy || otherCompany || Boolean(phoneErr)}>
                 {busy ? "Đang lưu..." : user ? "Lưu thay đổi" : "Tạo tài khoản"}
               </Button>
             </div>
@@ -315,7 +340,9 @@ function StaffForm({
 
       {user ? (
         <>
-          <LoginHistory userId={user.id} />
+          <div className="tb-staff-history-section">
+            <LoginHistory userId={user.id} />
+          </div>
           <ConfirmModal
             open={dialog === "lock"}
             title="Khóa tài khoản nhân viên?"
@@ -349,20 +376,49 @@ function StaffForm({
               )
             }
           />
+          <ConfirmModal
+            open={dialog === "reset"}
+            title="Gửi link đặt lại mật khẩu?"
+            description={`Link đặt lại mật khẩu sẽ gửi tới số ${ensureMaskedPhone(user.phone)}.`}
+            confirmLabel="Gửi link"
+            busy={busy}
+            onCancel={() => setDialog(null)}
+            onConfirm={() =>
+              void act(
+                () => api.sendAdminPasswordResetLink(user.id),
+                "Đã gửi link đặt lại mật khẩu tới số điện thoại nhân viên.",
+                "Không gửi được link.",
+              )
+            }
+          />
+          <ConfirmModal
+            open={dialog === "roles"}
+            title="Xác nhận thay đổi vai trò?"
+            description={roleChange?.description ?? ""}
+            confirmLabel="Lưu thay đổi"
+            busy={busy}
+            onCancel={() => setDialog(null)}
+            onConfirm={() => void saveExistingStaff()}
+          />
           {dialog === "phone" ? (
             <Modal
               title="Đề nghị đổi số điện thoại"
-              description="Quản lý đơn vị xác nhận thì số mới mới có hiệu lực."
+              description={
+                user.pending_phone
+                  ? `Đang có đề nghị đổi sang số ${ensureMaskedPhone(user.pending_phone)} chờ Quản lý đơn vị xác nhận. Gửi số mới sẽ thay thế đề nghị cũ.`
+                  : "Quản lý đơn vị xác nhận thì số mới mới có hiệu lực."
+              }
               busy={busy}
               onClose={() => setDialog(null)}
             >
               <form onSubmit={requestPhoneChange}>
-                <FormField id="new-phone" label="Số điện thoại mới">
+                <FormField id="new-phone" label="Số điện thoại mới" error={newPhoneErr}>
                   <input
                     id="new-phone"
                     type="tel"
                     className="tb-input"
                     value={newPhone}
+                    aria-invalid={Boolean(newPhoneErr)}
                     onChange={(e) => setNewPhone(e.target.value)}
                     required
                   />
@@ -380,8 +436,15 @@ function StaffForm({
                   <Button variant="secondary" disabled={busy} onClick={() => setDialog(null)}>
                     Hủy
                   </Button>
-                  <Button type="submit" disabled={busy}>
-                    {busy ? "Đang gửi..." : "Gửi Quản lý xác nhận"}
+                  <Button
+                    type="submit"
+                    disabled={busy || !newPhone.trim() || !phoneReason.trim() || Boolean(newPhoneErr)}
+                  >
+                    {busy
+                      ? "Đang gửi..."
+                      : user.pending_phone
+                        ? "Thay đề nghị cũ"
+                        : "Gửi Quản lý xác nhận"}
                   </Button>
                 </div>
               </form>
