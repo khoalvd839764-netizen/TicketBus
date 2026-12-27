@@ -31,7 +31,7 @@ GROUPS = [
         "FareStopBands": "Bậc giá theo số trạm", "TimeBands": "Khung giờ thấp điểm", "FarePolicies": "Tham số chính sách giá", "Blacklist": "Thẻ, tài khoản, máy, mã trẻ em bị chặn"}),
     ("Xe, lịch, phân ca (`scheduling`)", {
         "Vehicles": "Xe của đơn vị", "Timetables": "Lịch chạy theo tuyến, chiều, loại ngày", "PlannedTrips": "Chuyến dự kiến",
-        "ShiftAssignments": "Ca được phân", "ShiftAssignmentTrips": "Chuyến dự kiến của ca", "StaffAbsences": "Đơn xin nghỉ", "PayRates": "Đơn giá lương", "OpsSettings": "Ngưỡng vận hành"}),
+        "ShiftAssignments": "Ca được phân", "ShiftAssignmentTrips": "Chuyến dự kiến của ca", "StaffAbsences": "Đơn xin nghỉ", "PayRates": "Đơn giá lương", "PayBonusRules": "Mốc thưởng theo chuyến hoặc ngày công", "PayAdjustments": "Khoản cộng hoặc điều chỉnh riêng theo tháng", "OpsSettings": "Ngưỡng vận hành"}),
     ("Ca, lượt đi, khiếu nại (`pos_ops`)", {
         "Shifts": "Ca thực tế trên POS hoặc quầy", "Trips": "Chuyến đã chạy", "VehiclePositions": "Vị trí xe, giữ 35 ngày", "ExitSignals": "Khách bấm xuống xe, để POS kêu báo; không dùng tính tiền", "PickupRequests": "Khách ở trạm báo xe đón; không lưu tọa độ", "PickupRequestLines": "Tuyến được báo của một yêu cầu", "PickupRequestBuses": "Xe chưa qua trạm và còn cách mấy trạm", "ScanLogs": "Từng lượt lên, xuống xe; chỉ thêm",
         "PosEvents": "Sự kiện POS gửi lên, kể cả bị từ chối; chỉ thêm", "PendingExitRequests": "Yêu cầu xuống xe chờ lượt lên đồng bộ", "ScanFareStates": "Cách tính hiện hành của lượt sau khi tính lại", "ReviewFlags": "Dấu hiệu nghi vấn cần xem", "Incidents": "Báo động SOS từ POS", "ServiceFeedback": "Phản ánh dịch vụ của khách", "BankDeposits": "Lần nộp tiền ca vào ngân hàng; chỉ thêm", "BankDepositShifts": "Ca nằm trong một lần nộp", "BankDepositVoids": "Phiếu nộp đã hủy; chỉ thêm", "SupportTicketMessages": "Trao đổi trong yêu cầu hỗ trợ; chỉ thêm", "Complaints": "Khiếu nại trừ tiền sai", "ComplaintScans": "Lượt bị khiếu nại"}),
@@ -74,7 +74,7 @@ OWN = {
     "TransportCompanies.name": "Tên đơn vị", "TransportCompanies.address": "Địa chỉ", "TransportCompanies.legal_representative": "Người đại diện pháp luật", "TransportCompanies.license_issued_at": "Ngày cấp giấy phép",
     "TransportCompanies.license_issuer": "Nơi cấp giấy phép", "TransportCompanies.license_document_url": "Bản chụp giấy phép, chỉ tải qua API có kiểm quyền", "TransportCompanies.status_reason": "Lý do tạm ngừng hoặc chấm dứt",
     "CompanyContracts.contract_no": "Số hợp đồng", "CompanyContracts.starts_on": "Ngày bắt đầu", "CompanyContracts.ends_on": "Ngày kết thúc", "Vehicles.seats": "Số chỗ", "Vehicles.badge_expires_on": "Ngày hết hạn phù hiệu",
-    "PayRates.rate": "Đơn giá, đồng", "Users.pending_phone_by": "Người nhập số mới", "Users.full_name": "Họ tên; rỗng khi quầy chỉ tạo bằng số điện thoại", "Users.birth_year": "Năm sinh, để tính ưu đãi", "Users.ekyc_verified": "Đã xác thực danh tính (giả lập)",
+    "PayRates.rate": "Đơn giá, đồng", "PayAdjustments.review_note": "Ghi chú khi duyệt hoặc từ chối", "PayAdjustments.voided_by": "Quản lý hủy khoản đã duyệt", "PayAdjustments.voided_at": "Lúc hủy", "PayAdjustments.void_reason": "Lý do hủy", "Users.pending_phone_by": "Người nhập số mới", "Users.full_name": "Họ tên; rỗng khi quầy chỉ tạo bằng số điện thoại", "Users.birth_year": "Năm sinh, để tính ưu đãi", "Users.ekyc_verified": "Đã xác thực danh tính (giả lập)",
     "Users.ekyc_status": "Trạng thái hồ sơ định danh", "Users.ekyc_revoked_reason": "Lý do thu hồi", "Users.ekyc_reviewed_by": "Người duyệt hoặc thu hồi",
     "Users.ekyc_reviewed_at": "Lúc duyệt hoặc thu hồi", "Users.ekyc_submitted_at": "Lúc khách nộp gần nhất", "Users.birth_date": "Ngày sinh theo CCCD", "Users.hometown": "Quê quán theo CCCD",
     "Users.cccd_front_image_url": "Ảnh mặt trước CCCD", "Users.cccd_back_image_url": "Ảnh mặt sau CCCD", "Users.cccd_selfie_image_url": "Ảnh khuôn mặt",
@@ -111,7 +111,7 @@ NULLABLE = {
     "Routes": "company_id exit_methods_suspended", "RouteVersions": "exit_methods valid_to", "Stops": "osm_id", "RouteStops": "valid_to", "CompanyContracts": "decision_no", "ContractRoutes": "valid_to", "TripRatings": "stars",
     "WalletTransactions": "scan_log_id shift_id complaint_id payment_order_id pass_id", "PaymentOrders": "idempotency_key gateway_tx_id failure_reason settled_at", "PhysicalCards": "managed_by_user_id expiry_date locked_at", "Passes": "activated_at valid_until fare_group_id cancelled_at",
     "CardApplications": "cccd_document_url received_by reviewed_by reject_reason reviewed_at", "FareGroupPrices": "valid_to", "PassPrices": "fare_group_id valid_to", "FareStopBands": "to_stops valid_to", "TimeBands": "valid_to", "FarePolicies": "valid_to", "Blacklist": "child_qr_version removed_at",
-    "Timetables": "headway_rules valid_to", "PlannedTrips": "arrival_time", "ShiftAssignments": "route_id vehicle_plate duty counter_location override_reason", "StaffAbsences": "reason reviewed_by reject_reason reviewed_at", "PayRates": "valid_to",
+    "Timetables": "headway_rules valid_to", "PlannedTrips": "arrival_time", "ShiftAssignments": "route_id vehicle_plate duty counter_location override_reason", "StaffAbsences": "reason reviewed_by reject_reason reviewed_at", "PayRates": "valid_to", "PayBonusRules": "valid_to", "PayAdjustments": "corrects_id reviewed_by reviewed_at review_note voided_by voided_at void_reason",
     "Shifts": "route_id vehicle_plate closed_at opening_cash cash_collected cash_received received_by received_in_shift_id resolved_by resolution discrepancy_reason force_closed_by force_close_reason slip_code force_close_reason_code", "Trips": "planned_trip_id ended_at", "VehiclePositions": "trip_id accuracy_m",
     "PosEvents": "shift_id trip_id prev_hmac result_json reject_code",
     "ScanLogs": "device_seq prev_hmac event_hmac trip_id vehicle_plate stop_seq stop_source matched_on_id user_id card_id raw_card_uid child_pass_id companion_of_id cccd_hash manual_reason receipt_no qr_nonce qr_issued_at lat lng confirm_lat confirm_lng gps_check bus_distance_m exit_methods pos_result fare_charged fare_rule_applied concession cap_fare loss_reason",
@@ -128,7 +128,7 @@ NULLABLE = {
 FK = {"request": "PickupRequests", "change_request": "ChangeRequests", "deposit": "BankDeposits", "ticket": "SupportTickets", "author": "Users", "user": "Users", "device": "Devices", "company": "TransportCompanies", "route": "Routes", "stop": "Stops", "wallet": "Wallets", "trip": "Trips", "shift": "Shifts", "pass": "Passes",
       "contract": "CompanyContracts", "complaint": "Complaints", "scan_log": "ScanLogs", "timetable": "Timetables", "fare_group": "FareGroups", "shift_assignment": "ShiftAssignments",
       "planned_trip": "PlannedTrips", "card": "PhysicalCards", "payment_order": "PaymentOrders", "child_pass": "ChildPasses", "matched_on": "ScanLogs", "matched_scan_on": "ScanLogs", "scan_on": "ScanLogs", "companion_of": "ScanLogs",
-      "received_in_shift": "Shifts", "guardian_user": "Users", "owner_user": "Users", "managed_by_user": "Users", "actor": "Users", "enrolled_by_user": "Users"}
+      "received_in_shift": "Shifts", "guardian_user": "Users", "owner_user": "Users", "managed_by_user": "Users", "actor": "Users", "enrolled_by_user": "Users", "corrects": "PayAdjustments"}
 
 RULES = """## Ràng buộc nhiều cột
 Đặt ở database, không chỉ ở code. Quy tắc gốc nằm ở docs được dẫn; ở đây chỉ nói ràng buộc đặt vào bảng nào.
@@ -151,7 +151,9 @@ RULES = """## Ràng buộc nhiều cột
 | `CardApplications` | `reviewed_by` khác `received_by` | [concession-application](../04-functions/concession-application.md) |
 | `Devices` | Mỗi xe tối đa một `EXIT_READER` đang `ACTIVE`; mỗi khách tối đa một `PASSENGER_PHONE` đang `ACTIVE`; mỗi `public_key` tối đa một máy nghiệp vụ (`POS`, `EXIT_READER`, `COUNTER`) chưa thu hồi | [device-enrollment](../04-functions/device-enrollment.md), [dynamic-qr](../04-functions/dynamic-qr.md) |
 | `ComplaintScans` | Mỗi lượt tối đa một khiếu nại đang mở (kiểm ở code trong cùng giao dịch, vì phụ thuộc trạng thái ở bảng khác) | [complaint](../04-functions/complaint.md) |
-| Mọi cột tiền | Số nguyên, đồng; chỉ `WalletTransactions.amount` được âm | [05-database](README.md) |
+| `PayBonusRules` | `valid_from` là ngày đầu tháng; `threshold > 0`, `amount > 0`; chỉ thêm và đóng `valid_to`, không xóa | [staff-app](../04-functions/staff-app.md) |
+| `PayAdjustments` | `month` là ngày đầu tháng; `reviewed_by` và `voided_by` khác `created_by`; `CORRECTION` âm và bắt buộc `corrects_id`, loại khác dương; chỉ cập nhật cột duyệt và hủy, không xóa | [staff-app](../04-functions/staff-app.md) |
+| Mọi cột tiền | Số nguyên, đồng; chỉ `WalletTransactions.amount` và `PayAdjustments.amount` (`CORRECTION`) được âm | [05-database](README.md) |
 """
 
 

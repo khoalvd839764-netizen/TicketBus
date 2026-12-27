@@ -42,7 +42,7 @@ Nguồn chuẩn về vai trò và lý do: [../00-dac-ta-tong-quan.md – mục 3
 | Xem nhật ký tài khoản, thiết bị, phiên của đơn vị | | | | ✓ | | | | |
 | Gửi yêu cầu hỗ trợ kỹ thuật | | ✓ | ✓ | ghi hộ | ✓ | | | |
 | Xử lý yêu cầu hỗ trợ kỹ thuật | | | | ✓ | xem | | | |
-| Sinh ca, phân ca tuần, điều độ trong ngày, đơn giá lương | | | | | ✓ | xem | | |
+| Sinh ca, phân ca tuần, điều độ trong ngày, đơn giá lương, mốc thưởng, khoản lương riêng (hai người duyệt) | | | | | ✓ | xem | | |
 | Bấm SOS từ POS (`CREW`, ca đang mở) | | ✓ | | | | | | |
 | Nhận, đóng báo động SOS ([sos-incident](../04-functions/sos-incident.md)) | | | | | ✓ đơn vị mình | ✓ (khi nào báo: sos-incident) | ✓ (khi nào báo: sos-incident) | |
 | Lập hồ sơ, hợp đồng, tạm ngừng, chấm dứt đơn vị vận tải | | | | | | ✓ | | duyệt |

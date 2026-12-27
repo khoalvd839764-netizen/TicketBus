@@ -25,7 +25,8 @@ Quyết định: [đặc tả 8.18](../00-dac-ta-tong-quan.md). Dùng cho `CREW`
 ## Tính công
 - Xe có cả tài xế và tiếp viên: hai `ShiftAssignments` cùng xe, cùng khung giờ, khác `duty`; đúng một người có `pos_holder` và mở ca POS. Xe một người: tài xế là `pos_holder`.
 - Chuyến của ca POS được tính công cho mọi người trong phân công cùng xe mà khung giờ của ca **chứa lúc chuyến bắt đầu** (tài xế và tiếp viên có thể lệch giờ ca; đổi người giữa chuyến thì chuyến thuộc về người đang trong ca lúc xuất bến; trừ người vắng hoặc đã được duyệt nghỉ).
-- Lương tạm tính = số chuyến (hoặc số giờ ca) × `PayRates` đang hiệu lực của đơn vị theo nhiệm vụ; thu ngân tính theo giờ trực thực tế (tổng các ca quầy đã đóng), nhiệm vụ khác theo giờ ca được phân. Tính khi xem, không lưu thành bảng lương.
+- Lương tạm tính = số chuyến (hoặc số giờ ca) × `PayRates` đang hiệu lực của đơn vị theo nhiệm vụ (người làm nhiều chức danh trong tháng được tính riêng từng chức danh) + thưởng theo mốc (`PayBonusRules`: mốc `TRIPS` cộng `amount` cho mọi chuyến của tháng ở chức danh đó, mốc `DAYS` cộng một lần theo số ngày có ca được tính lương, mỗi loại lấy mốc cao nhất đã đạt) + các khoản riêng đã duyệt (`PayAdjustments`: `ALLOWANCE` phụ cấp, `BONUS` thưởng, `BACKPAY` bù thiếu, hoặc `CORRECTION` trừ khoản cộng nhầm trỏ tới một khoản đã duyệt của cùng người, tổng trừ không vượt khoản đó).
+- Khoản riêng chỉ tạo cho tháng hiện tại hoặc tháng trước, theo quy tắc hai người: Quản lý đơn vị tạo (`PENDING`), Quản lý đơn vị khác duyệt hoặc từ chối (`SELF_APPROVAL_FORBIDDEN` nếu tự duyệt); khoản chờ duyệt người tạo rút lại được; khoản đã duyệt Quản lý khác người tạo mới hủy được kèm lý do. Chỉ khoản `APPROVED` được cộng vào tạm tính và hiện trên App Nhân viên. Thuế, bảo hiểm, phạt tiền không nằm trong phạm vi; không tự trừ lương khi ca lệch tiền. Tính khi xem, không lưu thành bảng lương.
 
 ## Trường hợp lỗi
 | Tình huống | Xử lý |

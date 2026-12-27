@@ -28,27 +28,29 @@ export function LoginHistory({ userId }: { userId: string }) {
     <>
       <h2 className="tb-section-title">Lịch sử đăng nhập</h2>
       <ListState list={list} emptyTitle="Chưa đăng nhập lần nào">
-        <table className="tb-table">
-          <caption className="tb-sr-only">Lịch sử đăng nhập</caption>
-          <thead>
-            <tr>
-              <th>Giờ đăng nhập</th>
-              <th>Ứng dụng</th>
-              <th>Máy</th>
-              <th>Phiên</th>
-            </tr>
-          </thead>
-          <tbody>
-            {list.items.map((i) => (
-              <tr key={i.id}>
-                <td>{formatDateTime(i.at)}</td>
-                <td>{APP_LABELS[i.client]}</td>
-                <td>{i.device_label ?? "—"}</td>
-                <td>{i.active ? <Badge tone="tot">Đang mở</Badge> : <span className="tb-muted">Đã đóng</span>}</td>
+        <div className="tb-table-wrap">
+          <table className="tb-table">
+            <caption className="tb-sr-only">Lịch sử đăng nhập</caption>
+            <thead>
+              <tr>
+                <th>Giờ đăng nhập</th>
+                <th>Ứng dụng</th>
+                <th>Máy</th>
+                <th>Phiên</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {list.items.map((i) => (
+                <tr key={i.id}>
+                  <td>{formatDateTime(i.at)}</td>
+                  <td>{APP_LABELS[i.client]}</td>
+                  <td>{i.device_label ?? "—"}</td>
+                  <td>{i.active ? <Badge tone="tot">Đang mở</Badge> : <span className="tb-muted">Đã đóng</span>}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </ListState>
     </>
   );

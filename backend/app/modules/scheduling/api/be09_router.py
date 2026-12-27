@@ -12,6 +12,9 @@ from app.core.security import DataScope, require_roles
 from app.modules.scheduling.application.be09_service import Be09Service
 from app.modules.scheduling.domain.be09_models import (
     AssignShiftBody,
+    ClosePayBonusRuleBody,
+    CreatePayAdjustmentBody,
+    CreatePayBonusRuleBody,
     CreatePayRateBody,
     CreateTimetableBody,
     GenerateShiftsBody,
@@ -19,7 +22,9 @@ from app.modules.scheduling.domain.be09_models import (
     MoveShiftTripsBody,
     ReplaceShiftBody,
     ReviewAbsenceBody,
+    ReviewPayAdjustmentBody,
     UpdateOpsSettingsBody,
+    VoidPayAdjustmentBody,
 )
 
 router = APIRouter(prefix="/api/v1/admin", tags=["be09-scheduling"])
@@ -75,6 +80,15 @@ def generate_shifts(
     return Be09Service(db).generate_shifts_from_timetable(scope, body)
 
 
+@router.get("/assignments/{assignment_id}/trips")
+def list_shift_trips(
+    assignment_id: uuid.UUID,
+    scope: DataScope = Depends(require_roles("MANAGER:COMPANY", "MANAGER:CENTER_OPS", "ADMIN")),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    return Be09Service(db).list_shift_trips(scope, assignment_id)
+
+
 @router.post("/assignments/{assignment_id}/trips")
 def move_shift_trips(
     assignment_id: uuid.UUID,
@@ -93,6 +107,17 @@ def assign_shift(
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     return Be09Service(db).assign_shift(scope, assignment_id, body)
+
+
+# ---------- Company Routes ----------
+@router.get("/company/routes")
+def list_company_routes(
+    on_date: date | None = Query(default=None, alias="date"),
+    company_id: uuid.UUID | None = Query(default=None),
+    scope: DataScope = Depends(require_roles("MANAGER:COMPANY", "MANAGER:CENTER_OPS", "ADMIN")),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    return Be09Service(db).list_company_routes(scope, on_date=on_date, company_id=company_id)
 
 
 # ---------- Dispatch Today ----------
@@ -114,6 +139,16 @@ def mark_absent(
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     return Be09Service(db).mark_absent(scope, assignment_id, body.reason)
+
+
+@router.post("/dispatch/{assignment_id}/unmark-absent")
+def unmark_absent(
+    assignment_id: uuid.UUID,
+    body: MarkAbsentBody = MarkAbsentBody(),
+    scope: DataScope = Depends(require_roles("MANAGER:COMPANY")),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    return Be09Service(db).unmark_absent(scope, assignment_id, body.reason)
 
 
 @router.get("/dispatch/{assignment_id}/replacements")
@@ -191,6 +226,86 @@ def create_pay_rate(
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     return Be09Service(db).create_pay_rate(scope, body)
+
+
+@router.get("/pay-bonus-rules")
+def list_pay_bonus_rules(
+    company_id: uuid.UUID | None = Query(default=None),
+    scope: DataScope = Depends(require_roles("MANAGER:COMPANY", "MANAGER:CENTER_OPS", "ADMIN")),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    return Be09Service(db).list_pay_bonus_rules(scope, company_id=company_id)
+
+
+@router.post("/pay-bonus-rules", status_code=201)
+def create_pay_bonus_rule(
+    body: CreatePayBonusRuleBody,
+    scope: DataScope = Depends(require_roles("MANAGER:COMPANY")),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    return Be09Service(db).create_pay_bonus_rule(scope, body)
+
+
+@router.post("/pay-bonus-rules/{rule_id}/close")
+def close_pay_bonus_rule(
+    rule_id: uuid.UUID,
+    body: ClosePayBonusRuleBody = ClosePayBonusRuleBody(),
+    scope: DataScope = Depends(require_roles("MANAGER:COMPANY")),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    return Be09Service(db).close_pay_bonus_rule(scope, rule_id, body)
+
+
+@router.get("/pay-adjustments")
+def list_pay_adjustments(
+    month: str | None = Query(default=None),
+    status: str | None = Query(default=None),
+    user_id: uuid.UUID | None = Query(default=None),
+    company_id: uuid.UUID | None = Query(default=None),
+    scope: DataScope = Depends(require_roles("MANAGER:COMPANY", "MANAGER:CENTER_OPS", "ADMIN")),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    return Be09Service(db).list_pay_adjustments(
+        scope, month=month, status=status, user_id=user_id, company_id=company_id
+    )
+
+
+@router.post("/pay-adjustments", status_code=201)
+def create_pay_adjustment(
+    body: CreatePayAdjustmentBody,
+    scope: DataScope = Depends(require_roles("MANAGER:COMPANY")),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    return Be09Service(db).create_pay_adjustment(scope, body)
+
+
+@router.post("/pay-adjustments/{adjustment_id}/review")
+def review_pay_adjustment(
+    adjustment_id: uuid.UUID,
+    body: ReviewPayAdjustmentBody,
+    scope: DataScope = Depends(require_roles("MANAGER:COMPANY")),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    return Be09Service(db).review_pay_adjustment(scope, adjustment_id, body)
+
+
+@router.post("/pay-adjustments/{adjustment_id}/withdraw")
+def withdraw_pay_adjustment(
+    adjustment_id: uuid.UUID,
+    scope: DataScope = Depends(require_roles("MANAGER:COMPANY")),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    return Be09Service(db).withdraw_pay_adjustment(scope, adjustment_id)
+
+
+@router.post("/pay-adjustments/{adjustment_id}/void")
+def void_pay_adjustment(
+    adjustment_id: uuid.UUID,
+    body: VoidPayAdjustmentBody,
+    scope: DataScope = Depends(require_roles("MANAGER:COMPANY")),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    return Be09Service(db).void_pay_adjustment(scope, adjustment_id, body)
 
 
 @router.get("/payroll/preview")

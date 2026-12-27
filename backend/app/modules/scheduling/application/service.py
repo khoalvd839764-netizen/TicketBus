@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import base64
 import uuid
-from datetime import date, timezone
+from datetime import date, datetime, timezone
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -102,6 +102,13 @@ class SchedulingService:
                 title="Thời gian ca không hợp lệ",
                 detail="Giờ kết thúc phải sau giờ bắt đầu.",
             )
+        if end_utc <= datetime.now(timezone.utc):
+            raise ProblemException(
+                status=422,
+                code="ASSIGNMENT_IN_PAST",
+                title="Ca đã qua thời gian kết thúc",
+                detail="Không thể tạo phân ca có giờ kết thúc đã qua.",
+            )
         user = self.repo.get_user_basic(body.user_id)
         if not user:
             raise not_found("Nhân viên")
@@ -130,22 +137,24 @@ class SchedulingService:
         if body.route_id is not None and not self.repo.route_exists(body.route_id):
             raise not_found("Tuyến")
         work_date = start_utc.astimezone(tz).date()
-        # Khóa hàng users FOR UPDATE để chống phân ca trùng giờ đồng thời và kiểm hợp đồng/phù hiệu/đơn nghỉ
-        from sqlalchemy import text as _sql_text
+        # Dùng chung bộ kiểm ràng buộc cứng và mềm với điều độ (be09_service)
         from app.modules.scheduling.application.be09_service import Be09Service
 
-        self.db.execute(_sql_text("SELECT id FROM users WHERE id = :u FOR UPDATE"), {"u": body.user_id})
         be09 = Be09Service(self.db)
-        if body.route_id is not None:
-            be09._check_company_route_contract(user["company_id"], body.route_id, work_date)
-        be09._check_vehicle_badge(user["company_id"], (body.vehicle_plate or "").strip() or None, work_date)
-        if self.repo.has_user_time_conflict(body.user_id, start_utc, end_utc):
-            raise ProblemException(
-                status=409,
-                code="SHIFT_CONFLICT",
-                title="Trùng ca làm việc",
-                detail="Nhân viên đã có ca trùng khung giờ này.",
-            )
+        clean_plate = (body.vehicle_plate or "").strip() or None
+        clean_override = body.override_reason.strip() if body.override_reason and body.override_reason.strip() else None
+        warnings = be09.validate_assignment_constraints(
+            company_id=user["company_id"],
+            user_id=body.user_id,
+            role=body.role,
+            route_id=body.route_id,
+            vehicle_plate=clean_plate,
+            work_date=work_date,
+            start_at=start_utc,
+            end_at=end_utc,
+            override_reason=clean_override,
+            overlap_code="SHIFT_CONFLICT",
+        )
 
         duty = body.duty if body.role == "CREW" else None
         try:
@@ -158,11 +167,12 @@ class SchedulingService:
                     duty=duty,
                     pos_holder=body.pos_holder,
                     route_id=body.route_id,
-                    vehicle_plate=(body.vehicle_plate or "").strip() or None,
+                    vehicle_plate=clean_plate,
                     counter_location=counter,
                     work_date=work_date,
                     start_at=start_utc,
                     end_at=end_utc,
+                    override_reason=clean_override,
                 )
         except DBAPIError as exc:
             msg = str(exc.orig or exc)
@@ -180,9 +190,17 @@ class SchedulingService:
             action="ASSIGNMENT_CREATE",
             entity="shift_assignments",
             entity_id=created["id"],
-            after={"user_id": str(body.user_id), "role": body.role, "work_date": work_date.isoformat()},
+            after={
+                "user_id": str(body.user_id),
+                "role": body.role,
+                "work_date": work_date.isoformat(),
+                "warnings": warnings,
+            },
+            reason=clean_override,
         )
-        return _serialize_admin_assignment(created)
+        res = _serialize_admin_assignment(created)
+        res["warnings"] = warnings
+        return res
 
     def cancel_admin_assignment(self, scope: DataScope, assignment_id: uuid.UUID) -> dict[str, Any]:
         self.repo.lock_assignment(assignment_id)

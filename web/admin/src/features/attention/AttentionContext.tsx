@@ -1,5 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
-import type { DashboardAttention } from "@ticketbus/api-client";
+import type { CompanyAttention, DashboardAttention } from "@ticketbus/api-client";
 import { useAuth } from "../auth/AuthContext";
 
 const POLL_MS = 30_000;
@@ -9,6 +9,10 @@ export interface AttentionContextValue {
   error: unknown;
   loading: boolean;
   reload: () => Promise<void>;
+  companyData: CompanyAttention | null;
+  companyError: unknown;
+  companyLoading: boolean;
+  reloadCompany: () => Promise<void>;
 }
 
 const EMPTY_VALUE: AttentionContextValue = {
@@ -16,18 +20,30 @@ const EMPTY_VALUE: AttentionContextValue = {
   error: null,
   loading: false,
   reload: async () => {},
+  companyData: null,
+  companyError: null,
+  companyLoading: false,
+  reloadCompany: async () => {},
 };
 
 const AttentionContext = createContext<AttentionContextValue>(EMPTY_VALUE);
 
-/** Nguồn chung cho số việc cần xử lý của Admin: hỏi lại 30 giây, tạm ngừng khi tab ẩn. */
+/** Nguồn chung cho số việc cần xử lý (Admin & Quản lý đơn vị): hỏi lại 30 giây, tạm ngừng khi tab ẩn. */
 export function AttentionProvider({ children }: { children: React.ReactNode }) {
   const { api, primaryRole, sessionConfirmed } = useAuth();
-  const enabled = primaryRole === "ADMIN" && sessionConfirmed;
+  const adminEnabled = primaryRole === "ADMIN" && sessionConfirmed;
+  const companyEnabled = primaryRole === "MANAGER_COMPANY" && sessionConfirmed;
+
   const [data, setData] = useState<DashboardAttention | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [loading, setLoading] = useState(false);
+
+  const [companyData, setCompanyData] = useState<CompanyAttention | null>(null);
+  const [companyError, setCompanyError] = useState<unknown>(null);
+  const [companyLoading, setCompanyLoading] = useState(false);
+
   const seqRef = useRef(0);
+  const companySeqRef = useRef(0);
   const mountedRef = useRef(true);
 
   useEffect(() => {
@@ -38,7 +54,7 @@ export function AttentionProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const reload = useCallback(async () => {
-    if (!enabled) return;
+    if (!adminEnabled) return;
     const seq = ++seqRef.current;
     setLoading(true);
     try {
@@ -52,16 +68,44 @@ export function AttentionProvider({ children }: { children: React.ReactNode }) {
     } finally {
       if (mountedRef.current && seq === seqRef.current) setLoading(false);
     }
-  }, [api, enabled]);
+  }, [api, adminEnabled]);
+
+  const reloadCompany = useCallback(async () => {
+    if (!companyEnabled) return;
+    const seq = ++companySeqRef.current;
+    setCompanyLoading(true);
+    try {
+      const next = await api.getCompanyAttention();
+      if (!mountedRef.current || seq !== companySeqRef.current) return;
+      setCompanyData(next);
+      setCompanyError(null);
+    } catch (err) {
+      if (!mountedRef.current || seq !== companySeqRef.current) return;
+      setCompanyError(err);
+    } finally {
+      if (mountedRef.current && seq === companySeqRef.current) setCompanyLoading(false);
+    }
+  }, [api, companyEnabled]);
 
   useEffect(() => {
-    if (!enabled) {
+    if (!adminEnabled) {
       seqRef.current += 1;
       setData(null);
       setError(null);
       setLoading(false);
-      return;
     }
+    if (!companyEnabled) {
+      companySeqRef.current += 1;
+      setCompanyData(null);
+      setCompanyError(null);
+      setCompanyLoading(false);
+    }
+    if (!adminEnabled && !companyEnabled) return;
+
+    const trigger = () => {
+      if (adminEnabled) void reload();
+      if (companyEnabled) void reloadCompany();
+    };
 
     let timer: ReturnType<typeof setInterval> | null = null;
     const stop = () => {
@@ -74,7 +118,7 @@ export function AttentionProvider({ children }: { children: React.ReactNode }) {
       stop();
       if (document.hidden) return;
       timer = setInterval(() => {
-        if (!document.hidden) void reload();
+        if (!document.hidden) trigger();
       }, POLL_MS);
     };
 
@@ -82,13 +126,13 @@ export function AttentionProvider({ children }: { children: React.ReactNode }) {
       if (document.hidden) {
         stop();
       } else {
-        void reload();
+        trigger();
         start();
       }
     };
 
     if (!document.hidden) {
-      void reload();
+      trigger();
       start();
     }
     document.addEventListener("visibilitychange", onVisibility);
@@ -96,9 +140,18 @@ export function AttentionProvider({ children }: { children: React.ReactNode }) {
       stop();
       document.removeEventListener("visibilitychange", onVisibility);
     };
-  }, [enabled, reload]);
+  }, [adminEnabled, companyEnabled, reload, reloadCompany]);
 
-  const value: AttentionContextValue = { data, error, loading, reload };
+  const value: AttentionContextValue = {
+    data,
+    error,
+    loading,
+    reload,
+    companyData,
+    companyError,
+    companyLoading,
+    reloadCompany,
+  };
   return <AttentionContext.Provider value={value}>{children}</AttentionContext.Provider>;
 }
 

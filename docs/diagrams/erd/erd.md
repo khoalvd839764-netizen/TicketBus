@@ -90,6 +90,10 @@ erDiagram
     Passes |o--o{ WalletTransactions : "mua, hoàn"
     TransportCompanies ||--o{ ShiftAssignments : "của đơn vị"
     TransportCompanies ||--o{ PayRates : "đơn giá"
+    TransportCompanies ||--o{ PayBonusRules : "mốc thưởng"
+    TransportCompanies ||--o{ PayAdjustments : "khoản riêng"
+    Users ||--o{ PayAdjustments : "nhận khoản"
+    PayAdjustments |o--o{ PayAdjustments : "điều chỉnh giảm"
     Users ||--o{ ChangeRequests : "soạn"
     Users |o--o{ ChangeRequests : "duyệt"
     ChangeRequests ||--o| PayeeAccounts : "duyệt xong"
@@ -397,6 +401,38 @@ erDiagram
         int rate
         date valid_from
         date valid_to
+        timestamptz created_at "cùng ngày hiệu lực thì bản tạo sau thắng"
+    }
+    PayBonusRules {
+        uuid id PK
+        uuid company_id FK
+        string duty "DRIVER | ATTENDANT | CASHIER"
+        string metric "TRIPS | DAYS"
+        int threshold "mốc chuyến hoặc ngày công"
+        int amount "đồng mỗi chuyến (TRIPS) hoặc cộng một lần (DAYS)"
+        date valid_from "ngày đầu tháng"
+        date valid_to
+        uuid created_by FK
+        timestamptz created_at
+    }
+    PayAdjustments {
+        uuid id PK
+        uuid company_id FK
+        uuid user_id FK
+        date month "ngày đầu tháng"
+        string kind "ALLOWANCE | BONUS | BACKPAY | CORRECTION"
+        int amount "dương; riêng CORRECTION âm"
+        string reason
+        uuid corrects_id FK "khoản đã duyệt bị trừ lại"
+        string status "PENDING | APPROVED | REJECTED | WITHDRAWN | VOIDED"
+        uuid created_by FK
+        timestamptz created_at
+        uuid reviewed_by FK
+        timestamptz reviewed_at
+        string review_note
+        uuid voided_by FK
+        timestamptz voided_at
+        string void_reason
     }
 
     Users {

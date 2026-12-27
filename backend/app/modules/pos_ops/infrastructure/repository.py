@@ -1366,7 +1366,7 @@ class PosOpsRepository:
                     SELECT
                         COUNT(*) FILTER (WHERE s.status = 'OPEN') AS open,
                         COUNT(*) FILTER (WHERE s.status = 'CLOSED') AS awaiting_cash,
-                        COUNT(*) FILTER (WHERE s.status = 'DISCREPANCY') AS discrepancy,
+                        COUNT(*) FILTER (WHERE s.status = 'DISCREPANCY' AND s.resolved_by IS NULL) AS discrepancy,
                         COUNT(*) FILTER (WHERE s.status = 'RECONCILED') AS reconciled
                     FROM shifts s
                     WHERE {where_sql}

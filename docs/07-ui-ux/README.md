@@ -35,7 +35,7 @@ Nguồn chuẩn: [../00-dac-ta-tong-quan.md – mục 4](../00-dac-ta-tong-quan.
   - Ý tưởng: mỗi màn là đầu xe buýt trong logo. Thân xanh, một mặt kính viền đồng chứa điều quan trọng nhất, phần nhiều chữ nằm trên tấm ngà.
   - Quy tắc màu, chữ, bo góc: trang `02 · Foundations`. Component: trang `03 · Components`.
   - Trang `09 · Hướng thiết kế` giữ 2 hướng đã so sánh; hướng B "Đường tuyến" không dùng.
-- **Phân biệt vai trò trên Web Admin (2026-12-22; cập nhật màu IT 2026-12-27):** Admin nền menu `#06281C`, Quản lý Trung tâm nền `#075B3C`, IT đơn vị bảng màu xưởng kỹ thuật (menu và tấm tối `#10303F`, mục chọn và thẻ vai trò `#1B4557`, hành động `#1D5B75`, nền trang `#EEF3F5`, thẻ/bảng `#FBFDFD`, vàng đồng `#E9B44C` chỉ dùng trong menu và tấm tối), Quản lý đơn vị nền sáng `#EDF3EC`; dưới logo có nhãn vai trò và phạm vi (Trung tâm: Khai thác, Vé và khách hàng, hoặc cả hai với menu gộp). Không cho mỗi vai trò một màu riêng, vì Xanh, Đỏ, Vàng dành cho kết quả quét.
+- **Phân biệt vai trò trên Web Admin (2026-12-22; cập nhật màu IT và Quản lý đơn vị 2026-12-27):** Admin nền menu `#06281C`, Quản lý Trung tâm nền `#075B3C`, IT đơn vị bảng màu xưởng kỹ thuật (menu và tấm tối `#10303F`, mục chọn và thẻ vai trò `#1B4557`, hành động `#1D5B75`, nền trang `#EEF3F5`, thẻ/bảng `#FBFDFD`, vàng đồng `#E9B44C` chỉ dùng trong menu và tấm tối), Quản lý đơn vị bảng màu sân bến sáng (menu `#E4EEE7`, nền trang `#F1F5F0`, thẻ/bảng/ô nhập `#FFFDF7`, hành động và ca đang chạy `#075B3C`, ca chờ `#D3E5DA` viền `#4F8468`, ca xong `#E3E8E3`, vạch giờ `#A65F00`); dưới logo có nhãn vai trò và phạm vi (Trung tâm: Khai thác, Vé và khách hàng, hoặc cả hai với menu gộp). Không cho mỗi vai trò một màu riêng, vì Xanh, Đỏ, Vàng dành cho kết quả quét.
   - Mục chỉ được xem nằm trong nhóm "Chỉ xem" ở cuối menu; trên màn có component `Dải chỉ xem` ghi ai là người sửa được.
   - Trang `07 · Web Admin` chia 4 khu theo vai trò; mỗi hàng là một mục menu, màn bên trong mục đó nằm cùng hàng. Không vẽ, không liệt kê màn mà vai trò không dùng (người dùng yêu cầu).
 - **Màn chờ (người dùng duyệt 2026-12-24, chưa vẽ trên Figma; bản mẫu [loading.html](../../demo/loading.html)):** ý "xe nổ máy", dùng logo và trống đồng nguyên bản, không xoay, không vẽ lại. Mới áp cho App Hành khách; app nhân viên chỉ nên dùng cần gạt nước.
@@ -108,6 +108,10 @@ Người dùng yêu cầu 2026-12-24.
 - Nguồn họa tiết: vành hình học dựng theo tư liệu, số chim và hươu theo tư liệu bảo tàng; dáng người, hươu, chim lấy từ ảnh người dùng gửi, chưa rõ nguồn và bản quyền ảnh, cần xác nhận trước khi dùng thương mại.
 - **Nền đặt logo:** không đặt trên xanh `#075B3C` vì trùng màu thân xe. Trên menu xanh thì lót ô ngà; màn đăng nhập và bìa dùng nền `#06281C`.
 - Màu: `#075B3C`, `#06281C`, `#E9B44C`, `#FFF9EC`, `#13241B`. Chữ TicketBus: Barlow Bold.
+- **Logo động trên Web Admin (người dùng duyệt 2026-12-27):** ngoại lệ của quy tắc "không xoay" ở màn chờ, chỉ dùng cho màn đăng nhập. Trống vẫn là ảnh gốc, chỉ được xoay đúng một vòng; bản đồ và đảo đứng yên.
+  - Mở trang: xe vào bến, trống xoay, bản đồ sáng từ Bắc vào Nam, nháy đèn pha hai cái. Mỗi lần tải trang chạy một lần.
+  - Chờ đăng nhập: đèn chớp theo nhịp trống, vành sáng lan từ ngôi sao; dừng khi con trỏ vào thẻ đăng nhập. Không chớp quá 3 lần mỗi giây.
+  - Menu: logo nhỏ chỉ động khi rê chuột. Máy bật giảm chuyển động thì tất cả đứng yên.
 
 ## Tài nguyên đã xuất từ Figma (2026-12-22)
 | Thứ | Ở đâu | Ghi chú |

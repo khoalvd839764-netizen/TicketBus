@@ -77,3 +77,83 @@ test("company_change: mock tra them ten tuyen va don vi cho route_transfer ma kh
   const found = list.items.find((x) => x.id === "cr-mock-3");
   assert.equal(found?.company_change?.route?.ref, "150");
 });
+
+test("D2 company-attention: chi MANAGER:COMPANY, dung thu tu uu tien, cho quan ly khac, tach don vi", async () => {
+  const server = L.createMockServer();
+  const opt = { mockServer: server } as any;
+  const admin1 = await admin("admin1", opt);
+  const center = await admin("ql.trungtam", opt);
+  const it = await admin("it.samco", opt);
+  const samco1 = await admin("ql.samco1", opt);
+  const samco2 = await admin("ql.samco2", opt);
+  const htx1 = await admin("ql.htx1", opt);
+
+  await assert.rejects(() => admin1.getCompanyAttention(), code("FORBIDDEN"));
+  await assert.rejects(() => center.getCompanyAttention(), code("FORBIDDEN"));
+  await assert.rejects(() => it.getCompanyAttention(), code("FORBIDDEN"));
+
+  const att1 = await samco1.getCompanyAttention();
+  const att2 = await samco2.getCompanyAttention();
+  const attHtx = await htx1.getCompanyAttention();
+
+  const order = [
+    "SOS",
+    "SHIFT_NEEDS_REPLACEMENT",
+    "PENDING_DEVICE",
+    "OVERDUE_CASH",
+    "DISCREPANCY_SHIFT",
+    "PENDING_ABSENCE",
+    "PENDING_PAY_ADJUSTMENT",
+    "PENDING_PHONE_CHANGE",
+    "OPEN_FEEDBACK",
+  ];
+  const indices = att1.items.map((i) => order.indexOf(i.kind));
+  assert.ok(indices.every((idx) => idx >= 0));
+  for (let i = 1; i < indices.length; i++) {
+    assert.ok(indices[i] >= indices[i - 1], `Sai thu tu uu tien: ${att1.items.map((x) => x.kind).join(", ")}`);
+  }
+
+  // padj-2 do ql.samco2 tao -> ql.samco2 thay waiting_other_manager=true, ql.samco1 thay false
+  const pay1 = att1.items.find((x) => x.id === "pay:padj-2");
+  const pay2 = att2.items.find((x) => x.id === "pay:padj-2");
+  assert.equal(pay1?.waiting_other_manager, false);
+  assert.equal(pay2?.waiting_other_manager, true);
+  assert.ok(att1.counts.payroll >= 1);
+  assert.equal(att2.counts.payroll, 0);
+
+  // HTX khong thay viec nao cua SAMCO
+  assert.equal(attHtx.items.some((x) => x.id.includes("samco") || x.id === "pay:padj-2"), false);
+  assert.equal(attHtx.counts.sos, 0);
+});
+
+test("E & B7 mock: sinh ca dung ngay, bao vang/bo bao vang, doi xe, chuyen chuyen giua hai ca", async () => {
+  const server = L.createMockServer();
+  const opt = { mockServer: server } as any;
+  const mgr = await admin("ql.samco1", opt);
+
+  // Sinh ca vao ngay tuong lai khong trung seed hom nay
+  const futureDate = "2027-06-15";
+  const gen = await mgr.generateShifts({ route_id: "route-150", work_date: futureDate, num_vehicles: 2 });
+  assert.equal(gen.items.length, 2);
+  const [s1, s2] = gen.items;
+
+  const dayList = await mgr.getDispatchToday({ date: futureDate });
+  assert.ok(dayList.items.some((x) => x.id === s1.id));
+  assert.ok(dayList.items.some((x) => x.id === s2.id));
+
+  // Gan nhan vien roi bao vang -> bo bao vang
+  await mgr.assignShift(s1.id, { user_id: "user-samco-crew1" });
+  await mgr.markShiftAbsent(s1.id, "Ban dot xuat");
+  let after = (await mgr.getDispatchToday({ date: futureDate })).items.find((x) => x.id === s1.id);
+  assert.equal(after?.status, "NEEDS_REPLACEMENT");
+  await mgr.unmarkShiftAbsent(s1.id);
+  after = (await mgr.getDispatchToday({ date: futureDate })).items.find((x) => x.id === s1.id);
+  assert.equal(after?.status, "PUBLISHED");
+
+  // B7: chuyen 1 chuyen du kien tu s1 sang s2
+  const trips1 = await mgr.listShiftTrips(s1.id);
+  assert.equal(trips1.items.length, 2);
+  const moved = await mgr.moveShiftTrips(s2.id, [trips1.items[0].id]);
+  assert.equal(moved.planned_trip_count, 3);
+  assert.equal((await mgr.listShiftTrips(s1.id)).items.length, 1);
+});

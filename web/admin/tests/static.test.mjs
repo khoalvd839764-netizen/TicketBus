@@ -35,16 +35,16 @@ test("index.css không định nghĩa biến bí danh của token", () => {
 });
 
 test("không gõ thẳng mã màu trong src", () => {
-  const stripItPalette = (css) => css.replace(/^\s*--it-[\w-]+\s*:\s*#[0-9a-fA-F]{6};$/gm, "");
+  const stripRolePalettes = (css) => css.replace(/^\s*--(it|dv)-[\w-]+\s*:\s*#[0-9a-fA-F]{6};$/gm, "");
   const hits = files(src).filter((f) => {
     const rel = path.relative(src, f);
-    const content = rel === "index.css" ? stripItPalette(read(f)) : read(f);
+    const content = rel === "index.css" ? stripRolePalettes(read(f)) : read(f);
     return /#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b|rgba?\(\s*\d/.test(content);
   });
   assert.deepEqual(
     hits
       .map((f) => path.relative(src, f))
-      .filter((f) => f !== "index.css" || /#[0-9a-fA-F]{3}/.test(stripItPalette(read(path.join(src, f))))),
+      .filter((f) => f !== "index.css" || /#[0-9a-fA-F]{3}/.test(stripRolePalettes(read(path.join(src, f))))),
     [],
   );
 });

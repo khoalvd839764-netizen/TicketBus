@@ -131,7 +131,7 @@ export function VehiclesPage({ readOnly = false, companyId }: { readOnly?: boole
 
       {showAdd && !readOnly ? (
         <form onSubmit={(e) => void onCreate(e)} className="tb-card" style={{ marginBottom: 20, padding: 20 }}>
-          <h3 style={{ marginTop: 0 }}>Thêm xe mới (AD14)</h3>
+          <h3 style={{ marginTop: 0 }}>Thêm xe mới</h3>
           <div className="tb-vehicle-add-grid">
             <FormField id="v-plate" label="Biển số">
               <input id="v-plate" className="tb-input" value={plate} onChange={(e) => setPlate(e.target.value)} placeholder="51B-12345" />

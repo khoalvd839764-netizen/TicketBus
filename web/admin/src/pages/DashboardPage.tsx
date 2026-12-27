@@ -19,6 +19,7 @@ import {
 import { useResource } from "../features/list/useResource";
 import { fillHours, routeRefOf } from "../features/views";
 import { AdminDashboard } from "./AdminDashboard";
+import { CompanyDashboard } from "./CompanyDashboard";
 
 export interface DashboardPageProps {
   mode: "admin" | "center" | "company";
@@ -32,6 +33,7 @@ const money = (value: number) => <span className="tb-fig">{formatMoney(value)}</
 
 export function DashboardPage({ mode, onNavigate }: DashboardPageProps) {
   if (mode === "admin") return <AdminDashboard onNavigate={onNavigate} />;
+  if (mode === "company") return <CompanyDashboard onNavigate={onNavigate} />;
   return <ScopedDashboard mode={mode} />;
 }
 

@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { AnimatedLogo, useLogoIntro } from "../../components/AnimatedLogo";
 
 /** Đồng hồ và ngày giờ thực TP.HCM cho màn đăng nhập. */
 function LiveClock() {
@@ -112,6 +113,7 @@ export function AuthShell({
   typing?: boolean;
   dimLevel?: AuthDimLevel;
 }) {
+  const intro = useLogoIntro();
   const layoutClasses = [
     "tb-auth-layout",
     active ? "tb-auth-layout--active" : "",
@@ -127,8 +129,8 @@ export function AuthShell({
       <RoutePulseBackdrop />
       <div className="tb-auth-lights-off" aria-hidden="true" />
       <div className="tb-auth-brand">
-        <div className="tb-auth-brand-inner">
-          <img src="/assets/logo-chinh-512.png" alt="" />
+        <div className={`tb-auth-brand-inner${intro ? ` tb-logo-intro tb-logo-intro--${intro}` : ""}`}>
+          <AnimatedLogo />
           <div className="tb-auth-name">TicketBus</div>
           <p>Quản trị xe buýt TP.HCM</p>
           <LiveClock />

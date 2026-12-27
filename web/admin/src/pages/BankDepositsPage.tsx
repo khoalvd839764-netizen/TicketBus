@@ -109,44 +109,69 @@ export function BankDepositsPage() {
             if (ready) setConfirm(true);
           }}
         >
-          <table className="tb-table">
-            <caption className="tb-sr-only">Ca chờ nộp ngân hàng</caption>
-            <thead>
-              <tr>
-                <th>Chọn</th>
-                <th>Người làm ca</th>
-                <th>Loại ca</th>
-                <th>Mở ca</th>
-                <th>Tiền thực nhận</th>
-              </tr>
-            </thead>
-            <tbody>
-              {shifts.map((s) => (
-                <tr key={s.shift_id}>
-                  <td>
-                    <input
-                      type="checkbox"
-                      aria-label={`Chọn ca của ${s.staff_name ?? "nhân viên"} ${formatDayTime(s.opened_at)}`}
-                      checked={picked.includes(s.shift_id)}
-                      onChange={(e) =>
-                        setPicked((prev) => (e.target.checked ? [...prev, s.shift_id] : prev.filter((x) => x !== s.shift_id)))
-                      }
-                    />
-                  </td>
-                  <td>{s.staff_name}</td>
-                  <td>{s.role === "CASHIER" ? "Ca quầy" : "Ca soát vé"}</td>
-                  <td>{formatDayTime(s.opened_at)}</td>
-                  <td className="tb-num">{formatMoney(s.amount)}</td>
+          <div className="tb-table-wrap">
+            <table className="tb-table">
+              <caption className="tb-sr-only">Ca chờ nộp ngân hàng</caption>
+              <thead>
+                <tr>
+                  <th>
+                    <label style={{ display: "inline-flex", alignItems: "center", gap: 6, cursor: "pointer" }}>
+                      <input
+                        type="checkbox"
+                        aria-label="Chọn tất cả ca chờ nộp"
+                        checked={shifts.length > 0 && picked.length === shifts.length}
+                        onChange={(e) =>
+                          setPicked(e.target.checked ? shifts.map((s) => s.shift_id) : [])
+                        }
+                      />
+                      <span>Chọn tất cả</span>
+                    </label>
+                  </th>
+                  <th>Người làm ca</th>
+                  <th>Loại ca</th>
+                  <th>Mở ca</th>
+                  <th>Tiền thực nhận</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-          <p>
-            Tổng các ca đã chọn: <strong className="tb-num">{formatMoney(expected)}</strong>
-          </p>
-          <div className="tb-form-row">
+              </thead>
+              <tbody>
+                {shifts.map((s) => (
+                  <tr key={s.shift_id}>
+                    <td>
+                      <input
+                        type="checkbox"
+                        aria-label={`Chọn ca của ${s.staff_name ?? "nhân viên"} ${formatDayTime(s.opened_at)}`}
+                        checked={picked.includes(s.shift_id)}
+                        onChange={(e) =>
+                          setPicked((prev) => (e.target.checked ? [...prev, s.shift_id] : prev.filter((x) => x !== s.shift_id)))
+                        }
+                      />
+                    </td>
+                    <td>{s.staff_name}</td>
+                    <td>{s.role === "CASHIER" ? "Ca quầy" : "Ca soát vé"}</td>
+                    <td>{formatDayTime(s.opened_at)}</td>
+                    <td className="tb-num">{formatMoney(s.amount)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div className="tb-form-row" style={{ marginTop: 14, alignItems: "end" }}>
             <FormField id="bd-amount" label="Số tiền đã nộp (đồng)">
-              <MoneyInput id="bd-amount" className="tb-input" value={amount} onChange={setAmount} />
+              <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+                <MoneyInput id="bd-amount" className="tb-input" value={amount} onChange={setAmount} />
+                <span className="tb-muted">
+                  Tổng: <strong className="tb-num">{formatMoney(expected)}</strong>
+                </span>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="table"
+                  disabled={busy || expected <= 0}
+                  onClick={() => setAmount(String(expected))}
+                >
+                  Điền bằng tổng
+                </Button>
+              </div>
             </FormField>
             <FormField id="bd-day" label="Ngày nộp">
               <input id="bd-day" type="date" className="tb-input" max={todayIsoLocal()} value={day} onChange={(e) => setDay(e.target.value)} required />
@@ -166,52 +191,56 @@ export function BankDepositsPage() {
 
       <h2 className="tb-section-title">Đã nộp</h2>
       <ListState list={list} emptyTitle="Chưa ghi lần nộp nào">
-        <table className="tb-table">
-          <caption className="tb-sr-only">Các lần nộp ngân hàng</caption>
-          <thead>
-            <tr>
-              <th>Ngày nộp</th>
-              <th>Số tiền</th>
-              <th>Số ca</th>
-              <th>Người ghi</th>
-              <th>Ghi chú</th>
-              <th>
-                <span className="tb-sr-only">Chứng từ</span>
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {list.items.map((d) => (
-              <tr key={d.id}>
-                <td>{formatVnDate(d.deposited_on)}</td>
-                <td className="tb-num">
-                  {formatMoney(d.amount)}
-                  {d.amount !== d.expected_amount ? <div className="tb-muted">Tổng ca {formatMoney(d.expected_amount)}</div> : null}
-                </td>
-                <td className="tb-num">{d.shifts.length}</td>
-                <td>{d.recorded_by_name}</td>
-                <td>
-                  {d.note ?? "—"}
-                  {d.voided ? (
-                    <div className="tb-muted">
-                      Đã hủy bởi {d.voided.by_name}: {d.voided.reason}
-                    </div>
-                  ) : null}
-                </td>
-                <td>
-                  <Button size="table" variant="secondary" onClick={() => void openProof(d.id)}>
-                    Xem chứng từ
-                  </Button>
-                  {!d.voided && d.recorded_by !== adminMe?.session.user_id ? (
-                    <Button size="table" variant="danger" onClick={() => setVoiding(d)}>
-                      Hủy phiếu
-                    </Button>
-                  ) : null}
-                </td>
+        <div className="tb-table-wrap">
+          <table className="tb-table">
+            <caption className="tb-sr-only">Các lần nộp ngân hàng</caption>
+            <thead>
+              <tr>
+                <th>Ngày nộp</th>
+                <th>Số tiền</th>
+                <th>Số ca</th>
+                <th>Người ghi</th>
+                <th>Ghi chú</th>
+                <th>
+                  <span className="tb-sr-only">Chứng từ</span>
+                </th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {list.items.map((d) => (
+                <tr key={d.id}>
+                  <td>{formatVnDate(d.deposited_on)}</td>
+                  <td className="tb-num">
+                    {formatMoney(d.amount)}
+                    {d.amount !== d.expected_amount ? <div className="tb-muted">Tổng ca {formatMoney(d.expected_amount)}</div> : null}
+                  </td>
+                  <td className="tb-num">{d.shifts.length}</td>
+                  <td>{d.recorded_by_name}</td>
+                  <td>
+                    {d.note ?? "—"}
+                    {d.voided ? (
+                      <div className="tb-muted">
+                        Đã hủy bởi {d.voided.by_name}: {d.voided.reason}
+                      </div>
+                    ) : null}
+                  </td>
+                  <td>
+                    <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                      <Button size="table" variant="secondary" onClick={() => void openProof(d.id)}>
+                        Xem chứng từ
+                      </Button>
+                      {!d.voided && d.recorded_by !== adminMe?.session.user_id ? (
+                        <Button size="table" variant="danger" onClick={() => setVoiding(d)}>
+                          Hủy phiếu
+                        </Button>
+                      ) : null}
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </ListState>
 
       <ConfirmModal

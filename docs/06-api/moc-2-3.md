@@ -185,16 +185,29 @@ Quy tắc `BE08`:
 | GET | `/api/v1/admin/timetables/{id}/trips` | `MANAGER:CENTER_OPS`, `ADMIN`, `MANAGER:COMPANY` | AB4, AD9 | `NOT_FOUND` |
 | POST | `/api/v1/admin/timetables/{id}/generate-trips` | `MANAGER:CENTER_OPS` | AB4 | `NOT_FOUND`, `VALIDATION_ERROR` |
 | POST | `/api/v1/admin/assignments/generate-shifts` | `MANAGER:COMPANY` | AD9 | `NOT_FOUND`, `CONTRACT_ROUTE_FORBIDDEN`, `VALIDATION_ERROR` |
-| POST | `/api/v1/admin/assignments/{id}/trips` | `MANAGER:COMPANY` | AD9 | `NOT_FOUND`, `SHIFT_ALREADY_OPEN`, `VALIDATION_ERROR` |
+| GET | `/api/v1/admin/assignments/{id}/trips` | `MANAGER:COMPANY`, `MANAGER:CENTER_OPS`, `ADMIN` | AD1, AD9 | `NOT_FOUND` |
+| POST | `/api/v1/admin/assignments/{id}/trips` | `MANAGER:COMPANY` | AD1, AD9 | `NOT_FOUND`, `SHIFT_ALREADY_OPEN`, `SHIFT_OVERLAP`, `VALIDATION_ERROR` |
 | PUT | `/api/v1/admin/assignments/{id}/assign` | `MANAGER:COMPANY` | AD2, AD9 | `NOT_FOUND`, `SHIFT_ALREADY_OPEN`, `SHIFT_OVERLAP`, `INVALID_ROLE`, `STAFF_ON_LEAVE`, `VEHICLE_BADGE_EXPIRED`, `CONTRACT_ROUTE_FORBIDDEN`, `SOFT_CONSTRAINT_WARNING` |
+| GET | `/api/v1/admin/company/routes` | `MANAGER:COMPANY`, `MANAGER:CENTER_OPS`, `ADMIN` | AD1, AD2, AD9 | — |
+| GET | `/api/v1/admin/dashboard/company-attention` | `MANAGER:COMPANY` | Tổng quan đơn vị | — |
 | GET | `/api/v1/admin/dispatch/today` | `MANAGER:COMPANY`, `MANAGER:CENTER_OPS`, `ADMIN` | AD1, AB6, AB13, AB17 | — |
 | POST | `/api/v1/admin/dispatch/{id}/mark-absent` | `MANAGER:COMPANY` | AD1 | `NOT_FOUND`, `SHIFT_ALREADY_OPEN` |
+| POST | `/api/v1/admin/dispatch/{id}/unmark-absent` | `MANAGER:COMPANY` | AD1 | `NOT_FOUND`, `INVALID_STATUS`, `STAFF_ON_LEAVE`, `SHIFT_OVERLAP` |
 | GET | `/api/v1/admin/dispatch/{id}/replacements` | `MANAGER:COMPANY` | AD1 | `NOT_FOUND` |
 | POST | `/api/v1/admin/dispatch/{id}/replace` | `MANAGER:COMPANY` | AD1 | `NOT_FOUND`, `SHIFT_ALREADY_OPEN`, `SHIFT_OVERLAP`, `INVALID_ROLE`, `STAFF_ON_LEAVE`, `SOFT_CONSTRAINT_WARNING` |
+| POST | `/api/v1/admin/dispatch/{id}/swap-vehicle` | `MANAGER:COMPANY` | AD1 | `NOT_FOUND`, `ASSIGNMENT_NOT_CHANGEABLE`, `VEHICLE_BADGE_EXPIRED`, `VEHICLE_BUSY`, `VALIDATION_ERROR` |
 | GET | `/api/v1/admin/absences` | `MANAGER:COMPANY`, `MANAGER:CENTER_OPS`, `ADMIN` | AD3 | — |
 | POST | `/api/v1/admin/absences/{id}/review` | `MANAGER:COMPANY` | AD3 | `NOT_FOUND`, `INVALID_STATUS`, `VALIDATION_ERROR` |
 | GET | `/api/v1/admin/pay-rates` | `MANAGER:COMPANY`, `MANAGER:CENTER_OPS`, `ADMIN` | AD4, AD10 | — |
 | POST | `/api/v1/admin/pay-rates` | `MANAGER:COMPANY` | AD10 | `VALIDATION_ERROR`, `PAY_RATE_BACKDATED` |
+| GET | `/api/v1/admin/pay-bonus-rules` | `MANAGER:COMPANY`, `MANAGER:CENTER_OPS`, `ADMIN` | AD10 | — |
+| POST | `/api/v1/admin/pay-bonus-rules` | `MANAGER:COMPANY` | AD10 | `VALIDATION_ERROR`, `BONUS_RULE_BACKDATED` |
+| POST | `/api/v1/admin/pay-bonus-rules/{id}/close` | `MANAGER:COMPANY` | AD10 | `NOT_FOUND`, `VALIDATION_ERROR` |
+| GET | `/api/v1/admin/pay-adjustments` | `MANAGER:COMPANY`, `MANAGER:CENTER_OPS`, `ADMIN` | AD4, AD10 | — |
+| POST | `/api/v1/admin/pay-adjustments` | `MANAGER:COMPANY` | AD4, AD10 | `NOT_FOUND`, `VALIDATION_ERROR`, `REASON_REQUIRED`, `ADJUSTMENT_MONTH_OUT_OF_RANGE`, `CORRECTION_TARGET_INVALID`, `CORRECTION_EXCEEDS_ORIGINAL` |
+| POST | `/api/v1/admin/pay-adjustments/{id}/review` | `MANAGER:COMPANY` | AD4, AD10 | `NOT_FOUND`, `SELF_APPROVAL_FORBIDDEN`, `INVALID_STATUS`, `REASON_REQUIRED`, `CORRECTION_TARGET_INVALID`, `CORRECTION_EXCEEDS_ORIGINAL` |
+| POST | `/api/v1/admin/pay-adjustments/{id}/withdraw` | `MANAGER:COMPANY` | AD4, AD10 | `NOT_FOUND`, `FORBIDDEN`, `INVALID_STATUS` |
+| POST | `/api/v1/admin/pay-adjustments/{id}/void` | `MANAGER:COMPANY` | AD4, AD10 | `NOT_FOUND`, `SELF_APPROVAL_FORBIDDEN`, `ALREADY_VOIDED`, `INVALID_STATUS`, `REASON_REQUIRED` |
 | GET | `/api/v1/admin/payroll/preview` | `MANAGER:COMPANY`, `MANAGER:CENTER_OPS`, `ADMIN` | AD4, AD10 | `VALIDATION_ERROR` |
 | GET | `/api/v1/admin/ops-settings` | `MANAGER:CENTER_OPS`, `ADMIN`, `MANAGER:COMPANY` | AB3 | — |
 | PUT | `/api/v1/admin/ops-settings` | `MANAGER:CENTER_OPS`, `ADMIN` | AB3 | `VALIDATION_ERROR` |

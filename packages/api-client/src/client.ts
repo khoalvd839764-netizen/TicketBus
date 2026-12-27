@@ -108,16 +108,22 @@ import type {
   PayeeAccountState,
   ChangeRequestMeta,
   CompanyContractItem,
+  CompanyAttention,
   CompanyDetailBe10,
+  CompanyRouteItem,
   CompanySummaryBe10,
   CreateChangeRequestPayload,
   CreateTimetablePayload,
   DispatchShiftItem,
   GenerateShiftsResult,
   OfflineSyncReport,
+  PayAdjustmentItem,
+  PayAdjustmentKind,
+  PayBonusRuleItem,
   PayRateItem,
   PayrollPreview,
   PlannedTripItem,
+  ShiftPlannedTripItem,
   ReplacementStaff,
   ResolveComplaintPayload,
   ScheduleAdherenceReport,
@@ -861,6 +867,10 @@ export function createApiClient(config: ApiClientConfig) {
       return request<DashboardAttention>("/api/v1/admin/dashboard/attention");
     },
 
+    getCompanyAttention(): Promise<CompanyAttention> {
+      return request<CompanyAttention>("/api/v1/admin/dashboard/company-attention");
+    },
+
     /** File Excel của báo cáo đang xem. */
     downloadReport(kind: ReportKind, query: ReportQuery): Promise<Blob> {
       return request<Blob>(`/api/v1/admin/reports/${kind}/export${buildQuery(query)}`, undefined, { parse: "blob" });
@@ -1212,8 +1222,22 @@ export function createApiClient(config: ApiClientConfig) {
       return post<GenerateShiftsResult>("/api/v1/admin/assignments/generate-shifts", body);
     },
 
+    listShiftTrips(assignmentId: string): Promise<{ shift_assignment_id: string; items: ShiftPlannedTripItem[] }> {
+      return request<{ shift_assignment_id: string; items: ShiftPlannedTripItem[] }>(`/api/v1/admin/assignments/${assignmentId}/trips`);
+    },
+
+    moveShiftTrips(targetAssignmentId: string, plannedTripIds: string[]): Promise<{ shift_assignment_id: string; planned_trip_count: number }> {
+      return post<{ shift_assignment_id: string; planned_trip_count: number }>(`/api/v1/admin/assignments/${targetAssignmentId}/trips`, {
+        planned_trip_ids: plannedTripIds,
+      });
+    },
+
     assignShift(id: string, body: { user_id: string; vehicle_plate?: string; start_at?: string; end_at?: string; override_reason?: string }): Promise<Record<string, unknown>> {
       return request(`/api/v1/admin/assignments/${id}/assign`, { method: "PUT", body: JSON.stringify(body) });
+    },
+
+    listCompanyRoutes(query?: { date?: string; company_id?: string }): Promise<{ date: string; items: CompanyRouteItem[] }> {
+      return request<{ date: string; items: CompanyRouteItem[] }>(`/api/v1/admin/company/routes${buildQuery(query)}`);
     },
 
     getDispatchToday(query?: { date?: string; company_id?: string }): Promise<{ date: string; items: DispatchShiftItem[] }> {
@@ -1222,6 +1246,10 @@ export function createApiClient(config: ApiClientConfig) {
 
     markShiftAbsent(id: string, reason?: string): Promise<{ id: string; status: string; replacements: ReplacementStaff[] }> {
       return post(`/api/v1/admin/dispatch/${id}/mark-absent`, { reason });
+    },
+
+    unmarkShiftAbsent(id: string, reason?: string): Promise<{ id: string; status: string }> {
+      return post(`/api/v1/admin/dispatch/${id}/unmark-absent`, { reason });
     },
 
     listShiftReplacements(id: string): Promise<{ assignment_id: string; items: ReplacementStaff[] }> {
@@ -1269,6 +1297,56 @@ export function createApiClient(config: ApiClientConfig) {
 
     createPayRate(body: { duty: "DRIVER" | "ATTENDANT" | "CASHIER"; unit: "TRIP" | "HOUR"; rate: number; valid_from: string }): Promise<PayRateItem> {
       return post<PayRateItem>("/api/v1/admin/pay-rates", body);
+    },
+
+    listPayBonusRules(query?: { company_id?: string }): Promise<{ items: PayBonusRuleItem[] }> {
+      return request<{ items: PayBonusRuleItem[] }>(`/api/v1/admin/pay-bonus-rules${buildQuery(query)}`);
+    },
+
+    createPayBonusRule(body: {
+      duty: "DRIVER" | "ATTENDANT" | "CASHIER";
+      metric: "TRIPS" | "DAYS";
+      threshold: number;
+      amount: number;
+      valid_from: string;
+    }): Promise<PayBonusRuleItem> {
+      return post<PayBonusRuleItem>("/api/v1/admin/pay-bonus-rules", body);
+    },
+
+    closePayBonusRule(id: string, body?: { valid_to?: string }): Promise<PayBonusRuleItem> {
+      return post<PayBonusRuleItem>(`/api/v1/admin/pay-bonus-rules/${id}/close`, body ?? {});
+    },
+
+    listPayAdjustments(query?: {
+      month?: string;
+      status?: string;
+      user_id?: string;
+      company_id?: string;
+    }): Promise<{ items: PayAdjustmentItem[] }> {
+      return request<{ items: PayAdjustmentItem[] }>(`/api/v1/admin/pay-adjustments${buildQuery(query)}`);
+    },
+
+    createPayAdjustment(body: {
+      user_id: string;
+      month: string;
+      kind: PayAdjustmentKind;
+      amount: number;
+      reason: string;
+      corrects_id?: string;
+    }): Promise<PayAdjustmentItem> {
+      return post<PayAdjustmentItem>("/api/v1/admin/pay-adjustments", body);
+    },
+
+    reviewPayAdjustment(id: string, body: { decision: "APPROVED" | "REJECTED"; note?: string }): Promise<PayAdjustmentItem> {
+      return post<PayAdjustmentItem>(`/api/v1/admin/pay-adjustments/${id}/review`, body);
+    },
+
+    withdrawPayAdjustment(id: string): Promise<PayAdjustmentItem> {
+      return post<PayAdjustmentItem>(`/api/v1/admin/pay-adjustments/${id}/withdraw`);
+    },
+
+    voidPayAdjustment(id: string, body: { reason: string }): Promise<PayAdjustmentItem> {
+      return post<PayAdjustmentItem>(`/api/v1/admin/pay-adjustments/${id}/void`, body);
     },
 
     getPayrollPreview(month: string, companyId?: string): Promise<PayrollPreview> {

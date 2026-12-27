@@ -3,6 +3,7 @@ from __future__ import annotations
 import uuid
 from datetime import date, datetime
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import text
 from sqlalchemy.orm import Session
@@ -38,7 +39,8 @@ class ScopedReportRepository:
                     text(
                         f"""
                         SELECT r.id::text AS key,
-                               ('Tuyến ' || r.ref) AS label
+                               ('Tuyến ' || r.ref) AS label,
+                               r.name AS route_name
                         FROM routes r
                         WHERE {cond}
                         ORDER BY r.ref ASC
@@ -854,4 +856,359 @@ class ScopedReportRepository:
             "pending_phone_changes": pending_phone_changes,
             "discrepancy_shifts": discrepancy_shifts,
             "open_review_flags": open_review_flags,
+        }
+
+    def query_company_attention(self, *, today: str, now_utc: Any) -> dict[str, object]:
+        """Danh sách việc cần xử lý và bộ đếm menu cho Quản lý đơn vị; luôn lọc chặt theo company_id."""
+        cid = self.scope.company_id
+        uid = self.scope.user_id
+        if cid is None:
+            return {
+                "counts": {"sos": 0, "dispatch": 0, "cash": 0, "payroll": 0, "staff": 0},
+                "items": [],
+            }
+        tz = ZoneInfo(self.tz)
+        params: dict[str, object] = {"cid": cid, "today": today, "uid": uid}
+        items: list[dict[str, object]] = []
+
+        # 1. SOS mở
+        sos_rows = (
+            self.db.execute(
+                text(
+                    """
+                    SELECT i.id, i.kind, i.vehicle_plate, i.received_at,
+                           r.ref AS route_ref, COALESCE(u.full_name, u.username, '') AS staff_name
+                    FROM incidents i
+                    LEFT JOIN routes r ON r.id = i.route_id
+                    LEFT JOIN shifts s ON s.id = i.shift_id
+                    LEFT JOIN users u ON u.id = s.user_id
+                    WHERE i.company_id = :cid AND i.status <> 'RESOLVED'
+                    ORDER BY i.received_at ASC
+                    """
+                ),
+                params,
+            )
+            .mappings()
+            .all()
+        )
+        for r in sos_rows:
+            t_vn = r["received_at"].astimezone(tz).strftime("%H:%M")
+            parts = [
+                f"Tuyến {r['route_ref']}" if r["route_ref"] else None,
+                f"xe {r['vehicle_plate']}" if r["vehicle_plate"] else None,
+                r["staff_name"] or None,
+            ]
+            items.append(
+                {
+                    "id": f"sos:{r['id']}",
+                    "kind": "SOS",
+                    "urgent": True,
+                    "time_label": t_vn,
+                    "title": f"Báo động SOS: {', '.join(p for p in parts if p) or 'khẩn cấp'}",
+                    "action_label": "Xem báo động",
+                    "action_path": "/company/sos",
+                    "waiting_other_manager": False,
+                }
+            )
+
+        # 2. Ca thiếu người (giờ gần nhất trước)
+        miss_rows = (
+            self.db.execute(
+                text(
+                    """
+                    SELECT sa.id, sa.work_date, sa.start_at, sa.vehicle_plate, sa.counter_location,
+                           r.ref AS route_ref, COALESCE(u.full_name, u.username) AS user_name
+                    FROM shift_assignments sa
+                    LEFT JOIN routes r ON r.id = sa.route_id
+                    LEFT JOIN users u ON u.id = sa.user_id
+                    WHERE sa.company_id = :cid
+                      AND sa.work_date >= CAST(:today AS date)
+                      AND sa.status = 'NEEDS_REPLACEMENT'
+                      AND sa.end_at > now()
+                    ORDER BY sa.start_at ASC
+                    """
+                ),
+                params,
+            )
+            .mappings()
+            .all()
+        )
+        for r in miss_rows:
+            start_vn = r["start_at"].astimezone(tz)
+            is_today = r["work_date"].isoformat() == today
+            t_vn = start_vn.strftime("%H:%M" if is_today else "%d/%m %H:%M")
+            where = (
+                f"Ca {r['route_ref']}, xe {r['vehicle_plate']}"
+                if r["route_ref"] and r["vehicle_plate"]
+                else (f"Ca {r['route_ref']}" if r["route_ref"] else (r["counter_location"] or "Ca quầy"))
+            )
+            items.append(
+                {
+                    "id": f"shift-miss:{r['id']}",
+                    "kind": "SHIFT_NEEDS_REPLACEMENT",
+                    "urgent": True,
+                    "time_label": t_vn,
+                    "title": f"{where} thiếu người",
+                    "action_label": "Chọn người thay",
+                    "action_path": f"/company/dispatch?date={r['work_date'].isoformat()}&shift={r['id']}",
+                    "waiting_other_manager": False,
+                }
+            )
+
+        # 3. Máy chờ duyệt khẩn cấp
+        dev_rows = (
+            self.db.execute(
+                text(
+                    """
+                    SELECT d.id, d.kind, d.pairing_code, d.enrolled_at,
+                           COALESCE(u.full_name, u.username) AS user_name
+                    FROM devices d
+                    LEFT JOIN users u ON u.id = d.enrolled_by_user_id
+                    WHERE d.company_id = :cid AND d.status = 'PENDING'
+                    ORDER BY d.enrolled_at ASC NULLS LAST
+                    """
+                ),
+                params,
+            )
+            .mappings()
+            .all()
+        )
+        kind_labels = {"POS": "Máy POS", "EXIT_READER": "Đầu đọc cửa ra", "COUNTER": "Máy quầy"}
+        for r in dev_rows:
+            t_vn = r["enrolled_at"].astimezone(tz).strftime("%H:%M") if r["enrolled_at"] else "Chờ duyệt"
+            who = f" ({r['user_name']})" if r["user_name"] else ""
+            code = f" mã {r['pairing_code']}" if r["pairing_code"] else ""
+            items.append(
+                {
+                    "id": f"dev:{r['id']}",
+                    "kind": "PENDING_DEVICE",
+                    "urgent": False,
+                    "time_label": t_vn,
+                    "title": f"{kind_labels.get(r['kind'], 'Thiết bị')}{code}{who} chờ duyệt",
+                    "action_label": "Duyệt khẩn cấp",
+                    "action_path": f"/company/devices/{r['id']}/approve",
+                    "waiting_other_manager": False,
+                }
+            )
+
+        # 4. Tiền quá hạn nộp (> 12 giờ từ lúc kết ca)
+        overdue_rows = (
+            self.db.execute(
+                text(
+                    """
+                    SELECT s.id, s.user_id, s.closed_at,
+                           COALESCE(u.full_name, u.username, '') AS user_name
+                    FROM shifts s
+                    JOIN users u ON u.id = s.user_id
+                    WHERE s.company_id = :cid
+                      AND s.status = 'CLOSED'
+                      AND s.closed_at < now() - INTERVAL '12 hours'
+                    ORDER BY s.closed_at ASC
+                    """
+                ),
+                params,
+            )
+            .mappings()
+            .all()
+        )
+        for r in overdue_rows:
+            over_h = max(1, int((now_utc - r["closed_at"]).total_seconds() // 3600) - 12)
+            wait_other = r["user_id"] == uid
+            items.append(
+                {
+                    "id": f"cash-overdue:{r['id']}",
+                    "kind": "OVERDUE_CASH",
+                    "urgent": True,
+                    "time_label": f"Quá hạn {over_h} giờ",
+                    "title": f"{r['user_name']} chưa nộp tiền ca",
+                    "action_label": None if wait_other else "Nhận tiền",
+                    "action_path": None if wait_other else f"/company/shifts/{r['id']}/receive-cash",
+                    "waiting_other_manager": wait_other,
+                }
+            )
+
+        # 5. Ca lệch chưa xử lý
+        disc_rows = (
+            self.db.execute(
+                text(
+                    """
+                    SELECT s.id, s.slip_code, s.user_id, s.received_by, s.force_closed_by, s.opened_at,
+                           COALESCE(u.full_name, u.username, '') AS user_name
+                    FROM shifts s
+                    JOIN users u ON u.id = s.user_id
+                    WHERE s.company_id = :cid
+                      AND s.status = 'DISCREPANCY'
+                      AND s.resolved_by IS NULL
+                    ORDER BY s.opened_at DESC
+                    """
+                ),
+                params,
+            )
+            .mappings()
+            .all()
+        )
+        for r in disc_rows:
+            wait_other = uid in (r["user_id"], r["received_by"], r["force_closed_by"])
+            t_vn = r["opened_at"].astimezone(tz).strftime("%d/%m")
+            items.append(
+                {
+                    "id": f"disc:{r['id']}",
+                    "kind": "DISCREPANCY_SHIFT",
+                    "urgent": False,
+                    "time_label": t_vn,
+                    "title": f"Ca lệch tiền của {r['user_name']} ({r['slip_code'] or 'chưa có mã'})",
+                    "action_label": None if wait_other else "Xử lý lệch",
+                    "action_path": None if wait_other else "/company/shifts",
+                    "waiting_other_manager": wait_other,
+                }
+            )
+
+        # 6. Đơn nghỉ chờ duyệt
+        abs_rows = (
+            self.db.execute(
+                text(
+                    """
+                    SELECT ab.id, ab.urgent, ab.from_date, ab.to_date,
+                           COALESCE(u.full_name, u.username, '') AS user_name
+                    FROM staff_absences ab
+                    JOIN users u ON u.id = ab.user_id
+                    WHERE ab.company_id = :cid AND ab.status = 'PENDING'
+                    ORDER BY ab.urgent DESC, ab.created_at ASC
+                    """
+                ),
+                params,
+            )
+            .mappings()
+            .all()
+        )
+        for r in abs_rows:
+            items.append(
+                {
+                    "id": f"abs:{r['id']}",
+                    "kind": "PENDING_ABSENCE",
+                    "urgent": bool(r["urgent"]),
+                    "time_label": "Gấp" if r["urgent"] else r["from_date"].strftime("%d/%m"),
+                    "title": f"Đơn nghỉ{' gấp' if r['urgent'] else ''} của {r['user_name']}",
+                    "action_label": "Xem đơn",
+                    "action_path": "/company/absences",
+                    "waiting_other_manager": False,
+                }
+            )
+
+        # 7. Khoản lương chờ duyệt
+        adj_rows = (
+            self.db.execute(
+                text(
+                    """
+                    SELECT pa.id, pa.kind, pa.amount, pa.month, pa.created_by,
+                           COALESCE(u.full_name, u.username, '') AS user_name
+                    FROM pay_adjustments pa
+                    JOIN users u ON u.id = pa.user_id
+                    WHERE pa.company_id = :cid AND pa.status = 'PENDING'
+                    ORDER BY pa.created_at ASC
+                    """
+                ),
+                params,
+            )
+            .mappings()
+            .all()
+        )
+        payroll_for_me = 0
+        for r in adj_rows:
+            wait_other = r["created_by"] == uid
+            if not wait_other:
+                payroll_for_me += 1
+            amt_txt = f"{abs(int(r['amount'])):,}đ".replace(",", ".")
+            sign = "-" if int(r["amount"]) < 0 else "+"
+            items.append(
+                {
+                    "id": f"pay-adj:{r['id']}",
+                    "kind": "PENDING_PAY_ADJUSTMENT",
+                    "urgent": False,
+                    "time_label": r["month"].strftime("%m/%Y"),
+                    "title": f"Khoản lương {sign}{amt_txt} của {r['user_name']} chờ duyệt",
+                    "action_label": None if wait_other else "Xem khoản",
+                    "action_path": None if wait_other else "/company/payroll",
+                    "waiting_other_manager": wait_other,
+                }
+            )
+
+        # 8. Đổi số điện thoại nhân viên chờ xác nhận
+        phone_rows = (
+            self.db.execute(
+                text(
+                    """
+                    SELECT u.id, COALESCE(u.full_name, u.username, '') AS user_name
+                    FROM users u
+                    WHERE u.company_id = :cid
+                      AND u.pending_phone IS NOT NULL
+                      AND u.status <> 'PENDING'
+                      AND EXISTS (
+                          SELECT 1 FROM user_roles ur
+                          WHERE ur.user_id = u.id AND ur.role IN ('CREW', 'CASHIER')
+                      )
+                    ORDER BY u.pending_phone_requested_at ASC NULLS LAST
+                    """
+                ),
+                params,
+            )
+            .mappings()
+            .all()
+        )
+        for r in phone_rows:
+            items.append(
+                {
+                    "id": f"phone:{r['id']}",
+                    "kind": "PENDING_PHONE_CHANGE",
+                    "urgent": False,
+                    "time_label": "Đổi số",
+                    "title": f"Xác nhận đổi số điện thoại của {r['user_name']}",
+                    "action_label": "Xác nhận",
+                    "action_path": f"/company/staff/{r['id']}",
+                    "waiting_other_manager": False,
+                }
+            )
+
+        # 9. Phản ánh dịch vụ chưa trả lời
+        fb_rows = (
+            self.db.execute(
+                text(
+                    """
+                    SELECT f.id, f.number, f.occurred_at, r.ref AS route_ref
+                    FROM service_feedback f
+                    LEFT JOIN routes r ON r.id = f.route_id
+                    WHERE f.company_id = :cid AND f.status = 'OPEN'
+                    ORDER BY f.occurred_at DESC
+                    """
+                ),
+                params,
+            )
+            .mappings()
+            .all()
+        )
+        for r in fb_rows:
+            t_vn = r["occurred_at"].astimezone(tz).strftime("%d/%m")
+            rt = f" tuyến {r['route_ref']}" if r["route_ref"] else ""
+            items.append(
+                {
+                    "id": f"fb:{r['id']}",
+                    "kind": "OPEN_FEEDBACK",
+                    "urgent": False,
+                    "time_label": t_vn,
+                    "title": f"Phản ánh #{r['number']}{rt} chưa trả lời",
+                    "action_label": "Trả lời",
+                    "action_path": "/company/feedback",
+                    "waiting_other_manager": False,
+                }
+            )
+
+        return {
+            "counts": {
+                "sos": len(sos_rows),
+                "dispatch": len(miss_rows) + len(abs_rows),
+                "cash": len(disc_rows) + len(overdue_rows),
+                "payroll": payroll_for_me,
+                "staff": len(phone_rows),
+            },
+            "items": items,
         }

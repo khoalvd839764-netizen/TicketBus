@@ -1,9 +1,33 @@
 import type { Incident, RaiseIncidentRequest, UpdateIncidentRequest } from "../../types";
-import { fail, type Endpoint } from "../core";
+import { fail, vnAt, type Endpoint } from "../core";
 
 const mockIncidents = new Map<string, Incident>();
+const incidentCompany = new Map<string, string>();
 const MANAGERS = ["MANAGER:COMPANY", "MANAGER:CENTER_OPS", "MANAGER:CENTER_CARE"];
 const VIEWERS = [...MANAGERS, "ADMIN"];
+
+// Seed 1 SOS đang mở của SAMCO để bảng Cần xử lý và màn SOS có sẵn dữ liệu.
+mockIncidents.set("sos-seed-samco-1", {
+  id: "sos-seed-samco-1",
+  kind: "BREAKDOWN",
+  status: "NEW",
+  false_alarm: false,
+  pressed_at: vnAt(0, "07:45"),
+  received_at: vnAt(0, "07:45"),
+  route_ref: "150",
+  vehicle_plate: "51B-15001",
+  user_name: "Nguyễn Minh Quân",
+  lat: 10.7721,
+  lng: 106.6983,
+  acked_at: null,
+  acked_by_name: null,
+  resolved_at: null,
+  resolution_note: null,
+  escalated: false,
+  resolved_by_name: null,
+  company_name: "Công ty TNHH MTV Xe khách Sài Gòn (SAMCO)",
+});
+incidentCompany.set("sos-seed-samco-1", "comp-samco");
 
 const found = (id: string) => mockIncidents.get(id) ?? fail(404, "NOT_FOUND", "Không tìm thấy báo động.");
 
@@ -13,6 +37,16 @@ export function countOpenMockIncidents(): number {
     if (row.status !== "RESOLVED") count += 1;
   }
   return count;
+}
+
+export function listOpenMockIncidents(companyId?: string | null): Incident[] {
+  const out: Incident[] = [];
+  for (const row of mockIncidents.values()) {
+    if (row.status === "RESOLVED") continue;
+    if (companyId && incidentCompany.get(row.id) !== companyId) continue;
+    out.push(row);
+  }
+  return out;
 }
 
 export const incidentEndpoints: Endpoint[] = [
@@ -30,6 +64,7 @@ export const incidentEndpoints: Endpoint[] = [
         resolved_by_name: null, company_name: "Đơn vị giả lập",
       };
       mockIncidents.set(row.id, row);
+      if (auth.user.company_id) incidentCompany.set(row.id, auth.user.company_id);
       return row;
     },
   },
@@ -44,16 +79,28 @@ export const incidentEndpoints: Endpoint[] = [
     method: "GET",
     pattern: "/api/v1/admin/incidents",
     roles: VIEWERS,
-    handle: () => ({ items: [...mockIncidents.values()].filter((i) => i.status !== "RESOLVED") }),
+    handle: ({ auth }) => {
+      const cid = auth.has("MANAGER:COMPANY") && !auth.has("ADMIN", "MANAGER:CENTER_OPS", "MANAGER:CENTER_CARE")
+        ? auth.user.company_id
+        : null;
+      return { items: listOpenMockIncidents(cid) };
+    },
   },
   {
     method: "GET",
     pattern: "/api/v1/admin/incidents/history",
     roles: VIEWERS,
-    handle: ({ query }) => ({
-      items: [...mockIncidents.values()].reverse().filter((i) => !query.get("kind") || i.kind === query.get("kind")),
-      next_cursor: null,
-    }),
+    handle: ({ auth, query }) => {
+      const cid = auth.has("MANAGER:COMPANY") && !auth.has("ADMIN", "MANAGER:CENTER_OPS", "MANAGER:CENTER_CARE")
+        ? auth.user.company_id
+        : null;
+      return {
+        items: [...mockIncidents.values()]
+          .reverse()
+          .filter((i) => (!cid || incidentCompany.get(i.id) === cid) && (!query.get("kind") || i.kind === query.get("kind"))),
+        next_cursor: null,
+      };
+    },
   },
   {
     method: "POST",

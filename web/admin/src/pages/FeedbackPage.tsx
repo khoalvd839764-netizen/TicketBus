@@ -27,6 +27,7 @@ export function FeedbackPage({ mode }: { mode: "company" | "center" }) {
   const [target, setTarget] = useState<StaffServiceFeedback | null>(null);
   const [reply, setReply] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [msg, setMsg] = useState<string | null>(null);
   const list = usePagedList<StaffServiceFeedback>(
     useCallback((cursor) => api.listAdminFeedback({ status, limit: PAGE_SIZE, cursor }), [api, status]),
   );
@@ -38,8 +39,10 @@ export function FeedbackPage({ mode }: { mode: "company" | "center" }) {
     await run(async () => {
       try {
         await api.replyAdminFeedback(target.id, reply.trim());
+        const num = target.number;
         setTarget(null);
         setReply("");
+        setMsg(`Đã gửi câu trả lời cho phản ánh #${num}.`);
         await list.reload();
       } catch (err) {
         setError(errorText(err, "Không gửi được câu trả lời."));
@@ -57,60 +60,69 @@ export function FeedbackPage({ mode }: { mode: "company" | "center" }) {
         <Tabs label="Trạng thái phản ánh" items={TABS} value={status} onChange={setStatus} />
       </PageHeader>
 
+      {msg ? (
+        <div style={{ marginBottom: 14 }}>
+          <AlertBanner tone="ok">{msg}</AlertBanner>
+        </div>
+      ) : null}
+
       <ListState list={list} emptyTitle="Không có phản ánh nào trong mục này.">
-        <table className="tb-table">
-          <caption className="tb-sr-only">Danh sách phản ánh</caption>
-          <thead>
-            <tr>
-              <th>Số</th>
-              <th>Khách</th>
-              <th>Tuyến, lúc</th>
-              <th>Nội dung</th>
-              <th>Trả lời</th>
-              <th>
-                <span className="tb-sr-only">Thao tác</span>
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {list.items.map((f) => (
-              <tr key={f.id}>
-                <td className="tb-num">#{f.number}</td>
-                <td>
-                  {f.passenger_name}
-                  <div className="tb-muted">{f.phone_masked}</div>
-                </td>
-                <td>
-                  Tuyến {f.route.ref}
-                  <div className="tb-muted">
-                    {[formatDayTime(f.occurred_at), f.vehicle_plate, mode === "center" ? f.company_name : null]
-                      .filter(Boolean)
-                      .join(", ")}
-                  </div>
-                </td>
-                <td>
-                  <Badge tone="trung-tinh">{KIND_LABELS[f.kind]}</Badge>
-                  <div>{f.description}</div>
-                </td>
-                <td>{f.reply ?? "—"}</td>
-                <td>
-                  {mode === "company" && f.status === "OPEN" ? (
-                    <Button
-                      size="table"
-                      onClick={() => {
-                        setTarget(f);
-                        setReply("");
-                        setError(null);
-                      }}
-                    >
-                      Trả lời
-                    </Button>
-                  ) : null}
-                </td>
+        <div className="tb-table-wrap">
+          <table className="tb-table">
+            <caption className="tb-sr-only">Danh sách phản ánh</caption>
+            <thead>
+              <tr>
+                <th>Số</th>
+                <th>Khách</th>
+                <th>Tuyến, lúc</th>
+                <th>Nội dung</th>
+                <th>Trả lời</th>
+                <th>
+                  <span className="tb-sr-only">Thao tác</span>
+                </th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {list.items.map((f) => (
+                <tr key={f.id}>
+                  <td className="tb-num">#{f.number}</td>
+                  <td>
+                    {f.passenger_name}
+                    <div className="tb-muted">{f.phone_masked}</div>
+                  </td>
+                  <td>
+                    Tuyến {f.route.ref}
+                    <div className="tb-muted">
+                      {[formatDayTime(f.occurred_at), f.vehicle_plate, mode === "center" ? f.company_name : null]
+                        .filter(Boolean)
+                        .join(", ")}
+                    </div>
+                  </td>
+                  <td>
+                    <Badge tone="trung-tinh">{KIND_LABELS[f.kind]}</Badge>
+                    <div>{f.description}</div>
+                  </td>
+                  <td>{f.reply ?? "—"}</td>
+                  <td>
+                    {mode === "company" && f.status === "OPEN" ? (
+                      <Button
+                        size="table"
+                        variant="secondary"
+                        onClick={() => {
+                          setTarget(f);
+                          setReply("");
+                          setError(null);
+                        }}
+                      >
+                        Trả lời
+                      </Button>
+                    ) : null}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </ListState>
 
       {target ? (

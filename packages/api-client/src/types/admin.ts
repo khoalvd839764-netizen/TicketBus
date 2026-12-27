@@ -170,6 +170,7 @@ export interface CreateAssignmentRequest {
   counter_location?: string;
   start_at: string;
   end_at: string;
+  override_reason?: string;
 }
 
 // ---------- Đối soát ca ----------
@@ -417,7 +418,15 @@ export interface Dashboard {
   top_offline_route: RouteRef | null;
   rides_by_hour: Array<{ hour: number; rides: number }>;
   /** Theo đơn vị với Trung tâm và Admin, theo tuyến với Quản lý đơn vị. */
-  breakdown: Array<{ key: string; label: string; rides: number; revenue: number; offline_ratio: number; open_shifts: number }>;
+  breakdown: Array<{
+    key: string;
+    label: string;
+    route_name?: string | null;
+    rides: number;
+    revenue: number;
+    offline_ratio: number;
+    open_shifts: number;
+  }>;
 }
 
 export interface DashboardAttention {
@@ -433,6 +442,40 @@ export interface DashboardAttention {
   pending_phone_changes: number;
   discrepancy_shifts: number;
   open_review_flags: number;
+}
+
+export type CompanyAttentionKind =
+  | "SOS"
+  | "SHIFT_NEEDS_REPLACEMENT"
+  | "PENDING_DEVICE"
+  | "OVERDUE_CASH"
+  | "DISCREPANCY_SHIFT"
+  | "PENDING_ABSENCE"
+  | "PENDING_PAY_ADJUSTMENT"
+  | "PENDING_PHONE_CHANGE"
+  | "OPEN_FEEDBACK";
+
+export interface CompanyAttentionItem {
+  id: string;
+  kind: CompanyAttentionKind;
+  urgent: boolean;
+  time_label: string;
+  title: string;
+  action_label: string | null;
+  action_path: string | null;
+  waiting_other_manager: boolean;
+}
+
+export interface CompanyAttention {
+  as_of: string;
+  counts: {
+    sos: number;
+    dispatch: number;
+    cash: number;
+    payroll: number;
+    staff: number;
+  };
+  items: CompanyAttentionItem[];
 }
 
 export interface ReportRows {
@@ -453,7 +496,7 @@ export interface ReportQuery {
 export interface Report<K extends ReportKind> extends ReportQuery {
   kind: K;
   totals: ReportRows[K];
-  rows: Array<{ key: string; label: string } & ReportRows[K]>;
+  rows: Array<{ key: string; label: string; route_name?: string | null } & ReportRows[K]>;
 }
 
 // ---------- Lọc, tìm kiếm ----------

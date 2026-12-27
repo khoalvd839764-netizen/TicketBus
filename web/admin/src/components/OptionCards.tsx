@@ -19,7 +19,7 @@ export function RadioCards<V extends string>({
   name: string;
   legend: string;
   options: CardOption<V>[];
-  value: V;
+  value: V | "";
   onChange: (value: V) => void;
   disabled?: boolean;
   variant?: "card" | "pill";

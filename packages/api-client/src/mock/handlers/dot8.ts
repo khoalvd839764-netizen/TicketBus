@@ -2,14 +2,20 @@ import type {
   CompanyDetailBe10,
   CompanySummaryBe10,
   DispatchShiftItem,
+  PayAdjustmentItem,
+  PayAdjustmentKind,
+  PayBonusApplied,
+  PayBonusRuleItem,
+  PayNextMilestone,
   PayRateItem,
+  ShiftPlannedTripItem,
   StaffAbsenceItem,
   SupportTicketItem,
   TimetableItem,
   VehicleItem,
 } from "../../types/dot8";
-import { created, fail, iso, notFound, Reply, requireValidPhone, str, type Endpoint } from "../core";
-import { appendUnitAudit, maskPhone, type MockState } from "../state";
+import { created, fail, iso, notFound, Reply, requireValidPhone, str, vnAt, vnDay, type Endpoint } from "../core";
+import { appendUnitAudit, maskPhone, type MockState, type MockUser } from "../state";
 
 const XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 
@@ -29,50 +35,448 @@ const mockTimetables: TimetableItem[] = [
   },
 ];
 
-const mockDispatch: DispatchShiftItem[] = [
+interface MockDispatchShift extends DispatchShiftItem {
+  work_date: string;
+}
+
+const ROUTE_150 = { id: "route-150", ref: "150", name: "Bến xe Chợ Lớn – Ngã ba Tân Vạn" };
+const ROUTE_008 = { id: "route-008", ref: "08", name: "Bến xe Quận 8 – Đại học Quốc gia" };
+const ROUTE_019 = { id: "route-019", ref: "19", name: "Bến xe Sài Gòn – Đại học Quốc gia" };
+
+const todayDate = () => vnDay();
+
+const mockDispatch: MockDispatchShift[] = [
   {
     id: "disp-1",
     company_id: "comp-samco",
-    user_id: "user-crew-1",
+    work_date: todayDate(),
+    user_id: "user-samco-crew1",
     user_name: "Nguyễn Minh Quân",
     role: "CREW",
     duty: "ATTENDANT",
-    route: { id: "route-150", ref: "150", name: "Bến xe Chợ Lớn – Ngã ba Tân Vạn" },
+    pos_holder: true,
+    route: ROUTE_150,
     vehicle_plate: "51B-15001",
-    start_at: new Date(Date.now() - 3600_000).toISOString(),
-    end_at: new Date(Date.now() + 5 * 3600_000).toISOString(),
+    counter_location: null,
+    start_at: vnAt(0, "05:30"),
+    end_at: vnAt(0, "13:30"),
+    status: "OPEN",
+    shift_id: "shift-open-002",
+    shift_status: "OPEN",
+    planned_trips: 6,
+    actual_trips: 4,
+    has_approved_absence: false,
+  },
+  {
+    id: "disp-2",
+    company_id: "comp-samco",
+    work_date: todayDate(),
+    user_id: "user-samco-crew2",
+    user_name: "Trần Văn Bình",
+    role: "CREW",
+    duty: "DRIVER",
+    pos_holder: false,
+    route: ROUTE_150,
+    vehicle_plate: "51B-15001",
+    counter_location: null,
+    start_at: vnAt(0, "05:30"),
+    end_at: vnAt(0, "13:30"),
+    status: "OPEN",
+    shift_id: "shift-open-002b",
+    shift_status: "OPEN",
+    planned_trips: 6,
+    actual_trips: 4,
+    has_approved_absence: false,
+  },
+  {
+    id: "disp-3",
+    company_id: "comp-samco",
+    work_date: todayDate(),
+    user_id: "user-samco-crew2",
+    user_name: "Trần Văn Bình",
+    role: "CREW",
+    duty: "ATTENDANT",
+    pos_holder: true,
+    route: ROUTE_150,
+    vehicle_plate: "51B-15001",
+    counter_location: null,
+    start_at: vnAt(0, "13:45"),
+    end_at: vnAt(0, "20:30"),
     status: "PUBLISHED",
     shift_id: null,
     shift_status: null,
-    planned_trips: 6,
+    planned_trips: 3,
     actual_trips: 0,
+    has_approved_absence: false,
+  },
+  {
+    id: "disp-4",
+    company_id: "comp-samco",
+    work_date: todayDate(),
+    user_id: "user-samco-crew1",
+    user_name: "Nguyễn Minh Quân",
+    role: "CREW",
+    duty: "ATTENDANT",
+    pos_holder: true,
+    route: ROUTE_008,
+    vehicle_plate: "51B-15002",
+    counter_location: null,
+    start_at: vnAt(0, "08:20"),
+    end_at: vnAt(0, "16:20"),
+    status: "NEEDS_REPLACEMENT",
+    shift_id: null,
+    shift_status: null,
+    planned_trips: 4,
+    actual_trips: 0,
+    has_approved_absence: false,
+  },
+  {
+    id: "disp-5",
+    company_id: "comp-samco",
+    work_date: todayDate(),
+    user_id: null,
+    user_name: null,
+    role: "CREW",
+    duty: "ATTENDANT",
+    pos_holder: true,
+    route: ROUTE_150,
+    vehicle_plate: "51B-15002",
+    counter_location: null,
+    start_at: vnAt(0, "16:30"),
+    end_at: vnAt(0, "21:30"),
+    status: "DRAFT",
+    shift_id: null,
+    shift_status: null,
+    planned_trips: 2,
+    actual_trips: 0,
+    has_approved_absence: false,
+  },
+  {
+    id: "disp-6",
+    company_id: "comp-samco",
+    work_date: todayDate(),
+    user_id: "user-samco-crew2",
+    user_name: "Trần Văn Bình",
+    role: "CREW",
+    duty: "ATTENDANT",
+    pos_holder: true,
+    route: ROUTE_008,
+    vehicle_plate: "51B-00102",
+    counter_location: null,
+    start_at: vnAt(0, "05:00"),
+    end_at: vnAt(0, "08:00"),
+    status: "DONE",
+    shift_id: "shift-ok-003",
+    shift_status: "RECONCILED",
+    planned_trips: 3,
+    actual_trips: 3,
+    has_approved_absence: false,
+  },
+  {
+    id: "disp-7",
+    company_id: "comp-samco",
+    work_date: todayDate(),
+    user_id: "user-samco-cashier1",
+    user_name: "Lê Thu Hà",
+    role: "CASHIER",
+    duty: null,
+    pos_holder: false,
+    route: null,
+    vehicle_plate: null,
+    counter_location: "Quầy bến A",
+    start_at: vnAt(0, "06:00"),
+    end_at: vnAt(0, "14:00"),
+    status: "OPEN",
+    shift_id: "shift-counter-1",
+    shift_status: "OPEN",
+    planned_trips: 0,
+    actual_trips: 0,
+    has_approved_absence: false,
+  },
+  {
+    id: "disp-8",
+    company_id: "comp-samco",
+    work_date: todayDate(),
+    user_id: "user-samco-crew1",
+    user_name: "Nguyễn Minh Quân",
+    role: "CREW",
+    duty: "ATTENDANT",
+    pos_holder: true,
+    route: ROUTE_150,
+    vehicle_plate: "51B-15002",
+    counter_location: null,
+    start_at: vnAt(0, "21:30"),
+    end_at: vnAt(1, "01:30"),
+    status: "PUBLISHED",
+    shift_id: null,
+    shift_status: null,
+    planned_trips: 2,
+    actual_trips: 0,
+    has_approved_absence: false,
+  },
+  {
+    id: "disp-htx-1",
+    company_id: "comp-htx",
+    work_date: todayDate(),
+    user_id: "user-htx-crew1",
+    user_name: "Phạm Đức Anh",
+    role: "CREW",
+    duty: "ATTENDANT",
+    pos_holder: true,
+    route: ROUTE_019,
+    vehicle_plate: "51B-678.90",
+    counter_location: null,
+    start_at: vnAt(0, "05:30"),
+    end_at: vnAt(0, "13:30"),
+    status: "OPEN",
+    shift_id: "shift-htx-open",
+    shift_status: "OPEN",
+    planned_trips: 5,
+    actual_trips: 2,
+    has_approved_absence: false,
   },
 ];
+
+const mockShiftTrips = new Map<string, ShiftPlannedTripItem[]>([
+  [
+    "disp-3",
+    [
+      { id: "spt-3-1", direction: "OUT", departure_time: "13:45", arrival_time: "14:40" },
+      { id: "spt-3-2", direction: "BACK", departure_time: "15:00", arrival_time: "15:55" },
+      { id: "spt-3-3", direction: "OUT", departure_time: "16:15", arrival_time: "17:10" },
+    ],
+  ],
+  [
+    "disp-4",
+    [
+      { id: "spt-4-1", direction: "OUT", departure_time: "08:20", arrival_time: "09:50" },
+      { id: "spt-4-2", direction: "BACK", departure_time: "10:10", arrival_time: "11:40" },
+      { id: "spt-4-3", direction: "OUT", departure_time: "12:30", arrival_time: "14:00" },
+      { id: "spt-4-4", direction: "BACK", departure_time: "14:30", arrival_time: "16:00" },
+    ],
+  ],
+  [
+    "disp-5",
+    [
+      { id: "spt-5-1", direction: "OUT", departure_time: "17:30", arrival_time: "18:25" },
+      { id: "spt-5-2", direction: "BACK", departure_time: "19:00", arrival_time: "19:55" },
+    ],
+  ],
+  [
+    "disp-8",
+    [
+      { id: "spt-8-1", direction: "OUT", departure_time: "21:30", arrival_time: "22:25" },
+      { id: "spt-8-2", direction: "BACK", departure_time: "23:00", arrival_time: "23:55" },
+    ],
+  ],
+]);
 
 const mockAbsences: StaffAbsenceItem[] = [
   {
     id: "abs-1",
-    user_id: "user-crew-1",
-    user_name: "Nguyễn Minh Quân",
+    user_id: "user-samco-crew2",
+    user_name: "Trần Văn Bình",
     company_id: "comp-samco",
-    from_date: "2026-12-26",
-    to_date: "2026-12-27",
+    from_date: vnDay(0),
+    to_date: vnDay(1),
     kind: "SICK",
     reason: "Sốt cao, xin nghỉ 2 ngày",
     urgent: true,
     status: "PENDING",
     reject_reason: null,
     reviewed_by_name: null,
-    created_at: new Date().toISOString(),
+    created_at: iso(),
     reviewed_at: null,
   },
+  {
+    id: "abs-2",
+    user_id: "user-samco-crew1",
+    user_name: "Nguyễn Minh Quân",
+    company_id: "comp-samco",
+    from_date: vnDay(3),
+    to_date: vnDay(4),
+    kind: "ANNUAL",
+    reason: "Nghỉ phép năm về quê",
+    urgent: false,
+    status: "PENDING",
+    reject_reason: null,
+    reviewed_by_name: null,
+    created_at: iso(),
+    reviewed_at: null,
+  },
+  {
+    id: "abs-3",
+    user_id: "user-samco-cashier1",
+    user_name: "Lê Thu Hà",
+    company_id: "comp-samco",
+    from_date: vnDay(5),
+    to_date: vnDay(5),
+    kind: "PERSONAL",
+    reason: "Giải quyết việc gia đình",
+    urgent: false,
+    status: "APPROVED",
+    reject_reason: null,
+    reviewed_by_name: "Quản lý SAMCO 1",
+    created_at: vnAt(-1, "10:00"),
+    reviewed_at: vnAt(-1, "11:00"),
+  },
 ];
+
+/** Người thay được: cùng vai trò, đang làm, không nghỉ, không trùng giờ. */
+function replacementsFor(users: MockUser[], row: MockDispatchShift) {
+  const start = Date.parse(row.start_at);
+  const end = Date.parse(row.end_at);
+  return users
+    .filter(
+      (u) =>
+        u.company_id === row.company_id &&
+        u.status === "ACTIVE" &&
+        u.id !== row.user_id &&
+        u.roles.some((r) => r.role === row.role) &&
+        !mockAbsences.some(
+          (x) => x.user_id === u.id && x.status === "APPROVED" && x.from_date <= row.work_date && x.to_date >= row.work_date,
+        ) &&
+        !mockDispatch.some(
+          (d) =>
+            d.id !== row.id &&
+            d.user_id === u.id &&
+            d.status !== "CANCELLED" &&
+            d.status !== "NEEDS_REPLACEMENT" &&
+            Date.parse(d.start_at) < end &&
+            start < Date.parse(d.end_at),
+        ),
+    )
+    .map((u) => ({ id: u.id, full_name: u.full_name ?? u.username ?? "", username: u.username ?? "" }));
+}
+
+export function getMockDispatchForDate(companyId: string | null, date: string): DispatchShiftItem[] {
+  return mockDispatch
+    .filter((d) => (!companyId || d.company_id === companyId) && d.work_date === date)
+    .map(({ work_date, ...rest }) => ({
+      ...rest,
+      has_approved_absence: Boolean(
+        rest.user_id &&
+          mockAbsences.some(
+            (a) =>
+              a.user_id === rest.user_id &&
+              a.status === "APPROVED" &&
+              a.from_date <= work_date &&
+              a.to_date >= work_date,
+          ),
+      ),
+    }));
+}
+
+export function getMockPendingAbsences(companyId: string | null): StaffAbsenceItem[] {
+  return mockAbsences.filter((a) => a.status === "PENDING" && (!companyId || a.company_id === companyId));
+}
 
 const mockPayRates: PayRateItem[] = [
   { id: "pr-1", company_id: "comp-samco", duty: "DRIVER", unit: "TRIP", rate: 80000, valid_from: "2026-01-01", valid_to: null },
   { id: "pr-2", company_id: "comp-samco", duty: "ATTENDANT", unit: "TRIP", rate: 55000, valid_from: "2026-01-01", valid_to: null },
   { id: "pr-3", company_id: "comp-samco", duty: "CASHIER", unit: "HOUR", rate: 45000, valid_from: "2026-01-01", valid_to: null },
+  { id: "pr-4", company_id: "comp-samco", duty: "ATTENDANT", unit: "TRIP", rate: 50000, valid_from: "2025-01-01", valid_to: "2025-12-31" },
 ];
+
+const mockBonusRules: PayBonusRuleItem[] = [
+  {
+    id: "pbr-1",
+    company_id: "comp-samco",
+    duty: "ATTENDANT",
+    metric: "TRIPS",
+    threshold: 200,
+    amount: 4000,
+    valid_from: "2026-01-01",
+    valid_to: null,
+    created_by: "user-samco-mgr1",
+    created_at: "2026-01-01T00:00:00Z",
+  },
+  {
+    id: "pbr-2",
+    company_id: "comp-samco",
+    duty: "DRIVER",
+    metric: "TRIPS",
+    threshold: 180,
+    amount: 5000,
+    valid_from: "2026-01-01",
+    valid_to: null,
+    created_by: "user-samco-mgr1",
+    created_at: "2026-01-01T00:00:00Z",
+  },
+  {
+    id: "pbr-3",
+    company_id: "comp-samco",
+    duty: "CASHIER",
+    metric: "DAYS",
+    threshold: 22,
+    amount: 400000,
+    valid_from: "2026-01-01",
+    valid_to: null,
+    created_by: "user-samco-mgr1",
+    created_at: "2026-01-01T00:00:00Z",
+  },
+];
+
+const currentMonthStr = () => vnDay().slice(0, 7);
+
+const mockPayAdjustments: PayAdjustmentItem[] = [
+  {
+    id: "padj-1",
+    company_id: "comp-samco",
+    user_id: "user-samco-crew1",
+    user_name: "Nguyễn Minh Quân",
+    month: currentMonthStr(),
+    kind: "ALLOWANCE",
+    amount: 300000,
+    reason: "Phụ cấp trực lễ tuyến 150",
+    corrects_id: null,
+    status: "APPROVED",
+    created_by: "user-samco-mgr2",
+    created_by_name: "Quản lý SAMCO 2",
+    created_at: iso(),
+    reviewed_by: "user-samco-mgr1",
+    reviewed_by_name: "Quản lý SAMCO 1",
+    reviewed_at: iso(),
+    review_note: null,
+    voided_by: null,
+    voided_by_name: null,
+    voided_at: null,
+    void_reason: null,
+  },
+  {
+    id: "padj-2",
+    company_id: "comp-samco",
+    user_id: "user-samco-crew2",
+    user_name: "Trần Văn Bình",
+    month: currentMonthStr(),
+    kind: "BONUS",
+    amount: 250000,
+    reason: "Hỗ trợ chạy tăng cường giờ cao điểm",
+    corrects_id: null,
+    status: "PENDING",
+    created_by: "user-samco-mgr2",
+    created_by_name: "Quản lý SAMCO 2",
+    created_at: iso(),
+    reviewed_by: null,
+    reviewed_by_name: null,
+    reviewed_at: null,
+    review_note: null,
+    voided_by: null,
+    voided_by_name: null,
+    voided_at: null,
+    void_reason: null,
+  },
+];
+
+export function countMockPendingPayAdjustments(companyId: string | null, viewerId: string): number {
+  return mockPayAdjustments.filter(
+    (a) => a.status === "PENDING" && a.company_id === companyId && a.created_by !== viewerId,
+  ).length;
+}
+
+export function getMockPendingPayAdjustments(companyId: string | null): PayAdjustmentItem[] {
+  return mockPayAdjustments.filter((a) => a.status === "PENDING" && a.company_id === companyId);
+}
 
 function serializeSupportTicket(state: MockState, t: SupportTicketItem, includeItDetails: boolean): SupportTicketItem {
   const user = state.users.find((u) => u.id === t.user_id);
@@ -139,6 +543,17 @@ const mockVehicles: VehicleItem[] = [
     has_exit_reader: true,
   },
   {
+    id: "veh-3",
+    company_id: "comp-samco",
+    plate: "51B-15002",
+    seats: 45,
+    badge_no: "PH-51B15002",
+    badge_expires_on: "2028-12-31",
+    badge_expired: false,
+    status: "ACTIVE",
+    has_exit_reader: true,
+  },
+  {
     id: "veh-2",
     company_id: "comp-samco",
     plate: "51B-00102",
@@ -185,6 +600,7 @@ const mockCompaniesBe10: CompanyDetailBe10[] = [
         document_url: null,
         routes: [
           { route_id: "route-150", ref: "150", name: "Bến xe Chợ Lớn – Ngã ba Tân Vạn", valid_from: "2026-01-01", valid_to: "2028-12-31" },
+          { route_id: "route-008", ref: "08", name: "Bến xe Quận 8 – Đại học Quốc gia", valid_from: "2026-01-01", valid_to: "2028-12-31" },
         ],
       },
     ],
@@ -345,95 +761,238 @@ export const dot8Endpoints: Endpoint[] = [
     }),
   },
   {
+    method: "GET",
+    pattern: "/api/v1/admin/company/routes",
+    roles: ["MANAGER:COMPANY", "MANAGER:CENTER_OPS", "ADMIN"],
+    handle: ({ auth, query }) => {
+      const d = query.get("date") ?? vnDay();
+      const cid = auth.has("ADMIN", "MANAGER:CENTER_OPS") ? (query.get("company_id") ?? "comp-samco") : auth.user.company_id;
+      const comp = mockCompaniesBe10.find((c) => c.id === cid);
+      const routes: Array<{ id: string; ref: string; name: string }> = [];
+      const seen = new Set<string>();
+      for (const ct of comp?.contracts ?? []) {
+        if (ct.starts_on <= d && ct.ends_on >= d) {
+          for (const rt of ct.routes) {
+            if (rt.valid_from <= d && rt.valid_to >= d && !seen.has(rt.route_id)) {
+              seen.add(rt.route_id);
+              routes.push({ id: rt.route_id, ref: rt.ref, name: rt.name });
+            }
+          }
+        }
+      }
+      return { date: d, items: routes };
+    },
+  },
+  {
     method: "POST",
     pattern: "/api/v1/admin/assignments/generate-shifts",
     roles: ["MANAGER:COMPANY"],
-    handle: ({ body }) => {
-      const n = Number(body.num_vehicles ?? 2);
-      const items = Array.from({ length: n }, (_, i) => ({
-        id: `gen-${Date.now()}-${i}`,
-        vehicle_plate: `51B-GEN0${i + 1}`,
-        user_id: null,
-        start_at: new Date().toISOString(),
-        end_at: new Date(Date.now() + 8 * 3600_000).toISOString(),
-        status: "DRAFT",
-        planned_trip_count: 6,
-      }));
-      return created({ idempotent: false, warnings: [], items });
+    handle: ({ auth, body }) => {
+      const wd = str(body.work_date) || vnDay();
+      if (wd < vnDay()) fail(422, "ASSIGNMENT_IN_PAST", "Không thể sinh ca có giờ kết thúc đã qua.");
+      const cid = auth.user.company_id ?? "comp-samco";
+      const rid = str(body.route_id);
+      const comp = mockCompaniesBe10.find((c) => c.id === cid);
+      let matchedRoute: { id: string; ref: string; name: string } | null = null;
+      for (const ct of comp?.contracts ?? []) {
+        if (ct.starts_on <= wd && ct.ends_on >= wd) {
+          for (const rt of ct.routes) {
+            if (rt.route_id === rid && rt.valid_from <= wd && rt.valid_to >= wd) {
+              matchedRoute = { id: rt.route_id, ref: rt.ref, name: rt.name };
+              break;
+            }
+          }
+        }
+      }
+      if (!matchedRoute) {
+        fail(403, "CONTRACT_ROUTE_FORBIDDEN", "Đơn vị không có hợp đồng khai thác tuyến này vào ngày đã chọn.");
+      }
+      const existing = mockDispatch.filter(
+        (d) => d.company_id === cid && d.work_date === wd && d.route?.id === rid,
+      );
+      if (existing.length > 0) {
+        return created({
+          idempotent: true,
+          warnings: [],
+          items: existing.map((d) => ({
+            id: d.id,
+            vehicle_plate: d.vehicle_plate,
+            user_id: d.user_id,
+            start_at: d.start_at,
+            end_at: d.end_at,
+            status: d.status,
+            planned_trip_count: d.planned_trips,
+          })),
+        });
+      }
+      const n = Math.max(1, Number(body.num_vehicles ?? 2));
+      const pool = mockVehicles.filter((v) => v.company_id === cid && v.status === "ACTIVE" && !v.badge_expired);
+      if (pool.length === 0) fail(409, "NO_VEHICLES_AVAILABLE", "Không có xe hoạt động còn phù hiệu.");
+      const createdItems: MockDispatchShift[] = [];
+      for (let i = 0; i < n; i++) {
+        const plate = pool[i % pool.length].plate;
+        const id = `gen-${Date.now()}-${i}`;
+        const startHour = 6 + i * 2;
+        const dep1 = `${String(startHour).padStart(2, "0")}:00`;
+        const arr1 = `${String(startHour).padStart(2, "0")}:55`;
+        const dep2 = `${String(startHour + 1).padStart(2, "0")}:15`;
+        const arr2 = `${String(startHour + 2).padStart(2, "0")}:10`;
+        const item: MockDispatchShift = {
+          id,
+          company_id: cid,
+          work_date: wd,
+          user_id: null,
+          user_name: null,
+          role: "CREW",
+          duty: "ATTENDANT",
+          pos_holder: true,
+          route: matchedRoute,
+          vehicle_plate: plate,
+          counter_location: null,
+          start_at: `${wd}T${dep1}:00+07:00`,
+          end_at: `${wd}T${arr2}:00+07:00`,
+          status: "DRAFT",
+          shift_id: null,
+          shift_status: null,
+          planned_trips: 2,
+          actual_trips: 0,
+          has_approved_absence: false,
+        };
+        mockDispatch.push(item);
+        mockShiftTrips.set(id, [
+          { id: `spt-${id}-1`, direction: "OUT", departure_time: dep1, arrival_time: arr1 },
+          { id: `spt-${id}-2`, direction: "BACK", departure_time: dep2, arrival_time: arr2 },
+        ]);
+        createdItems.push(item);
+      }
+      return created({
+        idempotent: false,
+        warnings: [],
+        items: createdItems.map((d) => ({
+          id: d.id,
+          vehicle_plate: d.vehicle_plate,
+          user_id: d.user_id,
+          start_at: d.start_at,
+          end_at: d.end_at,
+          status: d.status,
+          planned_trip_count: d.planned_trips,
+        })),
+      });
+    },
+  },
+  {
+    method: "GET",
+    pattern: "/api/v1/admin/assignments/{id}/trips",
+    roles: ["MANAGER:COMPANY", "MANAGER:CENTER_OPS", "ADMIN"],
+    handle: ({ auth, params }) => {
+      const row = mockDispatch.find((d) => d.id === params.id);
+      if (!row || (auth.has("MANAGER:COMPANY") && !auth.has("ADMIN", "MANAGER:CENTER_OPS") && row.company_id !== auth.user.company_id)) {
+        notFound("Ca phân công");
+      }
+      return {
+        shift_assignment_id: row.id,
+        items: mockShiftTrips.get(row.id) ?? [],
+      };
     },
   },
   {
     method: "POST",
     pattern: "/api/v1/admin/assignments/{id}/trips",
     roles: ["MANAGER:COMPANY"],
-    handle: ({ params, body }) => ({
-      shift_assignment_id: params.id,
-      planned_trip_count: Array.isArray(body.planned_trip_ids) ? body.planned_trip_ids.length : 1,
-    }),
+    handle: ({ auth, params, body }) => {
+      const target = mockDispatch.find((d) => d.id === params.id && d.company_id === auth.user.company_id);
+      if (!target) notFound("Ca phân công đích");
+      if (target.shift_id || target.status === "OPEN" || target.status === "DONE" || target.status === "CANCELLED") {
+        fail(409, "SHIFT_ALREADY_OPEN", "Ca đích đã mở hoặc đã đóng, không thể chuyển chuyến vào.");
+      }
+      const tripIds = Array.isArray(body.planned_trip_ids) ? body.planned_trip_ids.map(String) : [];
+      if (tripIds.length === 0) fail(422, "VALIDATION_ERROR", "Cần chọn ít nhất một chuyến dự kiến.");
+
+      const toMove: Array<{ from: MockDispatchShift; trip: ShiftPlannedTripItem }> = [];
+      for (const tid of tripIds) {
+        let foundPair: { from: MockDispatchShift; trip: ShiftPlannedTripItem } | null = null;
+        for (const [asgId, list] of mockShiftTrips.entries()) {
+          const trip = list.find((t) => t.id === tid);
+          if (trip) {
+            const src = mockDispatch.find((d) => d.id === asgId);
+            if (src) foundPair = { from: src, trip };
+            break;
+          }
+        }
+        if (!foundPair || foundPair.from.company_id !== target.company_id) {
+          fail(404, "NOT_FOUND", "Không tìm thấy chuyến dự kiến trong đơn vị.");
+        }
+        const src = foundPair.from;
+        if (src.shift_id || src.status === "OPEN" || src.status === "DONE" || src.status === "CANCELLED") {
+          fail(409, "SHIFT_ALREADY_OPEN", "Ca nguồn đã mở hoặc đã đóng, không thể chuyển chuyến.");
+        }
+        if (src.route?.id !== target.route?.id) {
+          fail(422, "VALIDATION_ERROR", "Hai ca phải thuộc cùng một tuyến.");
+        }
+        if (src.work_date !== target.work_date) {
+          fail(422, "VALIDATION_ERROR", "Hai ca phải thuộc cùng một ngày làm việc.");
+        }
+        toMove.push(foundPair);
+      }
+
+      const existingTargetTrips = mockShiftTrips.get(target.id) ?? [];
+      const toMin = (hhmm: string) => {
+        const [h, m] = hhmm.split(":").map(Number);
+        return h * 60 + m;
+      };
+      for (const { trip } of toMove) {
+        const s1 = toMin(trip.departure_time);
+        const e1 = toMin(trip.arrival_time);
+        for (const ex of existingTargetTrips) {
+          if (tripIds.includes(ex.id)) continue;
+          const s2 = toMin(ex.departure_time);
+          const e2 = toMin(ex.arrival_time);
+          if (s1 < e2 && s2 < e1) {
+            fail(409, "SHIFT_OVERLAP", "Chuyến cần chuyển trùng giờ với chuyến đã có ở ca đích.");
+          }
+        }
+      }
+
+      // Di chuyển các chuyến và cập nhật lại số chuyến + khung giờ hai ca
+      const touched = new Set<MockDispatchShift>([target]);
+      for (const { from, trip } of toMove) {
+        if (from.id === target.id) continue;
+        const srcList = mockShiftTrips.get(from.id) ?? [];
+        mockShiftTrips.set(from.id, srcList.filter((t) => t.id !== trip.id));
+        existingTargetTrips.push(trip);
+        touched.add(from);
+      }
+      existingTargetTrips.sort((a, b) => a.departure_time.localeCompare(b.departure_time));
+      mockShiftTrips.set(target.id, existingTargetTrips);
+      for (const s of touched) {
+        const list = mockShiftTrips.get(s.id) ?? [];
+        s.planned_trips = list.length;
+        if (list.length > 0) {
+          const sorted = [...list].sort((a, b) => a.departure_time.localeCompare(b.departure_time));
+          s.start_at = `${s.work_date}T${sorted[0].departure_time}:00+07:00`;
+          s.end_at = `${s.work_date}T${sorted[sorted.length - 1].arrival_time}:00+07:00`;
+        }
+      }
+
+      return {
+        shift_assignment_id: target.id,
+        planned_trip_count: existingTargetTrips.length,
+      };
+    },
   },
   {
     method: "PUT",
     pattern: "/api/v1/admin/assignments/{id}/assign",
     roles: ["MANAGER:COMPANY"],
-    handle: ({ params, body }) => {
-      const row = mockDispatch.find((d) => d.id === params.id);
-      if (row) {
-        row.user_id = String(body.user_id ?? "");
-        row.status = "PUBLISHED";
-      }
-      return {
-        id: params.id,
-        user_id: String(body.user_id ?? ""),
-        vehicle_plate: body.vehicle_plate ?? row?.vehicle_plate ?? "51B-15001",
-        start_at: row?.start_at ?? new Date().toISOString(),
-        end_at: row?.end_at ?? new Date(Date.now() + 4 * 3600_000).toISOString(),
-        status: "PUBLISHED",
-        warnings: [],
-      };
-    },
-  },
-  {
-    method: "GET",
-    pattern: "/api/v1/admin/dispatch/today",
-    roles: ["MANAGER:COMPANY", "MANAGER:CENTER_OPS", "ADMIN"],
-    handle: ({ query }) => ({
-      date: query.get("date") ?? new Date().toISOString().slice(0, 10),
-      items: mockDispatch,
-    }),
-  },
-  {
-    method: "POST",
-    pattern: "/api/v1/admin/dispatch/{id}/mark-absent",
-    roles: ["MANAGER:COMPANY"],
-    handle: ({ params }) => {
-      const row = mockDispatch.find((d) => d.id === params.id);
+    handle: ({ state, auth, params, body }) => {
+      const row = mockDispatch.find((d) => d.id === params.id && d.company_id === auth.user.company_id);
       if (!row) notFound("Ca phân công");
-      row.status = "NEEDS_REPLACEMENT";
-      return {
-        id: row.id,
-        status: "NEEDS_REPLACEMENT",
-        replacements: [{ id: "user-crew-2", full_name: "Trần Văn Bình", username: "nv.tuyen19" }],
-      };
-    },
-  },
-  {
-    method: "GET",
-    pattern: "/api/v1/admin/dispatch/{id}/replacements",
-    roles: ["MANAGER:COMPANY"],
-    handle: ({ params }) => ({
-      assignment_id: params.id,
-      items: [{ id: "user-crew-2", full_name: "Trần Văn Bình", username: "nv.tuyen19" }],
-    }),
-  },
-  {
-    method: "POST",
-    pattern: "/api/v1/admin/dispatch/{id}/replace",
-    roles: ["MANAGER:COMPANY"],
-    handle: ({ params, body }) => {
-      const row = mockDispatch.find((d) => d.id === params.id);
-      if (!row) notFound("Ca phân công");
-      row.user_id = String(body.user_id ?? "user-crew-2");
-      row.user_name = "Trần Văn Bình";
+      const uid = str(body.user_id);
+      const user = state.users.find((u) => u.id === uid && u.company_id === auth.user.company_id);
+      if (!user) notFound("Nhân viên");
+      row.user_id = user.id;
+      row.user_name = user.full_name;
+      if (str(body.vehicle_plate)) row.vehicle_plate = str(body.vehicle_plate).toUpperCase();
       row.status = "PUBLISHED";
       return {
         id: row.id,
@@ -448,12 +1007,180 @@ export const dot8Endpoints: Endpoint[] = [
   },
   {
     method: "GET",
+    pattern: "/api/v1/admin/dispatch/today",
+    roles: ["MANAGER:COMPANY", "MANAGER:CENTER_OPS", "ADMIN"],
+    handle: ({ auth, query }) => {
+      const date = query.get("date") ?? vnDay();
+      const cid = auth.has("ADMIN", "MANAGER:CENTER_OPS") ? query.get("company_id") : auth.user.company_id;
+      return {
+        date,
+        items: getMockDispatchForDate(cid, date),
+      };
+    },
+  },
+  {
+    method: "POST",
+    pattern: "/api/v1/admin/dispatch/{id}/mark-absent",
+    roles: ["MANAGER:COMPANY"],
+    handle: ({ state, auth, params }) => {
+      const row = mockDispatch.find((d) => d.id === params.id && d.company_id === auth.user.company_id);
+      if (!row) notFound("Ca phân công");
+      if (row.status === "OPEN" || row.status === "DONE") {
+        fail(409, "ASSIGNMENT_NOT_CHANGEABLE", "Ca đang mở hoặc đã đóng, không báo vắng được.");
+      }
+      row.status = "NEEDS_REPLACEMENT";
+      const replacements = replacementsFor(state.users, row);
+      return {
+        id: row.id,
+        status: "NEEDS_REPLACEMENT",
+        replacements,
+      };
+    },
+  },
+  {
+    method: "POST",
+    pattern: "/api/v1/admin/dispatch/{id}/unmark-absent",
+    roles: ["MANAGER:COMPANY"],
+    handle: ({ auth, params }) => {
+      const row = mockDispatch.find((d) => d.id === params.id && d.company_id === auth.user.company_id);
+      if (!row) notFound("Ca phân công");
+      if (row.status !== "NEEDS_REPLACEMENT" || !row.user_id) {
+        fail(409, "INVALID_STATUS", "Chỉ bỏ báo vắng khi ca đang chờ người thay.");
+      }
+      if (
+        mockAbsences.some(
+          (a) =>
+            a.user_id === row.user_id &&
+            a.status === "APPROVED" &&
+            a.from_date <= row.work_date &&
+            a.to_date >= row.work_date,
+        )
+      ) {
+        fail(409, "STAFF_ON_LEAVE", "Nhân viên đang có đơn nghỉ đã duyệt trong ngày này.");
+      }
+      row.status = "PUBLISHED";
+      return { id: row.id, status: "PUBLISHED" };
+    },
+  },
+  {
+    method: "POST",
+    pattern: "/api/v1/admin/dispatch/{id}/swap-vehicle",
+    roles: ["MANAGER:COMPANY"],
+    handle: ({ auth, params, body }) => {
+      const row = mockDispatch.find((d) => d.id === params.id && d.company_id === auth.user.company_id);
+      if (!row) notFound("Ca phân công");
+      const newPlate = str(body.vehicle_plate).toUpperCase();
+      if (!newPlate) fail(422, "VALIDATION_ERROR", "Vui lòng chọn biển số xe thay thế.");
+      if (row.status === "OPEN" || row.status === "DONE") {
+        fail(409, "ASSIGNMENT_NOT_CHANGEABLE", "Chỉ đổi được xe của ca chưa mở.");
+      }
+      if (newPlate === row.vehicle_plate) fail(422, "VALIDATION_ERROR", "Ca đang dùng đúng xe này.");
+      const veh = mockVehicles.find(
+        (v) => v.company_id === auth.user.company_id && v.plate === newPlate && v.status === "ACTIVE" && !v.badge_expired,
+      );
+      if (!veh) fail(404, "VEHICLE_NOT_FOUND", "Không tìm thấy xe hợp lệ để thay thế.");
+      const oldPlate = row.vehicle_plate;
+      row.vehicle_plate = newPlate;
+      return {
+        assignment_id: row.id,
+        old_vehicle_plate: oldPlate,
+        vehicle_plate: newPlate,
+        updated_assignments: 1,
+        reason: str(body.reason) || "Xe hỏng",
+      };
+    },
+  },
+  {
+    method: "GET",
+    pattern: "/api/v1/admin/dispatch/{id}/replacements",
+    roles: ["MANAGER:COMPANY"],
+    handle: ({ state, auth, params }) => {
+      const row = mockDispatch.find((d) => d.id === params.id && d.company_id === auth.user.company_id);
+      if (!row) notFound("Ca phân công");
+      const items = replacementsFor(state.users, row);
+      return { assignment_id: row.id, items };
+    },
+  },
+  {
+    method: "POST",
+    pattern: "/api/v1/admin/dispatch/{id}/replace",
+    roles: ["MANAGER:COMPANY"],
+    handle: ({ state, auth, params, body }) => {
+      const row = mockDispatch.find((d) => d.id === params.id && d.company_id === auth.user.company_id);
+      if (!row) notFound("Ca phân công");
+      const uid = str(body.user_id);
+      const user = state.users.find((u) => u.id === uid && u.company_id === auth.user.company_id && u.status === "ACTIVE");
+      if (!user) notFound("Nhân viên thay thế");
+      if (
+        mockAbsences.some(
+          (a) => a.user_id === uid && a.status === "APPROVED" && a.from_date <= row.work_date && a.to_date >= row.work_date,
+        )
+      ) {
+        fail(409, "STAFF_ON_LEAVE", "Nhân viên đang có đơn nghỉ đã duyệt trong ngày này.");
+      }
+      const startMs = Date.parse(row.start_at);
+      const endMs = Date.parse(row.end_at);
+      const otherShifts = mockDispatch.filter(
+        (d) => d.id !== row.id && d.user_id === uid && d.status !== "CANCELLED" && d.status !== "NEEDS_REPLACEMENT",
+      );
+      if (otherShifts.some((d) => Date.parse(d.start_at) < endMs && startMs < Date.parse(d.end_at))) {
+        fail(409, "SHIFT_OVERLAP", "Nhân viên đã có ca trùng khung giờ này.");
+      }
+      const warnings: string[] = [];
+      const sameDayHours =
+        (endMs - startMs) / 3600_000 +
+        otherShifts
+          .filter((d) => d.work_date === row.work_date)
+          .reduce((acc, d) => acc + (Date.parse(d.end_at) - Date.parse(d.start_at)) / 3600_000, 0);
+      if (sameDayHours > 10) {
+        warnings.push(`Vượt số giờ làm tối đa trong ngày (${sameDayHours.toFixed(1)}h > 10h).`);
+      }
+      const minRestMs = 10 * 3600_000;
+      for (const d of otherShifts) {
+        const gapBefore = startMs - Date.parse(d.end_at);
+        const gapAfter = Date.parse(d.start_at) - endMs;
+        if ((gapBefore >= 0 && gapBefore < minRestMs) || (gapAfter >= 0 && gapAfter < minRestMs)) {
+          warnings.push("Thời gian nghỉ giữa hai ca dưới 10 giờ.");
+          break;
+        }
+      }
+      if (warnings.length > 0 && !str(body.override_reason)) {
+        fail(422, "SOFT_CONSTRAINT_WARNING", warnings.join("; "));
+      }
+      row.user_id = user.id;
+      row.user_name = user.full_name ?? user.username ?? "";
+      row.status = "PUBLISHED";
+      return {
+        id: row.id,
+        user_id: row.user_id,
+        vehicle_plate: row.vehicle_plate,
+        start_at: row.start_at,
+        end_at: row.end_at,
+        status: "PUBLISHED",
+        warnings,
+      };
+    },
+  },
+  {
+    method: "GET",
     pattern: "/api/v1/admin/absences",
     roles: ["MANAGER:COMPANY", "MANAGER:CENTER_OPS", "ADMIN"],
-    handle: ({ query }) => {
+    handle: ({ auth, query }) => {
       const st = query.get("status");
+      const cid = auth.has("ADMIN", "MANAGER:CENTER_OPS") ? query.get("company_id") : auth.user.company_id;
       return {
-        items: mockAbsences.filter((a) => !st || a.status === st),
+        items: mockAbsences
+          .filter((a) => (!cid || a.company_id === cid) && (!st || a.status === st))
+          .map((a) => ({
+            ...a,
+            affected_shifts_count: mockDispatch.filter(
+              (d) =>
+                d.user_id === a.user_id &&
+                (d.status === "DRAFT" || d.status === "PUBLISHED") &&
+                d.work_date >= a.from_date &&
+                d.work_date <= a.to_date,
+            ).length,
+          })),
         next_cursor: null,
       };
     },
@@ -462,17 +1189,33 @@ export const dot8Endpoints: Endpoint[] = [
     method: "POST",
     pattern: "/api/v1/admin/absences/{id}/review",
     roles: ["MANAGER:COMPANY"],
-    handle: ({ params, body }) => {
-      const a = mockAbsences.find((x) => x.id === params.id);
+    handle: ({ auth, params, body }) => {
+      const a = mockAbsences.find((x) => x.id === params.id && x.company_id === auth.user.company_id);
       if (!a) notFound("Đơn xin nghỉ");
+      if (a.status !== "PENDING") fail(409, "INVALID_STATUS", "Đơn nghỉ không còn chờ duyệt.");
       const dec = String(body.decision ?? "APPROVED") as "APPROVED" | "REJECTED";
       if (dec === "REJECTED" && !String(body.reject_reason ?? "").trim()) {
         fail(422, "VALIDATION_ERROR", "Bắt buộc nhập lý do từ chối.");
       }
       a.status = dec;
       a.reject_reason = dec === "REJECTED" ? String(body.reject_reason) : null;
-      a.reviewed_at = new Date().toISOString();
-      return { id: a.id, status: a.status, affected_shifts: dec === "APPROVED" ? 1 : 0 };
+      a.reviewed_by_name = auth.user.full_name;
+      a.reviewed_at = iso();
+      let affected = 0;
+      if (dec === "APPROVED") {
+        for (const d of mockDispatch) {
+          if (
+            d.user_id === a.user_id &&
+            (d.status === "DRAFT" || d.status === "PUBLISHED") &&
+            d.work_date >= a.from_date &&
+            d.work_date <= a.to_date
+          ) {
+            d.status = "NEEDS_REPLACEMENT";
+            affected += 1;
+          }
+        }
+      }
+      return { id: a.id, status: a.status, affected_shifts: affected };
     },
   },
   {
@@ -498,21 +1241,322 @@ export const dot8Endpoints: Endpoint[] = [
         valid_from: String(body.valid_from ?? "2027-01-01"),
         valid_to: null,
       };
+      // Cùng ngày: bản sau thắng; bản cũ hơn thì đóng hạn trước một ngày
+      const sameDay = mockPayRates.findIndex((r) => r.duty === item.duty && r.valid_from === item.valid_from);
+      if (sameDay >= 0) mockPayRates.splice(sameDay, 1);
+      for (const r of mockPayRates) {
+        if (r.duty === item.duty && r.valid_from < item.valid_from && (!r.valid_to || r.valid_to >= item.valid_from)) {
+          r.valid_to = new Date(Date.parse(item.valid_from) - 86_400_000).toISOString().slice(0, 10);
+        }
+      }
       mockPayRates.unshift(item);
       return created(item);
     },
   },
   {
     method: "GET",
+    pattern: "/api/v1/admin/pay-bonus-rules",
+    roles: ["MANAGER:COMPANY", "MANAGER:CENTER_OPS", "ADMIN"],
+    handle: ({ auth, query }) => {
+      const cid = auth.has("ADMIN", "MANAGER:CENTER_OPS") ? query.get("company_id") : auth.user.company_id;
+      return { items: mockBonusRules.filter((r) => !cid || r.company_id === cid) };
+    },
+  },
+  {
+    method: "POST",
+    pattern: "/api/v1/admin/pay-bonus-rules",
+    roles: ["MANAGER:COMPANY"],
+    handle: ({ auth, body }) => {
+      const vf = str(body.valid_from);
+      if (!vf || !vf.endsWith("-01")) fail(422, "VALIDATION_ERROR", "Mốc thưởng chỉ có hiệu lực từ ngày mùng 1 của tháng.");
+      const curFirst = `${vnDay().slice(0, 7)}-01`;
+      const cid = auth.user.company_id ?? "comp-samco";
+      const duty = (body.duty as PayBonusRuleItem["duty"]) ?? "ATTENDANT";
+      const metric = (body.metric as PayBonusRuleItem["metric"]) ?? "TRIPS";
+      if (vf < curFirst && mockBonusRules.some((r) => r.company_id === cid && r.duty === duty && r.metric === metric)) {
+        fail(422, "BONUS_RULE_BACKDATED", "Mốc thưởng không được lùi về tháng đã qua.");
+      }
+      const item: PayBonusRuleItem = {
+        id: `pbr-${Date.now()}`,
+        company_id: cid,
+        duty,
+        metric,
+        threshold: Number(body.threshold ?? 200),
+        amount: Number(body.amount ?? 4000),
+        valid_from: vf,
+        valid_to: null,
+        created_by: auth.user.id,
+        created_at: iso(),
+      };
+      const same = mockBonusRules.findIndex(
+        (r) => r.company_id === cid && r.duty === duty && r.metric === metric && r.threshold === item.threshold && r.valid_from === vf,
+      );
+      if (same >= 0) mockBonusRules.splice(same, 1);
+      mockBonusRules.unshift(item);
+      return created(item);
+    },
+  },
+  {
+    method: "POST",
+    pattern: "/api/v1/admin/pay-bonus-rules/{id}/close",
+    roles: ["MANAGER:COMPANY"],
+    handle: ({ auth, params, body }) => {
+      const rule = mockBonusRules.find((r) => r.id === params.id && r.company_id === auth.user.company_id);
+      if (!rule) notFound("Mốc thưởng");
+      const today = vnDay();
+      const [y, m] = today.split("-").map(Number);
+      const lastDay = `${y}-${String(m).padStart(2, "0")}-${String(new Date(y, m, 0).getDate()).padStart(2, "0")}`;
+      const vt = str(body.valid_to) || (rule.valid_from > lastDay ? rule.valid_from : lastDay);
+      const lastOfPrev = new Date(Date.UTC(y, m - 1, 0)).toISOString().slice(0, 10);
+      if (vt < lastOfPrev) fail(422, "BONUS_RULE_BACKDATED", "Không đóng mốc lùi vào tháng đã qua.");
+      if (vt < rule.valid_from) fail(422, "VALIDATION_ERROR", "Ngày đóng hạn không được trước ngày bắt đầu hiệu lực.");
+      rule.valid_to = vt;
+      return rule;
+    },
+  },
+  {
+    method: "GET",
+    pattern: "/api/v1/admin/pay-adjustments",
+    roles: ["MANAGER:COMPANY", "MANAGER:CENTER_OPS", "ADMIN"],
+    handle: ({ auth, query }) => {
+      const cid = auth.has("ADMIN", "MANAGER:CENTER_OPS") ? query.get("company_id") : auth.user.company_id;
+      const month = query.get("month");
+      const status = query.get("status");
+      const uid = query.get("user_id");
+      return {
+        items: mockPayAdjustments.filter(
+          (a) =>
+            (!cid || a.company_id === cid) &&
+            (!month || a.month === month.slice(0, 7)) &&
+            (!status || a.status === status) &&
+            (!uid || a.user_id === uid),
+        ),
+      };
+    },
+  },
+  {
+    method: "POST",
+    pattern: "/api/v1/admin/pay-adjustments",
+    roles: ["MANAGER:COMPANY"],
+    handle: ({ state, auth, body }) => {
+      const reason = str(body.reason);
+      if (!reason) fail(422, "REASON_REQUIRED", "Bắt buộc nhập lý do.");
+      const month = str(body.month).slice(0, 7);
+      const curM = vnDay().slice(0, 7);
+      const [cy, cm] = curM.split("-").map(Number);
+      const prevM = cm === 1 ? `${cy - 1}-12` : `${cy}-${String(cm - 1).padStart(2, "0")}`;
+      if (month !== curM && month !== prevM) {
+        fail(422, "ADJUSTMENT_MONTH_OUT_OF_RANGE", "Chỉ được tạo khoản riêng cho tháng hiện tại hoặc tháng trước.");
+      }
+      const user = state.users.find((u) => u.id === body.user_id && u.company_id === auth.user.company_id);
+      if (!user) notFound("Nhân viên");
+      const kind = (body.kind as PayAdjustmentKind) ?? "ALLOWANCE";
+      const amount = Number(body.amount);
+      const correctsId = str(body.corrects_id) || null;
+      if (kind === "CORRECTION") {
+        if (!(amount < 0)) fail(422, "VALIDATION_ERROR", "Khoản trừ cộng nhầm phải là số âm.");
+        const target = mockPayAdjustments.find(
+          (a) => a.id === correctsId && a.company_id === auth.user.company_id,
+        );
+        if (!target) notFound("Khoản lương gốc");
+        if (target.user_id !== user.id || target.status !== "APPROVED" || target.kind === "CORRECTION") {
+          fail(422, "CORRECTION_TARGET_INVALID", "Khoản gốc không hợp lệ.");
+        }
+        const used = mockPayAdjustments
+          .filter((a) => a.corrects_id === target.id && (a.status === "PENDING" || a.status === "APPROVED"))
+          .reduce((s, a) => s + Math.abs(a.amount), 0);
+        if (used + Math.abs(amount) > target.amount) {
+          fail(422, "CORRECTION_EXCEEDS_ORIGINAL", "Tổng số trừ vượt quá khoản gốc.");
+        }
+      } else if (!(amount > 0) || correctsId) {
+        fail(422, "VALIDATION_ERROR", "Khoản cộng phải là số dương.");
+      }
+      const item: PayAdjustmentItem = {
+        id: `padj-${Date.now()}`,
+        company_id: auth.user.company_id ?? "comp-samco",
+        user_id: user.id,
+        user_name: user.full_name ?? user.username ?? "",
+        month,
+        kind,
+        amount,
+        reason,
+        corrects_id: correctsId,
+        status: "PENDING",
+        created_by: auth.user.id,
+        created_by_name: auth.user.full_name ?? "",
+        created_at: iso(),
+        reviewed_by: null,
+        reviewed_by_name: null,
+        reviewed_at: null,
+        review_note: null,
+        voided_by: null,
+        voided_by_name: null,
+        voided_at: null,
+        void_reason: null,
+      };
+      mockPayAdjustments.unshift(item);
+      return created(item);
+    },
+  },
+  {
+    method: "POST",
+    pattern: "/api/v1/admin/pay-adjustments/{id}/review",
+    roles: ["MANAGER:COMPANY"],
+    handle: ({ auth, params, body }) => {
+      const a = mockPayAdjustments.find((x) => x.id === params.id && x.company_id === auth.user.company_id);
+      if (!a) notFound("Khoản lương");
+      if (a.status !== "PENDING") fail(409, "INVALID_STATUS", "Khoản không còn chờ duyệt.");
+      if (a.created_by === auth.user.id) fail(403, "SELF_APPROVAL_FORBIDDEN", "Không thể tự duyệt khoản do mình tạo.");
+      const dec = str(body.decision) as "APPROVED" | "REJECTED";
+      const note = str(body.note) || null;
+      if (dec === "REJECTED" && !note) fail(422, "REASON_REQUIRED", "Bắt buộc nhập lý do từ chối.");
+      a.status = dec;
+      a.reviewed_by = auth.user.id;
+      a.reviewed_by_name = auth.user.full_name ?? "";
+      a.reviewed_at = iso();
+      a.review_note = note;
+      return a;
+    },
+  },
+  {
+    method: "POST",
+    pattern: "/api/v1/admin/pay-adjustments/{id}/withdraw",
+    roles: ["MANAGER:COMPANY"],
+    handle: ({ auth, params }) => {
+      const a = mockPayAdjustments.find((x) => x.id === params.id && x.company_id === auth.user.company_id);
+      if (!a) notFound("Khoản lương");
+      if (a.status !== "PENDING") fail(409, "INVALID_STATUS", "Chỉ rút được khoản đang chờ duyệt.");
+      if (a.created_by !== auth.user.id) fail(403, "FORBIDDEN", "Chỉ người tạo mới rút được.");
+      a.status = "WITHDRAWN";
+      return a;
+    },
+  },
+  {
+    method: "POST",
+    pattern: "/api/v1/admin/pay-adjustments/{id}/void",
+    roles: ["MANAGER:COMPANY"],
+    handle: ({ auth, params, body }) => {
+      const reason = str(body.reason);
+      if (!reason) fail(422, "REASON_REQUIRED", "Bắt buộc nhập lý do hủy.");
+      const a = mockPayAdjustments.find((x) => x.id === params.id && x.company_id === auth.user.company_id);
+      if (!a) notFound("Khoản lương");
+      if (a.status === "VOIDED") fail(409, "ALREADY_VOIDED", "Khoản đã bị hủy trước đó.");
+      if (a.status !== "APPROVED") fail(409, "INVALID_STATUS", "Chỉ hủy được khoản đã duyệt.");
+      if (a.created_by === auth.user.id) fail(403, "SELF_APPROVAL_FORBIDDEN", "Quản lý khác người tạo mới được hủy.");
+      a.status = "VOIDED";
+      a.voided_by = auth.user.id;
+      a.voided_by_name = auth.user.full_name ?? "";
+      a.voided_at = iso();
+      a.void_reason = reason;
+      return a;
+    },
+  },
+  {
+    method: "GET",
     pattern: "/api/v1/admin/payroll/preview",
     roles: ["MANAGER:COMPANY", "MANAGER:CENTER_OPS", "ADMIN"],
-    handle: ({ query }) => ({
-      month: query.get("month") ?? "2026-12",
-      total_estimated_pay: 6600000,
-      items: [
-        { user_id: "user-crew-1", full_name: "Nguyễn Minh Quân", duty: "ATTENDANT", shifts_count: 20, trips_count: 120, hours: 160, estimated_pay: 6600000 },
-      ],
-    }),
+    handle: ({ auth, query }) => {
+      const month = (query.get("month") ?? currentMonthStr()).slice(0, 7);
+      const cid = auth.has("ADMIN", "MANAGER:CENTER_OPS") ? (query.get("company_id") ?? "comp-samco") : (auth.user.company_id ?? "comp-samco");
+      const firstDay = `${month}-01`;
+      const activeRules = mockBonusRules.filter(
+        (r) => r.company_id === cid && r.valid_from <= firstDay && (!r.valid_to || r.valid_to >= firstDay),
+      );
+      const rateOf = (duty: PayRateItem["duty"]) =>
+        mockPayRates.find((r) => r.company_id === cid && r.duty === duty && r.valid_from <= firstDay && (!r.valid_to || r.valid_to >= firstDay));
+      const baseStaff =
+        cid === "comp-samco"
+          ? [
+              { user_id: "user-samco-crew1", full_name: "Nguyễn Minh Quân", duty: "ATTENDANT" as const, shifts: 22, trips: 210, hours: 176, days: 22 },
+              { user_id: "user-samco-crew2", full_name: "Trần Văn Bình", duty: "ATTENDANT" as const, shifts: 20, trips: 192, hours: 160, days: 20 },
+              { user_id: "user-samco-cashier1", full_name: "Lê Thu Hà", duty: "CASHIER" as const, shifts: 22, trips: 0, hours: 176, days: 22 },
+            ]
+          : [];
+      const monthAdjs = mockPayAdjustments.filter((a) => a.company_id === cid && a.month === month);
+      const items = baseStaff.map((s) => {
+        const pr = rateOf(s.duty);
+        const rate = pr?.rate ?? 0;
+        const unit = pr?.unit ?? (s.duty === "CASHIER" ? "HOUR" : "TRIP");
+        const basePay = unit === "TRIP" ? s.trips * rate : Math.round(s.hours * rate);
+        const bonuses: PayBonusApplied[] = [];
+        const nextMilestones: PayNextMilestone[] = [];
+        for (const [metric, val] of [["TRIPS", s.trips], ["DAYS", s.days]] as const) {
+          const rules = activeRules.filter((r) => r.duty === s.duty && r.metric === metric);
+          const achieved = rules.filter((r) => r.threshold <= val).sort((a, b) => b.threshold - a.threshold);
+          if (achieved[0]) {
+            const best = achieved[0];
+            bonuses.push({
+              rule_id: best.id,
+              duty: s.duty,
+              metric,
+              threshold: best.threshold,
+              unit_amount: best.amount,
+              achieved_value: val,
+              amount: metric === "TRIPS" ? best.amount * val : best.amount,
+            });
+          }
+          const higher = rules.filter((r) => r.threshold > val).sort((a, b) => a.threshold - b.threshold);
+          if (higher[0]) {
+            const nxt = higher[0];
+            nextMilestones.push({
+              rule_id: nxt.id,
+              duty: s.duty,
+              metric,
+              threshold: nxt.threshold,
+              amount: nxt.amount,
+              current: val,
+              remaining: nxt.threshold - val,
+            });
+          }
+        }
+        const bonusPay = bonuses.reduce((acc, b) => acc + b.amount, 0);
+        const userAdjs = monthAdjs.filter((a) => a.user_id === s.user_id);
+        const approvedAdjs = userAdjs.filter((a) => a.status === "APPROVED");
+        const adjPay = approvedAdjs.reduce((acc, a) => acc + a.amount, 0);
+        return {
+          user_id: s.user_id,
+          full_name: s.full_name,
+          duty: s.duty,
+          duties: [s.duty],
+          shifts_count: s.shifts,
+          trips_count: s.trips,
+          hours: s.hours,
+          work_days: s.days,
+          base_pay: basePay,
+          bonus_pay: bonusPay,
+          adjustment_pay: adjPay,
+          estimated_pay: basePay + bonusPay + adjPay,
+          missing_rate: !pr,
+          by_duty: [
+            {
+              duty: s.duty,
+              shifts_count: s.shifts,
+              trips_count: s.trips,
+              hours: s.hours,
+              work_days: s.days,
+              base_pay: basePay,
+              bonus_pay: bonusPay,
+              missing_rate: !pr,
+              bonuses,
+              next_milestones: nextMilestones,
+            },
+          ],
+          bonuses,
+          next_milestones: nextMilestones,
+          approved_adjustments: approvedAdjs,
+          adjustments: userAdjs,
+        };
+      });
+      const pending = monthAdjs.filter((a) => a.status === "PENDING");
+      return {
+        month,
+        total_estimated_pay: items.reduce((acc, x) => acc + x.estimated_pay, 0),
+        pending_adjustments_count: pending.length,
+        missing_rate_duties: [...new Set(items.filter((x) => x.missing_rate).map((x) => x.duty))],
+        pending_adjustments: pending,
+        items,
+      };
+    },
   },
   {
     method: "GET",

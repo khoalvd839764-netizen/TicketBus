@@ -50,6 +50,7 @@ type ExtendedReportTab = ReportTab;
 type Row<K extends VisibleReportKind> = ReportRows[K] & {
   id: string;
   label: string;
+  route_name?: string | null;
   total?: boolean;
 };
 
@@ -151,14 +152,17 @@ export function ReportsPage({ mode, search = "", onNavigate }: ReportsPageProps)
 
   const totalLabel = mode === "company" ? "Tổng" : "Toàn hệ thống";
 
-  function labelColumn<T extends { label: string; total?: boolean }>(width: number): Column<T> {
+  function labelColumn<T extends { label: string; route_name?: string | null; total?: boolean }>(width: number): Column<T> {
     return {
       key: "label",
       header: groupBy === "route" ? "Tuyến" : "Đơn vị",
       width,
       render: (r) =>
         groupBy === "route" && !r.total && r.label !== "Không rõ" ? (
-          <RoutePlate routeRef={routeRefOf(r.label)} />
+          <span className="tb-route-cell">
+            <RoutePlate routeRef={routeRefOf(r.label)} />
+            {r.route_name ? <span className="tb-route-full-name">{r.route_name}</span> : null}
+          </span>
         ) : (
           <strong>{r.label}</strong>
         ),
@@ -194,7 +198,12 @@ export function ReportsPage({ mode, search = "", onNavigate }: ReportsPageProps)
   function withTotal<K extends VisibleReportKind>(): Row<K>[] {
     const rep = state.data!;
     return [
-      ...rep.rows.map((r) => ({ ...(r as unknown as ReportRows[K]), id: r.key, label: r.label })),
+      ...rep.rows.map((r) => ({
+        ...(r as unknown as ReportRows[K]),
+        id: r.key,
+        label: r.label,
+        route_name: r.route_name,
+      })),
       { ...(rep.totals as ReportRows[K]), id: "total", label: totalLabel, total: true },
     ];
   }

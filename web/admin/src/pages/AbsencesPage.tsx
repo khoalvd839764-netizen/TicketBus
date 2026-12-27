@@ -1,11 +1,19 @@
 import React, { useCallback, useState } from "react";
 import type { DispatchShiftItem, Page, ReplacementStaff, StaffAbsenceItem } from "@ticketbus/api-client";
-import { AlertBanner, Badge, Button, FormField, Modal, PageHeader, StateView } from "../components";
+import { AlertBanner, Badge, Button, ConfirmModal, FormField, Modal, PageHeader, StateView } from "../components";
 import { useAuth } from "../features/auth/AuthContext";
 import { useAsyncAction } from "../features/auth/useAsyncAction";
-import { errorText } from "../features/errors";
+import { errorText, softConstraintDetail } from "../features/errors";
 import { datesBetween, formatVnDate } from "../features/format";
 import { useResource } from "../features/list/useResource";
+
+const STATUS_LABELS: Record<StaffAbsenceItem["status"], string> = {
+  PENDING: "Chờ duyệt",
+  APPROVED: "Đã duyệt",
+  REJECTED: "Từ chối",
+  CANCELLED: "Đã rút",
+  EXPIRED: "Hết hạn",
+};
 
 /** Số ngày đầu của đơn được tìm ca cần người thay. */
 const MAX_DAYS = 14;
@@ -14,10 +22,18 @@ export function AbsencesPage() {
   const { api } = useAuth();
   const { busy, run } = useAsyncAction();
   const [statusFilter, setStatusFilter] = useState<string>("PENDING");
+  const [approveTarget, setApproveTarget] = useState<StaffAbsenceItem | null>(null);
   const [rejectId, setRejectId] = useState<string | null>(null);
   const [rejectReason, setRejectReason] = useState("");
   const [replaceQueue, setReplaceQueue] = useState<
-    Array<{ date: string; shift: DispatchShiftItem; candidates: ReplacementStaff[]; selectedId: string }>
+    Array<{
+      date: string;
+      shift: DispatchShiftItem;
+      candidates: ReplacementStaff[];
+      selectedId: string;
+      softWarning?: string | null;
+      overrideReason?: string;
+    }>
   >([]);
   const [msg, setMsg] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
 
@@ -30,6 +46,7 @@ export function AbsencesPage() {
     await run(async () => {
       try {
         const out = await api.reviewAdminAbsence(absence.id, { decision: "APPROVED" });
+        setApproveTarget(null);
         setMsg({ tone: "ok", text: `Đã duyệt đơn nghỉ (${out.affected_shifts} ca chuyển sang cần người thay).` });
         await res.reload();
         if (out.affected_shifts > 0) {
@@ -58,20 +75,33 @@ export function AbsencesPage() {
           }
         }
       } catch (err) {
+        setApproveTarget(null);
         setMsg({ tone: "error", text: errorText(err, "Không thể duyệt đơn nghỉ.") });
       }
     });
   }
 
-  async function onAssignReplacement(shiftId: string, userId: string) {
+  async function onAssignReplacement(shiftId: string, userId: string, overrideReason?: string) {
     if (!userId) return;
     await run(async () => {
       try {
-        await api.replaceShiftStaff(shiftId, { user_id: userId });
+        await api.replaceShiftStaff(shiftId, {
+          user_id: userId,
+          override_reason: overrideReason?.trim() || undefined,
+        });
         setReplaceQueue((prev) => prev.filter((item) => item.shift.id !== shiftId));
         setMsg({ tone: "ok", text: "Đã gán người thay thế cho ca nghỉ." });
       } catch (err) {
-        setMsg({ tone: "error", text: errorText(err, "Không thể gán người thay.") });
+        const soft = softConstraintDetail(err);
+        if (soft) {
+          setReplaceQueue((prev) =>
+            prev.map((item) =>
+              item.shift.id === shiftId ? { ...item, softWarning: soft } : item,
+            ),
+          );
+        } else {
+          setMsg({ tone: "error", text: errorText(err, "Không thể gán người thay.") });
+        }
       }
     });
   }
@@ -137,51 +167,87 @@ export function AbsencesPage() {
       ) : items.length === 0 ? (
         <StateView kind="empty" message="Không có đơn xin nghỉ nào." />
       ) : (
-        <table className="tb-table">
-          <thead>
-            <tr>
-              <th>Nhân viên</th>
-              <th>Loại</th>
-              <th>Từ – đến ngày</th>
-              <th>Lý do</th>
-              <th>Trạng thái</th>
-              <th>Thao tác</th>
-            </tr>
-          </thead>
-          <tbody>
-            {items.map((a) => (
-              <tr key={a.id}>
-                <td>
-                  <strong>{a.user_name}</strong>{" "}
-                  {a.urgent ? <Badge tone="xau">Gấp</Badge> : null}
-                </td>
-                <td>{a.kind === "SICK" ? "Nghỉ ốm" : a.kind === "ANNUAL" ? "Nghỉ phép" : "Việc riêng"}</td>
-                <td className="tb-num">
-                  {a.from_date} → {a.to_date}
-                </td>
-                <td>{a.reason ?? "—"}</td>
-                <td>
-                  <Badge tone={a.status === "APPROVED" ? "tot" : a.status === "REJECTED" ? "xau" : "cho"}>{a.status}</Badge>
-                </td>
-                <td>
-                  {a.status === "PENDING" ? (
-                    <div style={{ display: "flex", gap: 8 }}>
-                      <Button variant="primary" disabled={busy} onClick={() => void onApprove(a)}>
-                        Duyệt
-                      </Button>
-                      <Button variant="secondary" disabled={busy} onClick={() => setRejectId(a.id)}>
-                        Từ chối
-                      </Button>
-                    </div>
-                  ) : (
-                    <span className="tb-muted">{a.reject_reason ?? "Đã xử lý"}</span>
-                  )}
-                </td>
+        <div className="tb-table-wrap">
+          <table className="tb-table">
+            <thead>
+              <tr>
+                <th>Nhân viên</th>
+                <th>Loại</th>
+                <th>Từ – đến ngày</th>
+                <th>Lý do</th>
+                <th>Trạng thái</th>
+                <th>Thao tác</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {items.map((a) => (
+                <tr key={a.id}>
+                  <td>
+                    <strong>{a.user_name}</strong>{" "}
+                    {a.urgent ? <Badge tone="xau">Gấp</Badge> : null}
+                  </td>
+                  <td>{a.kind === "SICK" ? "Nghỉ ốm" : a.kind === "ANNUAL" ? "Nghỉ phép" : "Việc riêng"}</td>
+                  <td className="tb-num">
+                    {formatVnDate(a.from_date)} → {formatVnDate(a.to_date)}
+                  </td>
+                  <td>{a.reason ?? "—"}</td>
+                  <td>
+                    <Badge
+                      tone={
+                        a.status === "APPROVED"
+                          ? "tot"
+                          : a.status === "REJECTED"
+                            ? "xau"
+                            : a.status === "PENDING"
+                              ? "cho"
+                              : "trung-tinh"
+                      }
+                    >
+                      {STATUS_LABELS[a.status] ?? a.status}
+                    </Badge>
+                  </td>
+                  <td>
+                    {a.status === "PENDING" ? (
+                      <div style={{ display: "flex", gap: 8 }}>
+                        <Button variant="secondary" disabled={busy} onClick={() => setApproveTarget(a)}>
+                          Duyệt
+                        </Button>
+                        <Button variant="secondary" disabled={busy} onClick={() => setRejectId(a.id)}>
+                          Từ chối
+                        </Button>
+                      </div>
+                    ) : (
+                      <span className="tb-muted">{a.reject_reason ?? "Đã xử lý"}</span>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
+
+      <ConfirmModal
+        open={approveTarget !== null}
+        title="Duyệt đơn xin nghỉ này?"
+        description={
+          approveTarget
+            ? `Duyệt đơn nghỉ của ${approveTarget.user_name} từ ${formatVnDate(approveTarget.from_date)} đến ${formatVnDate(approveTarget.to_date)}.${
+                approveTarget.affected_shifts_count !== undefined
+                  ? approveTarget.affected_shifts_count > 0
+                    ? ` ${approveTarget.affected_shifts_count} ca làm sẽ chuyển sang Cần người thay.`
+                    : " Hiện chưa có ca làm nào bị ảnh hưởng."
+                  : ""
+              }`
+            : ""
+        }
+        confirmLabel="Xác nhận duyệt"
+        busy={busy}
+        onCancel={() => setApproveTarget(null)}
+        onConfirm={() => {
+          if (approveTarget) void onApprove(approveTarget);
+        }}
+      />
 
       {replaceQueue.length > 0 ? (
         <Modal
@@ -192,6 +258,7 @@ export function AbsencesPage() {
           <p className="tb-muted" style={{ marginBottom: 12 }}>
             Đơn xin nghỉ đã được duyệt. Chọn nhân viên thay thế ngay cho các ca bên dưới (tìm tối đa {MAX_DAYS} ngày đầu của đơn):
           </p>
+          {msg?.tone === "error" ? <AlertBanner tone="error">{msg.text}</AlertBanner> : null}
           <div style={{ display: "grid", gap: 12 }}>
             {replaceQueue.map((entry, idx) => (
               <div key={entry.shift.id} className="tb-card" style={{ padding: 12 }}>
@@ -202,33 +269,60 @@ export function AbsencesPage() {
                     {entry.shift.vehicle_plate ?? "Ca"}
                   </strong>
                 </div>
+                {entry.softWarning ? (
+                  <div style={{ marginBottom: 8 }}>
+                    <AlertBanner tone="warn">{entry.softWarning}</AlertBanner>
+                  </div>
+                ) : null}
                 {entry.candidates.length === 0 ? (
                   <p className="tb-muted">Chưa có nhân viên rảnh phù hợp, hãy xử lý tại Điều độ.</p>
                 ) : (
-                  <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-                    <select
-                      className="tb-select"
-                      value={entry.selectedId}
-                      onChange={(e) => {
-                        const val = e.target.value;
-                        setReplaceQueue((prev) =>
-                          prev.map((x, i) => (i === idx ? { ...x, selectedId: val } : x)),
-                        );
-                      }}
-                    >
-                      {entry.candidates.map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.full_name}
-                        </option>
-                      ))}
-                    </select>
-                    <Button
-                      variant="primary"
-                      disabled={busy || !entry.selectedId}
-                      onClick={() => void onAssignReplacement(entry.shift.id, entry.selectedId)}
-                    >
-                      Gán thay
-                    </Button>
+                  <div style={{ display: "grid", gap: 8 }}>
+                    <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+                      <select
+                        className="tb-select"
+                        value={entry.selectedId}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setReplaceQueue((prev) =>
+                            prev.map((x, i) => (i === idx ? { ...x, selectedId: val, softWarning: null } : x)),
+                          );
+                        }}
+                      >
+                        {entry.candidates.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.full_name}
+                          </option>
+                        ))}
+                      </select>
+                      <Button
+                        variant="primary"
+                        disabled={
+                          busy ||
+                          !entry.selectedId ||
+                          (Boolean(entry.softWarning) && !(entry.overrideReason ?? "").trim())
+                        }
+                        onClick={() => void onAssignReplacement(entry.shift.id, entry.selectedId, entry.overrideReason)}
+                      >
+                        {entry.softWarning ? "Vẫn gán kèm lý do" : "Gán thay"}
+                      </Button>
+                    </div>
+                    {entry.softWarning ? (
+                      <FormField id={`abs-ov-${entry.shift.id}`} label="Lý do ghi đè ràng buộc mềm *">
+                        <input
+                          id={`abs-ov-${entry.shift.id}`}
+                          className="tb-input"
+                          value={entry.overrideReason ?? ""}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setReplaceQueue((prev) =>
+                              prev.map((x, i) => (i === idx ? { ...x, overrideReason: val } : x)),
+                            );
+                          }}
+                          placeholder="Nhập lý do để lưu dù vi phạm ngưỡng"
+                        />
+                      </FormField>
+                    ) : null}
                   </div>
                 )}
               </div>

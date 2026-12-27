@@ -6,7 +6,13 @@ import { derivePrimaryRole, getRoleMeta, type CenterScope, type PrimaryRole } fr
 import { canAccessPath, resolveRoute } from "../src/features/auth/routing";
 import { INITIAL_SESSION, sessionReducer } from "../src/features/auth/session";
 import { createSingleFlight } from "../src/features/auth/singleFlight";
-import { errorText, friendlyErrorMessage } from "../src/features/errors";
+import { errorText, friendlyErrorMessage, softConstraintDetail } from "../src/features/errors";
+import {
+  computeBarGeometry,
+  computeNowLinePct,
+  computeTimelineWindow,
+  groupTimelineRows,
+} from "../src/features/schedule/timeline";
 import {
   addDaysIso,
   datesBetween,
@@ -954,4 +960,88 @@ test("Nhom C: tim thiet bi q va mock yeu cau ho tro doi trang thai that", async 
   await api.runSupportTicketAction("st-2", { action: "UNLOCK" });
   const unlockedUser = await api.getAdminUser("user-samco-locked");
   assert.equal(unlockedUser.status, "ACTIVE");
+});
+
+test("D3 bảng giờ điều độ: tự nới khung, ca qua nửa đêm, xếp nhiều làn không đè nhau", () => {
+  const workDate = "2026-12-27";
+  const makeShift = (id: string, plate: string | null, start: string, end: string, counter: string | null = null) =>
+    ({
+      id,
+      company_id: "comp-samco",
+      user_id: `u-${id}`,
+      user_name: `NV ${id}`,
+      role: counter ? "CASHIER" : "CREW",
+      duty: counter ? null : "ATTENDANT",
+      route: counter ? null : { id: "route-150", ref: "150", name: "Tuyến 150" },
+      vehicle_plate: plate,
+      counter_location: counter,
+      start_at: start,
+      end_at: end,
+      status: "PUBLISHED",
+      shift_id: null,
+      shift_status: null,
+      planned_trips: 4,
+      actual_trips: 0,
+    }) as const;
+
+  const shifts = [
+    makeShift("s1", "51B-15001", "2026-12-27T05:30:00+07:00", "2026-12-27T13:30:00+07:00"),
+    makeShift("s2", "51B-15001", "2026-12-27T05:30:00+07:00", "2026-12-27T13:30:00+07:00"), // tổ cùng xe -> làn 2
+    makeShift("s3", "51B-15001", "2026-12-27T14:00:00+07:00", "2026-12-27T20:00:00+07:00"), // ghép được vào làn 1
+    makeShift("s4", "51B-15002", "2026-12-27T21:30:00+07:00", "2026-12-28T01:30:00+07:00"), // ca qua nửa đêm
+    makeShift("s5", null, "2026-12-27T06:00:00+07:00", "2026-12-27T14:00:00+07:00", "Quầy bến A"),
+  ];
+
+  const win = computeTimelineWindow(shifts as never, workDate);
+  assert.ok(win.startHour <= 5);
+  assert.ok(win.endHour >= 26, `Khung giờ phải nới qua 24h cho ca đêm, nhận ${win.endHour}`);
+
+  // Ca qua nửa đêm phải nằm gọn trong [0, 100]% với bề rộng dương tương ứng 4 giờ
+  const overnight = computeBarGeometry(shifts[3].start_at, shifts[3].end_at, workDate, win);
+  assert.ok(overnight.leftPct > 50 && overnight.leftPct < 100);
+  assert.ok(overnight.widthPct > 10 && overnight.leftPct + overnight.widthPct <= 100.1);
+
+  // Vạch giờ hiện tại đúng tỷ lệ trong ngày và null khi khác ngày
+  const midDayMs = Date.parse("2026-12-27T12:00:00+07:00");
+  const pct = computeNowLinePct(midDayMs, workDate, win);
+  assert.ok(pct !== null && pct > 0 && pct < 100);
+  assert.equal(computeNowLinePct(midDayMs, "2026-12-28", win), null);
+
+  // Nhóm theo xe / quầy, ca trùng giờ tách làn, ca nối tiếp dùng chung làn
+  const rows = groupTimelineRows(shifts as never);
+  const bus1 = rows.find((r) => r.label === "51B-15001");
+  assert.equal(bus1?.lanes.length, 2);
+  assert.equal(bus1?.lanes[0].length, 2);
+  assert.equal(bus1?.lanes[1].length, 1);
+  assert.ok(rows.some((r) => r.label === "Quầy bến A"));
+});
+
+test("A5 câu lỗi mới & chi tiết vi phạm mềm; D1 menu Quản lý đơn vị", () => {
+  const softErr = {
+    problem: { code: "SOFT_CONSTRAINT_WARNING", detail: "Vượt quá 10 giờ/ngày (12.0h > 10h)." },
+  };
+  assert.equal(softConstraintDetail(softErr), "Vượt quá 10 giờ/ngày (12.0h > 10h).");
+  assert.equal(errorText(softErr, "fallback"), "Vượt quá 10 giờ/ngày (12.0h > 10h).");
+  assert.equal(softConstraintDetail({ problem: { code: "STAFF_ON_LEAVE", detail: "x" } }), null);
+  for (const code of [
+    "ASSIGNMENT_IN_PAST",
+    "STAFF_ON_LEAVE",
+    "SHIFT_OVERLAP",
+    "CONTRACT_ROUTE_FORBIDDEN",
+    "NO_VEHICLES_AVAILABLE",
+    "ABSENCE_EXPIRED",
+    "PAY_RATE_BACKDATED",
+    "VEHICLE_NOT_FOUND",
+    "SHIFT_NOT_DEPOSITABLE",
+    "ALREADY_VOIDED",
+    "CORRECTION_EXCEEDS_ORIGINAL",
+    "ADJUSTMENT_MONTH_OUT_OF_RANGE",
+  ]) {
+    assert.notEqual(errorText({ problem: { code } }, "FALLBACK"), "FALLBACK", `Thiếu câu lỗi cho ${code}`);
+  }
+
+  const meta = getRoleMeta("MANAGER_COMPANY", "SAMCO");
+  const sections = [...new Set(meta.navItems.map((i) => i.section).filter(Boolean))];
+  assert.deepEqual(sections, ["Tổng quan", "Điều độ", "Tiền ca", "Xe và máy", "Hỗ trợ, phản ánh"]);
+  assert.equal(meta.navItems.find((i) => i.path === "/company/reports")?.section, "Tổng quan");
 });

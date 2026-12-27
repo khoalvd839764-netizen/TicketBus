@@ -26,6 +26,14 @@ def get_admin_dashboard_attention(
     return ReportingService(report_db).get_attention(scope)
 
 
+@router.get("/api/v1/admin/dashboard/company-attention")
+def get_company_dashboard_attention(
+    scope: DataScope = Depends(require_roles("MANAGER:COMPANY")),
+    report_db: Session = Depends(get_report_db),
+) -> dict[str, Any]:
+    return ReportingService(report_db).get_company_attention(scope)
+
+
 @router.get("/api/v1/admin/dashboard")
 def get_admin_dashboard(
     scope: DataScope = Depends(require_roles("ADMIN", "MANAGER:CENTER_OPS", "MANAGER:CENTER_CARE", "MANAGER:COMPANY")),

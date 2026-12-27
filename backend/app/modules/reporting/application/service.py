@@ -89,6 +89,7 @@ class ReportingService:
                 {
                     "key": u["key"],
                     "label": u["label"],
+                    "route_name": u.get("route_name"),
                     "rides": rides,
                     "revenue": rev,
                     "offline_ratio": (off / rides) if rides else 0.0,
@@ -358,6 +359,16 @@ class ReportingService:
             **data,
         }
 
+    def get_company_attention(self, scope: DataScope) -> dict[str, Any]:
+        tz = ZoneInfo(self.settings.business_timezone)
+        now = datetime.now(tz)
+        repo = self._repo(scope)
+        data = repo.query_company_attention(today=now.date().isoformat(), now_utc=now.astimezone(ZoneInfo("UTC")))
+        return {
+            "as_of": now.isoformat(),
+            **data,
+        }
+
     def get_report(
         self,
         scope: DataScope,
@@ -410,6 +421,7 @@ class ReportingService:
                     {
                         "key": u["key"],
                         "label": u["label"],
+                        "route_name": u.get("route_name"),
                         "paid_rides": paid,
                         "free_rides": free,
                         "revenue": rev,
@@ -437,6 +449,7 @@ class ReportingService:
                     {
                         "key": u["key"],
                         "label": u["label"],
+                        "route_name": u.get("route_name"),
                         "rides": rides,
                         "offline_rides": off,
                         "offline_ratio": (off / rides) if rides else 0.0,
@@ -463,6 +476,7 @@ class ReportingService:
                     {
                         "key": u["key"],
                         "label": u["label"],
+                        "route_name": u.get("route_name"),
                         "incurred": inc,
                         "collected": col,
                         "outstanding": max(0, inc - col),
@@ -496,6 +510,7 @@ class ReportingService:
                     {
                         "key": u["key"],
                         "label": u["label"],
+                        "route_name": u.get("route_name"),
                         "closed_shifts": closed,
                         "expected_cash": exp,
                         "received_cash": rec,

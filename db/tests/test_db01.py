@@ -294,3 +294,82 @@ def test_downgrade_and_reupgrade(env_urls):
     subprocess.run(["alembic", "downgrade", "base"], cwd=DB_DIR, env=env, check=True)
     subprocess.run(["alembic", "upgrade", "head"], cwd=DB_DIR, env=env, check=True)
     subprocess.run(["python", "seed/seed_m1.py"], cwd=DB_DIR, env=env, check=True)
+
+
+def test_0035_pay_bonus_and_adjustments_permissions_and_constraints(env_urls):
+    migrate_url, app_url, _ = env_urls
+    mig = create_engine(migrate_url)
+    app = create_engine(app_url)
+    with mig.connect() as conn:
+        company_id = conn.execute(text("SELECT id FROM transport_companies LIMIT 1")).scalar_one()
+        u1, u2 = [r[0] for r in conn.execute(text("SELECT id FROM users LIMIT 2"))]
+
+    rule_id = uuid.uuid4()
+    adj_id = uuid.uuid4()
+    with app.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO pay_bonus_rules (id, company_id, duty, metric, threshold, amount, valid_from, created_by) "
+                "VALUES (:id, :c, 'ATTENDANT', 'TRIPS', 200, 4000, '2026-12-01', :u)"
+            ),
+            {"id": rule_id, "c": company_id, "u": u1},
+        )
+        # Chỉ được UPDATE valid_to trên pay_bonus_rules
+        conn.execute(text("UPDATE pay_bonus_rules SET valid_to = '2026-12-31' WHERE id = :id"), {"id": rule_id})
+        conn.execute(
+            text(
+                "INSERT INTO pay_adjustments (id, company_id, user_id, month, kind, amount, reason, created_by) "
+                "VALUES (:id, :c, :u2, '2026-12-01', 'ALLOWANCE', 300000, 'Phu cap', :u1)"
+            ),
+            {"id": adj_id, "c": company_id, "u1": u1, "u2": u2},
+        )
+        # Được UPDATE cột duyệt/hủy
+        conn.execute(
+            text("UPDATE pay_adjustments SET status = 'APPROVED', reviewed_by = :u2, reviewed_at = now() WHERE id = :id"),
+            {"id": adj_id, "u2": u2},
+        )
+
+    # tb_app không được DELETE hay UPDATE cột số tiền/người tạo
+    with pytest.raises(ProgrammingError):
+        with app.begin() as conn:
+            conn.execute(text("DELETE FROM pay_bonus_rules WHERE id = :id"), {"id": rule_id})
+    with pytest.raises(ProgrammingError):
+        with app.begin() as conn:
+            conn.execute(text("UPDATE pay_bonus_rules SET amount = 1 WHERE id = :id"), {"id": rule_id})
+    with pytest.raises(ProgrammingError):
+        with app.begin() as conn:
+            conn.execute(text("DELETE FROM pay_adjustments WHERE id = :id"), {"id": adj_id})
+    with pytest.raises(ProgrammingError):
+        with app.begin() as conn:
+            conn.execute(text("UPDATE pay_adjustments SET amount = 999 WHERE id = :id"), {"id": adj_id})
+
+    # Ràng buộc hai người và dấu số tiền
+    with pytest.raises(IntegrityError):
+        with app.begin() as conn:
+            conn.execute(
+                text(
+                    "INSERT INTO pay_adjustments (id, company_id, user_id, month, kind, amount, reason, created_by, reviewed_by) "
+                    "VALUES (:id, :c, :u2, '2026-12-01', 'BONUS', 100000, 'Thuong', :u1, :u1)"
+                ),
+                {"id": uuid.uuid4(), "c": company_id, "u1": u1, "u2": u2},
+            )
+    with pytest.raises(IntegrityError):
+        with app.begin() as conn:
+            conn.execute(
+                text(
+                    "INSERT INTO pay_adjustments (id, company_id, user_id, month, kind, amount, reason, created_by) "
+                    "VALUES (:id, :c, :u2, '2026-12-01', 'CORRECTION', -100000, 'Tru', :u1)"
+                ),
+                {"id": uuid.uuid4(), "c": company_id, "u1": u1, "u2": u2},
+            )
+    with pytest.raises(IntegrityError):
+        with app.begin() as conn:
+            conn.execute(
+                text(
+                    "INSERT INTO pay_adjustments (id, company_id, user_id, month, kind, amount, reason, created_by) "
+                    "VALUES (:id, :c, :u2, '2026-12-01', 'ALLOWANCE', -100000, 'Am', :u1)"
+                ),
+                {"id": uuid.uuid4(), "c": company_id, "u1": u1, "u2": u2},
+            )
+    mig.dispose()
+    app.dispose()

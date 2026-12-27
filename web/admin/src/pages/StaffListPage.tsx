@@ -92,10 +92,8 @@ export function StaffListPage({
     header: "Trạng thái",
     width: 180,
     render: (u) => {
-      // AD4: đề nghị đổi số đang chờ Quản lý đơn vị xác nhận.
-      if (mode === "company" && u.pending_phone) return <Badge tone="cho">Chờ xác nhận</Badge>;
       const meta = userStatusMeta(u.status, true);
-      if (mode === "it" && u.pending_phone) {
+      if ((mode === "it" || mode === "company") && u.pending_phone) {
         return (
           <span style={{ display: "inline-flex", gap: 6, flexWrap: "wrap" }}>
             <Badge tone={meta.tone}>{meta.label}</Badge>

@@ -61,6 +61,25 @@ const MESSAGES: Record<string, string> = {
   EKYC_NOT_PENDING: "Hồ sơ không còn chờ duyệt. Hãy tải lại danh sách.",
   EKYC_ALREADY_REVOKED: "Hồ sơ đã được thu hồi trước đó.",
   ASSIGNMENT_NOT_CHANGEABLE: "Chỉ đổi được xe của ca chưa mở. Ca đang chạy phải kết ca rồi tạo ca mới.",
+  ASSIGNMENT_IN_PAST: "Không thể tạo ca có giờ kết thúc đã qua.",
+  SOFT_CONSTRAINT_WARNING:
+    "Ca làm vi phạm ngưỡng làm việc hoặc nghỉ giữa ca. Nhập lý do ghi đè để vẫn lưu.",
+  STAFF_ON_LEAVE: "Nhân viên đang có đơn nghỉ đã duyệt trong ngày này.",
+  SHIFT_OVERLAP: "Nhân viên đã có ca làm trùng khung giờ này.",
+  CONTRACT_ROUTE_FORBIDDEN: "Đơn vị không có hợp đồng khai thác tuyến này vào ngày đã chọn.",
+  NO_VEHICLES_AVAILABLE: "Đơn vị chưa có xe hoạt động còn hạn phù hiệu để sinh ca.",
+  ABSENCE_EXPIRED: "Đơn xin nghỉ đã hết hạn do đã tới giờ bắt đầu ca.",
+  PAY_RATE_BACKDATED:
+    "Đơn giá mới chỉ có hiệu lực từ hôm nay trở đi; chỉ lần đặt đầu tiên được lùi ngày.",
+  BONUS_RULE_BACKDATED:
+    "Mốc thưởng không được lùi về tháng đã qua; chỉ lần đặt đầu tiên của chức danh và loại mốc mới được lùi.",
+  ADJUSTMENT_MONTH_OUT_OF_RANGE: "Chỉ được tạo khoản riêng cho tháng hiện tại hoặc tháng trước.",
+  CORRECTION_TARGET_INVALID: "Chỉ được trừ lại từ một khoản cộng đã duyệt của cùng nhân viên.",
+  CORRECTION_EXCEEDS_ORIGINAL: "Tổng số tiền trừ không được vượt quá khoản gốc đã duyệt.",
+  VEHICLE_NOT_FOUND: "Biển số xe chưa có trong danh sách xe của đơn vị.",
+  SHIFT_NOT_DEPOSITABLE: "Ca này chưa đủ điều kiện hoặc đã nằm trong phiếu nộp ngân hàng khác.",
+  ALREADY_VOIDED: "Phiếu hoặc khoản này đã bị hủy trước đó.",
+  INVALID_STATUS: "Trạng thái hiện tại không cho phép thực hiện thao tác này.",
   ROUTE_HAS_FUTURE_CONTRACT: "Tuyến đã có hợp đồng trong tương lai, không tạo thêm chuyển giao được.",
   HTTP_ERROR: "Máy chủ đang gặp sự cố. Vui lòng thử lại sau.",
 };
@@ -70,8 +89,17 @@ export function friendlyErrorMessage(code: string | undefined, fallback: string)
   return (code && MESSAGES[code]) || fallback;
 }
 
+/** Nếu là cảnh báo ràng buộc mềm, trả chi tiết server gửi để hiện và mở ô lý do. */
+export function softConstraintDetail(err: unknown): string | null {
+  const problem = (err as { problem?: { code?: string; detail?: string } } | null)?.problem;
+  if (problem?.code !== "SOFT_CONSTRAINT_WARNING") return null;
+  return problem.detail?.trim() || MESSAGES.SOFT_CONSTRAINT_WARNING;
+}
+
 /** `ApiError` của api-client, đọc theo hình dạng để hàm này chạy được trong test. */
 export function errorText(err: unknown, fallback: string): string {
+  const soft = softConstraintDetail(err);
+  if (soft) return soft;
   const code = (err as { problem?: { code?: string } } | null)?.problem?.code;
   return friendlyErrorMessage(code, fallback);
 }

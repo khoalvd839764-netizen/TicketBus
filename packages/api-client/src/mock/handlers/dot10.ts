@@ -82,7 +82,32 @@ export const dot10Endpoints: Endpoint[] = [
     handle: ({ query }): StaffPayrollResponse => ({
       month: query.get("month") ?? "2026-12",
       disclaimer: "Tạm tính, số chính thức theo bảng lương của đơn vị.",
-      total_estimated_pay: 330_000,
+      base_pay: 330_000,
+      bonus_pay: 0,
+      adjustment_pay: 300_000,
+      total_estimated_pay: 630_000,
+      missing_rate_duties: [],
+      bonuses: [],
+      next_milestones: [
+        {
+          rule_id: "pbr-1",
+          duty: "ATTENDANT",
+          metric: "TRIPS",
+          threshold: 200,
+          amount: 4000,
+          current: 6,
+          remaining: 194,
+        },
+      ],
+      adjustments: [
+        {
+          id: "padj-1",
+          kind: "ALLOWANCE",
+          amount: 300_000,
+          reason: "Phụ cấp trực lễ tuyến 150",
+          reviewed_at: "2026-12-23T09:00:00+07:00",
+        },
+      ],
       items: [
         {
           assignment_id: "st-shift-1",
@@ -91,6 +116,7 @@ export const dot10Endpoints: Endpoint[] = [
           duty: "ATTENDANT",
           unit: "TRIP",
           rate: 55_000,
+          missing_rate: false,
           trips_count: 6,
           hours: 8,
           amount: 330_000,

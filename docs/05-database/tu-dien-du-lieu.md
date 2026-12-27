@@ -2,7 +2,7 @@
 
 Sinh từ [ERD](../diagrams/erd/erd.md) bằng `python3 docs/src/build_tu_dien.py`; không sửa tay. Sai kiểu, khóa, ghi chú thì sửa ERD; sai ý nghĩa thì sửa trong script.
 
-66 bảng, 615 cột. PK: khóa chính (nhiều cột PK là khóa ghép). FK: khóa ngoại. UK: không trùng. Cột "Trống": có được để trống không.
+68 bảng, 643 cột. PK: khóa chính (nhiều cột PK là khóa ghép). FK: khóa ngoại. UK: không trùng. Cột "Trống": có được để trống không.
 
 ## Đơn vị, người, thiết bị (`identity`)
 
@@ -616,6 +616,46 @@ Chuyến dự kiến của ca.
 | `rate` | integer |  | không | Đơn giá, đồng |
 | `valid_from` | date |  | không | Ngày bắt đầu hiệu lực |
 | `valid_to` | date |  | có | Ngày hết hiệu lực; rỗng = chưa có hạn |
+| `created_at` | timestamptz |  | không | Lúc tạo. cùng ngày hiệu lực thì bản tạo sau thắng |
+
+### `PayBonusRules`
+Mốc thưởng theo chuyến hoặc ngày công.
+
+| Cột | Kiểu | Khóa | Trống | Ý nghĩa, giá trị |
+|---|---|---|---|---|
+| `id` | uuid | PK | không | Khóa chính |
+| `company_id` | uuid | FK → `TransportCompanies` | không | Đơn vị vận tải |
+| `duty` | text |  | không | DRIVER, ATTENDANT, CASHIER |
+| `metric` | text |  | không | TRIPS, DAYS |
+| `threshold` | integer |  | không | mốc chuyến hoặc ngày công |
+| `amount` | integer |  | không | đồng mỗi chuyến (TRIPS) hoặc cộng một lần (DAYS) |
+| `valid_from` | date |  | không | Ngày bắt đầu hiệu lực. ngày đầu tháng |
+| `valid_to` | date |  | có | Ngày hết hiệu lực; rỗng = chưa có hạn |
+| `created_by` | uuid | FK → `Users` | không | Người tạo hoặc soạn |
+| `created_at` | timestamptz |  | không | Lúc tạo |
+
+### `PayAdjustments`
+Khoản cộng hoặc điều chỉnh riêng theo tháng.
+
+| Cột | Kiểu | Khóa | Trống | Ý nghĩa, giá trị |
+|---|---|---|---|---|
+| `id` | uuid | PK | không | Khóa chính |
+| `company_id` | uuid | FK → `TransportCompanies` | không | Đơn vị vận tải |
+| `user_id` | uuid | FK → `Users` | không | Người dùng |
+| `month` | date |  | không | ngày đầu tháng |
+| `kind` | text |  | không | Loại. ALLOWANCE, BONUS, BACKPAY, CORRECTION |
+| `amount` | integer |  | không | dương; riêng CORRECTION âm |
+| `reason` | text |  | không | Lý do |
+| `corrects_id` | uuid | FK → `PayAdjustments` | có | khoản đã duyệt bị trừ lại |
+| `status` | text |  | không | Trạng thái. PENDING, APPROVED, REJECTED, WITHDRAWN, VOIDED |
+| `created_by` | uuid | FK → `Users` | không | Người tạo hoặc soạn |
+| `created_at` | timestamptz |  | không | Lúc tạo |
+| `reviewed_by` | uuid | FK → `Users` | có | Người duyệt |
+| `reviewed_at` | timestamptz |  | có | Lúc duyệt hoặc từ chối |
+| `review_note` | text |  | có | Ghi chú khi duyệt hoặc từ chối |
+| `voided_by` | uuid | FK → `Users` | có | Quản lý hủy khoản đã duyệt |
+| `voided_at` | timestamptz |  | có | Lúc hủy |
+| `void_reason` | text |  | có | Lý do hủy |
 
 ### `OpsSettings`
 Ngưỡng vận hành.
@@ -1048,4 +1088,6 @@ Chống gửi trùng nhắc hết hạn.
 | `CardApplications` | `reviewed_by` khác `received_by` | [concession-application](../04-functions/concession-application.md) |
 | `Devices` | Mỗi xe tối đa một `EXIT_READER` đang `ACTIVE`; mỗi khách tối đa một `PASSENGER_PHONE` đang `ACTIVE`; mỗi `public_key` tối đa một máy nghiệp vụ (`POS`, `EXIT_READER`, `COUNTER`) chưa thu hồi | [device-enrollment](../04-functions/device-enrollment.md), [dynamic-qr](../04-functions/dynamic-qr.md) |
 | `ComplaintScans` | Mỗi lượt tối đa một khiếu nại đang mở (kiểm ở code trong cùng giao dịch, vì phụ thuộc trạng thái ở bảng khác) | [complaint](../04-functions/complaint.md) |
-| Mọi cột tiền | Số nguyên, đồng; chỉ `WalletTransactions.amount` được âm | [05-database](README.md) |
+| `PayBonusRules` | `valid_from` là ngày đầu tháng; `threshold > 0`, `amount > 0`; chỉ thêm và đóng `valid_to`, không xóa | [staff-app](../04-functions/staff-app.md) |
+| `PayAdjustments` | `month` là ngày đầu tháng; `reviewed_by` và `voided_by` khác `created_by`; `CORRECTION` âm và bắt buộc `corrects_id`, loại khác dương; chỉ cập nhật cột duyệt và hủy, không xóa | [staff-app](../04-functions/staff-app.md) |
+| Mọi cột tiền | Số nguyên, đồng; chỉ `WalletTransactions.amount` và `PayAdjustments.amount` (`CORRECTION`) được âm | [05-database](README.md) |

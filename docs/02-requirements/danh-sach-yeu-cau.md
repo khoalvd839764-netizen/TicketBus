@@ -55,7 +55,7 @@ Bản tổng hợp cho báo cáo PTTKHT. Quy tắc chi tiết của từng chứ
 | FR28 | Chia ca từ lịch chạy, phân ca tuần |
 | FR29 | Điều độ trong ngày, duyệt đơn nghỉ, xếp người thay |
 | FR30 | Đối soát ca, xử lý tiền lệch |
-| FR31 | Đặt đơn giá lương |
+| FR31 | Đặt đơn giá lương, mốc thưởng và duyệt khoản phụ cấp/điều chỉnh riêng (hai người) |
 | FR32 | Khóa tài khoản, thu hồi máy, duyệt máy mới khi khẩn cấp |
 
 ### IT đơn vị

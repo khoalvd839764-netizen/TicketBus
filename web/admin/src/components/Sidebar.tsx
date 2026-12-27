@@ -1,4 +1,5 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { LogoMark } from "./AnimatedLogo";
 import { Icon, type IconName } from "./Icon";
 
 export type SidebarTheme = "admin" | "center" | "light" | "it";
@@ -74,6 +75,12 @@ function buildEntries(items: NavItem[]): SidebarEntry[] {
     const existing = bySection.get(item.section);
     if (existing) {
       existing.members.push(item);
+      if (item.badge && item.badge > 0) {
+        existing.badge = (existing.badge ?? 0) + item.badge;
+        if (item.badgeTone === "danger") existing.badgeTone = "danger";
+        else if (!existing.badgeTone) existing.badgeTone = item.badgeTone;
+        if (item.badgeLabel) existing.badgeLabel = item.badgeLabel;
+      }
     } else {
       const entry: SidebarEntry = {
         key: `sec:${item.section}`,
@@ -81,6 +88,9 @@ function buildEntries(items: NavItem[]): SidebarEntry[] {
         icon: item.icon,
         targetPath: item.path,
         members: [item],
+        badge: item.badge,
+        badgeLabel: item.badgeLabel,
+        badgeTone: item.badgeTone,
       };
       bySection.set(item.section, entry);
       out.push(entry);
@@ -164,7 +174,7 @@ export function Sidebar({
       <div className="tb-sidebar-head">
         <div className="tb-sidebar-brand">
           <span className="tb-sidebar-logo">
-            <img src="/assets/logo-nho.svg" alt="" />
+            <LogoMark />
           </span>
           <span className="tb-sidebar-brand-name">TicketBus</span>
         </div>

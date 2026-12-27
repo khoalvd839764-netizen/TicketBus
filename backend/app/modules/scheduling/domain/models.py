@@ -17,3 +17,4 @@ class CreateAssignmentRequest(BaseModel):
     counter_location: str | None = Field(default=None, max_length=120)
     start_at: datetime
     end_at: datetime
+    override_reason: str | None = Field(default=None, max_length=500)

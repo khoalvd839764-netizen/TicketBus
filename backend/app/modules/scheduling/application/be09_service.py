@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import base64
+import calendar
 import json
 import uuid
 from datetime import date, datetime, time, timedelta, timezone
@@ -17,12 +18,17 @@ from app.core.rbac import assert_company_access, not_found
 from app.core.security import DataScope
 from app.modules.scheduling.domain.be09_models import (
     AssignShiftBody,
+    ClosePayBonusRuleBody,
+    CreatePayAdjustmentBody,
+    CreatePayBonusRuleBody,
     CreatePayRateBody,
     CreateTimetableBody,
     GenerateShiftsBody,
     MoveShiftTripsBody,
     ReplaceShiftBody,
     ReviewAbsenceBody,
+    ReviewPayAdjustmentBody,
+    VoidPayAdjustmentBody,
 )
 
 OPS_SETTING_KEYS = {
@@ -478,6 +484,7 @@ class Be09Service:
         end_at: datetime,
         exclude_assignment_id: uuid.UUID | None = None,
         override_reason: str | None = None,
+        overlap_code: str = "SHIFT_OVERLAP",
     ) -> list[str]:
         """Kiểm ràng buộc cứng (chặn ngay) và ràng buộc mềm (trả 422 nếu thiếu override_reason).
         Khóa hàng `users` FOR UPDATE để hai yêu cầu đồng thời không thể tạo ca trùng giờ.
@@ -537,23 +544,25 @@ class Be09Service:
             )
 
         # 5. Hard: Overlapping shift (supports overnight shifts across work_date boundary)
+        ex_clause = "AND id <> :ex" if exclude_assignment_id is not None else ""
+        ex_params: dict[str, Any] = {"ex": exclude_assignment_id} if exclude_assignment_id is not None else {}
         overlap = self.db.execute(
             text(
-                """
+                f"""
                 SELECT id, start_at, end_at FROM shift_assignments
                 WHERE user_id = :u
                   AND status NOT IN ('CANCELLED', 'NEEDS_REPLACEMENT')
-                  AND (:ex IS NULL OR id <> :ex)
+                  {ex_clause}
                   AND start_at < :end_at AND end_at > :start_at
                 LIMIT 1
                 """
             ),
-            {"u": user_id, "ex": exclude_assignment_id, "start_at": start_at, "end_at": end_at},
+            {"u": user_id, "start_at": start_at, "end_at": end_at, **ex_params},
         ).first()
         if overlap:
             raise ProblemException(
                 status=409,
-                code="SHIFT_OVERLAP",
+                code=overlap_code,
                 title="Trùng giờ ca làm",
                 detail="Nhân viên đã có ca làm trùng khung giờ này (kể cả ca vắt qua nửa đêm).",
             )
@@ -565,15 +574,15 @@ class Be09Service:
 
         same_day = self.db.execute(
             text(
-                """
+                f"""
                 SELECT start_at, end_at FROM shift_assignments
                 WHERE user_id = :u
                   AND work_date = :d
                   AND status NOT IN ('CANCELLED', 'NEEDS_REPLACEMENT')
-                  AND (:ex IS NULL OR id <> :ex)
+                  {ex_clause}
                 """
             ),
-            {"u": user_id, "d": work_date, "ex": exclude_assignment_id},
+            {"u": user_id, "d": work_date, **ex_params},
         ).mappings().all()
         total_sec = (end_at - start_at).total_seconds() + sum(
             (r["end_at"] - r["start_at"]).total_seconds() for r in same_day
@@ -585,19 +594,19 @@ class Be09Service:
 
         nearby = self.db.execute(
             text(
-                """
+                f"""
                 SELECT start_at, end_at FROM shift_assignments
                 WHERE user_id = :u
                   AND status NOT IN ('CANCELLED', 'NEEDS_REPLACEMENT')
-                  AND (:ex IS NULL OR id <> :ex)
+                  {ex_clause}
                   AND end_at >= :win_lo AND start_at <= :win_hi
                 """
             ),
             {
                 "u": user_id,
-                "ex": exclude_assignment_id,
                 "win_lo": start_at - timedelta(hours=min_rest + 1),
                 "win_hi": end_at + timedelta(hours=min_rest + 1),
+                **ex_params,
             },
         ).mappings().all()
         for r in nearby:
@@ -674,6 +683,13 @@ class Be09Service:
             {"rid": body.route_id, "dt": day_type, "d": body.work_date},
         ).mappings().all()
         if not planned:
+            if body.work_date < _today_vn():
+                raise ProblemException(
+                    status=422,
+                    code="ASSIGNMENT_IN_PAST",
+                    title="Ngày sinh ca đã qua",
+                    detail="Không thể sinh ca cho ngày đã qua.",
+                )
             raise ProblemException(
                 status=422,
                 code="VALIDATION_ERROR",
@@ -743,6 +759,18 @@ class Be09Service:
             chosen["last_dir"] = direction
 
         buckets: list[list[dict[str, Any]]] = [vs["trips"] for vs in vehicle_states]
+
+        now_utc = datetime.now(timezone.utc)
+        for bucket in buckets:
+            if not bucket:
+                continue
+            if max(x["ends_at"] for x in bucket).astimezone(timezone.utc) <= now_utc:
+                raise ProblemException(
+                    status=422,
+                    code="ASSIGNMENT_IN_PAST",
+                    title="Ca đã qua thời gian kết thúc",
+                    detail="Không thể sinh ca có giờ kết thúc đã qua.",
+                )
 
         # Check reader warning for STOP_COUNT routes with READER enabled
         warnings: list[str] = []
@@ -840,6 +868,39 @@ class Be09Service:
             warnings.append(f"Còn {len(unassigned_trips)} chuyến chưa xếp được do thiếu xe khả dụng.")
         return {"idempotent": False, "warnings": warnings, "unassigned_trips": unassigned_trips, "items": created_items}
 
+    def list_shift_trips(self, scope: DataScope, assignment_id: uuid.UUID) -> dict[str, Any]:
+        sa = self.db.execute(
+            text("SELECT id, company_id FROM shift_assignments WHERE id = :id"), {"id": assignment_id}
+        ).mappings().first()
+        if not sa:
+            raise not_found("Ca phân công")
+        assert_company_access(scope, sa["company_id"], "Ca phân công")
+        rows = self.db.execute(
+            text(
+                """
+                SELECT pt.id, pt.departure_time, pt.arrival_time, t.direction
+                FROM shift_assignment_trips sat
+                JOIN planned_trips pt ON pt.id = sat.planned_trip_id
+                JOIN timetables t ON t.id = pt.timetable_id
+                WHERE sat.shift_assignment_id = :sa
+                ORDER BY pt.departure_time ASC
+                """
+            ),
+            {"sa": assignment_id},
+        ).mappings().all()
+        return {
+            "shift_assignment_id": str(assignment_id),
+            "items": [
+                {
+                    "id": str(r["id"]),
+                    "departure_time": r["departure_time"].strftime("%H:%M"),
+                    "arrival_time": r["arrival_time"].strftime("%H:%M"),
+                    "direction": r["direction"],
+                }
+                for r in rows
+            ],
+        }
+
     def move_shift_trips(self, scope: DataScope, target_shift_id: uuid.UUID, body: MoveShiftTripsBody) -> dict[str, Any]:
         target = self.db.execute(
             text("SELECT * FROM shift_assignments WHERE id = :id FOR UPDATE"), {"id": target_shift_id}
@@ -847,34 +908,111 @@ class Be09Service:
         if not target:
             raise not_found("Ca phân công")
         assert_company_access(scope, target["company_id"], "Ca phân công")
-        if target["status"] in ("OPEN", "DONE", "CANCELLED"):
+        target_opened = self.db.execute(
+            text("SELECT 1 FROM shifts WHERE shift_assignment_id = :id LIMIT 1"), {"id": target_shift_id}
+        ).first()
+        if target_opened or target["status"] in ("OPEN", "DONE", "CANCELLED"):
             raise ProblemException(
-                status=409, code="SHIFT_ALREADY_OPEN", title="Không thể sửa ca", detail="Ca đang mở hoặc đã đóng."
+                status=409, code="SHIFT_ALREADY_OPEN", title="Không thể sửa ca", detail="Ca đích đang mở hoặc đã đóng."
             )
+        if not target["route_id"]:
+            raise ProblemException(
+                status=422, code="VALIDATION_ERROR", title="Ca đích không có tuyến", detail="Chỉ chuyển chuyến giữa hai ca xe cùng tuyến."
+            )
+
+        def _trip_interval(work_date: date, dep_t: time, arr_t: time) -> tuple[datetime, datetime]:
+            dep = datetime.combine(work_date, dep_t, tzinfo=self.tz)
+            arr = datetime.combine(work_date, arr_t, tzinfo=self.tz)
+            if arr <= dep:
+                arr += timedelta(days=1)
+            return dep, arr
+
+        # Tải các chuyến đang có của ca đích để kiểm không trùng giờ
+        target_existing = self.db.execute(
+            text(
+                """
+                SELECT pt.id, pt.departure_time, pt.arrival_time
+                FROM shift_assignment_trips sat
+                JOIN planned_trips pt ON pt.id = sat.planned_trip_id
+                WHERE sat.shift_assignment_id = :sa
+                """
+            ),
+            {"sa": target_shift_id},
+        ).mappings().all()
+        target_intervals: list[tuple[uuid.UUID, datetime, datetime]] = [
+            (r["id"], *_trip_interval(target["work_date"], r["departure_time"], r["arrival_time"]))
+            for r in target_existing
+        ]
+
+        moved_ids: list[str] = []
+        touched_sources: set[uuid.UUID] = set()
         for pt_id in body.planned_trip_ids:
-            # Kiểm tra ca nguồn chưa mở
+            pt = self.db.execute(
+                text(
+                    """
+                    SELECT pt.id, pt.departure_time, pt.arrival_time, t.route_id
+                    FROM planned_trips pt
+                    JOIN timetables t ON t.id = pt.timetable_id
+                    WHERE pt.id = :pt
+                    """
+                ),
+                {"pt": pt_id},
+            ).mappings().first()
+            if not pt:
+                raise not_found("Chuyến dự kiến")
+            if pt["route_id"] != target["route_id"]:
+                raise ProblemException(
+                    status=422,
+                    code="VALIDATION_ERROR",
+                    title="Khác tuyến",
+                    detail="Chỉ chuyển được chuyến dự kiến thuộc cùng tuyến với ca đích.",
+                )
+            dep, arr = _trip_interval(target["work_date"], pt["departure_time"], pt["arrival_time"])
+            # Kiểm trùng giờ với các chuyến hiện có của ca đích (trừ chính chuyến đó nếu đã ở ca đích)
+            for ex_id, ex_dep, ex_arr in target_intervals:
+                if ex_id != pt_id and dep < ex_arr and ex_dep < arr:
+                    raise ProblemException(
+                        status=409,
+                        code="SHIFT_OVERLAP",
+                        title="Trùng giờ chuyến dự kiến",
+                        detail="Chuyến được chuyển bị trùng giờ với chuyến đã có trong ca đích.",
+                    )
+
+            # Kiểm tra ca nguồn cùng ngày chưa mở và cùng đơn vị, cùng tuyến
             src = self.db.execute(
                 text(
                     """
-                    SELECT sa.id, sa.status FROM shift_assignment_trips sat
+                    SELECT sa.id, sa.status, sa.company_id, sa.route_id
+                    FROM shift_assignment_trips sat
                     JOIN shift_assignments sa ON sa.id = sat.shift_assignment_id
                     WHERE sat.planned_trip_id = :pt AND sa.work_date = :d AND sa.status <> 'CANCELLED'
+                    FOR UPDATE OF sa
                     """
                 ),
                 {"pt": pt_id, "d": target["work_date"]},
             ).mappings().first()
             if src and src["id"] != target_shift_id:
-                if src["status"] in ("OPEN", "DONE"):
+                assert_company_access(scope, src["company_id"], "Ca nguồn")
+                if src["route_id"] != target["route_id"]:
+                    raise ProblemException(
+                        status=422, code="VALIDATION_ERROR", title="Khác tuyến", detail="Hai ca phải thuộc cùng một tuyến."
+                    )
+                src_opened = self.db.execute(
+                    text("SELECT 1 FROM shifts WHERE shift_assignment_id = :id LIMIT 1"), {"id": src["id"]}
+                ).first()
+                if src_opened or src["status"] in ("OPEN", "DONE"):
                     raise ProblemException(
                         status=409,
                         code="SHIFT_ALREADY_OPEN",
                         title="Ca nguồn đang mở",
-                        detail="Không thể chuyển chuyến khỏi ca đang chạy.",
+                        detail="Không thể chuyển chuyến khỏi ca đang chạy hoặc đã kết.",
                     )
                 self.db.execute(
                     text("DELETE FROM shift_assignment_trips WHERE shift_assignment_id = :sa AND planned_trip_id = :pt"),
                     {"sa": src["id"], "pt": pt_id},
                 )
+                touched_sources.add(src["id"])
+
             self.db.execute(
                 text(
                     "INSERT INTO shift_assignment_trips (shift_assignment_id, planned_trip_id) "
@@ -882,6 +1020,41 @@ class Be09Service:
                 ),
                 {"sa": target_shift_id, "pt": pt_id},
             )
+            if not any(ex_id == pt_id for ex_id, _, _ in target_intervals):
+                target_intervals.append((pt_id, dep, arr))
+            moved_ids.append(str(pt_id))
+
+        # Cập nhật khung giờ start_at/end_at cho ca đích (và ca nguồn nếu còn chuyến)
+        for sa_id in {target_shift_id, *touched_sources}:
+            rem = self.db.execute(
+                text(
+                    """
+                    SELECT pt.departure_time, pt.arrival_time, sa.work_date
+                    FROM shift_assignment_trips sat
+                    JOIN planned_trips pt ON pt.id = sat.planned_trip_id
+                    JOIN shift_assignments sa ON sa.id = sat.shift_assignment_id
+                    WHERE sat.shift_assignment_id = :sa
+                    """
+                ),
+                {"sa": sa_id},
+            ).mappings().all()
+            if rem:
+                ivs = [_trip_interval(r["work_date"], r["departure_time"], r["arrival_time"]) for r in rem]
+                new_s = min(x[0] for x in ivs).astimezone(timezone.utc)
+                new_e = max(x[1] for x in ivs).astimezone(timezone.utc)
+                self.db.execute(
+                    text("UPDATE shift_assignments SET start_at = :s, end_at = :e WHERE id = :id"),
+                    {"s": new_s, "e": new_e, "id": sa_id},
+                )
+
+        write_audit_log(
+            self.db,
+            actor_id=scope.user_id,
+            action="SHIFT_MOVE_TRIPS",
+            entity="SHIFT_ASSIGNMENT",
+            entity_id=target_shift_id,
+            after={"target_shift_id": str(target_shift_id), "planned_trip_ids": moved_ids},
+        )
         self.db.commit()
         cnt = self.db.execute(
             text("SELECT COUNT(*) FROM shift_assignment_trips WHERE shift_assignment_id = :id"),
@@ -980,6 +1153,47 @@ class Be09Service:
             "warnings": warnings,
         }
 
+    def list_company_routes(
+        self, scope: DataScope, *, on_date: date | None = None, company_id: uuid.UUID | None = None
+    ) -> dict[str, Any]:
+        d = on_date or _today_vn()
+        cid = company_id if scope.global_access else scope.company_id
+        if not cid:
+            return {"date": d.isoformat(), "items": []}
+        if self._table_exists("contract_routes"):
+            rows = self.db.execute(
+                text(
+                    """
+                    SELECT DISTINCT r.id, r.ref, r.name
+                    FROM routes r
+                    WHERE EXISTS (
+                        SELECT 1
+                        FROM contract_routes cr
+                        JOIN company_contracts cc ON cc.id = cr.contract_id
+                        WHERE cc.company_id = :cid
+                          AND cr.route_id = r.id
+                          AND cr.valid_from <= :d AND cr.valid_to >= :d
+                          AND cc.starts_on <= :d AND cc.ends_on >= :d
+                    )
+                    OR (
+                        r.company_id = :cid
+                        AND NOT EXISTS (SELECT 1 FROM contract_routes cr2 WHERE cr2.route_id = r.id)
+                    )
+                    ORDER BY r.ref ASC
+                    """
+                ),
+                {"cid": cid, "d": d},
+            ).mappings().all()
+        else:
+            rows = self.db.execute(
+                text("SELECT id, ref, name FROM routes WHERE company_id = :cid ORDER BY ref ASC"),
+                {"cid": cid},
+            ).mappings().all()
+        return {
+            "date": d.isoformat(),
+            "items": [{"id": str(r["id"]), "ref": r["ref"], "name": r["name"]} for r in rows],
+        }
+
     # ---------- Dispatch Today (AD1) ----------
     def dispatch_today(
         self, scope: DataScope, *, work_date: date | None = None, company_id: uuid.UUID | None = None
@@ -997,7 +1211,12 @@ class Be09Service:
                 SELECT sa.*, u.full_name AS user_name, r.ref AS route_ref, r.name AS route_name,
                        sh.id AS shift_id, sh.status AS shift_status, sh.opened_at, sh.closed_at,
                        (SELECT COUNT(*) FROM shift_assignment_trips sat WHERE sat.shift_assignment_id = sa.id) AS planned_trips,
-                       (SELECT COUNT(*) FROM trips tr WHERE tr.shift_id = sh.id) AS actual_trips
+                       (SELECT COUNT(*) FROM trips tr WHERE tr.shift_id = sh.id) AS actual_trips,
+                       EXISTS (
+                           SELECT 1 FROM staff_absences ab
+                           WHERE ab.user_id = sa.user_id AND ab.status = 'APPROVED'
+                             AND ab.from_date <= sa.work_date AND ab.to_date >= sa.work_date
+                       ) AS has_approved_absence
                 FROM shift_assignments sa
                 LEFT JOIN users u ON u.id = sa.user_id
                 LEFT JOIN routes r ON r.id = sa.route_id
@@ -1021,10 +1240,12 @@ class Be09Service:
                     "user_name": r["user_name"],
                     "role": r["role"],
                     "duty": r["duty"],
+                    "pos_holder": bool(r.get("pos_holder", False)),
                     "route": {"id": str(r["route_id"]), "ref": r["route_ref"], "name": r["route_name"]}
                     if r["route_id"]
                     else None,
                     "vehicle_plate": r["vehicle_plate"],
+                    "counter_location": r.get("counter_location"),
                     "start_at": r["start_at"].isoformat(),
                     "end_at": r["end_at"].isoformat(),
                     "status": r["status"],
@@ -1032,6 +1253,7 @@ class Be09Service:
                     "shift_status": r["shift_status"],
                     "planned_trips": int(r["planned_trips"]),
                     "actual_trips": int(r["actual_trips"]),
+                    "has_approved_absence": bool(r["has_approved_absence"]),
                 }
                 for r in rows
             ],
@@ -1044,15 +1266,26 @@ class Be09Service:
         if not sa:
             raise not_found("Ca phân công")
         assert_company_access(scope, sa["company_id"], "Ca phân công")
+        cur_clause = "AND u.id <> :cur_u" if sa["user_id"] is not None else ""
+        repl_params: dict[str, Any] = {
+            "role": sa["role"],
+            "cid": sa["company_id"],
+            "aid": assignment_id,
+            "start_at": sa["start_at"],
+            "end_at": sa["end_at"],
+            "wd": sa["work_date"],
+        }
+        if sa["user_id"] is not None:
+            repl_params["cur_u"] = sa["user_id"]
         candidates = self.db.execute(
             text(
-                """
+                f"""
                 SELECT u.id, u.full_name, u.username
                 FROM users u
                 JOIN user_roles ur ON ur.user_id = u.id AND ur.role = :role
                 WHERE u.company_id = :cid
                   AND u.status = 'ACTIVE'
-                  AND (:cur_u IS NULL OR u.id <> :cur_u)
+                  {cur_clause}
                   AND NOT EXISTS (
                       SELECT 1 FROM shift_assignments sa2
                       WHERE sa2.user_id = u.id
@@ -1068,15 +1301,7 @@ class Be09Service:
                 ORDER BY u.full_name ASC
                 """
             ),
-            {
-                "role": sa["role"],
-                "cid": sa["company_id"],
-                "cur_u": sa["user_id"],
-                "aid": assignment_id,
-                "start_at": sa["start_at"],
-                "end_at": sa["end_at"],
-                "wd": sa["work_date"],
-            },
+            repl_params,
         ).mappings().all()
         return {
             "assignment_id": str(assignment_id),
@@ -1117,6 +1342,74 @@ class Be09Service:
         self.db.commit()
         repls = self.list_replacements(scope, assignment_id)["items"]
         return {"id": str(assignment_id), "status": "NEEDS_REPLACEMENT", "replacements": repls}
+
+    def unmark_absent(self, scope: DataScope, assignment_id: uuid.UUID, reason: str | None = None) -> dict[str, Any]:
+        sa = self.db.execute(
+            text("SELECT * FROM shift_assignments WHERE id = :id FOR UPDATE"), {"id": assignment_id}
+        ).mappings().first()
+        if not sa:
+            raise not_found("Ca phân công")
+        assert_company_access(scope, sa["company_id"], "Ca phân công")
+        if sa["status"] != "NEEDS_REPLACEMENT" or sa["user_id"] is None:
+            raise ProblemException(
+                status=409,
+                code="INVALID_STATUS",
+                title="Không thể bỏ báo vắng",
+                detail="Chỉ bỏ báo vắng khi ca đang chờ người thay và chưa đổi sang người khác.",
+            )
+        on_leave = self.db.execute(
+            text(
+                """
+                SELECT 1 FROM staff_absences
+                WHERE user_id = :u AND status = 'APPROVED'
+                  AND from_date <= :wd AND to_date >= :wd
+                LIMIT 1
+                """
+            ),
+            {"u": sa["user_id"], "wd": sa["work_date"]},
+        ).first()
+        if on_leave:
+            raise ProblemException(
+                status=409,
+                code="STAFF_ON_LEAVE",
+                title="Nhân viên đang nghỉ phép đã duyệt",
+                detail="Không thể bỏ báo vắng vì nhân viên đang có đơn nghỉ đã duyệt trong ngày này.",
+            )
+        overlap = self.db.execute(
+            text(
+                """
+                SELECT 1 FROM shift_assignments
+                WHERE user_id = :u AND id <> :aid
+                  AND status NOT IN ('CANCELLED', 'NEEDS_REPLACEMENT')
+                  AND start_at < :e AND end_at > :s
+                LIMIT 1
+                """
+            ),
+            {"u": sa["user_id"], "aid": assignment_id, "s": sa["start_at"], "e": sa["end_at"]},
+        ).first()
+        if overlap:
+            raise ProblemException(
+                status=409,
+                code="SHIFT_OVERLAP",
+                title="Trùng giờ ca làm",
+                detail="Nhân viên đã được phân ca khác trùng khung giờ này.",
+            )
+        self.db.execute(
+            text("UPDATE shift_assignments SET status = 'PUBLISHED' WHERE id = :id"),
+            {"id": assignment_id},
+        )
+        write_audit_log(
+            self.db,
+            actor_id=scope.user_id,
+            action="SHIFT_UNMARK_ABSENT",
+            entity="SHIFT_ASSIGNMENT",
+            entity_id=assignment_id,
+            before={"user_id": str(sa["user_id"]), "status": "NEEDS_REPLACEMENT"},
+            after={"user_id": str(sa["user_id"]), "status": "PUBLISHED"},
+            reason=reason.strip() if reason and reason.strip() else None,
+        )
+        self.db.commit()
+        return {"id": str(assignment_id), "status": "PUBLISHED"}
 
     def replace_shift_staff(self, scope: DataScope, assignment_id: uuid.UUID, body: ReplaceShiftBody) -> dict[str, Any]:
         return self.assign_shift(
@@ -1260,7 +1553,13 @@ class Be09Service:
         rows = self.db.execute(
             text(
                 f"""
-                SELECT ab.*, u.full_name AS user_name, ur.full_name AS reviewed_by_name
+                SELECT ab.*, u.full_name AS user_name, ur.full_name AS reviewed_by_name,
+                       (
+                           SELECT COUNT(*) FROM shift_assignments sa
+                           WHERE sa.user_id = ab.user_id
+                             AND sa.work_date BETWEEN ab.from_date AND ab.to_date
+                             AND sa.status IN ('DRAFT', 'PUBLISHED')
+                       ) AS affected_shifts_count
                 FROM staff_absences ab
                 JOIN users u ON u.id = ab.user_id
                 LEFT JOIN users ur ON ur.id = ab.reviewed_by
@@ -1287,6 +1586,7 @@ class Be09Service:
                 "reviewed_by_name": r["reviewed_by_name"],
                 "created_at": r["created_at"].isoformat(),
                 "reviewed_at": r["reviewed_at"].isoformat() if r["reviewed_at"] else None,
+                "affected_shifts_count": int(r["affected_shifts_count"]),
             }
             for r in rows[:safe_limit]
         ]
@@ -1402,7 +1702,11 @@ class Be09Service:
             clauses.append("company_id = :cid")
             params["cid"] = cid
         rows = self.db.execute(
-            text(f"SELECT * FROM pay_rates WHERE {' AND '.join(clauses)} ORDER BY duty ASC, valid_from DESC"),
+            text(
+                "SELECT DISTINCT ON (company_id, duty, valid_from) * FROM pay_rates"
+                f" WHERE {' AND '.join(clauses)}"
+                " ORDER BY company_id, duty, valid_from DESC, created_at DESC"
+            ),
             params,
         ).mappings().all()
         return {
@@ -1489,104 +1793,629 @@ class Be09Service:
             "valid_to": None,
         }
 
-    def payroll_preview(
-        self, scope: DataScope, *, month: str, company_id: uuid.UUID | None = None
-    ) -> dict[str, Any]:
-        try:
-            year_s, month_s = month.split("-")
-            first_day = date(int(year_s), int(month_s), 1)
-            next_month = date(int(year_s) + (1 if int(month_s) == 12 else 0), 1 if int(month_s) == 12 else int(month_s) + 1, 1)
-            last_day = next_month - timedelta(days=1)
-        except Exception as exc:
-            raise ProblemException(
-                status=422, code="VALIDATION_ERROR", title="Tháng không hợp lệ", detail="month phải có dạng YYYY-MM."
-            ) from exc
-
+    # ---------- Pay Bonus Rules (C) ----------
+    def list_pay_bonus_rules(self, scope: DataScope, company_id: uuid.UUID | None = None) -> dict[str, Any]:
         cid = company_id if scope.global_access else scope.company_id
-        clauses = ["sa.work_date BETWEEN :d1 AND :d2", "sa.user_id IS NOT NULL", "sa.status NOT IN ('CANCELLED', 'NEEDS_REPLACEMENT')"]
-        params: dict[str, Any] = {"d1": first_day, "d2": last_day}
+        clauses = ["1=1"]
+        params: dict[str, Any] = {}
         if cid:
-            clauses.append("sa.company_id = :cid")
+            clauses.append("company_id = :cid")
             params["cid"] = cid
-
-        # B13: dùng chung hàm count_trips_for_assignment với App Nhân viên ([start_at, end_at), tài xế không giữ POS vẫn tính)
-        from app.modules.scheduling.application.payroll import (
-            count_trips_for_assignment,
-            has_earned,
-            paid_shift_hours,
-        )
-
         rows = self.db.execute(
             text(
                 f"""
-                SELECT sa.id AS sa_id, sa.user_id, u.full_name, sa.company_id, sa.work_date,
-                       sa.role, sa.vehicle_plate, sa.start_at, sa.end_at,
-                       COALESCE(sa.duty, CASE WHEN sa.role = 'CASHIER' THEN 'CASHIER' ELSE 'ATTENDANT' END) AS eff_duty,
-                       sh.worked_seconds,
-                       pr.unit, COALESCE(pr.rate, 0) AS rate
-                FROM shift_assignments sa
-                JOIN users u ON u.id = sa.user_id
-                LEFT JOIN LATERAL (
-                    SELECT SUM(EXTRACT(EPOCH FROM (closed_at - opened_at))) AS worked_seconds FROM shifts
-                    WHERE shift_assignment_id = sa.id AND closed_at IS NOT NULL
-                ) sh ON TRUE
-                LEFT JOIN LATERAL (
-                    SELECT unit, rate FROM pay_rates
-                    WHERE company_id = sa.company_id
-                      AND duty = COALESCE(sa.duty, CASE WHEN sa.role = 'CASHIER' THEN 'CASHIER' ELSE 'ATTENDANT' END)
-                      AND valid_from <= sa.work_date AND (valid_to IS NULL OR valid_to >= sa.work_date)
-                    ORDER BY valid_from DESC LIMIT 1
-                ) pr ON TRUE
+                SELECT DISTINCT ON (company_id, duty, metric, threshold, valid_from) *
+                FROM pay_bonus_rules
                 WHERE {' AND '.join(clauses)}
-                  AND NOT EXISTS (
-                      SELECT 1 FROM staff_absences ab
-                      WHERE ab.user_id = sa.user_id AND ab.status = 'APPROVED'
-                        AND ab.from_date <= sa.work_date AND ab.to_date >= sa.work_date
-                  )
-                ORDER BY u.full_name ASC, sa.work_date ASC
+                ORDER BY company_id, duty, metric, threshold, valid_from DESC, created_at DESC
                 """
             ),
             params,
         ).mappings().all()
-
-        by_user: dict[str, dict[str, Any]] = {}
-        for r in rows:
-            trips_c = count_trips_for_assignment(
-                self.db,
-                role=r["role"],
-                vehicle_plate=r["vehicle_plate"],
-                start_at=r["start_at"],
-                end_at=r["end_at"],
-            )
-            if not has_earned(trips_c, r["start_at"]):
-                continue
-            uid = str(r["user_id"])
-            entry = by_user.setdefault(
-                uid,
+        return {
+            "items": [
                 {
-                    "user_id": uid,
-                    "full_name": r["full_name"],
-                    "duty": r["eff_duty"],
-                    "shifts_count": 0,
-                    "trips_count": 0,
-                    "hours": 0.0,
-                    "estimated_pay": 0,
+                    "id": str(r["id"]),
+                    "company_id": str(r["company_id"]),
+                    "duty": r["duty"],
+                    "metric": r["metric"],
+                    "threshold": int(r["threshold"]),
+                    "amount": int(r["amount"]),
+                    "valid_from": r["valid_from"].isoformat(),
+                    "valid_to": r["valid_to"].isoformat() if r["valid_to"] else None,
+                    "created_by": str(r["created_by"]),
+                    "created_at": r["created_at"].isoformat(),
+                }
+                for r in rows
+            ]
+        }
+
+    def create_pay_bonus_rule(self, scope: DataScope, body: CreatePayBonusRuleBody) -> dict[str, Any]:
+        if not scope.company_id:
+            raise ProblemException(
+                status=403, code="FORBIDDEN", title="Không có quyền", detail="Chỉ Quản lý đơn vị đặt mốc thưởng."
+            )
+        if body.valid_from.day != 1:
+            raise ProblemException(
+                status=422,
+                code="VALIDATION_ERROR",
+                title="Ngày hiệu lực phải là đầu tháng",
+                detail="Mốc thưởng chỉ có hiệu lực từ ngày mùng 1 của tháng.",
+            )
+        self.db.execute(
+            text("SELECT pg_advisory_xact_lock(hashtext(:k))"),
+            {"k": f"pay_bonus:{scope.company_id}:{body.duty}:{body.metric}"},
+        )
+        today = _today_vn()
+        cur_month_first = date(today.year, today.month, 1)
+        has_any = self.db.execute(
+            text("SELECT 1 FROM pay_bonus_rules WHERE company_id = :cid AND duty = :duty AND metric = :metric LIMIT 1"),
+            {"cid": scope.company_id, "duty": body.duty, "metric": body.metric},
+        ).first()
+        if body.valid_from < cur_month_first and has_any:
+            raise ProblemException(
+                status=422,
+                code="BONUS_RULE_BACKDATED",
+                title="Tháng hiệu lực đã qua",
+                detail="Mốc thưởng không được lùi về tháng đã qua; chỉ lần đặt đầu của chức danh và loại mốc mới được lùi.",
+            )
+        # Đóng bản cũ trùng (duty, metric, threshold) nếu có
+        self.db.execute(
+            text(
+                """
+                UPDATE pay_bonus_rules
+                SET valid_to = :prev_to
+                WHERE company_id = :cid AND duty = :duty AND metric = :metric AND threshold = :th
+                  AND valid_from < :vf AND (valid_to IS NULL OR valid_to >= :vf)
+                """
+            ),
+            {
+                "prev_to": body.valid_from - timedelta(days=1),
+                "cid": scope.company_id,
+                "duty": body.duty,
+                "metric": body.metric,
+                "th": body.threshold,
+                "vf": body.valid_from,
+            },
+        )
+        rule_id = uuid.uuid4()
+        self.db.execute(
+            text(
+                """
+                INSERT INTO pay_bonus_rules
+                    (id, company_id, duty, metric, threshold, amount, valid_from, created_by)
+                VALUES (:id, :cid, :duty, :metric, :th, :amt, :vf, :cb)
+                """
+            ),
+            {
+                "id": rule_id,
+                "cid": scope.company_id,
+                "duty": body.duty,
+                "metric": body.metric,
+                "th": body.threshold,
+                "amt": body.amount,
+                "vf": body.valid_from,
+                "cb": scope.user_id,
+            },
+        )
+        write_audit_log(
+            self.db,
+            actor_id=scope.user_id,
+            action="PAY_BONUS_RULE_CREATE",
+            entity="PAY_BONUS_RULE",
+            entity_id=rule_id,
+            after={
+                "duty": body.duty,
+                "metric": body.metric,
+                "threshold": body.threshold,
+                "amount": body.amount,
+                "valid_from": body.valid_from.isoformat(),
+            },
+        )
+        self.db.commit()
+        return {
+            "id": str(rule_id),
+            "company_id": str(scope.company_id),
+            "duty": body.duty,
+            "metric": body.metric,
+            "threshold": body.threshold,
+            "amount": body.amount,
+            "valid_from": body.valid_from.isoformat(),
+            "valid_to": None,
+            "created_by": str(scope.user_id),
+        }
+
+    def close_pay_bonus_rule(
+        self, scope: DataScope, rule_id: uuid.UUID, body: ClosePayBonusRuleBody
+    ) -> dict[str, Any]:
+        row = self.db.execute(
+            text("SELECT * FROM pay_bonus_rules WHERE id = :id FOR UPDATE"), {"id": rule_id}
+        ).mappings().first()
+        if not row:
+            raise not_found("Mốc thưởng")
+        assert_company_access(scope, row["company_id"], "Mốc thưởng")
+        today = _today_vn()
+        last_of_cur = date(today.year, today.month, calendar.monthrange(today.year, today.month)[1])
+        vt = body.valid_to or max(row["valid_from"], last_of_cur)
+        if vt < date(today.year, today.month, 1) - timedelta(days=1):
+            raise ProblemException(
+                status=422,
+                code="BONUS_RULE_BACKDATED",
+                title="Tháng đã qua",
+                detail="Không đóng mốc lùi vào tháng đã qua vì sẽ đổi lương tạm tính của tháng đó.",
+            )
+        if vt < row["valid_from"]:
+            raise ProblemException(
+                status=422,
+                code="VALIDATION_ERROR",
+                title="Ngày hết hiệu lực không hợp lệ",
+                detail="Ngày đóng hạn không được trước ngày bắt đầu hiệu lực.",
+            )
+        self.db.execute(
+            text("UPDATE pay_bonus_rules SET valid_to = :vt WHERE id = :id"),
+            {"vt": vt, "id": rule_id},
+        )
+        write_audit_log(
+            self.db,
+            actor_id=scope.user_id,
+            action="PAY_BONUS_RULE_CLOSE",
+            entity="PAY_BONUS_RULE",
+            entity_id=rule_id,
+            before={"valid_to": row["valid_to"].isoformat() if row["valid_to"] else None},
+            after={"valid_to": vt.isoformat()},
+        )
+        self.db.commit()
+        return {
+            "id": str(rule_id),
+            "company_id": str(row["company_id"]),
+            "duty": row["duty"],
+            "metric": row["metric"],
+            "threshold": int(row["threshold"]),
+            "amount": int(row["amount"]),
+            "valid_from": row["valid_from"].isoformat(),
+            "valid_to": vt.isoformat(),
+        }
+
+    # ---------- Pay Adjustments (C) ----------
+    def _serialize_pay_adjustment_row(self, r: Any) -> dict[str, Any]:
+        return {
+            "id": str(r["id"]),
+            "company_id": str(r["company_id"]),
+            "user_id": str(r["user_id"]),
+            "user_name": r["user_name"],
+            "month": r["month"].strftime("%Y-%m"),
+            "kind": r["kind"],
+            "amount": int(r["amount"]),
+            "reason": r["reason"],
+            "corrects_id": str(r["corrects_id"]) if r["corrects_id"] else None,
+            "status": r["status"],
+            "created_by": str(r["created_by"]),
+            "created_by_name": r["created_by_name"],
+            "created_at": r["created_at"].isoformat(),
+            "reviewed_by": str(r["reviewed_by"]) if r["reviewed_by"] else None,
+            "reviewed_by_name": r["reviewed_by_name"],
+            "reviewed_at": r["reviewed_at"].isoformat() if r["reviewed_at"] else None,
+            "review_note": r["review_note"],
+            "voided_by": str(r["voided_by"]) if r["voided_by"] else None,
+            "voided_by_name": r["voided_by_name"],
+            "voided_at": r["voided_at"].isoformat() if r["voided_at"] else None,
+            "void_reason": r["void_reason"],
+        }
+
+    def list_pay_adjustments(
+        self,
+        scope: DataScope,
+        *,
+        month: str | None = None,
+        status: str | None = None,
+        user_id: uuid.UUID | None = None,
+        company_id: uuid.UUID | None = None,
+    ) -> dict[str, Any]:
+        from app.modules.scheduling.application.payroll import parse_month_range
+
+        cid = company_id if scope.global_access else scope.company_id
+        clauses = ["1=1"]
+        params: dict[str, Any] = {}
+        if cid:
+            clauses.append("pa.company_id = :cid")
+            params["cid"] = cid
+        if month:
+            first_day, _ = parse_month_range(month)
+            clauses.append("pa.month = :m")
+            params["m"] = first_day
+        if status:
+            clauses.append("pa.status = :st")
+            params["st"] = status
+        if user_id:
+            clauses.append("pa.user_id = :uid")
+            params["uid"] = user_id
+        rows = self.db.execute(
+            text(
+                f"""
+                SELECT pa.*,
+                       COALESCE(u.full_name, u.username, '') AS user_name,
+                       COALESCE(uc.full_name, uc.username, '') AS created_by_name,
+                       COALESCE(ur.full_name, ur.username) AS reviewed_by_name,
+                       COALESCE(uv.full_name, uv.username) AS voided_by_name
+                FROM pay_adjustments pa
+                JOIN users u ON u.id = pa.user_id
+                JOIN users uc ON uc.id = pa.created_by
+                LEFT JOIN users ur ON ur.id = pa.reviewed_by
+                LEFT JOIN users uv ON uv.id = pa.voided_by
+                WHERE {' AND '.join(clauses)}
+                ORDER BY pa.created_at DESC
+                """
+            ),
+            params,
+        ).mappings().all()
+        return {"items": [self._serialize_pay_adjustment_row(r) for r in rows]}
+
+    def _get_adjustment_detail(self, adj_id: uuid.UUID) -> dict[str, Any]:
+        row = self.db.execute(
+            text(
+                """
+                SELECT pa.*,
+                       COALESCE(u.full_name, u.username, '') AS user_name,
+                       COALESCE(uc.full_name, uc.username, '') AS created_by_name,
+                       COALESCE(ur.full_name, ur.username) AS reviewed_by_name,
+                       COALESCE(uv.full_name, uv.username) AS voided_by_name
+                FROM pay_adjustments pa
+                JOIN users u ON u.id = pa.user_id
+                JOIN users uc ON uc.id = pa.created_by
+                LEFT JOIN users ur ON ur.id = pa.reviewed_by
+                LEFT JOIN users uv ON uv.id = pa.voided_by
+                WHERE pa.id = :id
+                """
+            ),
+            {"id": adj_id},
+        ).mappings().first()
+        assert row is not None
+        return self._serialize_pay_adjustment_row(row)
+
+    def create_pay_adjustment(self, scope: DataScope, body: CreatePayAdjustmentBody) -> dict[str, Any]:
+        from app.modules.scheduling.application.payroll import parse_month_range
+
+        if not scope.company_id:
+            raise ProblemException(
+                status=403, code="FORBIDDEN", title="Không có quyền", detail="Chỉ Quản lý đơn vị tạo khoản lương riêng."
+            )
+        reason = body.reason.strip()
+        if not reason:
+            raise ProblemException(
+                status=422, code="REASON_REQUIRED", title="Thiếu lý do", detail="Bắt buộc nhập lý do cho khoản lương."
+            )
+        first_day, _ = parse_month_range(body.month)
+        today = _today_vn()
+        cur_first = date(today.year, today.month, 1)
+        prev_first = date(today.year - 1, 12, 1) if today.month == 1 else date(today.year, today.month - 1, 1)
+        if first_day not in (cur_first, prev_first):
+            raise ProblemException(
+                status=422,
+                code="ADJUSTMENT_MONTH_OUT_OF_RANGE",
+                title="Tháng ngoài phạm vi cho phép",
+                detail="Chỉ được tạo khoản riêng cho tháng hiện tại hoặc tháng trước.",
+            )
+        user = self.db.execute(
+            text("SELECT id, company_id, full_name FROM users WHERE id = :uid"),
+            {"uid": body.user_id},
+        ).mappings().first()
+        if not user or user["company_id"] != scope.company_id:
+            raise not_found("Nhân viên")
+
+        if body.kind == "CORRECTION":
+            if body.amount >= 0:
+                raise ProblemException(
+                    status=422,
+                    code="VALIDATION_ERROR",
+                    title="Số tiền không hợp lệ",
+                    detail="Khoản điều chỉnh trừ cộng nhầm phải là số âm.",
+                )
+            if not body.corrects_id:
+                raise ProblemException(
+                    status=422,
+                    code="CORRECTION_TARGET_INVALID",
+                    title="Thiếu khoản gốc cần điều chỉnh",
+                    detail="Khoản trừ cộng nhầm bắt buộc chọn khoản đã duyệt cần trừ.",
+                )
+            target = self.db.execute(
+                text("SELECT * FROM pay_adjustments WHERE id = :id FOR UPDATE"),
+                {"id": body.corrects_id},
+            ).mappings().first()
+            if not target or target["company_id"] != scope.company_id:
+                raise not_found("Khoản lương gốc")
+            if target["user_id"] != body.user_id or target["status"] != "APPROVED" or target["kind"] == "CORRECTION":
+                raise ProblemException(
+                    status=422,
+                    code="CORRECTION_TARGET_INVALID",
+                    title="Khoản gốc không hợp lệ",
+                    detail="Chỉ được trừ lại từ một khoản cộng đã duyệt của cùng nhân viên.",
+                )
+            already_corrected = self.db.execute(
+                text(
+                    """
+                    SELECT COALESCE(SUM(ABS(amount)), 0)
+                    FROM pay_adjustments
+                    WHERE corrects_id = :tid AND status IN ('PENDING', 'APPROVED')
+                    """
+                ),
+                {"tid": body.corrects_id},
+            ).scalar_one()
+            if int(already_corrected) + abs(body.amount) > int(target["amount"]):
+                raise ProblemException(
+                    status=422,
+                    code="CORRECTION_EXCEEDS_ORIGINAL",
+                    title="Số trừ vượt khoản gốc",
+                    detail="Tổng số tiền trừ không được vượt quá số tiền của khoản đã duyệt ban đầu.",
+                )
+        else:
+            if body.amount <= 0 or body.corrects_id is not None:
+                raise ProblemException(
+                    status=422,
+                    code="VALIDATION_ERROR",
+                    title="Số tiền không hợp lệ",
+                    detail="Phụ cấp, thưởng, bù thiếu phải là số dương và không trỏ khoản gốc.",
+                )
+
+        adj_id = uuid.uuid4()
+        self.db.execute(
+            text(
+                """
+                INSERT INTO pay_adjustments
+                    (id, company_id, user_id, month, kind, amount, reason, corrects_id, status, created_by)
+                VALUES
+                    (:id, :cid, :uid, :m, :kind, :amt, :reason, :corr, 'PENDING', :cb)
+                """
+            ),
+            {
+                "id": adj_id,
+                "cid": scope.company_id,
+                "uid": body.user_id,
+                "m": first_day,
+                "kind": body.kind,
+                "amt": body.amount,
+                "reason": reason,
+                "corr": body.corrects_id,
+                "cb": scope.user_id,
+            },
+        )
+        write_audit_log(
+            self.db,
+            actor_id=scope.user_id,
+            action="PAY_ADJUSTMENT_CREATE",
+            entity="PAY_ADJUSTMENT",
+            entity_id=adj_id,
+            after={
+                "user_id": str(body.user_id),
+                "month": first_day.strftime("%Y-%m"),
+                "kind": body.kind,
+                "amount": body.amount,
+                "corrects_id": str(body.corrects_id) if body.corrects_id else None,
+            },
+            reason=reason,
+        )
+        self.db.commit()
+        return self._get_adjustment_detail(adj_id)
+
+    def review_pay_adjustment(
+        self, scope: DataScope, adj_id: uuid.UUID, body: ReviewPayAdjustmentBody
+    ) -> dict[str, Any]:
+        row = self.db.execute(
+            text("SELECT * FROM pay_adjustments WHERE id = :id FOR UPDATE"), {"id": adj_id}
+        ).mappings().first()
+        if not row:
+            raise not_found("Khoản lương")
+        assert_company_access(scope, row["company_id"], "Khoản lương")
+        if row["status"] != "PENDING":
+            raise ProblemException(
+                status=409, code="INVALID_STATUS", title="Khoản không còn chờ duyệt", detail=f"Trạng thái hiện tại: {row['status']}."
+            )
+        if row["created_by"] == scope.user_id:
+            raise ProblemException(
+                status=403,
+                code="SELF_APPROVAL_FORBIDDEN",
+                title="Không thể tự duyệt",
+                detail="Quản lý khác trong đơn vị phải duyệt hoặc từ chối khoản bạn đã tạo.",
+            )
+        note = body.note.strip() if body.note else None
+        if body.decision == "REJECTED" and not note:
+            raise ProblemException(
+                status=422, code="REASON_REQUIRED", title="Thiếu lý do từ chối", detail="Bắt buộc ghi lý do từ chối."
+            )
+        if body.decision == "APPROVED" and row["kind"] == "CORRECTION" and row["corrects_id"]:
+            target = self.db.execute(
+                text("SELECT * FROM pay_adjustments WHERE id = :id FOR UPDATE"),
+                {"id": row["corrects_id"]},
+            ).mappings().first()
+            if not target or target["status"] != "APPROVED":
+                raise ProblemException(
+                    status=422,
+                    code="CORRECTION_TARGET_INVALID",
+                    title="Khoản gốc không còn hiệu lực",
+                    detail="Khoản gốc đã bị hủy nên không thể duyệt khoản điều chỉnh này.",
+                )
+            approved_sum = self.db.execute(
+                text(
+                    "SELECT COALESCE(SUM(ABS(amount)), 0) FROM pay_adjustments "
+                    "WHERE corrects_id = :tid AND status = 'APPROVED'"
+                ),
+                {"tid": row["corrects_id"]},
+            ).scalar_one()
+            if int(approved_sum) + abs(int(row["amount"])) > int(target["amount"]):
+                raise ProblemException(
+                    status=422,
+                    code="CORRECTION_EXCEEDS_ORIGINAL",
+                    title="Số trừ vượt khoản gốc",
+                    detail="Tổng số tiền trừ đã duyệt vượt quá khoản gốc.",
+                )
+
+        self.db.execute(
+            text(
+                """
+                UPDATE pay_adjustments
+                SET status = :st, reviewed_by = :rb, reviewed_at = now(), review_note = :note
+                WHERE id = :id
+                """
+            ),
+            {"id": adj_id, "st": body.decision, "rb": scope.user_id, "note": note},
+        )
+        action = "PAY_ADJUSTMENT_APPROVE" if body.decision == "APPROVED" else "PAY_ADJUSTMENT_REJECT"
+        write_audit_log(
+            self.db,
+            actor_id=scope.user_id,
+            action=action,
+            entity="PAY_ADJUSTMENT",
+            entity_id=adj_id,
+            before={"status": "PENDING"},
+            after={"status": body.decision, "amount": int(row["amount"]), "kind": row["kind"]},
+            reason=note,
+        )
+        if body.decision == "APPROVED":
+            amt = int(row["amount"])
+            sign = "+" if amt > 0 else "-"
+            amt_text = f"{abs(amt):,}".replace(",", ".")
+            self.db.execute(
+                text(
+                    """
+                    INSERT INTO notifications (id, user_id, kind, title, body, data)
+                    VALUES (:id, :u, 'PAY_ADJUSTMENT', :title, :body, CAST(:data AS jsonb))
+                    """
+                ),
+                {
+                    "id": uuid.uuid4(),
+                    "u": row["user_id"],
+                    "title": "Cập nhật khoản lương tháng",
+                    "body": f"Khoản lương tháng {row['month'].strftime('%m/%Y')}: {sign}{amt_text}đ ({row['reason']}).",
+                    "data": json.dumps({"adjustment_id": str(adj_id), "month": row["month"].strftime("%Y-%m"), "audience": "STAFF"}),
                 },
             )
-            rate = int(r["rate"] or 0)
-            unit = r["unit"] or ("HOUR" if r["eff_duty"] == "CASHIER" else "TRIP")
-            hrs = paid_shift_hours(r["eff_duty"], unit, r["start_at"], r["end_at"], r["worked_seconds"])
-            pay = trips_c * rate if unit == "TRIP" else int(round(hrs * rate))
-            entry["shifts_count"] += 1
-            entry["trips_count"] += trips_c
-            entry["hours"] = round(entry["hours"] + hrs, 2)
-            entry["estimated_pay"] += pay
+        self.db.commit()
+        return self._get_adjustment_detail(adj_id)
 
-        items = list(by_user.values())
+    def withdraw_pay_adjustment(self, scope: DataScope, adj_id: uuid.UUID) -> dict[str, Any]:
+        row = self.db.execute(
+            text("SELECT * FROM pay_adjustments WHERE id = :id FOR UPDATE"), {"id": adj_id}
+        ).mappings().first()
+        if not row:
+            raise not_found("Khoản lương")
+        assert_company_access(scope, row["company_id"], "Khoản lương")
+        if row["status"] != "PENDING":
+            raise ProblemException(
+                status=409, code="INVALID_STATUS", title="Không thể rút khoản này", detail="Chỉ rút được khoản đang chờ duyệt."
+            )
+        if row["created_by"] != scope.user_id:
+            raise ProblemException(
+                status=403, code="FORBIDDEN", title="Không có quyền rút", detail="Chỉ người tạo mới rút được khoản đang chờ duyệt."
+            )
+        self.db.execute(
+            text("UPDATE pay_adjustments SET status = 'WITHDRAWN' WHERE id = :id"),
+            {"id": adj_id},
+        )
+        write_audit_log(
+            self.db,
+            actor_id=scope.user_id,
+            action="PAY_ADJUSTMENT_WITHDRAW",
+            entity="PAY_ADJUSTMENT",
+            entity_id=adj_id,
+            before={"status": "PENDING"},
+            after={"status": "WITHDRAWN"},
+        )
+        self.db.commit()
+        return self._get_adjustment_detail(adj_id)
+
+    def void_pay_adjustment(
+        self, scope: DataScope, adj_id: uuid.UUID, body: VoidPayAdjustmentBody
+    ) -> dict[str, Any]:
+        reason = body.reason.strip()
+        if not reason:
+            raise ProblemException(
+                status=422, code="REASON_REQUIRED", title="Thiếu lý do hủy", detail="Bắt buộc nhập lý do hủy khoản đã duyệt."
+            )
+        row = self.db.execute(
+            text("SELECT * FROM pay_adjustments WHERE id = :id FOR UPDATE"), {"id": adj_id}
+        ).mappings().first()
+        if not row:
+            raise not_found("Khoản lương")
+        assert_company_access(scope, row["company_id"], "Khoản lương")
+        if row["status"] == "VOIDED":
+            raise ProblemException(
+                status=409, code="ALREADY_VOIDED", title="Khoản đã bị hủy", detail="Khoản này đã bị hủy trước đó."
+            )
+        if row["status"] != "APPROVED":
+            raise ProblemException(
+                status=409, code="INVALID_STATUS", title="Không thể hủy", detail="Chỉ hủy được khoản đã duyệt."
+            )
+        if row["created_by"] == scope.user_id:
+            raise ProblemException(
+                status=403,
+                code="SELF_APPROVAL_FORBIDDEN",
+                title="Không thể tự hủy",
+                detail="Quản lý khác người tạo mới được hủy khoản đã duyệt.",
+            )
+        has_child = self.db.execute(
+            text(
+                "SELECT 1 FROM pay_adjustments WHERE corrects_id = :id AND status IN ('PENDING', 'APPROVED') LIMIT 1"
+            ),
+            {"id": adj_id},
+        ).first()
+        if has_child:
+            raise ProblemException(
+                status=409,
+                code="INVALID_STATUS",
+                title="Đang có khoản điều chỉnh liên quan",
+                detail="Hãy xử lý hoặc hủy khoản trừ cộng nhầm liên quan trước khi hủy khoản này.",
+            )
+        self.db.execute(
+            text(
+                """
+                UPDATE pay_adjustments
+                SET status = 'VOIDED', voided_by = :vb, voided_at = now(), void_reason = :vr
+                WHERE id = :id
+                """
+            ),
+            {"id": adj_id, "vb": scope.user_id, "vr": reason},
+        )
+        write_audit_log(
+            self.db,
+            actor_id=scope.user_id,
+            action="PAY_ADJUSTMENT_VOID",
+            entity="PAY_ADJUSTMENT",
+            entity_id=adj_id,
+            before={"status": "APPROVED"},
+            after={"status": "VOIDED"},
+            reason=reason,
+        )
+        self.db.execute(
+            text(
+                """
+                INSERT INTO notifications (id, user_id, kind, title, body, data)
+                VALUES (:id, :u, 'PAY_ADJUSTMENT', :title, :body, CAST(:data AS jsonb))
+                """
+            ),
+            {
+                "id": uuid.uuid4(),
+                "u": row["user_id"],
+                "title": "Khoản lương tháng đã bị hủy",
+                "body": f"Khoản lương tháng {row['month'].strftime('%m/%Y')} ({row['reason']}) đã bị hủy. Lý do: {reason}.",
+                "data": json.dumps({"adjustment_id": str(adj_id), "month": row["month"].strftime("%Y-%m"), "audience": "STAFF"}),
+            },
+        )
+        self.db.commit()
+        return self._get_adjustment_detail(adj_id)
+
+    def payroll_preview(
+        self, scope: DataScope, *, month: str, company_id: uuid.UUID | None = None
+    ) -> dict[str, Any]:
+        from app.modules.scheduling.application.payroll import compute_monthly_payroll
+
+        cid = company_id if scope.global_access else scope.company_id
+        calc = compute_monthly_payroll(self.db, month=month, company_id=cid)
         return {
-            "month": month,
-            "total_estimated_pay": sum(x["estimated_pay"] for x in items),
-            "items": items,
+            "month": calc["month"],
+            "total_estimated_pay": calc["total_estimated_pay"],
+            "pending_adjustments_count": calc["pending_adjustments_count"],
+            "missing_rate_duties": calc["missing_rate_duties"],
+            "pending_adjustments": calc["pending_adjustments"],
+            "items": calc["items"],
         }
 
 

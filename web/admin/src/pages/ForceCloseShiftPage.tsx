@@ -12,6 +12,7 @@ import {
 import { useAuth } from "../features/auth/AuthContext";
 import { useAsyncAction } from "../features/auth/useAsyncAction";
 import { errorText } from "../features/errors";
+import { setFlash } from "../features/flash";
 import { formatClock } from "../features/format";
 import { fetchAllPages } from "../features/list/pagedList";
 import { useResource } from "../features/list/useResource";
@@ -51,7 +52,7 @@ export function ForceCloseShiftPage({ onNavigate }: ForceCloseShiftPageProps) {
   const state = useResource(load);
 
   const [selectedId, setSelectedId] = useState("");
-  const [reasonCode, setReasonCode] = useState<ForceCloseRequest["reason_code"]>("DEVICE_BROKEN");
+  const [reasonCode, setReasonCode] = useState<ForceCloseRequest["reason_code"] | "">("");
   const [note, setNote] = useState("");
   const [needRecentConfirm, setNeedRecentConfirm] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -66,7 +67,7 @@ export function ForceCloseShiftPage({ onNavigate }: ForceCloseShiftPageProps) {
     shifts.length === 1 ? shifts[0] : (shifts.find((s) => s.id === selectedId) ?? null);
 
   const submit = (confirmRecent: boolean) => {
-    if (!selected) return;
+    if (!selected || !reasonCode) return;
     if (!note.trim()) {
       setErr("Bắt buộc ghi rõ lý do đóng ca cưỡng bức.");
       return;
@@ -79,6 +80,10 @@ export function ForceCloseShiftPage({ onNavigate }: ForceCloseShiftPageProps) {
           note: note.trim(),
           confirm_recent_contact: confirmRecent,
         });
+        setFlash(
+          "/company/shifts",
+          `Đã đóng ca cưỡng bức cho ${selected.user_name} (${selected.slip_code}). Máy ${selected.device_name} đã bị thu hồi.`,
+        );
         onNavigate("/company/shifts");
       } catch (e) {
         if (e instanceof ApiError && e.problem.code === "DEVICE_RECENTLY_SEEN") {
@@ -119,7 +124,7 @@ export function ForceCloseShiftPage({ onNavigate }: ForceCloseShiftPageProps) {
             value={selected?.id ?? ""}
             onChange={(e) => {
               setSelectedId(e.target.value);
-              setReasonCode("DEVICE_BROKEN");
+              setReasonCode("");
               setNote("");
               setNeedRecentConfirm(false);
               setErr(null);
@@ -181,7 +186,7 @@ export function ForceCloseShiftPage({ onNavigate }: ForceCloseShiftPageProps) {
           size="lg"
           className="tb-btn--w210"
           variant={needRecentConfirm ? "danger-solid" : "danger"}
-          disabled={busy || !selected}
+          disabled={busy || !selected || !reasonCode || !note.trim()}
           onClick={() => void submit(needRecentConfirm)}
         >
           {busy

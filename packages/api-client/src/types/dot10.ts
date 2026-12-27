@@ -80,10 +80,45 @@ export interface StaffTripsResponse {
   sync_pending_assignments: string[];
 }
 
+export interface StaffPayrollBonus {
+  rule_id: string;
+  duty: string;
+  metric: "TRIPS" | "DAYS";
+  threshold: number;
+  unit_amount: number;
+  achieved_value: number;
+  amount: number;
+}
+
+export interface StaffPayrollNextMilestone {
+  rule_id: string;
+  duty: string;
+  metric: "TRIPS" | "DAYS";
+  threshold: number;
+  amount: number;
+  current: number;
+  remaining: number;
+}
+
+export interface StaffPayrollAdjustment {
+  id: string;
+  kind: "ALLOWANCE" | "BONUS" | "BACKPAY" | "CORRECTION";
+  amount: number;
+  reason: string;
+  reviewed_at: string | null;
+}
+
 export interface StaffPayrollResponse {
   month: string;
   disclaimer: string;
+  base_pay?: number;
+  bonus_pay?: number;
+  adjustment_pay?: number;
   total_estimated_pay: number;
+  missing_rate_duties?: string[];
+  bonuses?: StaffPayrollBonus[];
+  next_milestones?: StaffPayrollNextMilestone[];
+  adjustments?: StaffPayrollAdjustment[];
   items: Array<{
     assignment_id: string;
     work_date: string;
@@ -91,6 +126,7 @@ export interface StaffPayrollResponse {
     duty: string;
     unit: "TRIP" | "HOUR";
     rate: number;
+    missing_rate?: boolean;
     trips_count: number;
     hours: number;
     amount: number;

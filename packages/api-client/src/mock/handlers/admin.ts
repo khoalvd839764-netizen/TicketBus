@@ -1,4 +1,4 @@
-import type { AdminAssignment, AdminDevice, AdminShift, AdminUser, ReportKind, ReportRows, RoleGrant, SettledShift } from "../../types";
+import type { AdminAssignment, AdminDevice, AdminShift, AdminUser, CompanyAttention, CompanyAttentionItem, ReportKind, ReportRows, RoleGrant, SettledShift } from "../../types";
 import { created, fail, iso, notFound, now, page, Reply, requireReason, requireValidPhone, str, vnAt, vnDay, type Ctx, type Endpoint } from "../core";
 import { COMPANY_NAMES, companyIdFor, getRouteDetail, getRouteRef, SEED_ROUTES } from "../routes";
 import {
@@ -16,8 +16,14 @@ import {
 } from "../state";
 import { sessionInfo } from "./auth";
 import { summarizeMockPendingChanges } from "./be08";
-import { getMockCompanyMeta } from "./dot8";
-import { countOpenMockIncidents } from "./incident";
+import {
+  getMockCompanyMeta,
+  getMockDispatchForDate,
+  getMockPendingAbsences,
+  getMockPendingPayAdjustments,
+} from "./dot8";
+import { listOpenMockFeedback } from "./feedback";
+import { countOpenMockIncidents, listOpenMockIncidents } from "./incident";
 
 const COMPANY = ["MANAGER:COMPANY"];
 const MANAGERS = ["MANAGER:COMPANY", "MANAGER:CENTER_OPS", "MANAGER:CENTER_CARE"];
@@ -261,9 +267,38 @@ function createAssignment(ctx: Ctx) {
   if (routeId && !getRouteDetail(routeId)) notFound("Tuyến");
   const start = str(body.start_at);
   const end = str(body.end_at);
-  if (!(Date.parse(start) < Date.parse(end))) fail(422, "VALIDATION_ERROR", "Giờ ca không hợp lệ.");
-  if (state.assignments.some((a) => a.user_id === user.id && a.status !== "CANCELLED" && Date.parse(a.start_at) < Date.parse(end) && Date.parse(start) < Date.parse(a.end_at))) {
+  const startMs = Date.parse(start);
+  const endMs = Date.parse(end);
+  if (!(startMs < endMs)) fail(422, "VALIDATION_ERROR", "Giờ ca không hợp lệ.");
+  if (endMs <= now()) fail(422, "ASSIGNMENT_IN_PAST", "Không thể tạo phân ca có giờ kết thúc đã qua.");
+  const activeShifts = state.assignments.filter(
+    (a) => a.user_id === user.id && a.status !== "CANCELLED" && a.status !== "NEEDS_REPLACEMENT",
+  );
+  if (activeShifts.some((a) => Date.parse(a.start_at) < endMs && startMs < Date.parse(a.end_at))) {
     fail(409, "SHIFT_CONFLICT", "Trùng giờ với ca đã phân.");
+  }
+  const workDate = start.slice(0, 10);
+  const warnings: string[] = [];
+  const sameDayHours =
+    (endMs - startMs) / 3600_000 +
+    activeShifts
+      .filter((a) => a.start_at.slice(0, 10) === workDate)
+      .reduce((acc, a) => acc + (Date.parse(a.end_at) - Date.parse(a.start_at)) / 3600_000, 0);
+  if (sameDayHours > 10) {
+    warnings.push(`Vượt số giờ làm tối đa trong ngày (${sameDayHours.toFixed(1)}h > 10h).`);
+  }
+  const minRestMs = 10 * 3600_000;
+  for (const a of activeShifts) {
+    const gapBefore = startMs - Date.parse(a.end_at);
+    const gapAfter = Date.parse(a.start_at) - endMs;
+    if ((gapBefore >= 0 && gapBefore < minRestMs) || (gapAfter >= 0 && gapAfter < minRestMs)) {
+      warnings.push("Thời gian nghỉ giữa hai ca dưới 10 giờ.");
+      break;
+    }
+  }
+  const overrideReason = str(body.override_reason);
+  if (warnings.length > 0 && !overrideReason) {
+    fail(422, "SOFT_CONSTRAINT_WARNING", warnings.join("; "));
   }
   const item: AdminAssignment = {
     id: nextId(state, "assign"),
@@ -435,6 +470,7 @@ const SAMPLE: Record<CompanyId, { paid: number; free: number; revenue: number; t
 interface Unit {
   key: string;
   label: string;
+  route_name: string | null;
   company: CompanyId;
   /** Số tuyến của đơn vị để chia số mẫu khi gom theo tuyến. */
   share: number;
@@ -442,10 +478,18 @@ interface Unit {
 
 function units(ctx: Ctx, groupBy: string): Unit[] {
   const companies = (Object.keys(COMPANY_NAMES) as CompanyId[]).filter((id) => inScope(ctx, id));
-  if (groupBy !== "route") return companies.map((id) => ({ key: id, label: COMPANY_NAMES[id], company: id, share: 1 }));
+  if (groupBy !== "route") {
+    return companies.map((id) => ({ key: id, label: COMPANY_NAMES[id], route_name: null, company: id, share: 1 }));
+  }
   return SEED_ROUTES.filter((r) => companies.includes(companyIdFor(r.ref))).map((r) => {
     const company = companyIdFor(r.ref);
-    return { key: r.id, label: `Tuyến ${r.ref}`, company, share: SEED_ROUTES.filter((x) => companyIdFor(x.ref) === company).length };
+    return {
+      key: r.id,
+      label: `Tuyến ${r.ref}`,
+      route_name: r.name,
+      company,
+      share: SEED_ROUTES.filter((x) => companyIdFor(x.ref) === company).length,
+    };
   });
 }
 
@@ -497,7 +541,7 @@ function report(ctx: Ctx) {
   if (!from || !to) fail(422, "VALIDATION_ERROR", "Thiếu from, to.");
   const group_by = ctx.query.get("group_by") === "route" ? "route" : "company";
   const list = units(ctx, group_by);
-  const rows = list.map((u) => ({ key: u.key, label: u.label, ...reportRow(ctx, kind, u, list) }));
+  const rows = list.map((u) => ({ key: u.key, label: u.label, route_name: u.route_name, ...reportRow(ctx, kind, u, list) }));
   const totals: Record<string, number> = {};
   for (const row of rows) {
     for (const [k, v] of Object.entries(row)) if (typeof v === "number") totals[k] = (totals[k] ?? 0) + v;
@@ -518,6 +562,7 @@ function dashboard(ctx: Ctx) {
   const breakdown = list.map((u) => ({
     key: u.key,
     label: u.label,
+    route_name: u.route_name,
     rides: portion(SAMPLE[u.company].paid + SAMPLE[u.company].free, u, list),
     revenue: portion(SAMPLE[u.company].revenue, u, list),
     offline_ratio: SAMPLE[u.company].offline / (SAMPLE[u.company].paid + SAMPLE[u.company].free),
@@ -575,6 +620,178 @@ function dashboard(ctx: Ctx) {
     open_review_flags: center ? ctx.state.reviewFlags.filter((f) => f.status === "OPEN").length : null,
     rides_by_hour,
     breakdown,
+  };
+}
+
+function hhmmVn(isoStr: string): string {
+  const d = new Date(Date.parse(isoStr) + 7 * 3600_000);
+  return `${String(d.getUTCHours()).padStart(2, "0")}:${String(d.getUTCMinutes()).padStart(2, "0")}`;
+}
+
+function companyAttention(ctx: Ctx): CompanyAttention {
+  const cid = ctx.auth.user.company_id;
+  const uid = ctx.auth.user.id;
+  const today = vnDay();
+  const items: CompanyAttentionItem[] = [];
+
+  // 1. SOS đang mở
+  const openSos = listOpenMockIncidents(cid);
+  for (const s of openSos) {
+    items.push({
+      id: `sos:${s.id}`,
+      kind: "SOS",
+      time_label: hhmmVn(s.pressed_at),
+      title: `Báo động SOS${s.route_ref ? ` tuyến ${s.route_ref}` : ""}${s.vehicle_plate ? `, xe ${s.vehicle_plate}` : ""}`,
+      action_label: "Xử lý SOS",
+      action_path: "/company/sos",
+      waiting_other_manager: false,
+      urgent: true,
+    });
+  }
+
+  // 2. Ca thiếu người hôm nay (giờ gần nhất trước)
+  const missingShifts = getMockDispatchForDate(cid, today)
+    .filter((d) => d.status === "NEEDS_REPLACEMENT")
+    .sort((a, b) => a.start_at.localeCompare(b.start_at));
+  for (const d of missingShifts) {
+    items.push({
+      id: `shift:${d.id}`,
+      kind: "SHIFT_NEEDS_REPLACEMENT",
+      time_label: hhmmVn(d.start_at),
+      title: `Ca ${d.route ? d.route.ref : d.counter_location || "quầy"}${d.vehicle_plate ? `, xe ${d.vehicle_plate}` : ""} thiếu người`,
+      action_label: "Chọn người thay",
+      action_path: `/company/dispatch?date=${today}&shift=${d.id}`,
+      waiting_other_manager: false,
+      urgent: true,
+    });
+  }
+
+  // 3. Máy chờ duyệt khẩn cấp
+  const pendingDevs = ctx.state.devices.filter((d) => d.company_id === cid && d.status === "PENDING");
+  for (const dev of pendingDevs) {
+    items.push({
+      id: `dev:${dev.id}`,
+      kind: "PENDING_DEVICE",
+      time_label: hhmmVn(dev.enrolled_at),
+      title: `Máy ${dev.pairing_code ?? dev.kind} chờ duyệt khẩn cấp`,
+      action_label: "Duyệt máy",
+      action_path: `/company/devices/${dev.id}/approve`,
+      waiting_other_manager: false,
+      urgent: false,
+    });
+  }
+
+  // 4. Tiền ca quá hạn nộp (>12h)
+  const companyShifts = ctx.state.shifts.filter((s) => s.company_id === cid);
+  const overdueClosed = companyShifts.filter(
+    (s) => s.status === "CLOSED" && s.closed_at && now() - Date.parse(s.closed_at) > 12 * 3600_000,
+  );
+  for (const s of overdueClosed) {
+    const hrs = Math.max(1, Math.floor((now() - Date.parse(s.closed_at!)) / 3600_000) - 12);
+    const uname = userName(ctx.state, s.user_id) || "Nhân viên";
+    items.push({
+      id: `cash:${s.id}`,
+      kind: "OVERDUE_CASH",
+      time_label: `Quá hạn ${hrs} giờ`,
+      title: `${uname} chưa nộp tiền ca`,
+      action_label: "Nhận tiền",
+      action_path: `/company/shifts/${s.id}/receive-cash`,
+      waiting_other_manager: s.user_id === uid,
+      urgent: true,
+    });
+  }
+
+  // 5. Ca lệch tiền chưa xử lý
+  const openDiscrepancies = companyShifts.filter((s) => s.status === "DISCREPANCY" && !s.resolved);
+  for (const s of openDiscrepancies) {
+    const uname = userName(ctx.state, s.user_id) || "Nhân viên";
+    const blocked = [s.received?.by, s.user_id, s.force_closed_by].includes(uid);
+    items.push({
+      id: `disc:${s.id}`,
+      kind: "DISCREPANCY_SHIFT",
+      time_label: s.received?.received_at ? hhmmVn(s.received.received_at) : "Lệch tiền",
+      title: `Ca ${s.slip_code} của ${uname} lệch tiền chưa xử lý`,
+      action_label: blocked ? null : "Xử lý lệch",
+      action_path: blocked ? null : "/company/shifts",
+      waiting_other_manager: blocked,
+      urgent: false,
+    });
+  }
+
+  // 6. Đơn xin nghỉ chờ duyệt (đơn gấp lên trước)
+  const pendingAbsences = getMockPendingAbsences(cid).sort((a, b) => Number(b.urgent) - Number(a.urgent));
+  for (const a of pendingAbsences) {
+    items.push({
+      id: `abs:${a.id}`,
+      kind: "PENDING_ABSENCE",
+      time_label: a.urgent ? "Đơn gấp" : "Đơn nghỉ",
+      title: `${a.urgent ? "Đơn nghỉ gấp" : "Đơn xin nghỉ"} của ${a.user_name ?? "nhân viên"}`,
+      action_label: "Xem đơn",
+      action_path: "/company/absences",
+      waiting_other_manager: false,
+      urgent: a.urgent,
+    });
+  }
+
+  // 7. Khoản lương riêng chờ duyệt
+  const pendingAdj = getMockPendingPayAdjustments(cid);
+  for (const adj of pendingAdj) {
+    const selfCreated = adj.created_by === uid;
+    items.push({
+      id: `pay:${adj.id}`,
+      kind: "PENDING_PAY_ADJUSTMENT",
+      time_label: `${adj.month.slice(5)}/${adj.month.slice(0, 4)}`,
+      title: `Khoản lương chờ duyệt cho ${adj.user_name}`,
+      action_label: selfCreated ? null : "Xem bảng lương",
+      action_path: selfCreated ? null : "/company/payroll",
+      waiting_other_manager: selfCreated,
+      urgent: false,
+    });
+  }
+
+  // 8. Đổi số điện thoại chờ xác nhận
+  const pendingPhones = ctx.state.users.filter(
+    (u) => u.company_id === cid && isStaff(u) && Boolean(u.pending_phone),
+  );
+  for (const u of pendingPhones) {
+    const selfRequested = u.pending_phone?.by_id === uid;
+    items.push({
+      id: `phone:${u.id}`,
+      kind: "PENDING_PHONE_CHANGE",
+      time_label: u.pending_phone?.at ? hhmmVn(u.pending_phone.at) : "Đổi số",
+      title: `Xác nhận đổi số cho ${u.full_name ?? u.username ?? "nhân viên"}`,
+      action_label: selfRequested ? null : "Xác nhận",
+      action_path: selfRequested ? null : `/company/staff/${u.id}`,
+      waiting_other_manager: selfRequested,
+      urgent: false,
+    });
+  }
+
+  // 9. Phản ánh khách chưa trả lời
+  const openFeedback = listOpenMockFeedback(cid);
+  for (const fb of openFeedback) {
+    items.push({
+      id: `fb:${fb.id}`,
+      kind: "OPEN_FEEDBACK",
+      time_label: hhmmVn(fb.occurred_at),
+      title: `Phản ánh #${fb.number} (tuyến ${fb.route.ref}) chưa trả lời`,
+      action_label: "Trả lời",
+      action_path: "/company/feedback",
+      waiting_other_manager: false,
+      urgent: false,
+    });
+  }
+
+  return {
+    as_of: iso(),
+    counts: {
+      sos: openSos.length,
+      dispatch: missingShifts.length + pendingAbsences.length,
+      cash: openDiscrepancies.length + overdueClosed.length,
+      payroll: pendingAdj.filter((a) => a.created_by !== uid).length,
+      staff: pendingPhones.filter((u) => u.pending_phone?.by_id !== uid).length,
+    },
+    items,
   };
 }
 
@@ -933,7 +1150,12 @@ export const adminEndpoints: Endpoint[] = [
   get("/shifts/counts", ["MANAGER:COMPANY", "MANAGER:CENTER_OPS", "MANAGER:CENTER_CARE"], (ctx) => {
     const shifts = scopedShifts(ctx).filter(onDate(ctx));
     const count = (status: MockShift["status"]) => shifts.filter((s) => s.status === status).length;
-    return { open: count("OPEN"), awaiting_cash: count("CLOSED"), discrepancy: count("DISCREPANCY"), reconciled: count("RECONCILED") };
+    return {
+      open: count("OPEN"),
+      awaiting_cash: count("CLOSED"),
+      discrepancy: shifts.filter((s) => s.status === "DISCREPANCY" && !s.resolved).length,
+      reconciled: count("RECONCILED"),
+    };
   }),
   get("/shifts", ["MANAGER:COMPANY", "MANAGER:CENTER_OPS", "MANAGER:CENTER_CARE"], listShifts),
   post("/shifts/{shift_id}/receive-cash", COMPANY, receiveCash),
@@ -966,6 +1188,7 @@ export const adminEndpoints: Endpoint[] = [
     return flagSummary(flag);
   }),
   get("/dashboard/attention", ["ADMIN"], dashboardAttention),
+  get("/dashboard/company-attention", COMPANY, companyAttention),
   get("/dashboard", ["ADMIN", "MANAGER:CENTER_OPS", "MANAGER:CENTER_CARE", "MANAGER:COMPANY"], dashboard),
   get("/reports/{kind}", ["ADMIN", "MANAGER:CENTER_OPS", "MANAGER:CENTER_CARE", "MANAGER:COMPANY"], report),
   get("/reports/{kind}/export", ["ADMIN", "MANAGER:CENTER_OPS", "MANAGER:CENTER_CARE", "MANAGER:COMPANY"], (ctx) => {

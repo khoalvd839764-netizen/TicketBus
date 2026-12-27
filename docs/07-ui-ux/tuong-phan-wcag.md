@@ -61,6 +61,20 @@ Bảng màu riêng trong `.tb-app-shell--it` (`web/admin/src/index.css`), không
 | Chữ phụ trên khối nền | `#475962` | `#E1EBEF` | 6.03:1 | Đạt |
 | Viền ô nhập trên mặt thẻ | `#6B828E` | `#FBFDFD` | 3.95:1 | Đạt thành phần UI (≥ 3:1) |
 
+## Web Admin — vai trò Quản lý đơn vị (2026-12-27)
+Bảng màu riêng trong `.tb-app-shell--light` (`web/admin/src/index.css`, biến `--dv-*`), không sửa `packages/tokens`.
+
+| Cặp màu (nơi dùng) | Chữ / viền | Nền | Tỉ lệ | Đánh giá AA |
+|---|---|---|---:|---|
+| Chữ mực trên nền trang (Sân bến) | `#13241B` | `#F1F5F0` | 14.71:1 | Đạt |
+| Chữ phụ trên nền trang (Sân bến) | `#4D5F55` | `#F1F5F0` | 6.18:1 | Đạt |
+| Chữ trắng ngà trên ca đang chạy / nút chính (Xanh xe buýt) | `#FFFDF7` | `#075B3C` | 8.03:1 | Đạt |
+| Chữ mực trên ca chờ | `#13241B` | `#D3E5DA` | 12.34:1 | Đạt |
+| Viền ca chờ trên mặt bảng | `#4F8468` | `#FFFDF7` | 4.27:1 | Đạt thành phần UI (≥ 3:1) |
+| Chữ phụ trên ca xong | `#4D5F55` | `#E3E8E3` | 5.49:1 | Đạt |
+| Vạch giờ hiện tại trên mặt bảng | `#A65F00` | `#FFFDF7` | 4.85:1 | Đạt |
+| Chữ phụ trên nền menu | `#4D5F55` | `#E4EEE7` | 5.73:1 | Đạt |
+
 ## Ghi chú và rủi ro
 - **Nhãn Tốt** (`#15803D` trên `#DCF3E3`): **4.29:1**, không đạt chữ thường (13px). Web Admin dùng `#116631`; app cần kiểm riêng.
 - **Vàng đồng trên xanh xe buýt** (`#E9B44C` trên `#075B3C`): **4.32:1**, chỉ đạt chữ lớn (≥ 24px, hoặc ≥ 18,66px đậm).

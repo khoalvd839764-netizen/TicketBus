@@ -290,6 +290,33 @@ export function tripRows(
 
 export type PayrollLine = StaffPayrollResponse["items"][number];
 
+export const PAYROLL_ADJUSTMENT_LABELS: Record<"ALLOWANCE" | "BONUS" | "BACKPAY" | "CORRECTION", string> = {
+  ALLOWANCE: "Phụ cấp",
+  BONUS: "Thưởng thêm",
+  BACKPAY: "Bù thiếu",
+  CORRECTION: "Điều chỉnh trừ cộng nhầm",
+};
+
+export function formatBonusLine(b: {
+  metric: "TRIPS" | "DAYS";
+  threshold: number;
+  unit_amount: number;
+  achieved_value: number;
+}): string {
+  if (b.metric === "TRIPS") {
+    return `Đạt mốc ${b.threshold} chuyến (${b.achieved_value} × ${formatVnd(b.unit_amount)})`;
+  }
+  return `Đạt mốc ${b.threshold} ngày công (${b.achieved_value} ngày)`;
+}
+
+export function formatNextMilestone(m: { metric: "TRIPS" | "DAYS"; threshold: number; remaining: number }): string {
+  return `Còn ${m.remaining} ${m.metric === "TRIPS" ? "chuyến" : "ngày công"} nữa đạt mốc ${m.threshold}`;
+}
+
+export function formatSignedVnd(amount: number): string {
+  return amount > 0 ? `+${formatVnd(amount)}` : formatVnd(amount);
+}
+
 export function formatVnd(amount: number): string {
   const n = Math.round(amount);
   return `${n < 0 ? "-" : ""}${String(Math.abs(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ".")}đ`;

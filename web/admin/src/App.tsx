@@ -84,8 +84,8 @@ const PAGES: Record<PageName, (id: string, go: Navigate, search: string) => Reac
   "it-sessions": (_, go) => <ItSessionsPage onNavigate={go} />,
   "it-support": () => <SupportTicketsPage mode="it" />,
   "it-audit-logs": () => <UnitAuditPage />,
-  "company-dashboard": () => <DashboardPage mode="company" />,
-  "company-dispatch": () => <DispatchPage />,
+  "company-dashboard": (_, go) => <DashboardPage mode="company" onNavigate={go} />,
+  "company-dispatch": (_, _go, search) => <DispatchPage key={search} search={search} />,
   "company-schedule": () => <WeeklySchedulePage />,
   "company-absences": () => <AbsencesPage />,
   "company-payroll": () => <PayrollPage />,
@@ -141,7 +141,7 @@ function Redirect({
 
 function RouterView() {
   const { adminMe, primaryRole, sessionConfirmed, restoring, logout } = useAuth();
-  const { data: attention } = useAttention();
+  const { data: attention, companyData, reloadCompany } = useAttention();
   const [loc, setLoc] = useState(() => ({
     pathname: window.location.pathname || "/",
     search: window.location.search || "",
@@ -172,6 +172,11 @@ function RouterView() {
     const id = setTimeout(() => setLit(true), 2200);
     return () => clearTimeout(id);
   }, []);
+
+  // Vừa xử lý xong rồi sang trang khác thì số việc trên menu cập nhật ngay, không đợi lượt hỏi 30 giây
+  useEffect(() => {
+    void reloadCompany();
+  }, [pathname, reloadCompany]);
 
   useEffect(() => {
     const onPop = () =>
@@ -276,7 +281,52 @@ function RouterView() {
           }
           return item;
         })
-      : meta.navItems;
+      : primaryRole === "MANAGER_COMPANY" && companyData
+        ? meta.navItems.map((item) => {
+            const c = companyData.counts;
+            if (item.path === "/company/sos" && c.sos > 0) {
+              return {
+                ...item,
+                badge: c.sos,
+                badgeTone: "danger" as const,
+                badgeLabel: `${c.sos} báo động SOS đang mở`,
+              };
+            }
+            if (item.path === "/company/dispatch" && c.dispatch > 0) {
+              return {
+                ...item,
+                badge: c.dispatch,
+                badgeTone: "warn" as const,
+                badgeLabel: `${c.dispatch} việc điều độ cần xử lý`,
+              };
+            }
+            if (item.path === "/company/shifts" && c.cash > 0) {
+              return {
+                ...item,
+                badge: c.cash,
+                badgeTone: "warn" as const,
+                badgeLabel: `${c.cash} ca tiền cần xử lý`,
+              };
+            }
+            if (item.path === "/company/payroll" && c.payroll > 0) {
+              return {
+                ...item,
+                badge: c.payroll,
+                badgeTone: "warn" as const,
+                badgeLabel: `${c.payroll} khoản lương chờ bạn duyệt`,
+              };
+            }
+            if (item.path === "/company/staff" && c.staff > 0) {
+              return {
+                ...item,
+                badge: c.staff,
+                badgeTone: "warn" as const,
+                badgeLabel: `${c.staff} đề nghị đổi số chờ xác nhận`,
+              };
+            }
+            return item;
+          })
+        : meta.navItems;
 
   return (
     <div className={`tb-app-shell tb-app-shell--${meta.theme}`}>

@@ -135,17 +135,18 @@ class SchedulingRepository:
         work_date: date,
         start_at: datetime,
         end_at: datetime,
+        override_reason: str | None = None,
     ) -> dict[str, Any]:
         self.db.execute(
             text(
                 """
                 INSERT INTO shift_assignments (
                     id, user_id, route_id, company_id, vehicle_plate, work_date,
-                    role, duty, pos_holder, start_at, end_at, counter_location, status
+                    role, duty, pos_holder, start_at, end_at, counter_location, status, override_reason
                 )
                 VALUES (
                     :id, :uid, :rid, :cid, :plate, :wdate,
-                    :role, :duty, :pos_holder, :s, :e, :counter, 'PUBLISHED'
+                    :role, :duty, :pos_holder, :s, :e, :counter, 'PUBLISHED', :override_reason
                 )
                 """
             ),
@@ -162,6 +163,7 @@ class SchedulingRepository:
                 "s": start_at,
                 "e": end_at,
                 "counter": counter_location,
+                "override_reason": override_reason,
             },
         )
         res = self.get_assignment_by_id(assignment_id)

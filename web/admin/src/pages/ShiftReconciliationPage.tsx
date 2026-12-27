@@ -1,4 +1,4 @@
-import React, { useCallback, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import type {
   AdminShift,
   AwaitingCashShift,
@@ -9,6 +9,7 @@ import {
   AlertBanner,
   Badge,
   Button,
+  ConfirmModal,
   DataTable,
   FormField,
   ListState,
@@ -20,6 +21,7 @@ import {
 import { useAuth } from "../features/auth/AuthContext";
 import { useAsyncAction } from "../features/auth/useAsyncAction";
 import { errorText } from "../features/errors";
+import { clearFlash, peekFlash } from "../features/flash";
 import {
   formatClock,
   formatDayTime,
@@ -55,7 +57,11 @@ export function ShiftReconciliationPage({ onNavigate }: ShiftReconciliationPageP
   const [tab, setTab] = useState<TabStatus>("DISCREPANCY");
   const [date, setDate] = useState<string>("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [actionOk, setActionOk] = useState<string | null>(null);
+  const [actionOk, setActionOk] = useState<string | null>(() => peekFlash("/company/shifts"));
+
+  useEffect(() => {
+    clearFlash("/company/shifts");
+  }, []);
 
   const loadCounts = useCallback(
     () => api.getAdminShiftCounts(date ? { date } : undefined),
@@ -83,7 +89,9 @@ export function ShiftReconciliationPage({ onNavigate }: ShiftReconciliationPageP
 
   const renderTable = () => {
     if (tab === "CLOSED") {
-      const rows = list.items as AwaitingCashShift[];
+      const rows = [...(list.items as AwaitingCashShift[])].sort(
+        (a, b) => Number(b.overdue) - Number(a.overdue),
+      );
       const cols: Column<AwaitingCashShift>[] = [
         { key: "shift", header: "Ca", width: 388, render: (s) => <strong>{shiftName(s)}</strong> },
         { key: "closed", header: "Kết ca lúc", width: 178, render: (s) => formatDayTime(s.closed_at) },
@@ -308,25 +316,39 @@ function ResolvePanel({
   onResolved: () => Promise<void>;
 }) {
   const { api, adminMe } = useAuth();
-  const [resolution, setResolution] = useState<Resolution>("PAID_BACK");
+  const [resolution, setResolution] = useState<Resolution | "">("");
   const [reason, setReason] = useState("");
+  const [confirming, setConfirming] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const { busy, run } = useAsyncAction();
   const locked = !shift.can_resolve;
   const receivedByMe = locked && shift.received_by_name === adminMe?.session.full_name;
+  const resolutionTitle = RESOLUTIONS.find((r) => r.value === resolution)?.title ?? "";
 
-  const resolve = () => {
+  const requestResolve = () => {
+    if (!resolution) {
+      setErr("Vui lòng chọn cách xử lý lệch tiền.");
+      return;
+    }
     if (!reason.trim()) {
       setErr("Bắt buộc nhập lý do xử lý.");
       return;
     }
+    setErr(null);
+    setConfirming(true);
+  };
+
+  const resolve = () => {
+    if (!resolution || !reason.trim()) return;
     return run(async () => {
       setErr(null);
       onStart();
       try {
         await api.resolveAdminShift(shift.id, { resolution, reason: reason.trim() });
+        setConfirming(false);
         await onResolved();
       } catch (e) {
+        setConfirming(false);
         setErr(errorText(e, "Không thể ghi nhận xử lý."));
       }
     });
@@ -382,10 +404,24 @@ function ResolvePanel({
             {err ? <AlertBanner tone="error">{err}</AlertBanner> : null}
           </div>
           <div className="tb-bottom">
-            <Button size="lg" fullWidth disabled={locked || busy} onClick={() => void resolve()}>
+            <Button
+              size="lg"
+              fullWidth
+              disabled={locked || busy || !resolution || !reason.trim()}
+              onClick={requestResolve}
+            >
               {locked ? "Chờ Quản lý khác xử lý" : busy ? "Đang lưu..." : "Ghi nhận và đóng"}
             </Button>
           </div>
+          <ConfirmModal
+            open={confirming}
+            title="Xác nhận ghi nhận xử lý lệch tiền?"
+            description={`Ca ${shift.slip_code} (${shift.user_name}, ${diffHeadline(shift)}): ${resolutionTitle}. Lý do: ${reason.trim()}.`}
+            confirmLabel="Xác nhận ghi nhận"
+            busy={busy}
+            onCancel={() => setConfirming(false)}
+            onConfirm={() => void resolve()}
+          />
         </>
       )}
     </aside>

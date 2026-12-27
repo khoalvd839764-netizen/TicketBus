@@ -32,6 +32,10 @@ export interface PlannedTripItem {
   arrival_time: string;
 }
 
+export interface ShiftPlannedTripItem extends PlannedTripItem {
+  direction: "OUT" | "BACK";
+}
+
 export interface GeneratedShiftItem {
   id: string;
   vehicle_plate: string | null;
@@ -48,6 +52,12 @@ export interface GenerateShiftsResult {
   items: GeneratedShiftItem[];
 }
 
+export interface CompanyRouteItem {
+  id: string;
+  ref: string;
+  name: string;
+}
+
 export interface DispatchShiftItem {
   id: string;
   company_id: string;
@@ -55,8 +65,10 @@ export interface DispatchShiftItem {
   user_name: string | null;
   role: "CREW" | "CASHIER";
   duty: "DRIVER" | "ATTENDANT" | null;
+  pos_holder?: boolean;
   route: { id: string; ref: string; name: string } | null;
   vehicle_plate: string | null;
+  counter_location?: string | null;
   start_at: string;
   end_at: string;
   status: string;
@@ -64,6 +76,7 @@ export interface DispatchShiftItem {
   shift_status: string | null;
   planned_trips: number;
   actual_trips: number;
+  has_approved_absence?: boolean;
 }
 
 export interface ReplacementStaff {
@@ -87,6 +100,7 @@ export interface StaffAbsenceItem {
   reviewed_by_name: string | null;
   created_at: string;
   reviewed_at: string | null;
+  affected_shifts_count?: number;
 }
 
 export interface PayRateItem {
@@ -99,19 +113,106 @@ export interface PayRateItem {
   valid_to: string | null;
 }
 
-export interface PayrollPreviewItem {
+export interface PayBonusRuleItem {
+  id: string;
+  company_id: string;
+  duty: "DRIVER" | "ATTENDANT" | "CASHIER";
+  metric: "TRIPS" | "DAYS";
+  threshold: number;
+  amount: number;
+  valid_from: string;
+  valid_to: string | null;
+  created_by?: string;
+  created_at?: string;
+}
+
+export interface PayBonusApplied {
+  rule_id: string;
+  duty: string;
+  metric: "TRIPS" | "DAYS";
+  threshold: number;
+  unit_amount: number;
+  achieved_value: number;
+  amount: number;
+}
+
+export interface PayNextMilestone {
+  rule_id: string;
+  duty: string;
+  metric: "TRIPS" | "DAYS";
+  threshold: number;
+  amount: number;
+  current: number;
+  remaining: number;
+}
+
+export type PayAdjustmentKind = "ALLOWANCE" | "BONUS" | "BACKPAY" | "CORRECTION";
+export type PayAdjustmentStatus = "PENDING" | "APPROVED" | "REJECTED" | "WITHDRAWN" | "VOIDED";
+
+export interface PayAdjustmentItem {
+  id: string;
+  company_id: string;
   user_id: string;
-  full_name: string;
+  user_name: string;
+  month: string;
+  kind: PayAdjustmentKind;
+  amount: number;
+  reason: string;
+  corrects_id: string | null;
+  status: PayAdjustmentStatus;
+  created_by: string;
+  created_by_name: string;
+  created_at: string;
+  reviewed_by: string | null;
+  reviewed_by_name: string | null;
+  reviewed_at: string | null;
+  review_note: string | null;
+  voided_by: string | null;
+  voided_by_name: string | null;
+  voided_at: string | null;
+  void_reason: string | null;
+}
+
+export interface PayrollDutyBreakdown {
   duty: string;
   shifts_count: number;
   trips_count: number;
   hours: number;
+  work_days: number;
+  base_pay: number;
+  bonus_pay: number;
+  missing_rate: boolean;
+  bonuses: PayBonusApplied[];
+  next_milestones: PayNextMilestone[];
+}
+
+export interface PayrollPreviewItem {
+  user_id: string;
+  full_name: string;
+  duty: string;
+  duties?: string[];
+  shifts_count: number;
+  trips_count: number;
+  hours: number;
+  work_days?: number;
+  base_pay?: number;
+  bonus_pay?: number;
+  adjustment_pay?: number;
   estimated_pay: number;
+  missing_rate?: boolean;
+  by_duty?: PayrollDutyBreakdown[];
+  bonuses?: PayBonusApplied[];
+  next_milestones?: PayNextMilestone[];
+  approved_adjustments?: PayAdjustmentItem[];
+  adjustments?: PayAdjustmentItem[];
 }
 
 export interface PayrollPreview {
   month: string;
   total_estimated_pay: number;
+  pending_adjustments_count?: number;
+  missing_rate_duties?: string[];
+  pending_adjustments?: PayAdjustmentItem[];
   items: PayrollPreviewItem[];
 }
 

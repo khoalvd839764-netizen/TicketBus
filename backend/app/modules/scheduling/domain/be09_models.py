@@ -59,5 +59,35 @@ class CreatePayRateBody(BaseModel):
     valid_from: date
 
 
+class CreatePayBonusRuleBody(BaseModel):
+    duty: Literal["DRIVER", "ATTENDANT", "CASHIER"]
+    metric: Literal["TRIPS", "DAYS"]
+    threshold: int = Field(ge=1, le=100_000)
+    amount: int = Field(ge=1, le=50_000_000)
+    valid_from: date
+
+
+class ClosePayBonusRuleBody(BaseModel):
+    valid_to: date | None = None
+
+
+class CreatePayAdjustmentBody(BaseModel):
+    user_id: uuid.UUID
+    month: str = Field(min_length=7, max_length=10)
+    kind: Literal["ALLOWANCE", "BONUS", "BACKPAY", "CORRECTION"]
+    amount: int = Field(ge=-50_000_000, le=50_000_000)
+    reason: str = Field(min_length=1, max_length=500)
+    corrects_id: uuid.UUID | None = None
+
+
+class ReviewPayAdjustmentBody(BaseModel):
+    decision: Literal["APPROVED", "REJECTED"]
+    note: str | None = Field(default=None, max_length=500)
+
+
+class VoidPayAdjustmentBody(BaseModel):
+    reason: str = Field(min_length=1, max_length=500)
+
+
 class UpdateOpsSettingsBody(BaseModel):
     settings: dict[str, str]

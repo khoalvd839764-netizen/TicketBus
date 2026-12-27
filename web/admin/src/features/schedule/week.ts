@@ -58,9 +58,11 @@ export function buildAssignment(input: {
   routeId: string;
   plate: string;
   counter: string;
+  overrideReason?: string;
 }) {
   const { start, end } = SLOTS[input.slot];
   const crew = input.role === "CREW";
+  const reason = input.overrideReason?.trim();
   return {
     user_id: input.userId,
     role: input.role,
@@ -71,6 +73,7 @@ export function buildAssignment(input: {
     counter_location: crew ? undefined : input.counter.trim(),
     start_at: `${input.date}T${start}:00+07:00`,
     end_at: `${input.date}T${end}:00+07:00`,
+    override_reason: reason || undefined,
   };
 }
 

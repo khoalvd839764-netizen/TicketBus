@@ -20,6 +20,15 @@ const rows: StaffServiceFeedback[] = [
   },
 ];
 
+export function listOpenMockFeedback(companyId?: string | null): StaffServiceFeedback[] {
+  return rows.filter((r) => {
+    if (r.status !== "OPEN") return false;
+    if (!companyId) return true;
+    const isSamco = r.company_name.toUpperCase().includes("SAMCO");
+    return companyId === "comp-samco" ? isSamco : !isSamco;
+  });
+}
+
 export const feedbackEndpoints: Endpoint[] = [
   {
     method: "GET",

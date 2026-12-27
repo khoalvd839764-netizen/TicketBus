@@ -544,92 +544,68 @@ class StaffAppService:
         return {"month": month, "items": items, "planned_not_run": not_run, "sync_pending_assignments": pending_ids}
 
     def get_payroll(self, scope: DataScope, month: str) -> dict[str, Any]:
-        m_start, m_end = _month_range(month)
-        assignments = (
-            self.db.execute(
-                text(
-                    """
-                    SELECT sa.id, sa.company_id, sa.work_date, sa.role, sa.duty,
-                           sa.vehicle_plate, sa.counter_location, sa.start_at, sa.end_at, sa.status,
-                           r.ref AS route_ref, sh.opened_at, sh.closed_at, sh.worked_seconds
-                    FROM shift_assignments sa
-                    LEFT JOIN routes r ON r.id = sa.route_id
-                    LEFT JOIN LATERAL (
-                        SELECT MIN(opened_at) AS opened_at, MAX(closed_at) AS closed_at,
-                               SUM(EXTRACT(EPOCH FROM (closed_at - opened_at))) AS worked_seconds
-                        FROM shifts WHERE shift_assignment_id = sa.id
-                    ) sh ON TRUE
-                    WHERE sa.user_id = :uid
-                      AND sa.work_date BETWEEN :ms AND :me
-                      AND sa.status NOT IN ('CANCELLED', 'NEEDS_REPLACEMENT')
-                      AND NOT EXISTS (
-                          SELECT 1 FROM staff_absences a
-                          WHERE a.user_id = :uid AND a.status = 'APPROVED'
-                            AND sa.work_date BETWEEN a.from_date AND a.to_date
-                      )
-                    ORDER BY sa.work_date ASC, sa.start_at ASC
-                    """
-                ),
-                {"uid": scope.user_id, "ms": m_start, "me": m_end},
-            )
-            .mappings()
-            .all()
-        )
+        from app.modules.scheduling.application.payroll import compute_monthly_payroll
+
+        calc = compute_monthly_payroll(self.db, month=month, user_id=scope.user_id)
+        uid_s = str(scope.user_id)
+        summary = next((x for x in calc["items"] if x["user_id"] == uid_s), None)
+        raw_lines = calc["shift_lines_by_user"].get(uid_s, [])
         lines = []
-        total_pay = 0
-        for sa in assignments:
-            duty_key = sa["duty"] or ("CASHIER" if sa["role"] == "CASHIER" else "ATTENDANT")
-            rate_row = (
-                self.db.execute(
-                    text(
-                        """
-                        SELECT unit, rate FROM pay_rates
-                        WHERE company_id = :cid AND duty = :duty
-                          AND valid_from <= :wd
-                          AND (valid_to IS NULL OR valid_to >= :wd)
-                        ORDER BY valid_from DESC LIMIT 1
-                        """
-                    ),
-                    {"cid": sa["company_id"], "duty": duty_key, "wd": sa["work_date"]},
-                )
-                .mappings()
-                .first()
-            )
-            unit = rate_row["unit"] if rate_row else ("HOUR" if duty_key == "CASHIER" else "TRIP")
-            rate = int(rate_row["rate"]) if rate_row else 0
-            hours = paid_shift_hours(duty_key, unit, sa["start_at"], sa["end_at"], sa["worked_seconds"])
-            trips = self._count_trips_for_assignment(dict(sa))
-            qty = trips if unit == "TRIP" else hours
-            if not has_earned(trips, sa["start_at"]):
-                continue
-            pending = unit == "TRIP" and self._sync_pending(dict(sa))
-            amount = int(round(qty * rate))
-            total_pay += amount
+        for ln in raw_lines:
+            sa_stub = {
+                "role": ln["role"],
+                "vehicle_plate": ln["vehicle_plate"],
+                "company_id": ln["company_id"],
+                "work_date": ln["work_date"],
+                "start_at": ln["start_at"],
+                "end_at": ln["end_at"],
+            }
+            pending = ln["unit"] == "TRIP" and self._sync_pending(sa_stub)
             lines.append(
                 {
-                    "assignment_id": str(sa["id"]),
-                    "work_date": sa["work_date"].isoformat(),
-                    "role": sa["role"],
-                    "duty": duty_key,
-                    "unit": unit,
-                    "rate": rate,
-                    "trips_count": trips,
-                    "hours": hours,
-                    "amount": amount,
+                    "assignment_id": ln["assignment_id"],
+                    "work_date": ln["work_date"].isoformat(),
+                    "role": ln["role"],
+                    "duty": ln["duty"],
+                    "unit": ln["unit"],
+                    "rate": ln["rate"],
+                    "missing_rate": ln["missing_rate"],
+                    "trips_count": ln["trips_count"],
+                    "hours": ln["hours"],
+                    "amount": ln["amount"],
                     "sync_pending": pending,
-                    "planned_trips_count": len(self._planned_for_assignment(dict(sa))),
-                    "route_ref": sa["route_ref"],
-                    "counter_location": sa["counter_location"],
-                    "start_at": sa["start_at"].isoformat(),
-                    "end_at": sa["end_at"].isoformat(),
-                    "opened_at": sa["opened_at"].isoformat() if sa["opened_at"] else None,
-                    "closed_at": sa["closed_at"].isoformat() if sa["closed_at"] else None,
+                    "planned_trips_count": len(self._planned_for_assignment(sa_stub)),
+                    "route_ref": ln["route_ref"],
+                    "counter_location": ln["counter_location"],
+                    "start_at": ln["start_at"].isoformat(),
+                    "end_at": ln["end_at"].isoformat(),
+                    "opened_at": ln["opened_at"].isoformat() if ln["opened_at"] else None,
+                    "closed_at": ln["closed_at"].isoformat() if ln["closed_at"] else None,
                 }
             )
+        # Chỉ trả khoản đã duyệt (APPROVED) cho App Nhân viên; không trả khoản chờ duyệt
+        approved_adjs = [
+            {
+                "id": a["id"],
+                "kind": a["kind"],
+                "amount": a["amount"],
+                "reason": a["reason"],
+                "reviewed_at": a["reviewed_at"],
+            }
+            for a in (summary["approved_adjustments"] if summary else [])
+        ]
         return {
-            "month": month,
+            "month": calc["month"],
             "disclaimer": "Tạm tính, số chính thức theo bảng lương của đơn vị.",
-            "total_estimated_pay": total_pay,
+            "base_pay": summary["base_pay"] if summary else 0,
+            "bonus_pay": summary["bonus_pay"] if summary else 0,
+            "adjustment_pay": summary["adjustment_pay"] if summary else 0,
+            "total_estimated_pay": summary["estimated_pay"] if summary else 0,
+            "missing_rate_duties": calc["missing_rate_duties"],
+            "bonuses": summary["bonuses"] if summary else [],
+            "next_milestones": summary["next_milestones"] if summary else [],
+            "adjustments": approved_adjs,
+            "by_duty": summary["by_duty"] if summary else [],
             "items": lines,
         }
 

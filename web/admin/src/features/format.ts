@@ -169,6 +169,14 @@ export function formatClock(iso: string | null | undefined, now = new Date()): s
   return isoDay(d) === isoDay(now) ? formatTime(iso) : formatDayTime(iso);
 }
 
+/** "05:30 – 13:30"; ca qua nửa đêm: "21:30 – 01:30 hôm sau". */
+export function formatTimeRange(start: string, end: string): string {
+  const a = parse(start);
+  const b = parse(end);
+  const next = a && b && isoDay(a) !== isoDay(b) ? " hôm sau" : "";
+  return `${formatTime(start)} – ${formatTime(end)}${next}`;
+}
+
 /** Đã chờ bao lâu kể từ `iso`: phút, giờ, quá hai ngày thì tính ngày. */
 export function formatWaited(iso: string | null | undefined, now = new Date()): string {
   const d = parse(iso);

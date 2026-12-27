@@ -8,8 +8,12 @@ import {
   canWithdrawAbsence,
   classifyError,
   countdownText,
+  formatBonusLine,
+  formatNextMilestone,
+  formatSignedVnd,
   formatStaffError,
   formatVnd,
+  PAYROLL_ADJUSTMENT_LABELS,
   isAccountLocked,
   payrollAmountText,
   payrollDetail,
@@ -237,4 +241,22 @@ test("ghép mã tham chiếu và báo phần vượt giới hạn", () => {
   assert.deepEqual(withReference(" ốm ", "Mã giấy khám", "GK1", 500), { value: "ốm\n[Mã giấy khám: GK1]", over: 0 });
   assert.equal(withReference("a".repeat(500), "Mã lỗi", "E1", 500).over, 13);
   assert.equal(withReference("abc", "Mã lỗi", " ", 500).value, "abc");
+});
+
+test("lương: định dạng thưởng theo mốc và khoản riêng đã duyệt", () => {
+  assert.equal(
+    formatBonusLine({ metric: "TRIPS", threshold: 200, unit_amount: 4000, achieved_value: 210 }),
+    "Đạt mốc 200 chuyến (210 × 4.000đ)",
+  );
+  assert.equal(
+    formatBonusLine({ metric: "DAYS", threshold: 22, unit_amount: 400000, achieved_value: 24 }),
+    "Đạt mốc 22 ngày công (24 ngày)",
+  );
+  assert.equal(
+    formatNextMilestone({ metric: "TRIPS", threshold: 200, remaining: 8 }),
+    "Còn 8 chuyến nữa đạt mốc 200",
+  );
+  assert.equal(formatSignedVnd(300000), "+300.000đ");
+  assert.equal(formatSignedVnd(-100000), "-100.000đ");
+  assert.equal(PAYROLL_ADJUSTMENT_LABELS.ALLOWANCE, "Phụ cấp");
 });
