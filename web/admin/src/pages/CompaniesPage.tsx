@@ -1,6 +1,7 @@
 import React, { useCallback, useState } from "react";
 import type { CompanyDetailBe10, CompanySummaryBe10, RouteSummary } from "@ticketbus/api-client";
-import { AlertBanner, Badge, Button, FormField, PageHeader, StateView } from "../components";
+import { AlertBanner, Badge, Button, FormField, PageHeader, StateView, Tabs } from "../components";
+import { CompanyProfile } from "../components/CompanyProfile";
 import { useAuth } from "../features/auth/AuthContext";
 import { useAsyncAction } from "../features/auth/useAsyncAction";
 import { errorText } from "../features/errors";
@@ -109,7 +110,8 @@ export function CompaniesPage({ readOnly = false }: { readOnly?: boolean }) {
   }
 
   const items = listRes.data?.items ?? [];
-  const detail = detailRes.data;
+  // Đổi sang đơn vị khác: chờ dữ liệu mới, không hiện nhầm hồ sơ của đơn vị trước
+  const detail = detailRes.data && detailRes.data.id === selectedId ? detailRes.data : null;
 
   return (
     <section className="tb-page" aria-labelledby="ab21-title">
@@ -306,7 +308,8 @@ export function CompaniesPage({ readOnly = false }: { readOnly?: boolean }) {
       ) : listRes.error ? (
         <StateView kind="error" message={errorText(listRes.error, "Không tải được danh sách đơn vị.")} />
       ) : (
-        <table className="tb-table" style={{ marginBottom: 24 }}>
+        <div className="tb-table-wrap" style={{ marginBottom: 24 }}>
+        <table className="tb-table">
           <thead>
             <tr>
               <th>Tên đơn vị</th>
@@ -340,48 +343,38 @@ export function CompaniesPage({ readOnly = false }: { readOnly?: boolean }) {
             ))}
           </tbody>
         </table>
+        </div>
       )}
+
+      {selectedId && !detail ? (
+        detailRes.error ? (
+          <StateView kind="error" message={errorText(detailRes.error, "Không tải được hồ sơ đơn vị.")} />
+        ) : (
+          <StateView kind="loading" />
+        )
+      ) : null}
 
       {detail ? (
         <div className="tb-card" style={{ padding: 20 }}>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
-            <div>
-              <h3 style={{ margin: 0 }}>{detail.name}</h3>
-              <span className="tb-muted">
-                MST: {detail.business_code} · GP: {detail.license_no} ({detail.license_issuer})
-              </span>
-            </div>
-            <div style={{ display: "flex", gap: 8 }}>
-              <Button variant={detailTab === "info" ? "primary" : "secondary"} onClick={() => setDetailTab("info")}>
-                Hồ sơ & Điều kiện
-              </Button>
-              <Button variant={detailTab === "dispatch" ? "primary" : "secondary"} onClick={() => setDetailTab("dispatch")}>
-                Điều độ (chỉ xem)
-              </Button>
-              <Button variant={detailTab === "vehicles" ? "primary" : "secondary"} onClick={() => setDetailTab("vehicles")}>
-                Xe (chỉ xem)
-              </Button>
+          <div className="tb-company-head">
+            <h3 style={{ margin: 0 }}>{detail.name}</h3>
+            <div className="tb-tabs-scroll">
+              <Tabs
+                label="Chi tiết đơn vị"
+                items={[
+                  { value: "info", label: "Hồ sơ & Điều kiện" },
+                  { value: "dispatch", label: "Điều độ (chỉ xem)" },
+                  { value: "vehicles", label: "Xe (chỉ xem)" },
+                ]}
+                value={detailTab}
+                onChange={setDetailTab}
+              />
             </div>
           </div>
 
           {detailTab === "info" ? (
             <>
-              {detail.status === "PENDING" ? (
-                <div style={{ marginBottom: 16 }}>
-                  <AlertBanner tone="error">
-                    <strong>Đơn vị chờ kích hoạt tự động — còn thiếu:</strong>{" "}
-                    {detail.readiness.missing.join("; ") || "Đủ điều kiện"}
-                  </AlertBanner>
-                </div>
-              ) : null}
-
-              <h4>Hợp đồng ({detail.contracts.length})</h4>
-              {detail.contracts.map((ct) => (
-                <div key={ct.id} style={{ padding: 12, borderBottom: "1px solid var(--mau-duong-ke)" }}>
-                  <strong>{ct.contract_no}</strong> ({ct.starts_on} → {ct.ends_on}) — Tuyến:{" "}
-                  {ct.routes.map((r) => `Tuyến ${r.ref}`).join(", ") || "Chưa có"}
-                </div>
-              ))}
+              <CompanyProfile detail={detail} />
 
               {!readOnly && (detail.status === "ACTIVE" || detail.status === "PENDING") ? (
                 <div style={{ marginTop: 20, display: "flex", gap: 12, alignItems: "end" }}>

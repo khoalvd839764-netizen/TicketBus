@@ -2624,3 +2624,56 @@ button.tb-nav-section-toggle:hover {
     overflow-x: auto;
   }
 }
+
+/* Hồ sơ đơn vị vận tải */
+.tb-company-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--cach-12);
+  margin-bottom: var(--cach-16);
+}
+
+.tb-company-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+  gap: var(--cach-24);
+  margin-bottom: var(--cach-24);
+}
+
+.tb-company-facts {
+  display: grid;
+  grid-template-columns: minmax(120px, auto) minmax(0, 1fr);
+  gap: var(--cach-8) var(--cach-16);
+  margin: var(--cach-12) 0 0;
+}
+
+.tb-company-facts dt {
+  color: var(--mau-chu-phu);
+}
+
+.tb-company-facts dd {
+  margin: 0;
+  font-weight: 600;
+}
+
+.tb-company-conditions {
+  margin: var(--cach-8) 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tb-company-conditions li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--cach-12);
+  padding: var(--cach-8) 0;
+  border-bottom: 1px solid var(--mau-duong-ke);
+}
+
+.tb-company-conditions li > span:first-child {
+  display: flex;
+  flex-direction: column;
+}

@@ -121,7 +121,7 @@ const mockVehicles: VehicleItem[] = [
 const mockCompaniesBe10: CompanyDetailBe10[] = [
   {
     id: "comp-samco",
-    name: "Tổng Công ty Cơ khí GTVT Sài Gòn (SAMCO)",
+    name: "Công ty TNHH MTV Xe khách Sài Gòn (SAMCO)",
     business_code: "0300481551",
     address: "262 Trần Hưng Đạo, Q.1, TP.HCM",
     legal_representative: "Nguyễn Văn A",
@@ -152,6 +152,44 @@ const mockCompaniesBe10: CompanyDetailBe10[] = [
         document_url: null,
         routes: [
           { route_id: "route-150", ref: "150", name: "Bến xe Chợ Lớn – Ngã ba Tân Vạn", valid_from: "2026-01-01", valid_to: "2028-12-31" },
+        ],
+      },
+    ],
+  },
+  {
+    id: "comp-htx",
+    name: "Hợp tác xã Vận tải 19/5",
+    business_code: "0301234567",
+    address: "19 Xa lộ Hà Nội, TP. Thủ Đức, TP.HCM",
+    legal_representative: "Lê Văn C",
+    license_no: "GP-005/2025/SGTVT",
+    license_issued_at: "2025-03-15",
+    license_issuer: "Sở GTVT TP.HCM",
+    license_document_url: "htx-license.pdf",
+    status: "ACTIVE",
+    status_reason: null,
+    vehicle_count: 2,
+    readiness: {
+      ready: true,
+      missing: [],
+      contract_started: true,
+      managers_logged_in: 2,
+      it_logged_in: 1,
+      active_vehicles: 2,
+    },
+    contracts: [
+      {
+        id: "cc-2",
+        company_id: "comp-htx",
+        contract_no: "HD-2026/02-HTX",
+        award_type: "ORDER",
+        decision_no: "QĐ-02/2026/UBND",
+        starts_on: "2026-01-01",
+        ends_on: "2027-12-31",
+        document_url: null,
+        routes: [
+          { route_id: "route-019", ref: "19", name: "Bến xe Sài Gòn – Đại học Quốc gia", valid_from: "2026-01-01", valid_to: "2027-12-31" },
+          { route_id: "route-053", ref: "53", name: "Lê Hồng Phong – Đại học Quốc gia", valid_from: "2026-01-01", valid_to: "2027-12-31" },
         ],
       },
     ],

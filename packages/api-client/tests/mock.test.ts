@@ -346,3 +346,13 @@ test("mock m2 handlers tra du lieu truc tiep, khong boc {status, body}, meta co 
   assert.ok(meta.routes.every((r: any) => typeof r.subsidized === "boolean"));
   assert.ok(Array.isArray(meta.pending));
 });
+
+test("Don vi van tai: don vi nao trong danh sach cung mo duoc ho so, ten khop nhau", async () => {
+  const a = await admin("admin1");
+  const { items } = await a.listCompaniesBe10();
+  assert.ok(items.length >= 2);
+  for (const c of items) {
+    const d = await a.getCompanyDetail(c.id);
+    assert.deepEqual([d.name, d.business_code, d.status], [c.name, c.business_code, c.status]);
+  }
+});

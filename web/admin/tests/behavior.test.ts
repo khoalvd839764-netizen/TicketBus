@@ -38,7 +38,7 @@ import {
 } from "../src/features/views";
 import { assignmentsOn, buildAssignment, cellText, partnerOf } from "../src/features/schedule/week";
 import { toCsv } from "../src/features/csv";
-import { canReceiveRoute, transferError } from "../src/features/companies";
+import { companyConditions, canReceiveRoute, transferError } from "../src/features/companies";
 import {
   buildCreateRequest,
   buildReason,
@@ -762,4 +762,10 @@ test("Nhat ky: truoc/sau hien tieng Viet, khong con ma tho", () => {
 
   // Nhật ký chỉ ghi một phía: không được hiểu nhầm là đã xóa giá trị
   assert.equal(auditDiffRows({ before: { concession: "STUDENT" }, after: { ekyc_status: "REVOKED" } })[0].after, "Không ghi");
+});
+
+test("Don vi van tai: dieu kien hoat dong dung nguong cua server", () => {
+  const base = { ready: false, missing: [], contract_started: true, managers_logged_in: 1, it_logged_in: 1, active_vehicles: 0 };
+  assert.deepEqual(companyConditions(base).map((c) => c.ok), [true, false, true, false]);
+  assert.ok(companyConditions({ ...base, managers_logged_in: 2, active_vehicles: 1 }).every((c) => c.ok));
 });
