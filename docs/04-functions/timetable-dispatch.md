@@ -5,7 +5,7 @@ Tính năng: F5 (mở rộng) · Gói: P01, P10 (P05 phần phân công cho POS)
 Quyết định và phạm vi code: [đặc tả 8.16](../00-dac-ta-tong-quan.md). Quy tắc ca (một vai trò, một tuyến, một xe; đổi xe thì kết ca, mở ca mới): [đặc tả mục 3](../00-dac-ta-tong-quan.md). Mở ca trên POS: [shift-reconciliation](shift-reconciliation.md).
 
 ## 1. Tài khoản nhân viên
-- IT đơn vị tạo tài khoản `CREW`, `CASHIER` của đơn vị mình; Admin tạo tài khoản `MANAGER`, `IT`, `ADMIN`. Xác nhận bởi Admin thứ hai, chuyển đơn vị: [03-rbac](../03-rbac/README.md).
+- IT đơn vị tạo tài khoản `CREW`, `CASHIER` của đơn vị mình; Admin tạo tài khoản `MANAGER`, `IT`, `ADMIN` (một Admin làm có hiệu lực ngay, chốt 2026-12-28). Quyền chi tiết, chuyển đơn vị: [03-rbac](../03-rbac/README.md).
 - Quản lý đơn vị chỉ xem và khóa khẩn cấp (bắt buộc ghi lý do, IT đơn vị nhận thông báo); mở khóa do IT đơn vị làm. Khóa không tự gỡ ca sắp tới, Quản lý đơn vị xếp người thay ở màn điều độ.
 - Tạo, gán vai trò (tổ hợp được phép: [03-rbac](../03-rbac/README.md)), khóa/mở khóa; lịch sử đăng nhập (giờ, thiết bị).
   - Lịch sử đăng nhập: IT đơn vị và Quản lý đơn vị xem, chỉ nhân viên xe, thu ngân cùng đơn vị. Không gồm App Hành khách, không gồm phiên từ trước lần cho nghỉ việc gần nhất.
@@ -15,7 +15,9 @@ Quyết định và phạm vi code: [đặc tả 8.16](../00-dac-ta-tong-quan.md
 ## 2. Lịch chạy (chỉ Quản lý Trung tâm (Khai thác))
 - Quản lý đơn vị không mở lịch chạy; chỉ nhận chuyến dự kiến khi sinh ca (mục 3).
 - Theo tuyến × chiều (đi/về) × loại ngày (`WEEKDAY`, `SATURDAY`, `SUNDAY_HOLIDAY`).
-- Nhập theo tần suất (giờ đầu, giờ cuối, số phút mỗi chuyến, có thể khác ở khung cao điểm) hoặc danh sách giờ xuất bến; bắt buộc nhập thời gian chạy một chuyến (5–300 phút). Hệ thống sinh `PlannedTrips` (giờ xuất bến, giờ đến ước tính).
+- Nhập theo tần suất (`HEADWAY`: giờ đầu, giờ cuối, số phút mỗi chuyến, có thể khác ở khung cao điểm) hoặc danh sách giờ xuất bến (`LIST`); bắt buộc nhập thời gian chạy một chuyến (5–300 phút). Hệ thống sinh `PlannedTrips` (giờ xuất bến, giờ đến ước tính).
+- Nhập hàng loạt từ CSV (`POST /api/v1/admin/timetables/import-csv`): hỗ trợ xem trước (`dry_run=true`) và báo lỗi từng dòng, đi qua đúng luật tạo lịch hiện có (`valid_from` sau hôm nay, chống trùng trong file và DB, tính lại `valid_to` của cả chuỗi phiên bản). Tệp có lỗi thì không ghi dòng nào (`422 CSV_IMPORT_INVALID`).
+- Sửa/xóa trực tiếp (`PATCH`/`DELETE /api/v1/admin/timetables/{id}`): chỉ cho phép lịch chưa có hiệu lực (`valid_from > hôm nay`) và chưa sinh ca; lịch đã hiệu lực (`409 TIMETABLE_ACTIVE`) hoặc đã dùng sinh ca (`409 TIMETABLE_IN_USE`) bắt buộc tạo bản mới. Tạo, sửa, xóa và nhập CSV đều tính lại `valid_to` cho cả chuỗi cùng `(tuyến, chiều, loại ngày)` (bản sau bắt đầu ngày nào thì bản trước kết thúc ngày hôm trước, không chồng khoảng ngày, giữ nguyên khoảng trống có chủ ý nếu có, không đổi `valid_from` hay nội dung lịch đã có hiệu lực).
 - Ngày hiệu lực bắt buộc sau hôm nay (`422 EFFECTIVE_DATE_INVALID`); không cho trùng cùng `(tuyến, chiều, loại ngày, ngày hiệu lực)` kể cả khi hai người lưu đồng thời (`409 TIMETABLE_EXISTS`, khóa giao dịch). Lưu xong báo danh sách ngày đã sinh ca theo lịch cũ để Khai thác báo đơn vị, không tự đổi ca. Có phiên bản, so sánh cũ/mới, xem từng chuyến, audit log.
 - Nhập/xuất GTFS (`trips.txt`, `stop_times.txt`, `calendar.txt`) để dùng công cụ ngoài (**chưa làm**); dữ liệu OSM chỉ có tuyến và trạm, không có giờ.
 - Lịch tham khảo cho bản demo (chốt 2026-12-24): `bash scripts/tb.sh load-timetables`, nguồn [mittohoa/toidi-data](https://github.com/mittohoa/toidi-data), không phải lịch chính thức; dữ liệu không commit vì bản quyền thuộc đơn vị công bố ([script](../../db/seed/load_timetables.py)).

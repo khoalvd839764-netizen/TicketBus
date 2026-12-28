@@ -3,7 +3,7 @@ from __future__ import annotations
 import uuid
 from typing import Any, Literal
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Response
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
@@ -36,6 +36,7 @@ class SupportTicketActionBody(BaseModel):
 
 class SupportTicketMessageBody(BaseModel):
     body: str = Field(min_length=1, max_length=1000)
+    images_base64: list[str] | None = Field(default=None, max_length=5)
 
 
 class ReopenSupportTicketBody(BaseModel):
@@ -115,7 +116,27 @@ def post_support_ticket_message(
     scope: DataScope = Depends(require_roles("IT", "MANAGER:COMPANY", "MANAGER:CENTER_CARE")),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
-    return SupportTicketService(db).post_message(scope, ticket_id, body.body)
+    return SupportTicketService(db).post_message(
+        scope, ticket_id, body.body, images_base64=body.images_base64
+    )
+
+
+@router.get("/{ticket_id}/attachments/{attachment_id}")
+def get_support_ticket_attachment(
+    ticket_id: uuid.UUID,
+    attachment_id: uuid.UUID,
+    scope: DataScope = Depends(require_roles("IT", "MANAGER:COMPANY", "MANAGER:CENTER_CARE", "ADMIN")),
+    db: Session = Depends(get_db),
+) -> Response:
+    data, media = SupportTicketService(db).get_attachment(scope, ticket_id, attachment_id)
+    return Response(
+        content=data,
+        media_type=media,
+        headers={
+            "Cache-Control": "private, no-store",
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
 
 
 @router.post("/{ticket_id}/reopen")

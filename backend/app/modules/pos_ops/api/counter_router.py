@@ -4,11 +4,12 @@ import uuid
 from datetime import date
 from typing import Any
 
-from fastapi import APIRouter, Depends, Header, Query
+from fastapi import APIRouter, Depends, Header, Query, Request
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
+from app.core.client_ip import extract_client_ip
 from app.core.database import get_db
 from app.core.security import DataScope, public_endpoint, require_roles
 from app.core.xlsx import XLSX_MEDIA_TYPE, build_xlsx_bytes
@@ -50,8 +51,8 @@ def counter_device_challenge(body: CounterChallengeBody, db: Session = Depends(g
 
 @router.post("/api/v1/counter/auth/login")
 @public_endpoint
-def counter_login(body: CounterLoginRequest, db: Session = Depends(get_db)) -> dict[str, Any]:
-    return CounterService(db).login(body)
+def counter_login(body: CounterLoginRequest, request: Request, db: Session = Depends(get_db)) -> dict[str, Any]:
+    return CounterService(db).login(body, ip_address=extract_client_ip(request))
 
 
 @router.get("/api/v1/counter/shifts/current")

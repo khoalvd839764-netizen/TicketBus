@@ -22,6 +22,7 @@ from app.core.crypto import get_cccd_hash_key_b64, sign_child_qr
 from app.core.errors import ProblemException
 from app.core.rbac import not_found
 from app.core.security import DataScope
+from app.core.storage import on_transaction_end
 from app.core.versioning import next_blacklist_version
 
 
@@ -100,6 +101,19 @@ def _decode_document(document_base64: str) -> tuple[bytes, str]:
     raise _invalid("Ảnh không hợp lệ", "Chỉ nhận ảnh JPEG hoặc PNG.")
 
 
+def _unlink_upload(root: Path, key: str | None) -> None:
+    name = str(key or "")
+    if not name or "/" in name or "\\" in name or ".." in name:
+        return
+    base = root.resolve()
+    path = (base / name).resolve()
+    if path.parent == base:
+        try:
+            path.unlink(missing_ok=True)
+        except OSError:
+            pass
+
+
 def _read_upload(key: str | None) -> tuple[bytes, str]:
     """Đọc ảnh đã lưu theo tên tệp trong database."""
     name = str(key or "")
@@ -142,7 +156,11 @@ class Be13Service:
             raise ProblemException(status=422, code="VALIDATION_ERROR", title="Năm sinh không hợp lệ", detail="Năm sinh nằm ngoài khoảng cho phép.")
 
         user = self.db.execute(
-            text("SELECT concession, full_name, ekyc_status, ekyc_revoked_reason FROM users WHERE id = :uid FOR UPDATE"),
+            text(
+                "SELECT concession, full_name, ekyc_status, ekyc_revoked_reason,"
+                " cccd_front_image_url, cccd_back_image_url, cccd_selfie_image_url"
+                " FROM users WHERE id = :uid FOR UPDATE"
+            ),
             {"uid": scope.user_id},
         ).mappings().one()
         cccd_hash = _hash_cccd(cccd_number)
@@ -229,13 +247,30 @@ class Be13Service:
                 )
         except IntegrityError as exc:
             for key in keys.values():
-                (root / key).unlink(missing_ok=True)
+                _unlink_upload(root, key)
             raise ProblemException(
                 status=409,
                 code="CCCD_ALREADY_BOUND",
                 title="CCCD đã gắn tài khoản khác",
                 detail="Số CCCD này đã được liên kết với một tài khoản khác.",
             ) from exc
+
+        new_key_set = set(keys.values())
+        old_keys = [
+            user[col]
+            for col in ("cccd_front_image_url", "cccd_back_image_url", "cccd_selfie_image_url")
+            if user[col] and user[col] not in new_key_set
+        ]
+
+        def _delete_files(names: list[str]) -> None:
+            for name in names:
+                _unlink_upload(root, name)
+
+        on_transaction_end(
+            self.db,
+            commit=lambda: _delete_files(old_keys),
+            rollback=lambda: _delete_files(list(new_key_set)),
+        )
         write_audit_log(
             self.db,
             actor_id=scope.user_id,

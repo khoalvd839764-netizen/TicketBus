@@ -16,6 +16,7 @@ import { errorText } from "../features/errors";
 import { formatVnDate } from "../features/format";
 import { useResource } from "../features/list/useResource";
 import { groupPolicies, passName, POLICIES, policyName, policyText } from "../features/policies";
+import { FareGroupVersionsModal } from "../features/qaReportModals";
 
 type EditorTab = "FARE" | "STOP_BANDS" | "TIME_BANDS" | "POLICY" | "CAP" | "PASS";
 
@@ -191,6 +192,7 @@ export function FaresPoliciesPage() {
   const [tab, setTab] = useState<EditorTab>("FARE");
   const [msg, setMsg] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const [versionsTarget, setVersionsTarget] = useState<{ id: string; name: string } | null>(null);
   const { busy, run } = useAsyncAction();
 
   const metaRes = useResource<ChangeRequestMeta>(useCallback(() => api.getChangeRequestMeta(), [api]));
@@ -520,9 +522,14 @@ export function FaresPoliciesPage() {
             <div style={{ display: "grid", gap: 16 }}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
                 <h3>Giá vé lượt</h3>
-                <Button variant="secondary" size="table" onClick={() => { setAdding(true); setFareValue(""); setMsg(null); }}>
-                  Thêm nhóm giá
-                </Button>
+                <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                  <Button variant="secondary" size="table" onClick={() => setVersionsTarget({ id: fg.id, name: fg.name })}>
+                    Lịch sử phiên bản
+                  </Button>
+                  <Button variant="secondary" size="table" onClick={() => { setAdding(true); setFareValue(""); setMsg(null); }}>
+                    Thêm nhóm giá
+                  </Button>
+                </div>
               </div>
               <FormField id="fg-group" label="Nhóm giá (các tuyến cùng một mức giá)">
                 <select id="fg-group" className="tb-input" value={fg.id} onChange={(e) => { setGroupId(e.target.value); setFareValue(""); }}>
@@ -798,6 +805,13 @@ export function FaresPoliciesPage() {
             </div>
           </div>
         </Modal>
+      ) : null}
+      {versionsTarget ? (
+        <FareGroupVersionsModal
+          fareGroupId={versionsTarget.id}
+          fareGroupName={versionsTarget.name}
+          onClose={() => setVersionsTarget(null)}
+        />
       ) : null}
     </section>
   );

@@ -45,7 +45,6 @@ export function AdminDashboard({ onNavigate }: { onNavigate?: (path: string) => 
   };
 
   const att = attention.data;
-  const pendingAccountTotal = att ? att.pending_users + att.pending_phone_changes : null;
 
   const attentionBlock = (
     <section className="tb-attention" aria-labelledby="admin-att-title">
@@ -109,27 +108,6 @@ export function AdminDashboard({ onNavigate }: { onNavigate?: (path: string) => 
                   : att.change_requests.total > 0
                     ? "Áp dụng ngay khi duyệt"
                     : "Không có yêu cầu chờ"
-              : "Đang tải..."}
-          </span>
-        </button>
-
-        <button
-          type="button"
-          className={[
-            "tb-att-tile",
-            pendingAccountTotal && pendingAccountTotal > 0 ? "" : "tb-att-tile--zero",
-          ]
-            .filter(Boolean)
-            .join(" ")}
-          onClick={() => onNavigate?.("/admin/users")}
-        >
-          <span className="tb-att-label">Tài khoản chờ xác nhận</span>
-          <span className="tb-att-value">
-            {pendingAccountTotal !== null ? formatNumber(pendingAccountTotal) : "—"}
-          </span>
-          <span className="tb-att-sub">
-            {att
-              ? `${formatNumber(att.pending_users)} tài khoản · ${formatNumber(att.pending_phone_changes)} đổi số`
               : "Đang tải..."}
           </span>
         </button>

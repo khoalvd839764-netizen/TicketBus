@@ -16,10 +16,11 @@ import type {
 } from "../../types/dot8";
 import { created, fail, iso, notFound, Reply, requireValidPhone, str, vnAt, vnDay, type Endpoint } from "../core";
 import { appendUnitAudit, maskPhone, type MockState, type MockUser } from "../state";
+import { saveMockAttachments } from "./qaAttachment";
 
 const XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 
-const mockTimetables: TimetableItem[] = [
+export const mockTimetables: TimetableItem[] = [
   {
     id: "tt-150-wd-out",
     route_id: "route-150",
@@ -316,7 +317,7 @@ const mockAbsences: StaffAbsenceItem[] = [
     urgent: false,
     status: "APPROVED",
     reject_reason: null,
-    reviewed_by_name: "Quản lý SAMCO 1",
+    reviewed_by_name: "Quản lý SaigonBus 1",
     created_at: vnAt(-1, "10:00"),
     reviewed_at: vnAt(-1, "11:00"),
   },
@@ -432,10 +433,10 @@ const mockPayAdjustments: PayAdjustmentItem[] = [
     corrects_id: null,
     status: "APPROVED",
     created_by: "user-samco-mgr2",
-    created_by_name: "Quản lý SAMCO 2",
+    created_by_name: "Quản lý SaigonBus 2",
     created_at: iso(),
     reviewed_by: "user-samco-mgr1",
-    reviewed_by_name: "Quản lý SAMCO 1",
+    reviewed_by_name: "Quản lý SaigonBus 1",
     reviewed_at: iso(),
     review_note: null,
     voided_by: null,
@@ -455,7 +456,7 @@ const mockPayAdjustments: PayAdjustmentItem[] = [
     corrects_id: null,
     status: "PENDING",
     created_by: "user-samco-mgr2",
-    created_by_name: "Quản lý SAMCO 2",
+    created_by_name: "Quản lý SaigonBus 2",
     created_at: iso(),
     reviewed_by: null,
     reviewed_by_name: null,
@@ -530,7 +531,7 @@ function serializeSupportTicket(state: MockState, t: SupportTicketItem, includeI
   };
 }
 
-const mockVehicles: VehicleItem[] = [
+export const mockVehicles: VehicleItem[] = [
   {
     id: "veh-1",
     company_id: "comp-samco",
@@ -569,7 +570,7 @@ const mockVehicles: VehicleItem[] = [
 const mockCompaniesBe10: CompanyDetailBe10[] = [
   {
     id: "comp-samco",
-    name: "Công ty TNHH MTV Xe khách Sài Gòn (SAMCO)",
+    name: "CTCP Xe khách Sài Gòn (SaigonBus)",
     business_code: "0300481551",
     address: "262 Trần Hưng Đạo, Q.1, TP.HCM",
     legal_representative: "Nguyễn Văn A",
@@ -592,7 +593,7 @@ const mockCompaniesBe10: CompanyDetailBe10[] = [
       {
         id: "cc-1",
         company_id: "comp-samco",
-        contract_no: "HD-2026/01-SAMCO",
+        contract_no: "HD-2026/01-SGB",
         award_type: "TENDER",
         decision_no: "QĐ-01/2026/UBND",
         starts_on: "2026-01-01",
@@ -606,7 +607,7 @@ const mockCompaniesBe10: CompanyDetailBe10[] = [
       {
         id: "cc-exp-28",
         company_id: "comp-samco",
-        contract_no: "HD-2026/09-SAMCO-EXP",
+        contract_no: "HD-2026/09-SGB-EXP",
         award_type: "ORDER",
         decision_no: "QĐ-09/2026/UBND",
         starts_on: "2026-01-01",
@@ -618,7 +619,7 @@ const mockCompaniesBe10: CompanyDetailBe10[] = [
   },
   {
     id: "comp-htx",
-    name: "Hợp tác xã Vận tải 19/5",
+    name: "CTCP Xe khách Phương Trang (FUTA Bus Lines)",
     business_code: "0301234567",
     address: "19 Xa lộ Hà Nội, TP. Thủ Đức, TP.HCM",
     legal_representative: "Lê Văn C",
@@ -739,6 +740,46 @@ export function listMockCompaniesBe10(): CompanyDetailBe10[] {
   return mockCompaniesBe10;
 }
 
+function addDaysIso(iso: string, delta: number): string {
+  const [y, m, d] = iso.split("-").map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d + delta));
+  return dt.toISOString().slice(0, 10);
+}
+
+/**
+ * Sắp lại valid_to cho cả chuỗi (route_id, direction, day_type) theo thứ tự valid_from tăng dần.
+ * Giữ nguyên khoảng trống có chủ ý trừ khi bản liền trước của bản bị xóa/dời khớp releasedPrevEnd.
+ */
+export function recomputeMockTimetableChain(
+  routeId: string,
+  direction: "OUT" | "BACK",
+  dayType: TimetableItem["day_type"],
+  opts?: { releasedPrevEnd?: string; releasedNewTo?: string | null; resetId?: string },
+): void {
+  const chain = mockTimetables
+    .filter((t) => t.route_id === routeId && t.direction === direction && t.day_type === dayType)
+    .sort((a, b) => a.valid_from.localeCompare(b.valid_from) || a.id.localeCompare(b.id));
+  if (opts?.releasedPrevEnd) {
+    for (const item of chain) {
+      if (item.id !== opts.resetId && item.valid_to === opts.releasedPrevEnd) {
+        item.valid_to = opts.releasedNewTo ?? null;
+      }
+    }
+  }
+  for (let i = 0; i < chain.length; i += 1) {
+    const item = chain[i];
+    const isReset = Boolean(opts?.resetId && item.id === opts.resetId);
+    if (i === chain.length - 1) {
+      if (isReset || item.valid_to === null) item.valid_to = null;
+    } else {
+      const maxVt = addDaysIso(chain[i + 1].valid_from, -1);
+      if (isReset || item.valid_to === null || item.valid_to > maxVt) {
+        item.valid_to = maxVt;
+      }
+    }
+  }
+}
+
 export const dot8Endpoints: Endpoint[] = [
   {
     method: "GET",
@@ -764,7 +805,7 @@ export const dot8Endpoints: Endpoint[] = [
       const routeId = str(body.route_id) || "route-150";
       const direction = (str(body.direction) as "OUT" | "BACK") || "OUT";
       const dayType = (str(body.day_type) as TimetableItem["day_type"]) || "WEEKDAY";
-      const mode = (str(body.mode) as "HEADWAY" | "LIST") || "HEADWAY";
+      const mode = (str(body.mode) as TimetableItem["mode"]) || "HEADWAY";
       const rules = { ...((body.headway_rules as Record<string, unknown>) ?? {}) };
       const rawDur = body.duration_min ?? rules.duration_min;
       const dur = Number(rawDur);
@@ -781,6 +822,7 @@ export const dot8Endpoints: Endpoint[] = [
         mode === "LIST"
           ? Math.max(1, (depList ?? (Array.isArray(rules.departure_times) ? (rules.departure_times as string[]) : [])).length)
           : Math.max(1, Math.floor(900 / Math.max(1, Number(rules.headway_min) || 15)) + 1);
+      if (depList && depList.length > 0) rules.departure_times = depList;
       const item: TimetableItem = {
         id: `tt-${Date.now()}`,
         route_id: routeId,
@@ -799,6 +841,7 @@ export const dot8Endpoints: Endpoint[] = [
           .filter((v, i, a) => a.indexOf(v) === i),
       };
       mockTimetables.unshift(item);
+      recomputeMockTimetableChain(routeId, direction, dayType, { resetId: item.id });
       return created(item);
     },
   },
@@ -1727,12 +1770,15 @@ export const dot8Endpoints: Endpoint[] = [
       const t = state.supportTickets.find((x) => x.id === params.id);
       if (!t || t.company_id !== auth.user.company_id) notFound("Yêu cầu hỗ trợ");
       if (t.status === "RESOLVED") fail(409, "INVALID_STATUS", "Yêu cầu đã xử lý xong.");
+      const msgId = `msg-${Date.now()}`;
+      const attachments = saveMockAttachments("SUPPORT_TICKET_MESSAGE", msgId, body.images_base64, t.id);
       (t.messages ??= []).push({
-        id: `msg-${Date.now()}`,
+        id: msgId,
         author_name: auth.user.full_name,
         from_it: auth.has("IT"),
         body: String(body.body ?? ""),
         created_at: iso(),
+        attachments,
       });
       return created(serializeSupportTicket(state, t, auth.has("IT")));
     },

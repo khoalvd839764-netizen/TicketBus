@@ -3,9 +3,12 @@ import test from "node:test";
 import { ApiError } from "@ticketbus/api-client";
 import {
   appendKeypad,
+  createQrScanGate,
+  DEVICE_SUSPENDED_MESSAGE,
   formatCounterError,
   IdempotencyTracker,
   isAmbiguousNetworkError,
+  isCounterDeviceSuspended,
   isMoneyActionEnabled,
   LOOKUP_REASON_LABELS,
   parseVndInput,
@@ -85,4 +88,29 @@ test("nhan uu dai va ma khieu nai", () => {
 test("ban phim so dien thoai giu so 0 dau", () => {
   assert.equal([..."0987000222"].reduce((cur, k) => appendPhoneKey(cur, k), ""), "0987000222");
   assert.equal(appendPhoneKey("098", "Xóa"), "09");
+});
+
+test("QR dong tai quay: chan quet trung, dich ma loi QR va DEVICE_SUSPENDED", () => {
+  const gate = createQrScanGate(4000);
+  assert.equal(gate("   ", 0), false);
+  assert.equal(gate("TB1:ABC 123", 100), true);
+  assert.equal(gate("TB1:ABC 123", 2000), false);
+  assert.equal(gate("TB1:DEF 456", 2500, true), false);
+  assert.equal(gate("TB1:DEF 456", 2600, false), true);
+  assert.equal(gate("TB1:ABC 123", 4200), true);
+
+  const mkErr = (status: number, code: string, extra: Record<string, unknown> = {}) =>
+    new ApiError({ type: "about:blank", title: code, status, detail: "", code, ...extra });
+
+  assert.match(formatCounterError(mkErr(400, "QR_INVALID")), /không hợp lệ/);
+  assert.match(formatCounterError(mkErr(400, "QR_EXPIRED")), /hết hạn/);
+  assert.match(formatCounterError(mkErr(400, "DEVICE_CERT_REVOKED")), /thu hồi/);
+
+  const suspended = mkErr(403, "DEVICE_SUSPENDED");
+  assert.equal(isCounterDeviceSuspended(suspended), true);
+  assert.equal(formatCounterError(suspended), DEVICE_SUSPENDED_MESSAGE);
+  const suspendedExt = mkErr(403, "DEVICE_REVOKED", { device_status: "SUSPENDED" });
+  assert.equal(isCounterDeviceSuspended(suspendedExt), true);
+  assert.equal(formatCounterError(suspendedExt), DEVICE_SUSPENDED_MESSAGE);
+  assert.equal(isCounterDeviceSuspended(mkErr(403, "DEVICE_REVOKED")), false);
 });

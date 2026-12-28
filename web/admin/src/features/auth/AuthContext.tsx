@@ -29,6 +29,7 @@ export interface AuthContextValue {
     password: string,
     otpCode?: string,
     challengeId?: string,
+    rememberBrowser?: boolean,
   ) => Promise<TokenResponse | AdminOtpRequired>;
   confirmSession: () => void;
   logout: () => Promise<void>;
@@ -137,10 +138,24 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [api, restoring]);
 
   const loginStep = useCallback(
-    async (username: string, password: string, otpCode?: string, challengeId?: string) => {
+    async (
+      username: string,
+      password: string,
+      otpCode?: string,
+      challengeId?: string,
+      rememberBrowser?: boolean,
+    ) => {
       dispatch({ type: "attempt", username });
       const label = friendlyDeviceLabel(navigator.userAgent);
-      const res = await api.staffLogin("admin", username, password, otpCode, challengeId, label);
+      const res = await api.staffLogin(
+        "admin",
+        username,
+        password,
+        otpCode,
+        challengeId,
+        label,
+        rememberBrowser,
+      );
       if (!("otp_required" in res)) {
         const me = await api.getAdminMe();
         const time = formatTime(new Date().toISOString());

@@ -337,7 +337,7 @@ def test_admin_second_confirmation_and_phone_change(client: TestClient, env_data
     it_a_tok = _login_admin(client, f"it_a_{s}", pw)["access_token"]
     mgr_a_tok = _login_admin(client, f"mgr_a_{s}", pw)["access_token"]
 
-    # Admin1 tạo MANAGER+CENTER -> PENDING (không gửi password; người dùng tự đặt qua OTP)
+    # Admin1 tạo MANAGER+CENTER_OPS -> ACTIVE ngay (không chờ Admin thứ hai, không gửi password)
     phone_cm = f"{env_data['new_phone_prefix']}77"
     r_pw = client.post(
         "/api/v1/admin/users",
@@ -363,17 +363,27 @@ def test_admin_second_confirmation_and_phone_change(client: TestClient, env_data
         headers=_hdr(admin1_tok),
     )
     assert r_c.status_code == 201, r_c.text
+    assert r_c.json()["status"] == "ACTIVE"
     cm_id = r_c.json()["id"]
-    assert r_c.json()["status"] == "PENDING"
 
-    # Admin1 tự xác nhận -> bị chặn 403
-    assert client.post(f"/api/v1/admin/users/{cm_id}/confirm", headers=_hdr(admin1_tok)).status_code == 403
-    # Admin2 xác nhận -> ACTIVE
-    r_ok = client.post(f"/api/v1/admin/users/{cm_id}/confirm", headers=_hdr(admin2_tok))
+    # Dữ liệu cũ PENDING: Admin1 (kể cả người tạo) xác nhận được -> ACTIVE
+    mig = create_engine(_migrate_url(), future=True)
+    with mig.begin() as conn:
+        conn.execute(text("UPDATE users SET status = 'PENDING' WHERE id = :id"), {"id": cm_id})
+    r_ok = client.post(f"/api/v1/admin/users/{cm_id}/confirm", headers=_hdr(admin1_tok))
     assert r_ok.status_code == 200
     assert r_ok.json()["status"] == "ACTIVE"
+    # Do ràng buộc DB ck_users_approved_diff_creator: người tạo tự xác nhận giữ approved_by = NULL
+    with mig.connect() as conn:
+        approved_by = conn.execute(text("SELECT approved_by FROM users WHERE id = :id"), {"id": cm_id}).scalar_one()
+        assert approved_by is None
+        notif_cnt = conn.execute(
+            text("SELECT count(*) FROM notifications WHERE user_id = :id AND kind IN ('ACCOUNT_CREATED', 'ACCOUNT_CONFIRMED')"),
+            {"id": cm_id},
+        ).scalar_one()
+        assert notif_cnt >= 2
 
-    # Đổi SĐT nhân viên: IT đề xuất, Quản lý đơn vị xác nhận
+    # Đổi SĐT nhân viên: GIỮ NGUYÊN quy tắc cũ (IT đề xuất, Quản lý đơn vị xác nhận)
     new_phone_crew = f"{env_data['new_phone_prefix']}88"
     r_pc = client.post(
         f"/api/v1/admin/users/{env_data['cashier_a']}/phone-change",
@@ -381,6 +391,7 @@ def test_admin_second_confirmation_and_phone_change(client: TestClient, env_data
         headers=_hdr(it_a_tok),
     )
     assert r_pc.status_code == 200
+    assert r_pc.json()["pending_phone"] is not None
     r_cf = client.post(
         f"/api/v1/admin/users/{env_data['cashier_a']}/confirm-phone-change",
         headers=_hdr(mgr_a_tok),
@@ -389,7 +400,6 @@ def test_admin_second_confirmation_and_phone_change(client: TestClient, env_data
     assert r_cf.json()["pending_phone"] is None
 
     # Kiểm tra audit_logs đã ghi
-    mig = create_engine(_migrate_url(), future=True)
     with mig.connect() as conn:
         cnt = conn.execute(
             text("SELECT count(*) FROM audit_logs WHERE action IN ('USER_CREATE', 'USER_CONFIRM', 'USER_PHONE_CHANGE_CONFIRM')")
@@ -442,7 +452,11 @@ def test_unlock_cannot_replace_second_admin_confirmation(client: TestClient, env
         json={"phone": f"{env_data['new_phone_prefix']}20", "roles": [{"role": "ADMIN"}]},
         headers=_hdr(tok),
     ).json()
-    assert created["status"] == "PENDING"
+    assert created["status"] == "ACTIVE"
+    # Giả lập dữ liệu cũ PENDING: không thể mở khóa vòng qua confirm/reject
+    mig = create_engine(_migrate_url(), future=True)
+    with mig.begin() as conn:
+        conn.execute(text("UPDATE users SET status = 'PENDING' WHERE id = :id"), {"id": created["id"]})
     for action in ("unlock", "lock", "unlock"):
         r = client.post(f"/api/v1/admin/users/{created['id']}/{action}", json={"reason": "x"}, headers=_hdr(tok))
         assert r.status_code == 409, f"{action}: {r.text}"

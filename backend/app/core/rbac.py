@@ -91,10 +91,10 @@ def validate_role_combination(roles: Iterable[RoleGrant]) -> list[RoleGrant]:
 
 
 def ensure_min_active_admins(active_admin_count: int) -> None:
-    if active_admin_count < 2:
+    if active_admin_count < 1:
         raise ProblemException(
             status=409,
             code="MIN_ACTIVE_ADMINS",
             title="Vi phạm số Admin tối thiểu",
-            detail="Hệ thống phải luôn còn ít nhất 2 tài khoản ADMIN đang hoạt động.",
+            detail="Hệ thống phải luôn còn ít nhất 1 tài khoản ADMIN đang hoạt động.",
         )

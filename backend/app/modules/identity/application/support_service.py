@@ -9,6 +9,12 @@ from typing import Any
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from app.core.attachments import (
+    ENTITY_SUPPORT_TICKET,
+    get_ticket_attachment,
+    list_attachments_map,
+    save_attachments,
+)
 from app.core.audit import audit_reference, write_audit_log
 from app.core.errors import ProblemException
 from app.core.rbac import assert_company_access, not_found
@@ -119,9 +125,14 @@ class SupportTicketService:
             ),
             params,
         ).mappings().all()
-        messages = list_messages(self.db, [r["id"] for r in rows[:safe_limit]])
+        ticket_ids = [r["id"] for r in rows[:safe_limit]]
+        messages = list_messages(self.db, ticket_ids)
+        attachments = list_attachments_map(self.db, ENTITY_SUPPORT_TICKET, ticket_ids)
         return {
-            "items": [{**self._serialize(dict(r)), "messages": messages[r["id"]]} for r in rows[:safe_limit]],
+            "items": [
+                {**self._serialize(dict(r)), "messages": messages[r["id"]], "attachments": attachments[r["id"]]}
+                for r in rows[:safe_limit]
+            ],
             "next_cursor": _encode_cursor(offset + safe_limit) if len(rows) > safe_limit else None,
         }
 
@@ -150,6 +161,7 @@ class SupportTicketService:
         row_dict = dict(row)
         result = self._serialize(row_dict)
         result["messages"] = list_messages(self.db, [row["id"]])[row["id"]]
+        result["attachments"] = list_attachments_map(self.db, ENTITY_SUPPORT_TICKET, [row["id"]])[row["id"]]
         if scope.has_role("IT"):
             result["requester"] = (
                 None if self._is_external_requester(row_dict) else self._requester(scope, row["user_id"])
@@ -283,7 +295,14 @@ class SupportTicketService:
         self.db.commit()
         return self.get_ticket(scope, ticket_id)
 
-    def post_message(self, scope: DataScope, ticket_id: uuid.UUID, body: str) -> dict[str, Any]:
+    def post_message(
+        self,
+        scope: DataScope,
+        ticket_id: uuid.UUID,
+        body: str,
+        *,
+        images_base64: list[str] | None = None,
+    ) -> dict[str, Any]:
         """IT hỏi lại; Quản lý đơn vị trả lời yêu cầu do chính mình gửi (kể cả gửi hộ)."""
         row = self.db.execute(
             text("SELECT * FROM support_tickets WHERE id = :id FOR UPDATE"), {"id": ticket_id}
@@ -303,9 +322,30 @@ class SupportTicketService:
                 title="Không có quyền",
                 detail="Chỉ IT đơn vị và người gửi trao đổi trong yêu cầu.",
             )
-        add_message(self.db, ticket=row, author_id=scope.user_id, from_it=from_it, body=body)
+        add_message(
+            self.db,
+            ticket=row,
+            author_id=scope.user_id,
+            from_it=from_it,
+            body=body,
+            images_base64=images_base64,
+        )
         self.db.commit()
         return self.get_ticket(scope, ticket_id)
+
+    def get_attachment(self, scope: DataScope, ticket_id: uuid.UUID, attachment_id: uuid.UUID) -> tuple[bytes, str]:
+        row = self.db.execute(
+            text("SELECT id, company_id, review_flag_id FROM support_tickets WHERE id = :id"),
+            {"id": ticket_id},
+        ).mappings().first()
+        if not row:
+            raise not_found("Yêu cầu hỗ trợ")
+        if scope.has_role("MANAGER", "CENTER_CARE") and not scope.has_role("IT") and not scope.has_role("ADMIN"):
+            if row["review_flag_id"] is None:
+                raise not_found("Yêu cầu hỗ trợ")
+        else:
+            assert_company_access(scope, row["company_id"], "Yêu cầu hỗ trợ")
+        return get_ticket_attachment(self.db, ticket_id=ticket_id, attachment_id=attachment_id)
 
     def _created_by(self, ticket_id: uuid.UUID, user_id: uuid.UUID) -> bool:
         return bool(

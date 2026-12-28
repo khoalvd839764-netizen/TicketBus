@@ -2,7 +2,7 @@
 
 Sinh từ [ERD](../diagrams/erd/erd.md) bằng `python3 docs/src/build_tu_dien.py`; không sửa tay. Sai kiểu, khóa, ghi chú thì sửa ERD; sai ý nghĩa thì sửa trong script.
 
-69 bảng, 657 cột. PK: khóa chính (nhiều cột PK là khóa ghép). FK: khóa ngoại. UK: không trùng. Cột "Trống": có được để trống không.
+72 bảng, 686 cột. PK: khóa chính (nhiều cột PK là khóa ghép). FK: khóa ngoại. UK: không trùng. Cột "Trống": có được để trống không.
 
 ## Đơn vị, người, thiết bị (`identity`)
 
@@ -53,7 +53,7 @@ Mọi người dùng: khách, nhân viên, quản lý.
 | `cccd_front_image_url` | text |  | có | Ảnh mặt trước CCCD. tên tệp, chỉ tải qua API |
 | `cccd_back_image_url` | text |  | có | Ảnh mặt sau CCCD |
 | `cccd_selfie_image_url` | text |  | có | Ảnh khuôn mặt |
-| `status` | text |  | không | Trạng thái. PENDING (chờ Admin thứ hai), ACTIVE, LOCKED, DELETED (ẩn danh) |
+| `status` | text |  | không | Trạng thái. PENDING (chờ kích hoạt nhân viên hoặc dữ liệu cũ chờ Admin thứ hai), ACTIVE, LOCKED, DELETED (ẩn danh) |
 | `created_by` | uuid | FK → `Users` | có | Người tạo hoặc soạn |
 | `approved_by` | uuid | FK → `Users` | có | khác created_by |
 | `created_at` | timestamptz |  | không | Lúc tạo |
@@ -75,7 +75,7 @@ Vai trò của từng người.
 | `id` | uuid | PK | không | Khóa chính |
 | `kind` | text |  | không | Loại. PASSENGER_PHONE, POS, EXIT_READER, COUNTER, STAFF_PHONE |
 | `name` | text |  | có | Tên. vd POS-014 |
-| `status` | text |  | không | Trạng thái. PENDING, ACTIVE, REJECTED, REVOKED; máy khách và App Nhân viên: ACTIVE ngay |
+| `status` | text |  | không | Trạng thái. PENDING, ACTIVE, SUSPENDED, REJECTED, REVOKED; máy khách và App Nhân viên: ACTIVE ngay |
 | `approved_by` | uuid | FK → `Users` | có | IT đơn vị; Quản lý đơn vị khi khẩn cấp |
 | `approved_at` | timestamptz |  | có | Lúc duyệt |
 | `decision_note` | text |  | có | bắt buộc khi từ chối hoặc duyệt khẩn cấp |
@@ -103,6 +103,9 @@ Vai trò của từng người.
 | `app_version` | text |  | có | Phiên bản app |
 | `battery_pct` | integer |  | có | Phần trăm pin |
 | `pending_count` | integer |  | có | Số lượt chưa đồng bộ. lượt chưa đồng bộ |
+| `suspended_at` | timestamptz |  | có | Lúc tạm khóa. lúc IT tạm khóa; mở khóa thì rỗng |
+| `blacklist_version` | bigint |  | có | Phiên bản danh sách chặn. bản danh sách chặn máy đang giữ |
+| `clock_offset_ms` | bigint |  | có | Độ lệch đồng hồ, mili giây. giờ server trừ giờ máy |
 
 ### `DeviceChallenges`
 Nonce chứng minh khóa thiết bị, dùng một lần.
@@ -134,6 +137,50 @@ Phiên đăng nhập.
 | `expires_at` | timestamptz |  | không | Lúc hết hạn |
 | `revoked_at` | timestamptz |  | có | Lúc thu hồi; rỗng = còn dùng |
 | `revoked_by` | uuid | FK → `Users` | có | Người thu hồi |
+| `ip_address` | inet |  | có | Địa chỉ IP lúc đăng nhập. lấy sau nginx |
+
+### `TrustedBrowsers`
+Trình duyệt đã nhớ của Web Admin để bỏ qua OTP trong 30 ngày; chỉ thêm và thu hồi.
+
+| Cột | Kiểu | Khóa | Trống | Ý nghĩa, giá trị |
+|---|---|---|---|---|
+| `id` | uuid | PK | không | Khóa chính |
+| `user_id` | uuid | FK → `Users` | không | Người dùng |
+| `token_hash` | bytea | UK | không | Token nhớ trình duyệt dạng băm. HMAC-SHA256 của token 256 bit trong cookie |
+| `device_label` | text |  | có | Tên trình duyệt hoặc hệ điều hành. vd Chrome trên Windows |
+| `ip_address` | inet |  | có | Địa chỉ IP gần nhất. lấy sau nginx |
+| `created_at` | timestamptz |  | không | Lúc tạo |
+| `last_used_at` | timestamptz |  | không | Lần đăng nhập gần nhất bằng ghi nhớ |
+| `expires_at` | timestamptz |  | không | Lúc hết hạn. hạn 30 ngày, không tự gia hạn |
+| `revoked_at` | timestamptz |  | có | Lúc thu hồi; rỗng = còn dùng |
+| `revoked_reason` | text |  | có | Lý do thu hồi ghi nhớ |
+
+### `LoginAttempts`
+Lần đăng nhập sai của tài khoản có thật; chỉ thêm.
+
+| Cột | Kiểu | Khóa | Trống | Ý nghĩa, giá trị |
+|---|---|---|---|---|
+| `id` | uuid | PK | không | Khóa chính |
+| `user_id` | uuid | FK → `Users` | không | Người dùng. chỉ khi khớp tài khoản có thật |
+| `client` | text |  | không | App đăng nhập. pos, counter, staff, admin |
+| `reason` | text |  | không | Lý do không vào được. mã lỗi, không lưu mật khẩu |
+| `ip_address` | inet |  | có | Địa chỉ IP |
+| `device_label` | text |  | có | Tên máy hoặc trình duyệt |
+| `created_at` | timestamptz |  | không | Lúc tạo |
+
+### `RecordAttachments`
+Ảnh đính kèm yêu cầu hỗ trợ, khiếu nại, đơn xin nghỉ; chỉ thêm.
+
+| Cột | Kiểu | Khóa | Trống | Ý nghĩa, giá trị |
+|---|---|---|---|---|
+| `id` | uuid | PK | không | Khóa chính |
+| `entity_type` | text |  | không | Loại bản ghi. SUPPORT_TICKET, SUPPORT_TICKET_MESSAGE, COMPLAINT, STAFF_ABSENCE |
+| `entity_id` | uuid |  | không | Bản ghi chứa ảnh. mã bản ghi theo entity_type, không có khóa ngoại |
+| `storage_key` | text |  | không | Khóa tệp. tệp trên đĩa, chỉ tải qua API có kiểm quyền |
+| `content_type` | text |  | không | Định dạng ảnh. image/jpeg, image/png, image/webp |
+| `byte_size` | integer |  | không | Dung lượng, byte |
+| `uploaded_by` | uuid | FK → `Users` | không | Người gửi ảnh |
+| `created_at` | timestamptz |  | không | Lúc tạo |
 
 ### `OtpChallenges`
 Mã OTP đã gửi.

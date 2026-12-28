@@ -21,7 +21,7 @@ import { PAGE_SIZE, useDebounced, usePagedList } from "../features/list/usePaged
 import { useResource } from "../features/list/useResource";
 
 export function AdminUsersPage({ onNavigate }: { onNavigate: (path: string) => void }) {
-  const { api, adminMe } = useAuth();
+  const { api } = useAuth();
   const { busy, run } = useAsyncAction();
 
   const [q, setQ] = useState("");
@@ -95,9 +95,9 @@ export function AdminUsersPage({ onNavigate }: { onNavigate: (path: string) => v
       header: "",
       align: "right",
       width: 138,
-      // Người tạo không được tự xác nhận: họ chỉ thấy "Mở".
+      // Dữ liệu cũ PENDING: Admin bất kỳ (kể cả người tạo) đều xác nhận được; mở trang chi tiết để từ chối.
       render: (u) =>
-        u.status === "PENDING" && u.created_by !== adminMe?.session.user_id ? (
+        u.status === "PENDING" ? (
           <Button size="table" aria-label={`Xác nhận ${u.full_name}`} onClick={() => setTarget(u)}>
             Xác nhận
           </Button>

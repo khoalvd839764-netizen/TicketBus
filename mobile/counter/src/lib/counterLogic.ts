@@ -1,5 +1,7 @@
-import { ApiError, type CounterLookupReason, uuid7 } from "@ticketbus/api-client";
+import { ApiError, sha256Hex, type CounterLookupReason, uuid7 } from "@ticketbus/api-client";
 import { randomBytes } from "./random";
+
+export const DEVICE_SUSPENDED_MESSAGE = "Máy đang tạm khóa, liên hệ IT.";
 
 export const LOOKUP_REASON_LABELS: Record<CounterLookupReason, string> = {
   TOPUP: "Nạp tiền",
@@ -33,6 +35,7 @@ export const COUNTER_ERROR_MESSAGES: Record<string, string> = {
   DEVICE_PROOF_INVALID: "Xác thực thiết bị không hợp lệ. Vui lòng thử lại.",
   DEVICE_NOT_ACTIVE: "Máy quầy chưa được IT đơn vị duyệt.",
   DEVICE_REVOKED: "Máy quầy đã bị thu hồi. Liên hệ IT đơn vị.",
+  DEVICE_SUSPENDED: DEVICE_SUSPENDED_MESSAGE,
   DEVICE_REJECTED: "Máy quầy không được duyệt.",
   DEVICE_KIND_MISMATCH: "Thiết bị này không được đăng ký làm máy quầy.",
   COMPANY_MISMATCH: "Tài khoản không thuộc đơn vị của máy quầy này.",
@@ -74,12 +77,24 @@ export const COUNTER_ERROR_MESSAGES: Record<string, string> = {
   NOT_FOUND: "Không tìm thấy dữ liệu yêu cầu.",
   FORBIDDEN: "Bạn không có quyền thực hiện thao tác này.",
   VALIDATION_ERROR: "Thông tin chưa hợp lệ. Vui lòng kiểm tra lại.",
+  QR_INVALID: "Mã QR động không hợp lệ. Vui lòng yêu cầu khách mở lại mã mới.",
+  QR_EXPIRED: "Mã QR động đã hết hạn. Vui lòng yêu cầu khách mở lại mã mới.",
+  DEVICE_CERT_REVOKED: "Chứng chỉ thiết bị của mã QR này đã bị thu hồi. Vui lòng dùng cách xác thực khác.",
   NETWORK_ERROR: "Mất kết nối mạng. Không nhận tiền lúc này.",
   TIMEOUT_ERROR: "Hết thời gian chờ phản hồi từ server.",
 };
 
+export function isCounterDeviceSuspended(err: unknown): boolean {
+  if (!(err instanceof ApiError)) return false;
+  return (
+    err.problem.code === "DEVICE_SUSPENDED" ||
+    (err.problem as { device_status?: string }).device_status === "SUSPENDED"
+  );
+}
+
 export function formatCounterError(err: unknown): string {
   if (err instanceof ApiError) {
+    if (isCounterDeviceSuspended(err)) return DEVICE_SUSPENDED_MESSAGE;
     const code = err.problem.code;
     if (code && COUNTER_ERROR_MESSAGES[code]) {
       return err.problem.detail || COUNTER_ERROR_MESSAGES[code];
@@ -88,6 +103,24 @@ export function formatCounterError(err: unknown): string {
   }
   if (err instanceof Error && err.message) return err.message;
   return "Không kết nối được server. Vui lòng thử lại.";
+}
+
+/**
+ * Chặn gọi API trùng khi camera quét liên tục cùng một mã QR động.
+ * Chỉ giữ mã băm trong bộ nhớ ngắn hạn, không lưu hay ghi chuỗi QR thô.
+ */
+export function createQrScanGate(windowMs = 4000) {
+  const seen = new Map<string, number>();
+  return (raw: string, now: number = Date.now(), busy = false): boolean => {
+    for (const [k, t] of seen) if (now - t > windowMs) seen.delete(k);
+    if (!raw.trim()) return false;
+    const key = sha256Hex(raw).slice(0, 24);
+    const last = seen.get(key);
+    if (busy) return false;
+    if (last !== undefined && now - last <= windowMs) return false;
+    seen.set(key, now);
+    return true;
+  };
 }
 
 export function isAmbiguousNetworkError(err: unknown): boolean {

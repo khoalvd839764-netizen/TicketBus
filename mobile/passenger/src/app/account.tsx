@@ -5,17 +5,27 @@ import { useFocusEffect, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { PassengerProfile } from "@ticketbus/api-client";
 import { colors, radii } from "@ticketbus/tokens";
-import { BOTTOM_BAR_HEIGHT, BOTTOM_BAR_OVERHANG, Icon, StatusBadge, Txt, type BadgeTone, type IconName } from "@ticketbus/ui-mobile";
+import { BOTTOM_BAR_HEIGHT, BOTTOM_BAR_OVERHANG, Button, Icon, StatusBadge, TextInput, Txt, type BadgeTone, type IconName } from "@ticketbus/ui-mobile";
 import { Card } from "../features/common/Card";
 import { Backdrop, Header, IconBox, InfoRow, TabBar, FROSTED } from "../features/common/ui";
-import { accountStatusLabel, concessionName, concessionTerm, dateLabel, ekycStatusLabel } from "../logic/account";
-import { usePassengerApi, useSingleAction } from "../lib/api";
+import {
+  accountStatusLabel,
+  concessionName,
+  concessionTerm,
+  dateLabel,
+  displayNameError,
+  ekycStatusLabel,
+  isNameLockedByEkyc,
+  validateDisplayName,
+} from "../logic/account";
+import { formatApiError, usePassengerApi, useSingleAction } from "../lib/api";
 
-const ITEMS: Array<{ label: string; icon: IconName; path: "/ekyc" | "/cards" | "/children" | "/concession" | "/notifications" | "/help" }> = [
+const ITEMS: Array<{ label: string; icon: IconName; path: "/ekyc" | "/cards" | "/children" | "/concession" | "/complaints" | "/notifications" | "/help" }> = [
   { label: "Xác minh danh tính", icon: "user", path: "/ekyc" },
   { label: "Thẻ NFC", icon: "nfc", path: "/cards" },
   { label: "Vé cho con", icon: "kid", path: "/children" },
   { label: "Đối tượng ưu tiên", icon: "ticket", path: "/concession" },
+  { label: "Khiếu nại", icon: "doc", path: "/complaints" },
   { label: "Thông báo", icon: "bell", path: "/notifications" },
   { label: "Trợ giúp", icon: "ques", path: "/help" },
 ];
@@ -51,6 +61,10 @@ export default function AccountRoute() {
   const insets = useSafeAreaInsets();
   const { api, session, signOut } = usePassengerApi();
   const [profile, setProfile] = useState<PassengerProfile | null>(null);
+  const [editingName, setEditingName] = useState(false);
+  const [draftName, setDraftName] = useState("");
+  const [savingName, setSavingName] = useState(false);
+  const [nameError, setNameError] = useState<string | null>(null);
 
   const { width } = useWindowDimensions();
   const [marks, setMarks] = useState<Partial<Record<(typeof ITEMS)[number]["path"], Mark>>>({});
@@ -97,6 +111,36 @@ export default function AccountRoute() {
   const identity = profile ? `, danh tính: ${ekycStatusLabel(profile).toLowerCase()}` : "";
   const concession = profile?.concession;
   const wide = width >= 600;
+  const nameLocked = profile ? isNameLockedByEkyc(profile) : false;
+
+  const startEditName = () => {
+    setDraftName(profile?.full_name ?? session.full_name ?? "");
+    setNameError(null);
+    setEditingName(true);
+  };
+
+  const saveName = async () => {
+    const err = validateDisplayName(draftName);
+    if (err) {
+      setNameError(err);
+      return;
+    }
+    setSavingName(true);
+    setNameError(null);
+    try {
+      const updated = await api.updatePassengerMe({ full_name: draftName.trim() });
+      setProfile(updated);
+      setEditingName(false);
+    } catch (e) {
+      const info = formatApiError(e);
+      setNameError(displayNameError(info.code, info.message));
+      if (info.code === "NAME_LOCKED_BY_EKYC") {
+        api.getPassengerMe().then(setProfile, () => undefined);
+      }
+    } finally {
+      setSavingName(false);
+    }
+  };
 
   const markOf = (path: (typeof ITEMS)[number]["path"]): Mark | undefined => {
     if (path === "/notifications" && profile?.unread_notifications) return { text: `${profile.unread_notifications} mới`, tone: "tot" };
@@ -155,6 +199,38 @@ export default function AccountRoute() {
               <View style={wide && styles.label}>
                 <Card title="Thông tin cá nhân">
                   <InfoRow label="Họ tên" value={profile.full_name || "Chưa có"} />
+                  {nameLocked ? (
+                    <Txt size={12} color={colors.chuPhu} style={styles.nameHint}>
+                      Đã định danh CCCD nên không đổi họ tên trên ứng dụng.
+                    </Txt>
+                  ) : editingName ? (
+                    <View style={styles.nameEditBox}>
+                      <TextInput
+                        label="Họ tên hiển thị"
+                        value={draftName}
+                        onChangeText={(v) => {
+                          setDraftName(v);
+                          if (nameError) setNameError(null);
+                        }}
+                        maxLength={100}
+                      />
+                      {nameError ? (
+                        <Txt size={13} color={colors.tuChoi}>
+                          {nameError}
+                        </Txt>
+                      ) : null}
+                      <View style={styles.nameActions}>
+                        <View style={styles.label}>
+                          <Button label="Hủy" variant="outline" compact disabled={savingName} onPress={() => setEditingName(false)} />
+                        </View>
+                        <View style={styles.label}>
+                          <Button label="Lưu tên" compact loading={savingName} onPress={() => void saveName()} />
+                        </View>
+                      </View>
+                    </View>
+                  ) : (
+                    <Button label="Sửa họ tên" variant="soft" compact onPress={startEditName} />
+                  )}
                   <InfoRow label="Điện thoại" value={profile.phone_masked} />
                   <InfoRow label="Năm sinh" value={profile.birth_year ? String(profile.birth_year) : "Chưa xác thực"} />
                   <InfoRow label="Danh tính" value={ekycStatusLabel(profile)} />
@@ -196,6 +272,9 @@ const styles = StyleSheet.create({
   },
   cards: { gap: 12, marginBottom: 8 },
   cardsWide: { flexDirection: "row", alignItems: "stretch" },
+  nameHint: { marginTop: -2, marginBottom: 4 },
+  nameEditBox: { gap: 8, paddingVertical: 6 },
+  nameActions: { flexDirection: "row", gap: 8 },
   row: {
     flexDirection: "row",
     alignItems: "center",

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { Linking, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { useRouter } from "expo-router";
 import * as Location from "expo-location";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -11,6 +11,9 @@ import { formatMoney } from "../../features/home/money";
 import { RoutesMap, type MapMarker, type MapPolyline } from "../../features/routes/RoutesMap";
 import { formatApiError, usePassengerApi } from "../../lib/api";
 import { withCache } from "../../lib/fileStore";
+import { formatDistance } from "../../logic/journey";
+import { askIfNeeded } from "../../logic/permission";
+import { nearestStopOf, sortRoutesByNearest, type NamedStop } from "../../logic/routes";
 import { dayTimeLabel } from "../../logic/time";
 
 const CROWD_TONE = { LOW: "tot", MEDIUM: "cho", HIGH: "xau", UNKNOWN: "trungTinh" } as const;
@@ -23,8 +26,13 @@ export default function RoutesListRoute() {
   const [routes, setRoutes] = useState<RouteSummary[]>([]);
   const [crowdingMap, setCrowdingMap] = useState<Record<string, RouteCrowding>>({});
   const [routeCenters, setRouteCenters] = useState<Record<string, { lat: number; lng: number }>>({});
+  const [routeStops, setRouteStops] = useState<Record<string, NamedStop[]>>({});
   const [routeShapes, setRouteShapes] = useState<Record<string, Array<[number, number]>>>({});
   const [userLoc, setUserLoc] = useState<{ lat: number; lng: number } | null>(null);
+  const [locating, setLocating] = useState(false);
+  const [locDenied, setLocDenied] = useState(false);
+  const [locCanAskAgain, setLocCanAskAgain] = useState(true);
+  const [locError, setLocError] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [updatedAt, setUpdatedAt] = useState<string | null>(null);
   const [offline, setOffline] = useState(false);
@@ -48,6 +56,7 @@ export default function RoutesListRoute() {
               if (stops.length > 0) {
                 const mid = stops[Math.floor(stops.length / 2)];
                 setRouteCenters((prev) => ({ ...prev, [r.id]: { lat: mid.lat, lng: mid.lng } }));
+                setRouteStops((prev) => ({ ...prev, [r.id]: stops.map((s) => ({ name: s.name, lat: s.lat, lng: s.lng })) }));
               }
             },
             () => {},
@@ -79,10 +88,52 @@ export default function RoutesListRoute() {
       .catch(() => {});
   }, []);
 
+  const requestLocation = useCallback(async () => {
+    setLocating(true);
+    setLocError(null);
+    setLocDenied(false);
+    try {
+      const perm = await askIfNeeded(
+        () => Location.getForegroundPermissionsAsync(),
+        () => Location.requestForegroundPermissionsAsync(),
+      );
+      if (!perm.granted) {
+        setLocDenied(true);
+        setLocCanAskAgain(perm.canAskAgain);
+        setLocError("Chưa cấp quyền vị trí. Bạn vẫn xem và tìm tuyến bình thường.");
+        return;
+      }
+      const pos =
+        (await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }).catch(() => null)) ??
+        (await Location.getLastKnownPositionAsync().catch(() => null));
+      if (pos?.coords) {
+        setUserLoc({ lat: pos.coords.latitude, lng: pos.coords.longitude });
+      } else {
+        setLocError("Chưa lấy được vị trí hiện tại. Thử lại khi ra chỗ thoáng.");
+      }
+    } catch {
+      setLocError("Chưa lấy được vị trí hiện tại. Bạn vẫn xem và tìm tuyến bình thường.");
+    } finally {
+      setLocating(false);
+    }
+  }, []);
+
+  const nearestByRoute = useMemo(() => {
+    if (!userLoc) return {};
+    const out: Record<string, { stop: NamedStop; distanceM: number }> = {};
+    for (const r of routes) {
+      const stops = routeStops[r.id];
+      const best = stops?.length ? nearestStopOf(stops, userLoc) : null;
+      if (best) out[r.id] = best;
+    }
+    return out;
+  }, [routes, routeStops, userLoc]);
+
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return routes.filter((r) => !q || r.ref.toLowerCase().includes(q) || r.name.toLowerCase().includes(q));
-  }, [routes, query]);
+    const list = routes.filter((r) => !q || r.ref.toLowerCase().includes(q) || r.name.toLowerCase().includes(q));
+    return userLoc ? sortRoutesByNearest(list, nearestByRoute) : list;
+  }, [routes, query, userLoc, nearestByRoute]);
 
   const markers: MapMarker[] = useMemo(
     () =>
@@ -125,7 +176,26 @@ export default function RoutesListRoute() {
             paddingBottom: BOTTOM_BAR_HEIGHT + BOTTOM_BAR_OVERHANG + insets.bottom + 16,
           }}
         >
-          <Txt weight="bold" size={18}>Tuyến gần bạn</Txt>
+          <View style={styles.headRow}>
+            <Txt weight="bold" size={18} style={styles.flex}>
+              {userLoc ? "Tuyến sắp theo trạm gần bạn" : "Tuyến gần bạn"}
+            </Txt>
+            <Button
+              label={locating ? "Đang tìm…" : userLoc ? "Cập nhật vị trí" : "Gần tôi"}
+              compact
+              variant="outline"
+              disabled={locating}
+              onPress={() => void requestLocation()}
+            />
+          </View>
+          {locError ? (
+            <View style={styles.errBox}>
+              <Txt size={13} color={colors.chuPhu}>{locError}</Txt>
+              {locDenied && !locCanAskAgain ? (
+                <Button label="Mở cài đặt" compact variant="outline" onPress={() => void Linking.openSettings()} />
+              ) : null}
+            </View>
+          ) : null}
           {updatedAt ? (
             <Txt size={12} color={colors.chuPhu}>{offline ? "Đang mất mạng · " : ""}Cập nhật lúc {updatedAt}</Txt>
           ) : null}
@@ -137,11 +207,17 @@ export default function RoutesListRoute() {
           ) : null}
           {filtered.map((r) => {
             const crowd = crowdingMap[r.id];
+            const nearest = nearestByRoute[r.id];
             return (
               <Pressable key={r.id} style={styles.item} onPress={() => router.push(`/routes/${r.id}`)} accessibilityRole="button">
                 <RouteBadge refCode={r.ref} />
                 <View style={styles.flex}>
                   <Txt weight="bold" size={15}>{r.name}</Txt>
+                  {nearest ? (
+                    <Txt size={12} color={colors.xanhXeBuyt}>
+                      Trạm gần nhất: {nearest.stop.name} · {formatDistance(Math.round(nearest.distanceM))}
+                    </Txt>
+                  ) : null}
                   <Txt size={13} color={colors.chuPhu}>
                     {r.fare_mode === "STOP_COUNT" ? "Theo số trạm, tối đa " : "Đồng giá "}
                     {formatMoney(r.listed_fare)}
@@ -201,6 +277,7 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   flex: { flex: 1 },
+  headRow: { flexDirection: "row", alignItems: "center", gap: 10 },
   errBox: { gap: 8, marginTop: 8 },
   item: {
     flexDirection: "row",

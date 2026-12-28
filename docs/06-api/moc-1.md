@@ -18,14 +18,14 @@ Quy ước chung: [README.md](README.md). Trường request, response: kiểu Ty
 ## Quy tắc từng nhóm
 - **Hạn chờ (client):** mặc định 15 giây mỗi lời gọi, tính cả lúc đọc phản hồi; gửi sự kiện POS 2 giây. Mốc 700 ms do app POS tự đo để hiện kết quả offline, **không hủy** yêu cầu ([online-offline](../00-architecture/online-offline.md)).
 - **Phiên (client):** chỉ 401 từ `refresh` là mất phiên; lỗi mạng, hết hạn chờ, 5xx thì giữ token.
-- **Phiên Web Admin:** `refresh_token` trong thân phản hồi luôn rỗng; token nằm trong cookie `HttpOnly` `tb_admin_refresh`, `refresh` đọc từ cookie.
+- **Phiên Web Admin:** `refresh_token` trong thân phản hồi luôn rỗng; token nằm trong cookie `HttpOnly` `tb_admin_refresh`, `refresh` đọc từ cookie. Token nhớ trình duyệt 30 ngày nằm ở cookie riêng `HttpOnly` `SameSite=Strict` `tb_admin_trusted` (path `/api/v1/admin/auth/login`), không bao giờ trả trong thân phản hồi; `POST /api/v1/admin/auth/login` nhận thêm `remember_browser` (mặc định `false`).
 - **Chứng minh máy:** `challenge` nhận `public_key`; nonce gắn với khóa đó, dùng một lần.
 - **Máy mới:** `login` trả `PENDING`; app gọi `claim` (thân là `DeviceProof`) sau mỗi `poll_after_seconds`. `claim` trả cùng kiểu với `login`, chỉ cấp token **một lần** và trong hạn 24 giờ của yêu cầu; các lần sau phải đăng nhập bằng mật khẩu, để máy mất không tự lấy được token. `PREPARED` không có chứng chỉ, token.
   - Trước khi cấp token, `claim` kiểm lại người đăng nhập sau cùng trên máy: còn hoạt động, còn `CREW`, còn cùng đơn vị, đơn vị còn hoạt động. Đã đăng nhập bằng mật khẩu, hoặc máy do IT chuẩn bị, thì `claim` trả `ENROLLMENT_EXPIRED`.
   - Yêu cầu quá 24 giờ: không hiện ở danh sách, số đếm; `approve` trả `ENROLLMENT_EXPIRED` cho máy đó trong `results`; đăng nhập lại dùng tiếp đúng dòng cũ.
   - IT `approve` được cả máy `REJECTED` (máy có 24 giờ mới để `claim`); Quản lý đơn vị thì không (`DEVICE_NOT_PENDING`).
 - **Số đếm thiết bị:** `counts.POS`, `EXIT_READER`, `COUNTER` chỉ đếm máy `ACTIVE`; `PENDING` là máy đang chờ còn hạn.
-- **Sửa tài khoản (`PATCH`):** thêm `ADMIN`, `MANAGER:CENTER_OPS` hoặc `MANAGER:CENTER_CARE` cho người chưa có thì tài khoản về `PENDING`, bị đăng xuất, chờ Admin khác `confirm`. Tài khoản chờ xác nhận không sửa được (`USER_NOT_ACTIVE`); đang khóa thì Admin không đổi được vai trò.
+- **Sửa tài khoản (`PATCH`):** thêm `ADMIN`, `MANAGER:CENTER_OPS` hoặc `MANAGER:CENTER_CARE` có hiệu lực ngay (thu hồi phiên đang mở và trình duyệt đã nhớ, không về `PENDING`); gỡ phạm vi Trung tâm có hiệu lực ngay và thu hồi trình duyệt đã nhớ. Tài khoản cũ chờ xác nhận không sửa được (`USER_NOT_ACTIVE`); đang khóa thì Admin không đổi được vai trò. Luôn còn ít nhất 1 `ADMIN` đang hoạt động (`MIN_ACTIVE_ADMINS`, khóa giao dịch `pg_advisory_xact_lock`).
 - **Dữ liệu tham chiếu:** `?assignment_id=` (tải được trước khi mở ca; bỏ trống = ca đang mở) và `?known=BLACKLIST:12,ROUTE:3`. Chỉ trả loại đã đổi; `BLACKLIST` gửi phiên bản cũ thì `full = false`, gồm `upserts`, `removals`; mỗi (`target_type`, `match_key`) một dòng, còn lý do chặn khác thì là `upsert` chứ không `removal`. Phiên bản `ROUTE`, `POLICY`, `SERVER_KEYS` là số 48 bit rút từ nội dung: chỉ so bằng nhau, không so lớn nhỏ.
 - **Gửi nốt hàng đợi (`sync-token`):** thân `{public_key, challenge_id, signature}` (chứng minh máy như `claim`); trả `{sync_token, expires_in, revoked_at}`. Token chỉ gọi được `events/sync`. Sai chứng minh: 400 `DEVICE_PROOF_INVALID`; máy chưa bị thu hồi: 403 cùng mã.
 - **Đổi điện thoại:** `change-otp` (`purpose = CHANGE_DEVICE`), rồi gửi `change` kèm `POST /passenger/devices`.
@@ -66,6 +66,8 @@ Mỗi sự kiện là một giao dịch: lỗi giữa lô (vd 422) thì các s�
 | POST | `/api/v1/passenger/auth/otp/request` | Công khai | G1, G2 | BE00 | `RATE_LIMITED` | Đã có |
 | POST | `/api/v1/passenger/auth/otp/verify` | Công khai | G2 | BE00 | `OTP_INVALID`, `OTP_USED`, `OTP_EXPIRED`, `OTP_WRONG`, `OTP_MAX_ATTEMPTS`, `ACCOUNT_NOT_ACTIVE`, `RATE_LIMITED` | Đã có |
 | POST | `/api/v1/admin/auth/login` | Công khai | AG1, AG2, AG9, AG11 | BE00 | `INVALID_CREDENTIALS`, `ACCOUNT_NOT_ACTIVE`, `CLIENT_ROLE_MISMATCH`, `OTP_INVALID`, `OTP_USED`, `OTP_EXPIRED`, `OTP_WRONG`, `OTP_MAX_ATTEMPTS`, `RATE_LIMITED` | Đã có |
+| GET | `/api/v1/admin/auth/trusted-browsers` | `ADMIN`, `MANAGER:CENTER_OPS`, `MANAGER:CENTER_CARE`, `MANAGER:COMPANY`, `IT` | Web Admin (Trình duyệt đã nhớ) | BE00 | — | Đã có |
+| DELETE | `/api/v1/admin/auth/trusted-browsers` | `ADMIN`, `MANAGER:CENTER_OPS`, `MANAGER:CENTER_CARE`, `MANAGER:COMPANY`, `IT` | Web Admin (Trình duyệt đã nhớ) | BE00 | — | Đã có |
 | POST | `/api/v1/passenger/auth/refresh` | Công khai | Chung (FE02) | BE00 | `INVALID_REFRESH_TOKEN`, `SESSION_REVOKED`, `SESSION_EXPIRED`, `ACCOUNT_NOT_ACTIVE`, `RATE_LIMITED` | Đã có |
 | POST | `/api/v1/pos/auth/refresh` | Công khai | Chung (FE03, FE04) | BE00 | `INVALID_REFRESH_TOKEN`, `SESSION_REVOKED`, `SESSION_EXPIRED`, `ACCOUNT_NOT_ACTIVE`, `RATE_LIMITED` | Đã có |
 | POST | `/api/v1/admin/auth/refresh` | Công khai | Chung (FE06, FE07) | BE00 | `INVALID_REFRESH_TOKEN`, `SESSION_REVOKED`, `SESSION_EXPIRED`, `ACCOUNT_NOT_ACTIVE`, `RATE_LIMITED` | Đã có |
@@ -74,6 +76,10 @@ Mỗi sự kiện là một giao dịch: lỗi giữa lô (vd 422) thì các s�
 | POST | `/api/v1/admin/auth/logout` | Đã đăng nhập | Mọi khung Web Admin, AG11 | BE00 | `RATE_LIMITED` | Đã có |
 | POST | `/api/v1/auth/password-reset/request` | Công khai | AG7 | BE00 | `RATE_LIMITED` | Đã có |
 | POST | `/api/v1/auth/password-reset/confirm` | Công khai | AG8 | BE00 | `OTP_INVALID`, `OTP_USED`, `OTP_EXPIRED`, `OTP_WRONG`, `OTP_MAX_ATTEMPTS`, `NOT_FOUND`, `RATE_LIMITED` | Đã có |
+| POST | `/api/v1/staff/auth/change-password` | Đã đăng nhập (phiên khớp client) | Đổi mật khẩu | — | `FORBIDDEN`, `WRONG_OLD_PASSWORD`, `PASSWORD_SAME_AS_OLD`, `RATE_LIMITED`, `VALIDATION_ERROR` | Đã có |
+| POST | `/api/v1/admin/auth/change-password` | Đã đăng nhập (phiên khớp client) | Đổi mật khẩu | — | `FORBIDDEN`, `WRONG_OLD_PASSWORD`, `PASSWORD_SAME_AS_OLD`, `RATE_LIMITED`, `VALIDATION_ERROR` | Đã có |
+| POST | `/api/v1/pos/auth/change-password` | Đã đăng nhập (phiên khớp client) | Đổi mật khẩu | — | `FORBIDDEN`, `WRONG_OLD_PASSWORD`, `PASSWORD_SAME_AS_OLD`, `RATE_LIMITED`, `VALIDATION_ERROR` | Đã có |
+| POST | `/api/v1/counter/auth/change-password` | Đã đăng nhập (phiên khớp client) | Đổi mật khẩu | — | `FORBIDDEN`, `WRONG_OLD_PASSWORD`, `PASSWORD_SAME_AS_OLD`, `RATE_LIMITED`, `VALIDATION_ERROR` | Đã có |
 
 ## App Hành khách (FE02)
 
@@ -82,6 +88,7 @@ Mỗi sự kiện là một giao dịch: lỗi giữa lô (vd 422) thì các s�
 | GET | `/api/v1/passenger/public/routes` | Công khai | AD2 (chọn tuyến); M1–M5 ở FE08 | BE01 | `RATE_LIMITED` | Đã có |
 | GET | `/api/v1/passenger/public/routes/{route_id}` | Công khai | M2, M3 ở FE08 | BE01 | `NOT_FOUND`, `RATE_LIMITED` | Đã có |
 | GET | `/api/v1/passenger/me` | `PASSENGER` | N1 | BE01 | — | Đã có |
+| PATCH | `/api/v1/passenger/me` | `PASSENGER` | N1 | — | `VALIDATION_ERROR`, `NAME_LOCKED_BY_EKYC` | Đã có |
 | GET | `/api/v1/passenger/home` | `PASSENGER` | H1, H2, J1–J3, K1 | BE02 | — | Đã có |
 | POST | `/api/v1/passenger/devices/challenge` | `PASSENGER` | H2, G4 | BE01 | — | Đã có |
 | POST | `/api/v1/passenger/devices/change-otp` | `PASSENGER` | G4 | BE01 | `RATE_LIMITED` | Đã có |
@@ -123,12 +130,16 @@ Mỗi sự kiện là một giao dịch: lỗi giữa lô (vd 422) thì các s�
 | GET | `/api/v1/admin/users/{user_id}` | `ADMIN`, `MANAGER:CENTER_OPS`, `MANAGER:CENTER_CARE`, `MANAGER:COMPANY`, `IT` | AA6, AF5, AD5 | BE00 | `NOT_FOUND` | Đã có |
 | POST | `/api/v1/admin/users` | `ADMIN`, `IT` | AA5, AA19, AF4, AF11 | BE00 | `ADMIN_ROLE_LIMIT`, `IT_ROLE_LIMIT`, `COMPANY_REQUIRED`, `COMPANY_NOT_ALLOWED`, `PHONE_EXISTS`, `PHONE_INVALID`, `PHONE_IN_OTHER_COMPANY`, `USER_CONFLICT`, `ROLES_REQUIRED`, `INVALID_ROLE_COMBINATION`, `INVALID_MANAGER_SCOPE`, `INVALID_ROLE_SCOPE`, `VALIDATION_ERROR` | Đã có |
 | PATCH | `/api/v1/admin/users/{user_id}` | `ADMIN`, `IT` | AA6, AF5 | BE01 | `NOT_FOUND`, `SELF_ACTION_FORBIDDEN`, `ADMIN_ROLE_LIMIT`, `IT_ROLE_LIMIT`, `COMPANY_REQUIRED`, `USER_NOT_ACTIVE`, `MIN_ACTIVE_ADMINS`, `INVALID_ROLE_COMBINATION`, `INVALID_MANAGER_SCOPE`, `INVALID_ROLE_SCOPE`, `ROLES_REQUIRED`, `ROLE_IN_OPEN_SHIFT` | Đã có |
-| POST | `/api/v1/admin/users/{user_id}/confirm` | `ADMIN` | AA4, AA19 | BE00 | `NOT_FOUND`, `USER_NOT_PENDING`, `SELF_APPROVAL_FORBIDDEN` | Đã có |
+| POST | `/api/v1/admin/users/{user_id}/confirm` | `ADMIN` | AA4, AA19 | BE00 | `NOT_FOUND`, `USER_NOT_PENDING` | Đã có (dữ liệu cũ; mọi Admin kể cả người tạo) |
+| POST | `/api/v1/admin/users/{user_id}/reject` | `ADMIN` | AA6 | BE00 | `NOT_FOUND`, `USER_NOT_PENDING`, `REASON_REQUIRED` | Đã có (dữ liệu cũ; chuyển sang `LOCKED`) |
+| POST | `/api/v1/admin/me/phone-change/otp` | `ADMIN` | AA6 | — | `PHONE_INVALID`, `PHONE_EXISTS`, `PHONE_SAME_AS_OLD` | Đã có (Admin tự đổi số, gửi OTP tới số mới) |
+| POST | `/api/v1/admin/me/phone-change` | `ADMIN` | AA6 | — | `PHONE_INVALID`, `PHONE_EXISTS`, `PHONE_SAME_AS_OLD`, `OTP_INVALID`, `OTP_USED`, `OTP_EXPIRED`, `OTP_WRONG`, `OTP_MAX_ATTEMPTS` | Đã có (thu hồi phiên và trình duyệt đã nhớ) |
 | POST | `/api/v1/admin/users/{user_id}/lock` | `ADMIN`, `IT`, `MANAGER:COMPANY` | AA6, AF5, AD6, AF10 | BE00 | `SELF_ACTION_FORBIDDEN`, `NOT_FOUND`, `USER_NOT_ACTIVE`, `MIN_ACTIVE_ADMINS` | Đã có |
 | POST | `/api/v1/admin/users/{user_id}/unlock` | `ADMIN`, `IT` | AA6, AF5 | BE00 | `NOT_FOUND`, `USER_NOT_LOCKED` | Đã có |
-| POST | `/api/v1/admin/users/{user_id}/password-reset-link` | `ADMIN`, `IT` | AA6, AF5 | BE01 | `NOT_FOUND` | Đã có |
-| POST | `/api/v1/admin/users/{user_id}/phone-change` | `IT`, `ADMIN` | AF5 | BE00 | `NOT_FOUND`, `PHONE_EXISTS`, `SELF_ACTION_FORBIDDEN`, `USER_NOT_ACTIVE`, `PHONE_INVALID`, `PHONE_CHANGE_EXISTS` | Đã có |
-| POST | `/api/v1/admin/users/{user_id}/confirm-phone-change` | `MANAGER:COMPANY`, `ADMIN` | AD5, AA6 | BE00 | `NOT_FOUND`, `NO_PENDING_PHONE`, `SELF_APPROVAL_FORBIDDEN`, `PHONE_EXISTS`, `SELF_ACTION_FORBIDDEN`, `PHONE_CHANGE_STALE` | Đã có |
+| POST | `/api/v1/admin/users/{user_id}/password-reset-link` | `ADMIN`, `IT` | AA6, AF5 | BE01 | `NOT_FOUND`, `USER_NOT_ACTIVE`, `RATE_LIMITED` | Đã có |
+| POST | `/api/v1/admin/users/{user_id}/resend-activation` | `IT` | AF5 | — | `NOT_FOUND`, `USER_NOT_PENDING`, `RATE_LIMITED` | Đã có |
+| POST | `/api/v1/admin/users/{user_id}/phone-change` | `IT`, `ADMIN` | AF5, AA6 | BE00 | `NOT_FOUND`, `PHONE_EXISTS`, `SELF_ACTION_FORBIDDEN`, `USER_NOT_ACTIVE`, `PHONE_INVALID`, `PHONE_CHANGE_EXISTS` | Đã có (Admin: áp dụng ngay; IT: chờ Quản lý đơn vị) |
+| POST | `/api/v1/admin/users/{user_id}/confirm-phone-change` | `MANAGER:COMPANY`, `ADMIN` | AD5, AA6 | BE00 | `NOT_FOUND`, `NO_PENDING_PHONE`, `SELF_APPROVAL_FORBIDDEN` (chỉ nhân viên), `PHONE_EXISTS`, `SELF_ACTION_FORBIDDEN`, `PHONE_CHANGE_STALE` | Đã có (Admin: xử lý dữ liệu cũ, kể cả người đề nghị) |
 | POST | `/api/v1/admin/users/{user_id}/reject-phone-change` | `MANAGER:COMPANY`, `ADMIN` | AD5, AA6 | BE01 | `NOT_FOUND`, `NO_PENDING_PHONE` | Đã có |
 | GET | `/api/v1/admin/users/{user_id}/offboard-check` | `IT`, `MANAGER:COMPANY` | AF10 | BE01 | `NOT_FOUND` | Đã có |
 | POST | `/api/v1/admin/users/{user_id}/offboard` | `IT` | AF10 | BE00 | `SELF_ACTION_FORBIDDEN`, `NOT_FOUND`, `OFFBOARD_BLOCKED` | Đã có |
@@ -164,7 +175,7 @@ Mỗi sự kiện là một giao dịch: lỗi giữa lô (vd 422) thì các s�
 - `GET /api/v1/admin/dashboard`: trả thêm `as_of` (giờ server tính số liệu), `compare` (`{wallet_today, wallet_prev_week}`, chỉ phần thu qua ví từ sổ cái cùng công thức `query_revenue_rows`, tính tới cùng giờ phút của hôm nay và cùng thứ tuần trước — giữ `revenue_prev_week` cho client cũ), và `top_routes` (chỉ khi phạm vi toàn hệ thống, `null` với Quản lý đơn vị; tối đa 5 tuyến, bỏ tuyến 0 lượt; gồm `{route_id, ref, name, rides, revenue, crowding}`, trong đó `crowding` chỉ là `LOW` | `MEDIUM` | `HIGH` | `UNKNOWN`, không trả số khách hay phần trăm). Tách phạm vi Trung tâm theo hợp quyền: người chỉ giữ `CENTER_OPS` nhận `debt`, `open_review_flags` là `null`; người chỉ giữ `CENTER_CARE` nhận `revenue`, `revenue_prev_week`, `compare`, `discrepancy_shifts` (và `revenue` từng dòng) là `null`; người giữ cả hai nhận đủ.
 - `GET /api/v1/admin/dashboard/attention` (chỉ `ADMIN`, đọc qua `get_report_db`): trả `{as_of, open_sos, change_requests: {total, actionable, overdue, nearest_effective_from}, pending_users, pending_phone_changes, discrepancy_shifts, open_review_flags}`.
   - `change_requests.overdue`: yêu cầu `PENDING` không thuộc `REFUND`/`COMPANY`/`PAYEE` có `effective_from` rỗng hoặc `<= hôm nay` (giờ Việt Nam). `actionable` loại yêu cầu quá hạn và yêu cầu do chính Admin đang đăng nhập soạn.
-  - `pending_users`, `pending_phone_changes`: khớp đúng quy tắc `confirm_user` và `confirm_phone_change` (tài khoản cấp quản lý, loại đề nghị do chính mình tạo/đề nghị; đổi số loại tài khoản `PENDING` và loại đề nghị không do người giữ vai trò `ADMIN` lập; Admin vẫn được đếm đề nghị đổi số của chính mình nếu do Admin khác lập).
+  - `pending_users`, `pending_phone_changes`: giữ trường để tương thích API; đếm dữ liệu cũ của cấp quản lý (kể cả đề nghị do chính Admin hiện tại tạo/đề nghị, vì một Admin bất kỳ đều xử lý được; đổi số vẫn loại `PENDING` và đề nghị không do `ADMIN` lập). Web Admin đã bỏ ô "Tài khoản chờ xác nhận" khỏi trang Cần xử lý.
 - `GET /api/v1/admin/dashboard/center-attention` (chỉ `MANAGER:CENTER_OPS`, `MANAGER:CENTER_CARE`): trả `{as_of, ops, care}`; phạm vi nào không giữ thì `null`. Không trả tên, số điện thoại hay nội dung phản ánh.
 - `GET /api/v1/admin/reports/{kind}` và `/export`: kiểm phạm vi theo `kind` (hợp quyền) trong service: `revenue`, `reconciliation`, `offline` cần `ADMIN`, `MANAGER:COMPANY` hoặc `MANAGER:CENTER_OPS`; `debt` cần `ADMIN`, `MANAGER:COMPANY` hoặc `MANAGER:CENTER_CARE` (sai phạm vi trả 403 `FORBIDDEN`).
 

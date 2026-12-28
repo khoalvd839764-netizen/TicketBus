@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import base64
 import hmac
 import re
 import hashlib
@@ -16,6 +17,7 @@ from sqlalchemy.orm import Session
 
 from app.core.audit import write_audit_log
 from app.core.config import get_settings
+from app.core.crypto import get_cert_public_key_b64, verify_dynamic_qr
 from app.core.dev_otp_inbox import mark_otp_used, record_failed_attempt
 from app.core.errors import ProblemException
 from app.core.phone import normalize_phone as _normalize_phone
@@ -33,6 +35,7 @@ from app.modules.identity.application.be13_service import Be13Service, _hash_ccc
 from app.modules.identity.application.device_service import DeviceService
 from app.modules.identity.application.service import IdentityService
 from app.modules.identity.infrastructure.repository import IdentityRepository
+from app.modules.pos_ops.infrastructure.repository import PosOpsRepository
 from app.modules.pos_ops.domain.counter_models import (
     CounterCashTopupRequest,
     CounterCloseShiftRequest,
@@ -359,7 +362,7 @@ class CounterService:
             mark_otp_used(challenge_id)
 
     # ---------- Auth (theo device-enrollment.md: chữ ký ECDSA P-256 trên nonce dùng một lần) ----------
-    def login(self, body: CounterLoginRequest) -> dict[str, Any]:
+    def login(self, body: CounterLoginRequest, *, ip_address: str | None = None) -> dict[str, Any]:
         pk_der = DeviceService(self.db)._verify_proof(
             client="counter",
             public_key=body.public_key,
@@ -380,69 +383,103 @@ class CounterService:
             .mappings()
             .first()
         )
+        identity_svc = IdentityService(self.db)
         if not user or not verify_password(user["password_hash"], body.password):
+            if user:
+                identity_svc.record_failed_login(
+                    user_id=user["id"],
+                    client="counter",
+                    reason="WRONG_PASSWORD",
+                    ip_address=ip_address,
+                    device_label=body.device_label or body.device_name,
+                )
             raise ProblemException(
                 status=401,
                 code="INVALID_CREDENTIALS",
                 title="Sai thông tin đăng nhập",
                 detail="Tên đăng nhập hoặc mật khẩu không đúng.",
             )
-        if user["status"] != "ACTIVE":
-            raise ProblemException(
-                status=403,
-                code="ACCOUNT_NOT_ACTIVE",
-                title="Tài khoản không hoạt động",
-                detail="Tài khoản đang bị khóa hoặc chưa kích hoạt.",
-            )
-        roles = self.db.execute(
-            text("SELECT role FROM user_roles WHERE user_id = :uid"),
-            {"uid": user["id"]},
-        ).scalars().all()
-        is_it_only = "IT" in roles and "CASHIER" not in roles
-        if "CASHIER" not in roles and not is_it_only:
-            raise ProblemException(
-                status=403,
-                code="CLIENT_ROLE_MISMATCH",
-                title="Sai loại ứng dụng",
-                detail="Chỉ Thu ngân (CASHIER) hoặc IT đơn vị (chuẩn bị máy) được đăng nhập App Quầy.",
-            )
-        comp_status = self.db.execute(
-            text("SELECT status FROM transport_companies WHERE id = :cid"),
-            {"cid": user["company_id"]},
-        ).scalar_one_or_none()
-        if comp_status != "ACTIVE":
-            raise ProblemException(
-                status=403,
-                code="COMPANY_NOT_ACTIVE",
-                title="Đơn vị chưa hoạt động",
-                detail="Đơn vị vận tải hiện không ở trạng thái hoạt động.",
-            )
-        company_name = self.db.execute(
-            text("SELECT name FROM transport_companies WHERE id = :cid"), {"cid": user["company_id"]}
-        ).scalar_one()
-        device_svc = DeviceService(self.db)
-        account = IdentityRepository(self.db).get_user_by_id_raw(user["id"])
-        if is_it_only:
-            res = device_svc.prepare_device(account, pk_der, body.device_name, company_name, kind="COUNTER")
-            return {"status": "PREPARED", **res}
+        recorded_codes = {
+            "ACCOUNT_NOT_ACTIVE",
+            "CLIENT_ROLE_MISMATCH",
+            "COMPANY_MISMATCH",
+            "COMPANY_SUSPENDED",
+            "COMPANY_NOT_ACTIVE",
+            "DEVICE_REJECTED",
+            "DEVICE_REVOKED",
+            "DEVICE_SUSPENDED",
+            "DEVICE_KIND_MISMATCH",
+            "NO_SHIFT_TODAY",
+        }
+        try:
+            if user["status"] != "ACTIVE":
+                raise ProblemException(
+                    status=403,
+                    code="ACCOUNT_NOT_ACTIVE",
+                    title="Tài khoản không hoạt động",
+                    detail="Tài khoản đang bị khóa hoặc chưa kích hoạt.",
+                )
+            roles = self.db.execute(
+                text("SELECT role FROM user_roles WHERE user_id = :uid"),
+                {"uid": user["id"]},
+            ).scalars().all()
+            is_it_only = "IT" in roles and "CASHIER" not in roles
+            if "CASHIER" not in roles and not is_it_only:
+                raise ProblemException(
+                    status=403,
+                    code="CLIENT_ROLE_MISMATCH",
+                    title="Sai loại ứng dụng",
+                    detail="Chỉ Thu ngân (CASHIER) hoặc IT đơn vị (chuẩn bị máy) được đăng nhập App Quầy.",
+                )
+            comp_status = self.db.execute(
+                text("SELECT status FROM transport_companies WHERE id = :cid"),
+                {"cid": user["company_id"]},
+            ).scalar_one_or_none()
+            if comp_status != "ACTIVE":
+                raise ProblemException(
+                    status=403,
+                    code="COMPANY_NOT_ACTIVE",
+                    title="Đơn vị chưa hoạt động",
+                    detail="Đơn vị vận tải hiện không ở trạng thái hoạt động.",
+                )
+            company_name = self.db.execute(
+                text("SELECT name FROM transport_companies WHERE id = :cid"), {"cid": user["company_id"]}
+            ).scalar_one()
+            device_svc = DeviceService(self.db)
+            account = IdentityRepository(self.db).get_user_by_id_raw(user["id"])
+            if is_it_only:
+                res = device_svc.prepare_device(account, pk_der, body.device_name, company_name, kind="COUNTER")
+                return {"status": "PREPARED", **res}
 
-        def open_session(_: Any, dev: dict[str, Any]) -> dict[str, Any]:
-            return self._open_counter_session(user, dev, body.device_label)
+            def open_session(_: Any, dev: dict[str, Any]) -> dict[str, Any]:
+                return self._open_counter_session(user, dev, body.device_label, ip_address=ip_address)
 
-        res = device_svc.staff_on_device(
-            account, pk_der, body.device_name or "Máy quầy mới", company_name,
-            kind="COUNTER", shift_role="CASHIER", on_active=open_session,
-        )
-        if res["device_status"] == "PENDING":
-            return {
-                **res,
-                "status": "PENDING",
-                "device_id": res["enrollment_id"],
-                "message": "Máy quầy đang chờ IT đơn vị duyệt.",
-            }
-        return res
+            res = device_svc.staff_on_device(
+                account, pk_der, body.device_name or "Máy quầy mới", company_name,
+                kind="COUNTER", shift_role="CASHIER", on_active=open_session,
+            )
+            if res["device_status"] == "PENDING":
+                return {
+                    **res,
+                    "status": "PENDING",
+                    "device_id": res["enrollment_id"],
+                    "message": "Máy quầy đang chờ IT đơn vị duyệt.",
+                }
+            return res
+        except ProblemException as exc:
+            if exc.code in recorded_codes:
+                identity_svc.record_failed_login(
+                    user_id=user["id"],
+                    client="counter",
+                    reason=exc.code,
+                    ip_address=ip_address,
+                    device_label=body.device_label or body.device_name,
+                )
+            raise
 
-    def _open_counter_session(self, user: Any, dev: dict[str, Any], device_label: str | None) -> dict[str, Any]:
+    def _open_counter_session(
+        self, user: Any, dev: dict[str, Any], device_label: str | None, *, ip_address: str | None = None
+    ) -> dict[str, Any]:
         certificate, hmac_key = DeviceService(self.db).device_credentials(dev)
         now_utc = datetime.now(timezone.utc)
         sid = uuid.uuid4()
@@ -451,8 +488,8 @@ class CounterService:
         self.db.execute(
             text(
                 """
-                INSERT INTO sessions (id, user_id, client, device_id, device_label, refresh_hash, expires_at)
-                VALUES (:id, :uid, 'counter', :did, :label, :rh, :exp)
+                INSERT INTO sessions (id, user_id, client, device_id, device_label, refresh_hash, expires_at, ip_address)
+                VALUES (:id, :uid, 'counter', :did, :label, :rh, :exp, CAST(:ip AS inet))
                 """
             ),
             {
@@ -462,6 +499,7 @@ class CounterService:
                 "label": device_label or dev["name"] or "COUNTER",
                 "rh": hash_secret(refresh_token),
                 "exp": expires_at,
+                "ip": ip_address,
             },
         )
         access_token = create_access_token(
@@ -960,8 +998,78 @@ class CounterService:
         user_id: uuid.UUID | None = None
         card_row: dict[str, Any] | None = None
         used_otp: uuid.UUID | None = None
+        lookup_by = (
+            "qr"
+            if body.qr and body.qr.strip()
+            else "card_uid"
+            if body.card_uid
+            else "phone"
+            if body.phone
+            else "complaint_id"
+        )
+        qr_device_id: uuid.UUID | None = None
 
-        if body.card_uid:
+        if body.qr and body.qr.strip():
+            server_spki = base64.b64decode(get_cert_public_key_b64())
+            ref_sec = int(datetime.now(timezone.utc).timestamp())
+            try:
+                dyn = verify_dynamic_qr(
+                    body.qr.strip(),
+                    server_spki,
+                    now_sec=ref_sec,
+                    max_skew_seconds=self.settings.qr_max_skew_seconds,
+                )
+            except ValueError as exc:
+                err_code = "QR_EXPIRED" if str(exc) == "QR_EXPIRED" else "QR_INVALID"
+                write_audit_log(
+                    self.db,
+                    actor_id=scope.user_id,
+                    action="COUNTER_CUSTOMER_LOOKUP",
+                    entity="users",
+                    entity_id=None,
+                    after={"reason": body.reason, "found": False, "by": "qr", "error_code": err_code},
+                    reason=body.reason,
+                )
+                self.db.commit()
+                if err_code == "QR_EXPIRED":
+                    raise ProblemException(
+                        status=400,
+                        code="QR_EXPIRED",
+                        title="Mã QR đã hết hạn",
+                        detail="Mã QR động đã hết hạn. Vui lòng yêu cầu khách mở lại mã mới.",
+                    ) from exc
+                raise ProblemException(
+                    status=400,
+                    code="QR_INVALID",
+                    title="Mã QR không hợp lệ",
+                    detail="Không xác thực được mã QR động của khách. Vui lòng yêu cầu khách mở lại mã.",
+                ) from exc
+            if PosOpsRepository(self.db).is_device_revoked(dyn.cert.device_id):
+                write_audit_log(
+                    self.db,
+                    actor_id=scope.user_id,
+                    action="COUNTER_CUSTOMER_LOOKUP",
+                    entity="users",
+                    entity_id=None,
+                    after={
+                        "reason": body.reason,
+                        "found": False,
+                        "by": "qr",
+                        "device_id": str(dyn.cert.device_id),
+                        "error_code": "DEVICE_CERT_REVOKED",
+                    },
+                    reason=body.reason,
+                )
+                self.db.commit()
+                raise ProblemException(
+                    status=400,
+                    code="DEVICE_CERT_REVOKED",
+                    title="Thiết bị đã bị thu hồi",
+                    detail="Chứng chỉ thiết bị của mã QR này đã bị thu hồi. Vui lòng dùng cách xác thực khác.",
+                )
+            qr_device_id = dyn.cert.device_id
+            user_id = dyn.cert.subject_id
+        elif body.card_uid:
             cr = (
                 self.db.execute(
                     text(
@@ -1014,7 +1122,7 @@ class CounterService:
                 after={
                     "reason": body.reason,
                     "found": False,
-                    "by": "card_uid" if body.card_uid else "phone" if body.phone else "complaint_id",
+                    "by": lookup_by,
                 },
                 reason=body.reason,
             )
@@ -1035,6 +1143,21 @@ class CounterService:
             .first()
         )
         if not user:
+            write_audit_log(
+                self.db,
+                actor_id=scope.user_id,
+                action="COUNTER_CUSTOMER_LOOKUP",
+                entity="users",
+                entity_id=None,
+                after={
+                    "reason": body.reason,
+                    "found": False,
+                    "by": lookup_by,
+                    **({"device_id": str(qr_device_id)} if qr_device_id else {}),
+                },
+                reason=body.reason,
+            )
+            self.db.commit()
             raise not_found("Khách hàng")
         self._forbid_self(scope, user["id"], card_row["managed_by_user_id"] if card_row else None)
 
@@ -1044,7 +1167,12 @@ class CounterService:
             action="COUNTER_CUSTOMER_LOOKUP",
             entity="users",
             entity_id=user["id"],
-            after={"reason": body.reason, "found": True},
+            after={
+                "reason": body.reason,
+                "found": True,
+                "by": lookup_by,
+                **({"device_id": str(qr_device_id)} if qr_device_id else {}),
+            },
             reason=body.reason,
         )
         # Chỉ tiêu thụ khi tra được: lượt không thấy khách đã commit nhật ký trước khi trả 404

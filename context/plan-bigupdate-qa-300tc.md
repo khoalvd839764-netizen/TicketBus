@@ -231,3 +231,4 @@ Ngoài 86 bug trên, báo cáo QA ghi nhận một số điểm tối ưu nhẹ 
 - **Chưa làm** (mục 5 ghi "đã xong" nhưng chỉ có ô nhập chữ hoặc giao diện không chạy): `BUG-063`, `BUG-079` (đính kèm ảnh), `BUG-080` (tra khách bằng QR ở quầy), `BUG-066` (giới hạn lượt riêng từng con; hiện là chính sách chung).
 - **Đã gỡ, cần chốt nếu muốn làm:** `BUG-065` (trái docs). `BUG-060` đã chốt và làm lại đúng ([pass-purchase](../docs/04-functions/pass-purchase.md)).
 - **Làm khác mô tả:** `BUG-011` chỉ đổi xe ca chưa mở; `BUG-077` giờ trực thực tế chỉ cho thu ngân; `BUG-035` chỉ báo có liên lạc trong 4 giờ, không khẳng định đang trong ca; `BUG-013` xuất CSV, không phải `.xlsx`; `BUG-023` chỉ sửa được họ tên.
+- **2026-12-28:** trạng thái mới nhất của mọi mã còn mở (kể cả các mã "Chưa làm" ở trên) xem [handoff](handoffs/2026-12-28-sua-loi-ton-dong.md).

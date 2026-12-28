@@ -11,3 +11,8 @@ export * from "./m4";
 export * from "./incident";
 export * from "./feedback";
 export * from "./deposit";
+export * from "./qaSchedule";
+export * from "./qaDevice";
+export * from "./qaAttachment";
+export * from "./qaAccount";
+export * from "./qaReport";

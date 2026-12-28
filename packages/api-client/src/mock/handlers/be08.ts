@@ -14,7 +14,7 @@ import type {
 import { created, fail, iso, now, type Endpoint } from "../core";
 import { COMPANY_NAMES, companyIdFor } from "../routes";
 
-const mockMeta: ChangeRequestMeta = {
+export const mockMeta: ChangeRequestMeta = {
   today: "2026-12-23",
   fare_groups: [
     {
@@ -63,7 +63,7 @@ const mockMeta: ChangeRequestMeta = {
   pending: [],
 };
 
-const mockChangeRequests: ChangeRequestItem[] = [
+export const mockChangeRequests: ChangeRequestItem[] = [
   {
     id: "cr-mock-1",
     kind: "FARE",
@@ -118,7 +118,7 @@ const mockChangeRequests: ChangeRequestItem[] = [
     complaint_id: null,
     company_id: null,
     target_key: "route_transfer:route-150",
-    before: { target_key: "route_transfer:route-150", deferred_to: "BE10" },
+    before: { target_key: "route_transfer:route-150" },
     after: {
       to_company_id: "comp-htx",
       handover_date: "2027-01-15",
@@ -126,7 +126,7 @@ const mockChangeRequests: ChangeRequestItem[] = [
       award_type: "ORDER",
       contract_no: "BG-20270115-150",
     },
-    reason: "Bàn giao tuyến 150 sang Hợp tác xã Vận tải 19/5 theo hợp đồng mới.",
+    reason: "Bàn giao tuyến 150 sang CTCP Xe khách Phương Trang (FUTA Bus Lines) theo hợp đồng mới.",
     decision_no: "QĐ-205/2026/SGTVT",
     effective_from: null,
     created_by: "user-center-1",

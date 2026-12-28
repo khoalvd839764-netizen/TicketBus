@@ -7,7 +7,7 @@ export type Direction = "OUT" | "BACK";
 export type FareMode = "FLAT" | "STOP_COUNT";
 export type ExitMethod = "APP" | "READER";
 export type DeviceKind = "PASSENGER_PHONE" | "POS" | "EXIT_READER" | "COUNTER" | "STAFF_PHONE";
-export type DeviceStatus = "PENDING" | "ACTIVE" | "REJECTED" | "REVOKED";
+export type DeviceStatus = "PENDING" | "ACTIVE" | "SUSPENDED" | "REJECTED" | "REVOKED";
 export type ScanMethod = "QR" | "NFC" | "CCCD" | "CASH" | "MANUAL_FREE" | "APP_GPS" | "COMPANION" | "CHILD_QR";
 
 export interface ProblemDetail {
@@ -93,6 +93,15 @@ export interface AdminOtpRequired {
   challenge_id: string;
   expires_in: number;
   dev_otp?: string;
+}
+
+export interface TrustedBrowsersCount {
+  count: number;
+}
+
+export interface ForgetTrustedBrowsersResponse {
+  status: string;
+  revoked_count: number;
 }
 
 export interface OtpProof {

@@ -73,6 +73,7 @@ export const dot10Endpoints: Endpoint[] = [
       items: [],
       planned_not_run: [],
       sync_pending_assignments: [],
+      excluded_handover_trips: [],
     }),
   },
   {

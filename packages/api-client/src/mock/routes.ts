@@ -44,8 +44,8 @@ export function companyIdFor(ref: string): "comp-samco" | "comp-htx" {
 }
 
 export const COMPANY_NAMES = {
-  "comp-samco": "Công ty TNHH MTV Xe khách Sài Gòn (SAMCO)",
-  "comp-htx": "Hợp tác xã Vận tải 19/5",
+  "comp-samco": "CTCP Xe khách Sài Gòn (SaigonBus)",
+  "comp-htx": "CTCP Xe khách Phương Trang (FUTA Bus Lines)",
 } as const;
 
 function buildRoutes(): RouteDetail[] {

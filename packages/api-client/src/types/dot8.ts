@@ -86,6 +86,8 @@ export interface ReplacementStaff {
   username: string | null;
 }
 
+import type { RecordAttachment } from "./qaAttachment";
+
 export interface StaffAbsenceItem {
   id: string;
   user_id: string;
@@ -102,6 +104,7 @@ export interface StaffAbsenceItem {
   created_at: string;
   reviewed_at: string | null;
   affected_shifts_count?: number;
+  attachments?: RecordAttachment[];
 }
 
 export interface PayRateItem {
@@ -239,6 +242,7 @@ export interface SupportTicketItem {
   requester?: SupportRequester | null;
   related_devices?: SupportDevice[];
   messages?: SupportMessage[];
+  attachments?: RecordAttachment[];
 }
 
 export interface SupportRequester {
@@ -254,7 +258,7 @@ export interface SupportDevice {
   id: string;
   name: string | null;
   kind: "POS" | "EXIT_READER" | "COUNTER";
-  status: "PENDING" | "ACTIVE" | "REJECTED" | "REVOKED";
+  status: "PENDING" | "ACTIVE" | "SUSPENDED" | "REJECTED" | "REVOKED";
   pairing_code: string | null;
 }
 
@@ -271,6 +275,9 @@ export interface LoginHistoryItem {
   client: "pos" | "counter" | "staff" | "admin";
   device_label: string | null;
   active: boolean;
+  ip_address?: string | null;
+  success?: boolean;
+  failure_reason?: string | null;
 }
 
 export interface CompanyReadiness {

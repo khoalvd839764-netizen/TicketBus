@@ -12,12 +12,13 @@ import type {
   ExitReaderTapResponse,
 } from "../../types/dot9";
 import { created, fail, Reply, type Endpoint } from "../core";
+import { issueSession } from "./auth";
 
 const XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 const MOCK_COUNTER_COLLECTIONS = [
   {
     company_id: "comp-samco",
-    company_name: "Công ty TNHH MTV Xe khách Sài Gòn (SAMCO)",
+    company_name: "CTCP Xe khách Sài Gòn (SaigonBus)",
     cash_topup: 650000,
     card_deposit: 80000,
     card_refund: 20000,
@@ -25,7 +26,7 @@ const MOCK_COUNTER_COLLECTIONS = [
   },
   {
     company_id: "comp-htx",
-    company_name: "Hợp tác xã Vận tải 19/5",
+    company_name: "CTCP Xe khách Phương Trang (FUTA Bus Lines)",
     cash_topup: 240000,
     card_deposit: 40000,
     card_refund: 0,
@@ -90,7 +91,7 @@ export const dot9Endpoints: Endpoint[] = [
   {
     method: "POST",
     pattern: "/api/v1/counter/devices/challenge",
-    roles: ["PUBLIC"],
+    roles: [],
     handle: () => ({
       challenge_id: "ch-counter-mock-1",
       nonce: "nonce-counter-mock-1",
@@ -100,13 +101,18 @@ export const dot9Endpoints: Endpoint[] = [
   {
     method: "POST",
     pattern: "/api/v1/counter/auth/login",
-    roles: ["PUBLIC"],
-    handle: ({ body }) => ({
+    roles: [],
+    handle: ({ body, state }) => {
+      const cashier = state.users.find(
+        (u) => u.username === body.username && u.roles.some((r) => r.role === "CASHIER"),
+      );
+      return {
       access_token: "mock-counter-access",
       refresh_token: "mock-counter-refresh",
       token_type: "bearer",
       device_status: "ACTIVE",
       status: "ACTIVE",
+      ...(cashier ? issueSession(state, cashier, "counter", "Quầy chính") : {}),
       hmac_key: "bW9jay1obWFjLWtleS0zMi1ieXRlcy0wMDAwMDAwMDA=",
       user: {
         id: "user-cashier-mock",
@@ -121,7 +127,8 @@ export const dot9Endpoints: Endpoint[] = [
         status: "ACTIVE",
         company_name: "Đơn vị thử",
       },
-    }),
+      };
+    },
   },
   {
     method: "GET",
@@ -238,8 +245,16 @@ export const dot9Endpoints: Endpoint[] = [
     handle: ({ body }): CounterCustomerLookupResponse => {
       const reason = String(body.reason ?? "");
       if (!reason) fail(422, "REASON_REQUIRED", "Bắt buộc chọn lý do tra cứu.");
+      if (typeof body.qr === "string" && body.qr.trim()) {
+        const qr = body.qr.trim();
+        if (qr === "TB1:EXPIRED") fail(400, "QR_EXPIRED", "Mã QR động đã hết hạn. Vui lòng yêu cầu khách mở lại mã mới.");
+        if (qr === "TB1:REVOKED") fail(400, "DEVICE_CERT_REVOKED", "Chứng chỉ thiết bị của mã QR này đã bị thu hồi.");
+        if (!qr.startsWith("TB1:") || qr.length < 8) {
+          fail(400, "QR_INVALID", "Không xác thực được mã QR động của khách. Vui lòng yêu cầu khách mở lại mã.");
+        }
+      }
       const isComplaint = reason === "COMPLAINT";
-      if (reason === "TOPUP" && body.phone && !body.otp_challenge_id) {
+      if (reason === "TOPUP" && body.phone && !body.otp_challenge_id && !body.qr) {
         return { user_id: "user-pax-ok", short_name: "T. Bảo", limited_view: true, recent_trips: null };
       }
       return {
@@ -501,13 +516,13 @@ export const dot9Endpoints: Endpoint[] = [
   {
     method: "POST",
     pattern: "/api/v1/pos/exit-reader/challenge",
-    roles: ["PUBLIC"],
+    roles: [],
     handle: () => ({ challenge_id: "ch-exit-mock-1", nonce: "nonce-exit-mock-1", expires_in: 120 }),
   },
   {
     method: "POST",
     pattern: "/api/v1/pos/exit-reader/auth",
-    roles: ["PUBLIC"],
+    roles: [],
     handle: () => ({
       access_token: "mock-exit-access",
       token_type: "bearer",
@@ -526,7 +541,7 @@ export const dot9Endpoints: Endpoint[] = [
   {
     method: "POST",
     pattern: "/api/v1/pos/exit-reader/sync",
-    roles: ["PUBLIC"],
+    roles: [],
     handle: ({ body }): ExitReaderSyncResponse => {
       const events = Array.isArray(body.events) ? body.events : [];
       return {
@@ -547,13 +562,13 @@ export const dot9Endpoints: Endpoint[] = [
   {
     method: "POST",
     pattern: "/api/v1/pos/exit-reader/positions",
-    roles: ["PUBLIC"],
+    roles: [],
     handle: () => ({ ok: true }),
   },
   {
     method: "GET",
     pattern: "/api/v1/pos/exit-reader/schedule",
-    roles: ["PUBLIC"],
+    roles: [],
     handle: (): ExitReaderScheduleResponse => ({
       date: new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10),
       server_time: new Date().toISOString(),
@@ -584,7 +599,7 @@ export const dot9Endpoints: Endpoint[] = [
   {
     method: "POST",
     pattern: "/api/v1/pos/exit-reader/tap",
-    roles: ["PUBLIC"],
+    roles: [],
     handle: ({ body }): ExitReaderTapResponse => ({
       event_id: String(body.event_id ?? "evt-exit-1"),
       result: "GREEN",

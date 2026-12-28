@@ -5,6 +5,7 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
+from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -29,6 +30,7 @@ from app.core.security import (
     create_access_token,
     generate_otp_code,
     generate_refresh_token,
+    generate_trusted_browser_token,
     hash_password,
     hash_secret,
     mask_phone,
@@ -53,6 +55,9 @@ def assert_unit_staff(scope: DataScope, user: UserEntity) -> None:
 
 
 PRIVILEGED_ROLES = {"MANAGER", "IT", "ADMIN"}
+PASSWORD_CHANGE_MAX_FAILS = 5
+PASSWORD_CHANGE_WINDOW_SECONDS = 900
+MAX_TRUSTED_BROWSER_COOKIES = 10
 
 
 def phone_exists() -> ProblemException:
@@ -113,6 +118,7 @@ class IdentityService:
         client: str,
         device_id: uuid.UUID | None = None,
         device_label: str | None = None,
+        ip_address: str | None = None,
     ) -> dict[str, Any]:
         ttl = refresh_ttl_for_client(
             client,
@@ -132,6 +138,7 @@ class IdentityService:
             device_label=device_label,
             refresh_hash=hash_secret(refresh_token),
             expires_at=expires_at,
+            ip_address=ip_address,
         )
         access_token = create_access_token(session_id=sid, user_id=user.id, client=client)
         session = self.repo.get_session_by_id(sid)
@@ -143,6 +150,29 @@ class IdentityService:
             "expires_in": self.settings.access_token_ttl_seconds,
             "session": serialize_session(session, user),
         }
+
+    def record_failed_login(
+        self,
+        *,
+        user_id: uuid.UUID,
+        client: str,
+        reason: str,
+        ip_address: str | None = None,
+        device_label: str | None = None,
+    ) -> None:
+        """Ghi nhận lượt đăng nhập thất bại và commit ngay trước khi ném lỗi HTTP.
+
+        Bỏ phần còn dở của lần đăng nhập trước, để commit này chỉ lưu đúng dòng nhật ký.
+        """
+        self.db.rollback()
+        self.repo.record_login_attempt(
+            user_id=user_id,
+            client=client,
+            reason=reason,
+            ip_address=ip_address,
+            device_label=device_label,
+        )
+        self.db.commit()
 
     def _create_otp(self, *, phone: str, purpose: str, user_id: uuid.UUID | None) -> dict[str, Any]:
         code = generate_otp_code()
@@ -323,9 +353,21 @@ class IdentityService:
         otp_code: str | None = None,
         challenge_id: uuid.UUID | None = None,
         device_label: str | None = None,
+        ip_address: str | None = None,
+        trusted_tokens: list[str] | None = None,
+        remember_browser: bool = False,
+        trusted_cookie_out: list[str] | None = None,
     ) -> dict[str, Any]:
         user = self.repo.get_user_by_username_or_phone(username)
         if not user or not verify_password(user.password_hash, password):
+            if user:
+                self.record_failed_login(
+                    user_id=user.id,
+                    client=client,
+                    reason="WRONG_PASSWORD",
+                    ip_address=ip_address,
+                    device_label=device_label,
+                )
             raise ProblemException(
                 status=401,
                 code="INVALID_CREDENTIALS",
@@ -333,14 +375,28 @@ class IdentityService:
                 detail="Tài khoản hoặc mật khẩu không đúng.",
             )
         if user.status != "ACTIVE":
+            self.record_failed_login(
+                user_id=user.id,
+                client=client,
+                reason="ACCOUNT_NOT_ACTIVE",
+                ip_address=ip_address,
+                device_label=device_label,
+            )
             raise ProblemException(
                 status=403,
                 code="ACCOUNT_NOT_ACTIVE",
                 title="Tài khoản không hoạt động",
-                detail="Tài khoản đang bị khóa hoặc chờ Admin thứ hai xác nhận.",
+                detail="Tài khoản đang bị khóa hoặc chờ xác nhận.",
             )
         allowed = CLIENT_ALLOWED_ROLES.get(client, set())
         if not ({r.role for r in user.roles} & allowed):
+            self.record_failed_login(
+                user_id=user.id,
+                client=client,
+                reason="CLIENT_ROLE_MISMATCH",
+                ip_address=ip_address,
+                device_label=device_label,
+            )
             raise ProblemException(
                 status=403,
                 code="CLIENT_ROLE_MISMATCH",
@@ -348,14 +404,60 @@ class IdentityService:
                 detail=f"Tài khoản không có quyền đăng nhập ứng dụng {client}.",
             )
 
-        # Web Admin bắt buộc OTP mỗi lần đăng nhập (docs/08-security/README.md)
+        # Web Admin: đúng mật khẩu + cookie trình duyệt đã nhớ của đúng tài khoản thì bỏ qua OTP
+        auth_audit: dict[str, Any] | None = None
         if client == "admin":
+            incoming_tokens = trusted_tokens or []
+            incoming_hashes = [hash_secret(t) for t in incoming_tokens]
             if not challenge_id or not otp_code:
-                otp_info = self._create_otp(phone=user.phone, purpose="LOGIN", user_id=user.id)
-                return {"otp_required": True, **otp_info}
-            self._verify_otp(challenge_id=challenge_id, phone=user.phone, purpose="LOGIN", code=otp_code)
+                trusted_id = self.repo.find_active_trusted_browser(user.id, incoming_hashes)
+                if trusted_id is not None:
+                    self.repo.touch_trusted_browser(trusted_id, ip_address)
+                    auth_audit = {
+                        "auth_method": "password_trusted_browser",
+                        "trusted_browser_id": str(trusted_id),
+                    }
+                else:
+                    otp_info = self._create_otp(phone=user.phone, purpose="LOGIN", user_id=user.id)
+                    return {"otp_required": True, **otp_info}
+            else:
+                try:
+                    self._verify_otp(challenge_id=challenge_id, phone=user.phone, purpose="LOGIN", code=otp_code)
+                except ProblemException:
+                    self.record_failed_login(
+                        user_id=user.id,
+                        client=client,
+                        reason="WRONG_OTP",
+                        ip_address=ip_address,
+                        device_label=device_label,
+                    )
+                    raise
+                auth_audit = {"auth_method": "password_otp", "remember_browser": bool(remember_browser)}
+                if remember_browser:
+                    own_hashes = self.repo.find_trusted_browser_hashes_for_user(user.id, incoming_hashes)
+                    if own_hashes:
+                        self.repo.revoke_trusted_browser_by_hashes(user.id, list(own_hashes), "REPLACED")
+                    # Giữ nguyên token của tài khoản khác trên cùng trình duyệt
+                    kept_tokens = [t for t, h in zip(incoming_tokens, incoming_hashes) if h not in own_hashes]
+                    new_token = generate_trusted_browser_token()
+                    new_id = uuid.uuid4()
+                    expires_at = datetime.now(timezone.utc) + timedelta(
+                        seconds=self.settings.trusted_browser_ttl_seconds
+                    )
+                    self.repo.create_trusted_browser(
+                        browser_id=new_id,
+                        user_id=user.id,
+                        token_hash=hash_secret(new_token),
+                        device_label=device_label,
+                        ip_address=ip_address,
+                        expires_at=expires_at,
+                    )
+                    cookie_value = ".".join((kept_tokens + [new_token])[-MAX_TRUSTED_BROWSER_COOKIES:])
+                    if trusted_cookie_out is not None:
+                        trusted_cookie_out.append(cookie_value)
+                    auth_audit["trusted_browser_id"] = str(new_id)
 
-        token_data = self._issue_session(user, client=client, device_label=device_label)
+        token_data = self._issue_session(user, client=client, device_label=device_label, ip_address=ip_address)
         if client == "admin":
             write_audit_log(
                 self.db,
@@ -363,6 +465,7 @@ class IdentityService:
                 action="ADMIN_LOGIN",
                 entity="sessions",
                 entity_id=uuid.UUID(token_data["session"]["session_id"]),
+                after=auth_audit,
             )
         return token_data
 
@@ -415,6 +518,21 @@ class IdentityService:
             "session": serialize_session(session, user),
         }
 
+    def count_trusted_browsers(self, scope: DataScope) -> dict[str, int]:
+        return {"count": self.repo.count_active_trusted_browsers(scope.user_id)}
+
+    def forget_trusted_browsers(self, scope: DataScope) -> dict[str, Any]:
+        revoked = self.repo.revoke_all_trusted_browsers(scope.user_id, "USER_FORGET_ALL")
+        write_audit_log(
+            self.db,
+            actor_id=scope.user_id,
+            action="TRUSTED_BROWSERS_REVOKE",
+            entity="users",
+            entity_id=scope.user_id,
+            after={"revoked_trusted_browsers": revoked},
+        )
+        return {"status": "ok", "revoked_count": revoked}
+
     def logout(self, scope: DataScope) -> None:
         self.repo.revoke_session(scope.session_id, scope.user_id)
         write_audit_log(
@@ -446,15 +564,112 @@ class IdentityService:
         user_id: uuid.UUID = ch["user_id"]
         self.repo.update_user_fields(user_id, {"password_hash": hash_password(new_password)})
         revoked = self.repo.revoke_all_user_sessions(user_id, user_id)
+        revoked_browsers = self.repo.revoke_all_trusted_browsers(user_id, "PASSWORD_RESET")
         write_audit_log(
             self.db,
             actor_id=user_id,
             action="PASSWORD_RESET",
             entity="users",
             entity_id=user_id,
-            after={"revoked_sessions": revoked},
+            after={"revoked_sessions": revoked, "revoked_trusted_browsers": revoked_browsers},
         )
         return {"status": "ok", "revoked_sessions": revoked}
+
+    def change_password(
+        self,
+        scope: DataScope,
+        *,
+        client: str,
+        old_password: str,
+        new_password: str,
+    ) -> dict[str, Any]:
+        if scope.client != client:
+            raise ProblemException(
+                status=403,
+                code="FORBIDDEN",
+                title="Không đủ quyền",
+                detail="Phiên hiện tại không khớp loại ứng dụng.",
+            )
+        user = self.repo.get_user_by_id_raw(scope.user_id)
+        if not user or user.status != "ACTIVE":
+            raise not_found("Tài khoản")
+        now = datetime.now(timezone.utc)
+        window_start = now - timedelta(seconds=PASSWORD_CHANGE_WINDOW_SECONDS)
+        last_success_at = self.db.execute(
+            text(
+                """
+                SELECT MAX(at) FROM audit_logs
+                WHERE entity = 'users' AND entity_id = :uid AND action = 'PASSWORD_CHANGE'
+                """
+            ),
+            {"uid": user.id},
+        ).scalar_one_or_none()
+        since = max(window_start, last_success_at) if last_success_at else window_start
+        fail_rows = (
+            self.db.execute(
+                text(
+                    """
+                    SELECT at FROM audit_logs
+                    WHERE entity = 'users'
+                      AND entity_id = :uid
+                      AND action = 'PASSWORD_CHANGE_FAILED'
+                      AND at > :since
+                    ORDER BY at ASC
+                    """
+                ),
+                {"uid": user.id, "since": since},
+            )
+            .scalars()
+            .all()
+        )
+        if len(fail_rows) >= PASSWORD_CHANGE_MAX_FAILS:
+            retry_after = max(1, int(PASSWORD_CHANGE_WINDOW_SECONDS - (now - fail_rows[0]).total_seconds()))
+            raise ProblemException(
+                status=429,
+                code="RATE_LIMITED",
+                title="Thử sai quá nhiều lần",
+                detail="Bạn đã nhập sai mật khẩu cũ quá nhiều lần. Vui lòng thử lại sau.",
+                extensions={"retry_after": retry_after},
+            )
+        if not verify_password(user.password_hash, old_password):
+            write_audit_log(
+                self.db,
+                actor_id=user.id,
+                action="PASSWORD_CHANGE_FAILED",
+                entity="users",
+                entity_id=user.id,
+                after={"client": client},
+            )
+            self.db.commit()
+            raise ProblemException(
+                status=400,
+                code="WRONG_OLD_PASSWORD",
+                title="Sai mật khẩu hiện tại",
+                detail="Mật khẩu hiện tại không chính xác.",
+            )
+        if new_password == old_password:
+            raise ProblemException(
+                status=422,
+                code="PASSWORD_SAME_AS_OLD",
+                title="Mật khẩu mới trùng mật khẩu cũ",
+                detail="Mật khẩu mới phải khác mật khẩu hiện tại.",
+            )
+        self.repo.update_user_fields(user.id, {"password_hash": hash_password(new_password)})
+        revoked = self.repo.revoke_all_user_sessions(user.id, user.id)
+        revoked_browsers = self.repo.revoke_all_trusted_browsers(user.id, "PASSWORD_CHANGE")
+        write_audit_log(
+            self.db,
+            actor_id=user.id,
+            action="PASSWORD_CHANGE",
+            entity="users",
+            entity_id=user.id,
+            after={
+                "client": client,
+                "revoked_sessions": revoked,
+                "revoked_trusted_browsers": revoked_browsers,
+            },
+        )
+        return {"status": "ok", "revoked_sessions": revoked, "relogin_required": True}
 
     # ---------------- Quản lý tài khoản ----------------
     def list_users(self, scope: DataScope, limit: int = 50) -> list[dict[str, Any]]:
@@ -509,11 +724,7 @@ class IdentityService:
                     detail="Quản lý đơn vị và IT phải thuộc một đơn vị vận tải; Admin và Quản lý Trung tâm thì không.",
                 )
             target_company_id = company_id
-            # Tạo ADMIN hoặc Quản lý Trung tâm (phạm vi nào cũng vậy) cần Admin thứ hai xác nhận
-            needs_second_admin = any(
-                g.role == "ADMIN" or (g.role == "MANAGER" and g.scope in CENTER_SCOPES) for g in grants
-            )
-            status = "PENDING" if needs_second_admin else "ACTIVE"
+            status = "ACTIVE"
         else:
             raise ProblemException(
                 status=403,
@@ -571,6 +782,14 @@ class IdentityService:
             entity_id=user.id,
             after={"status": user.status, "roles": [{"role": r.role, "scope": r.scope} for r in user.roles]},
         )
+        if scope.has_role("ADMIN"):
+            self.create_notification(
+                user_id=user.id,
+                kind="ACCOUNT_CREATED",
+                title="Tài khoản quản trị đã được kích hoạt",
+                body="Tài khoản của bạn đã có hiệu lực ngay. Dùng liên kết đặt mật khẩu gửi qua số điện thoại để đăng nhập.",
+                data={"roles": [{"role": r.role, "scope": r.scope} for r in user.roles]},
+            )
         return serialize_user(user)
 
     def _add_staff_to_existing(
@@ -583,6 +802,7 @@ class IdentityService:
         """Nhân viên chuyển đơn vị, hoặc khách thành nhân viên: giữ tài khoản, ví, thẻ (docs/03-rbac/README.md)."""
         self.repo.update_user_fields(user.id, {"company_id": company_id})
         self.repo.add_roles(user.id, [UserRoleEntity(role=g.role, scope=g.scope) for g in grants])
+        self.repo.revoke_all_trusted_browsers(user.id, "ROLE_CHANGE")
         write_audit_log(
             self.db,
             actor_id=scope.user_id,
@@ -596,18 +816,24 @@ class IdentityService:
         return serialize_user(updated)
 
     def confirm_user(self, scope: DataScope, user_id: uuid.UUID) -> dict[str, Any]:
+        """Xác nhận dữ liệu cũ đang PENDING do chờ Admin thứ hai; không áp dụng cho nhân viên chờ kích hoạt."""
         user = self.repo.get_user_by_id(scope, user_id)
-        if not user:
+        if not user or not ({r.role for r in user.roles} & PRIVILEGED_ROLES):
             raise not_found("Tài khoản")
         if user.status != "PENDING":
             raise ProblemException(
                 status=409,
                 code="USER_NOT_PENDING",
                 title="Không ở trạng thái chờ xác nhận",
-                detail="Tài khoản này không chờ Admin thứ hai xác nhận.",
+                detail="Tài khoản này không ở trạng thái chờ xác nhận.",
             )
-        forbid_self_approval(user.created_by, scope.user_id)
-        self.repo.update_user_fields(user.id, {"status": "ACTIVE", "approved_by": scope.user_id})
+        # DB có ràng buộc ck_users_approved_diff_creator (approved_by <> created_by).
+        # Khi người tạo tự xác nhận dữ liệu cũ, giữ approved_by = NULL và ghi actor_id trong audit_logs.
+        self_confirmed = user.created_by is not None and user.created_by == scope.user_id
+        fields: dict[str, Any] = {"status": "ACTIVE"}
+        if not self_confirmed:
+            fields["approved_by"] = scope.user_id
+        self.repo.update_user_fields(user.id, fields)
         write_audit_log(
             self.db,
             actor_id=scope.user_id,
@@ -615,7 +841,48 @@ class IdentityService:
             entity="users",
             entity_id=user.id,
             before={"status": "PENDING"},
-            after={"status": "ACTIVE"},
+            after={"status": "ACTIVE", "self_confirmed": self_confirmed},
+        )
+        self.create_notification(
+            user_id=user.id,
+            kind="ACCOUNT_CONFIRMED",
+            title="Tài khoản đã được xác nhận",
+            body="Tài khoản quản trị của bạn đã được kích hoạt.",
+        )
+        updated = self.repo.get_user_by_id_raw(user.id)
+        assert updated is not None
+        return serialize_user(updated)
+
+    def reject_user(self, scope: DataScope, user_id: uuid.UUID, reason: str) -> dict[str, Any]:
+        """Từ chối dữ liệu cũ đang PENDING do chờ Admin thứ hai (chuyển sang LOCKED, lưu vết audit)."""
+        user = self.repo.get_user_by_id(scope, user_id)
+        if not user or not ({r.role for r in user.roles} & PRIVILEGED_ROLES):
+            raise not_found("Tài khoản")
+        if user.status != "PENDING":
+            raise ProblemException(
+                status=409,
+                code="USER_NOT_PENDING",
+                title="Không ở trạng thái chờ xác nhận",
+                detail="Tài khoản này không ở trạng thái chờ xác nhận.",
+            )
+        self.repo.update_user_fields(user.id, {"status": "LOCKED"})
+        revoked = self.repo.revoke_all_user_sessions(user.id, scope.user_id)
+        revoked_browsers = self.repo.revoke_all_trusted_browsers(user.id, "USER_REJECT")
+        write_audit_log(
+            self.db,
+            actor_id=scope.user_id,
+            action="USER_REJECT",
+            entity="users",
+            entity_id=user.id,
+            before={"status": "PENDING"},
+            after={"status": "LOCKED", "revoked_sessions": revoked, "revoked_trusted_browsers": revoked_browsers},
+            reason=reason,
+        )
+        self.create_notification(
+            user_id=user.id,
+            kind="ACCOUNT_REJECTED",
+            title="Tài khoản bị từ chối kích hoạt",
+            body=f"Yêu cầu kích hoạt tài khoản đã bị từ chối. Lý do: {reason}",
         )
         updated = self.repo.get_user_by_id_raw(user.id)
         assert updated is not None
@@ -623,6 +890,7 @@ class IdentityService:
 
     def lock_user(self, scope: DataScope, user_id: uuid.UUID, reason: str) -> dict[str, Any]:
         forbid_self_action(scope.user_id, user_id, "khóa")
+        self.repo.lock_active_admin_guard()
         user = self.repo.get_user_by_id(scope, user_id)
         if not user:
             raise not_found("Tài khoản")
@@ -639,6 +907,7 @@ class IdentityService:
             ensure_min_active_admins(self.repo.count_active_admins() - 1)
         self.repo.update_user_fields(user.id, {"status": "LOCKED"})
         revoked = self.repo.revoke_all_user_sessions(user.id, scope.user_id)
+        revoked_browsers = self.repo.revoke_all_trusted_browsers(user.id, "USER_LOCK")
         write_audit_log(
             self.db,
             actor_id=scope.user_id,
@@ -646,7 +915,7 @@ class IdentityService:
             entity="users",
             entity_id=user.id,
             before={"status": user.status},
-            after={"status": "LOCKED", "revoked_sessions": revoked},
+            after={"status": "LOCKED", "revoked_sessions": revoked, "revoked_trusted_browsers": revoked_browsers},
             reason=reason,
         )
         updated = self.repo.get_user_by_id_raw(user.id)
@@ -710,6 +979,58 @@ class IdentityService:
             )
         return user, True
 
+    def _apply_privileged_phone_change(
+        self,
+        *,
+        actor_id: uuid.UUID,
+        user: UserEntity,
+        new_phone: str,
+        reason: str,
+        self_change: bool = False,
+    ) -> dict[str, Any]:
+        old_phone = user.phone
+        try:
+            self.repo.update_user_fields(
+                user.id,
+                {
+                    "phone": new_phone,
+                    "pending_phone": None,
+                    "pending_phone_by": None,
+                    "pending_phone_requested_at": None,
+                },
+            )
+        except IntegrityError as exc:
+            raise phone_exists() from exc
+        revoked_browsers = self.repo.revoke_all_trusted_browsers(user.id, "PHONE_CHANGE")
+        revoked_sessions = self.repo.revoke_all_user_sessions(user.id, actor_id)
+        write_audit_log(
+            self.db,
+            actor_id=actor_id,
+            action="USER_PHONE_CHANGE",
+            entity="users",
+            entity_id=user.id,
+            before={"phone": mask_phone(old_phone)},
+            after={
+                "phone": mask_phone(new_phone),
+                "self_change": self_change,
+                "revoked_sessions": revoked_sessions,
+                "revoked_trusted_browsers": revoked_browsers,
+            },
+            reason=reason,
+        )
+        self.create_notification(
+            user_id=user.id,
+            kind="PHONE_CHANGED",
+            title="Số điện thoại tài khoản đã được đổi",
+            body=(
+                f"Số điện thoại đăng nhập đã đổi sang {mask_phone(new_phone)}. "
+                "Mọi phiên đăng nhập và trình duyệt đã nhớ đã bị thu hồi."
+            ),
+        )
+        updated = self.repo.get_user_by_id_raw(user.id)
+        assert updated is not None
+        return serialize_user(updated)
+
     def request_phone_change(
         self,
         scope: DataScope,
@@ -719,8 +1040,19 @@ class IdentityService:
         *,
         replace_pending: bool = False,
     ) -> dict[str, Any]:
-        user, _ = self._phone_change_target(scope, user_id)
+        user, privileged = self._phone_change_target(scope, user_id)
         normalized = require_valid_vn_phone(new_phone)
+        if privileged:
+            # Admin đổi số của MANAGER, IT, ADMIN khác: có hiệu lực ngay, không OTP, không chờ xác nhận
+            if self.repo.get_user_by_phone(normalized):
+                raise phone_exists()
+            return self._apply_privileged_phone_change(
+                actor_id=scope.user_id,
+                user=user,
+                new_phone=normalized,
+                reason=reason,
+                self_change=False,
+            )
         if user.pending_phone and not replace_pending:
             raise ProblemException(
                 status=409,
@@ -751,6 +1083,64 @@ class IdentityService:
         assert updated is not None
         return serialize_user(updated)
 
+    def request_self_phone_change_otp(self, scope: DataScope, new_phone: str) -> dict[str, Any]:
+        """Gửi OTP tới số điện thoại MỚI để Admin tự đổi số mà không tự khóa mình."""
+        user = self.repo.get_user_by_id_raw(scope.user_id)
+        if not user or user.status != "ACTIVE":
+            raise not_found("Tài khoản")
+        normalized = require_valid_vn_phone(new_phone)
+        if normalized == user.phone:
+            raise ProblemException(
+                status=422,
+                code="PHONE_SAME_AS_OLD",
+                title="Số mới trùng số hiện tại",
+                detail="Số điện thoại mới phải khác số điện thoại hiện tại.",
+            )
+        if self.repo.get_user_by_phone(normalized):
+            raise phone_exists()
+        # Dùng lại purpose CHANGE_DEVICE để không phải sửa constraint otp_challenges_purpose_check (không thêm migration).
+        # Luồng đổi máy của hành khách chỉ kiểm phone = user.phone (số cũ), còn luồng này kiểm phone = số mới != user.phone
+        # và user_id == scope.user_id, nên OTP không thể dùng chéo.
+        return self._create_otp(phone=normalized, purpose="CHANGE_DEVICE", user_id=scope.user_id)
+
+    def confirm_self_phone_change(
+        self,
+        scope: DataScope,
+        *,
+        new_phone: str,
+        challenge_id: uuid.UUID,
+        code: str,
+        reason: str,
+    ) -> dict[str, Any]:
+        user = self.repo.get_user_by_id_raw(scope.user_id)
+        if not user or user.status != "ACTIVE":
+            raise not_found("Tài khoản")
+        normalized = require_valid_vn_phone(new_phone)
+        if normalized == user.phone:
+            raise ProblemException(
+                status=422,
+                code="PHONE_SAME_AS_OLD",
+                title="Số mới trùng số hiện tại",
+                detail="Số điện thoại mới phải khác số điện thoại hiện tại.",
+            )
+        ch = self._verify_otp(challenge_id=challenge_id, phone=normalized, purpose="CHANGE_DEVICE", code=code)
+        if ch["user_id"] != scope.user_id:
+            raise ProblemException(
+                status=400,
+                code="OTP_INVALID",
+                title="OTP không hợp lệ",
+                detail="Không tìm thấy yêu cầu OTP phù hợp.",
+            )
+        if self.repo.get_user_by_phone(normalized):
+            raise phone_exists()
+        return self._apply_privileged_phone_change(
+            actor_id=scope.user_id,
+            user=user,
+            new_phone=normalized,
+            reason=reason,
+            self_change=True,
+        )
+
     def confirm_phone_change(self, scope: DataScope, user_id: uuid.UUID) -> dict[str, Any]:
         user, privileged = self._phone_change_target(scope, user_id, answering=True)
         # Số do IT đề nghị lúc người này còn là nhân viên không được Admin xác nhận thay
@@ -768,13 +1158,17 @@ class IdentityService:
                 title="Không có yêu cầu đổi số",
                 detail="Tài khoản không có số điện thoại chờ xác nhận.",
             )
-        forbid_self_approval(user.pending_phone_by, scope.user_id)
+        # Với nhân viên (CREW/CASHIER): giữ nguyên quy tắc người xác nhận khác người đề nghị.
+        # Với dữ liệu cũ của quản lý/IT/Admin: một Admin bất kỳ (kể cả người đề nghị) đều xử lý được.
+        if not privileged:
+            forbid_self_approval(user.pending_phone_by, scope.user_id)
         old_phone = user.phone
+        new_phone = user.pending_phone
         try:
             self.repo.update_user_fields(
                 user.id,
                 {
-                    "phone": user.pending_phone,
+                    "phone": new_phone,
                     "pending_phone": None,
                     "pending_phone_by": None,
                     "pending_phone_requested_at": None,
@@ -782,6 +1176,11 @@ class IdentityService:
             )
         except IntegrityError as exc:  # số vừa bị người khác đăng ký trong lúc chờ xác nhận
             raise phone_exists() from exc
+        revoked_browsers = self.repo.revoke_all_trusted_browsers(user.id, "PHONE_CHANGE")
+        revoked_sessions = 0
+        if privileged:
+            # Đăng nhập Web Admin dựa vào OTP gửi tới số: đổi số thì đăng xuất mọi phiên
+            revoked_sessions = self.repo.revoke_all_user_sessions(user.id, scope.user_id)
         write_audit_log(
             self.db,
             actor_id=scope.user_id,
@@ -789,11 +1188,22 @@ class IdentityService:
             entity="users",
             entity_id=user.id,
             before={"phone": mask_phone(old_phone)},
-            after={"phone": mask_phone(user.pending_phone)},
+            after={
+                "phone": mask_phone(new_phone),
+                "revoked_sessions": revoked_sessions,
+                "revoked_trusted_browsers": revoked_browsers,
+            },
         )
         if privileged:
-            # Đăng nhập Web Admin dựa vào OTP gửi tới số: đổi số thì đăng xuất mọi phiên
-            self.repo.revoke_all_user_sessions(user.id, scope.user_id)
+            self.create_notification(
+                user_id=user.id,
+                kind="PHONE_CHANGED",
+                title="Số điện thoại tài khoản đã được đổi",
+                body=(
+                    f"Số điện thoại đăng nhập đã đổi sang {mask_phone(new_phone)}. "
+                    "Mọi phiên đăng nhập và trình duyệt đã nhớ đã bị thu hồi."
+                ),
+            )
         updated = self.repo.get_user_by_id_raw(user.id)
         assert updated is not None
         return serialize_user(updated)
@@ -813,6 +1223,7 @@ class IdentityService:
                 detail=blocker,
             )
         self.repo.revoke_all_user_sessions(user.id, scope.user_id)
+        revoked_browsers = self.repo.revoke_all_trusted_browsers(user.id, "USER_OFFBOARD")
         self.repo.remove_staff_roles(user.id)
         self.repo.cancel_future_shift_assignments(user.id)
         self.repo.update_user_fields(
@@ -825,6 +1236,7 @@ class IdentityService:
             action="USER_OFFBOARD",
             entity="users",
             entity_id=user.id,
+            after={"revoked_trusted_browsers": revoked_browsers},
             reason=reason,
         )
         updated = self.repo.get_user_by_id_raw(user.id)
@@ -860,12 +1272,14 @@ class IdentityService:
             if not ({r.role for r in target_user.roles} & {"CREW", "CASHIER"}):
                 raise not_found("Phiên")
         self.repo.revoke_session(session.id, scope.user_id)
+        revoked_browsers = self.repo.revoke_all_trusted_browsers(target_user.id, "SESSION_REVOKE_REMOTE")
         write_audit_log(
             self.db,
             actor_id=scope.user_id,
             action="SESSION_REVOKE_REMOTE",
             entity="sessions",
             entity_id=session.id,
+            after={"revoked_trusted_browsers": revoked_browsers},
             reason=reason,
         )
         return {"status": "revoked", "session_id": str(session.id)}

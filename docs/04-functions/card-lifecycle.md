@@ -25,7 +25,7 @@ Chỉ phát khi khách yêu cầu; người cao tuổi và trẻ em không cần
 - Nạp online qua App Hành khách cũng vào cùng ví; có hiệu lực ngay, không cần áp thẻ.
 
 ## Tra cứu
-- Cách tìm khách, lý do bắt buộc và phần được xem: [03-rbac](../03-rbac/README.md) mục "Tra cứu khách có ngữ cảnh". Tìm được thì hiện số dư, nợ, vé kỳ, ưu đãi + hạn, trạng thái; 20 lượt gần nhất chỉ hiện khi lý do là khiếu nại.
+- Cách tìm khách, lý do bắt buộc và phần được xem: [03-rbac](../03-rbac/README.md) mục "Tra cứu khách có ngữ cảnh". Khi tìm bằng QR động (`qr`), server dùng lại `verify_dynamic_qr` và kiểm thu hồi chứng chỉ như POS (`QR_INVALID`, `QR_EXPIRED`, `DEVICE_CERT_REVOKED`), **không** tạo lượt đi/giao dịch, không lưu chuỗi QR thô trong nhật ký. Tìm được thì hiện số dư, nợ, vé kỳ, ưu đãi + hạn, trạng thái; 20 lượt gần nhất chỉ hiện khi lý do là khiếu nại.
 - Lượt hiển thị theo chuyến, ghép lượt lên và xuống như App Hành khách ([đặc tả mục 4](../00-dac-ta-tong-quan.md)); chi tiết có 2 mốc và bút toán. Từ đây gửi khiếu nại hộ ([complaint](complaint.md)).
 - Quầy **không** hoàn tiền hay sửa lượt tại chỗ, kể cả khách quên xác nhận xuống; mọi điều chỉnh đi qua khiếu nại, Quản lý Trung tâm (Vé và khách hàng) duyệt.
 

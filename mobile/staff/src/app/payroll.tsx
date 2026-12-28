@@ -1,5 +1,5 @@
 import React, { useCallback, useState } from "react";
-import { StyleSheet, View } from "react-native";
+import { RefreshControl, StyleSheet, View } from "react-native";
 import { useRouter } from "expo-router";
 import { badges, colors } from "@ticketbus/tokens";
 import { Alert, GlassPanel, Icon, MessageView, Txt } from "@ticketbus/ui-mobile";
@@ -28,6 +28,15 @@ export default function PayrollScreen() {
   const [month, setMonth] = useState(() => monthOf(vnDate()));
   const load = useCallback(() => api.getStaffPayroll(month), [api, month]);
   const { data, error, loading, reload } = useLoad(load);
+  const [refreshing, setRefreshing] = useState(false);
+  const onRefresh = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      await reload();
+    } finally {
+      setRefreshing(false);
+    }
+  }, [reload]);
 
   const mixed = !!data && data.items.some((x) => x.role === "CASHIER") && data.items.some((x) => x.role === "CREW");
   const missingDuties =
@@ -42,7 +51,7 @@ export default function PayrollScreen() {
 
   return (
     <StaffShell title="Lương tạm tính" drum={false}>
-      <StaffScroll>
+      <StaffScroll refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void onRefresh()} />}>
         <Columns
           left={
             <>

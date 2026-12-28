@@ -63,6 +63,10 @@ export interface StaffTripItem {
   planned_departure: string | null;
   punctuality: "ON_TIME" | "LATE" | "UNSCHEDULED" | null;
   late_minutes: number | null;
+  handover_mid_trip?: boolean;
+  credit_rule?: "DEPARTURE_SHIFT";
+  shift_start_at?: string;
+  shift_end_at?: string;
 }
 
 export interface StaffPlannedNotRun {
@@ -78,6 +82,7 @@ export interface StaffTripsResponse {
   items: StaffTripItem[];
   planned_not_run: StaffPlannedNotRun[];
   sync_pending_assignments: string[];
+  excluded_handover_trips?: StaffExcludedHandoverTrip[];
 }
 
 export interface StaffPayrollBonus {
@@ -132,6 +137,7 @@ export interface StaffPayrollResponse {
     amount: number;
     sync_pending: boolean;
     planned_trips_count: number;
+    handover_trips_count?: number;
     route_ref: string | null;
     counter_location: string | null;
     start_at: string;
@@ -140,6 +146,9 @@ export interface StaffPayrollResponse {
     closed_at: string | null;
   }>;
 }
+
+import type { RecordAttachment } from "./qaAttachment";
+import type { StaffExcludedHandoverTrip } from "./qaAccount";
 
 export interface StaffAppAbsenceItem {
   id: string;
@@ -153,6 +162,7 @@ export interface StaffAppAbsenceItem {
   created_at: string;
   reviewed_at: string | null;
   affected_shifts: StaffShiftItem[];
+  attachments?: RecordAttachment[];
 }
 
 /** Một lượt trao đổi giữa IT đơn vị và người gửi yêu cầu. */
@@ -162,6 +172,7 @@ export interface SupportMessage {
   from_it: boolean;
   body: string;
   created_at: string;
+  attachments?: RecordAttachment[];
 }
 
 export interface StaffTicketItem {
@@ -177,4 +188,5 @@ export interface StaffTicketItem {
   created_at: string;
   resolved_at: string | null;
   messages?: SupportMessage[];
+  attachments?: RecordAttachment[];
 }

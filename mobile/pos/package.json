@@ -19,6 +19,7 @@
     "@ticketbus/ui-mobile": "*",
     "expo": "~52.0.25",
     "expo-av": "~15.0.2",
+    "expo-battery": "~9.0.2",
     "expo-constants": "~17.0.3",
     "expo-font": "~13.0.4",
     "expo-keep-awake": "~14.0.3",

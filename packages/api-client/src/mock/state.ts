@@ -48,6 +48,18 @@ export interface MockSession {
   revoked: boolean;
 }
 
+export interface MockTrustedBrowser {
+  id: string;
+  user_id: string;
+  token_hash: string;
+  device_label: string;
+  created_at: number;
+  last_used_at: number;
+  expires_at: number;
+  revoked_at: number | null;
+  revoked_reason: string | null;
+}
+
 export interface MockDevice extends AdminDevice {
   company_id: CompanyId;
 }
@@ -178,29 +190,28 @@ export function createState() {
   const PAX = role("PASSENGER");
   const CENTER_BOTH = [...role("MANAGER", "CENTER_OPS"), ...role("MANAGER", "CENTER_CARE")];
 
-  // Theo db/seed/seed_m1.py; khoa.samco, soatve.09 và ql.cho chỉ có ở bản giả lập.
+  // Theo db/seed/seed_m1.py; khoa.samco và soatve.09 chỉ có ở bản giả lập.
   const users: MockUser[] = [
     user("user-admin1", "admin1", "Quản trị Hệ thống 1", "0900000001", null, role("ADMIN"), { created_by: null }),
     user("user-admin2", "admin2", "Quản trị Hệ thống 2", "0900000002", null, role("ADMIN")),
     user("user-center", "ql.trungtam", "Quản lý Trung tâm", "0900000003", null, CENTER_BOTH),
     user("user-center-ops", "ql.khaithac", "Quản lý Khai thác", "0900000005", null, role("MANAGER", "CENTER_OPS")),
     user("user-center-care", "ql.khachhang", "Quản lý Vé và khách hàng", "0900000006", null, role("MANAGER", "CENTER_CARE")),
-    user("user-center-pending", "ql.cho", "Quản lý Trung tâm chờ xác nhận", "0900000004", null, CENTER_BOTH, { status: "PENDING", last_login_at: null }),
-    user("user-samco-mgr1", "ql.samco1", "Quản lý SAMCO 1", "0900000101", "comp-samco", role("MANAGER", "COMPANY")),
-    user("user-samco-mgr2", "ql.samco2", "Quản lý SAMCO 2", "0900000102", "comp-samco", role("MANAGER", "COMPANY")),
-    user("user-samco-it", "it.samco", "IT SAMCO", "0900000103", "comp-samco", role("IT")),
+    user("user-samco-mgr1", "ql.samco1", "Quản lý SaigonBus 1", "0900000101", "comp-samco", role("MANAGER", "COMPANY")),
+    user("user-samco-mgr2", "ql.samco2", "Quản lý SaigonBus 2", "0900000102", "comp-samco", role("MANAGER", "COMPANY")),
+    user("user-samco-it", "it.samco", "IT SaigonBus", "0900000103", "comp-samco", role("IT")),
     user("user-samco-crew1", "soatve.08", "Nguyễn Minh Quân", "0900000104", "comp-samco", CREW, { created_by: "user-samco-it" }),
     user("user-samco-cashier1", "thungan.samco", "Lê Thu Hà", "0900000105", "comp-samco", role("CASHIER"), {
       created_by: "user-samco-it",
       last_login_device: "QUAY-A1",
-      pending_phone: { phone: "0900000377", by: "IT SAMCO", at: vnAt(0, "10:12") },
+      pending_phone: { phone: "0900000377", by: "IT SaigonBus", at: vnAt(0, "10:12") },
     }),
     user("user-samco-crew2", "soatve.09", "Trần Văn Bình", "0900000106", "comp-samco", CREW),
     user("user-samco-crew3", "soatve.10", "Hồ Thị Ngọc", "0900000108", "comp-samco", CREW, { week_hours: 0 }),
     user("user-samco-locked", "khoa.samco", "Mai Văn Khóa", "0900000107", "comp-samco", CREW, { status: "LOCKED", week_hours: 0 }),
-    user("user-htx-mgr1", "ql.htx1", "Quản lý HTX 19/5 1", "0900000201", "comp-htx", role("MANAGER", "COMPANY")),
-    user("user-htx-mgr2", "ql.htx2", "Quản lý HTX 19/5 2", "0900000202", "comp-htx", role("MANAGER", "COMPANY")),
-    user("user-htx-it", "it.htx", "IT HTX 19/5", "0900000203", "comp-htx", role("IT")),
+    user("user-htx-mgr1", "ql.htx1", "Quản lý Phương Trang 1", "0900000201", "comp-htx", role("MANAGER", "COMPANY")),
+    user("user-htx-mgr2", "ql.htx2", "Quản lý Phương Trang 2", "0900000202", "comp-htx", role("MANAGER", "COMPANY")),
+    user("user-htx-it", "it.htx", "IT Phương Trang", "0900000203", "comp-htx", role("IT")),
     user("user-htx-crew1", "soatve.19", "Phạm Đức Anh", "0900000204", "comp-htx", CREW),
     user("user-htx-cashier1", "thungan.htx", "Võ Thị Mai", "0900000205", "comp-htx", role("CASHIER")),
     user("user-pax-ok", null, "Trần Gia Bảo", "0910000001", null, PAX),
@@ -477,7 +488,7 @@ export function createState() {
         during_shift: true,
         status: "IN_PROGRESS",
         handled_by: "user-samco-it",
-        handled_by_name: "IT SAMCO",
+        handled_by_name: "IT SaigonBus",
         resolution: null,
         pending_phone: null,
         created_at: vnAt(0, "07:40"),
@@ -485,7 +496,7 @@ export function createState() {
         messages: [
           {
             id: "msg-seed-1",
-            author_name: "IT SAMCO",
+            author_name: "IT SaigonBus",
             from_it: true,
             body: "Đã xác nhận bạn giữ lại được điện thoại chưa?",
             created_at: vnAt(0, "07:45"),
@@ -504,7 +515,7 @@ export function createState() {
         during_shift: false,
         status: "WAITING_MANAGER",
         handled_by: "user-samco-it",
-        handled_by_name: "IT SAMCO",
+        handled_by_name: "IT SaigonBus",
         resolution: null,
         pending_phone: "*******377",
         created_at: vnAt(0, "09:50"),
@@ -542,7 +553,7 @@ export function createState() {
         during_shift: false,
         status: "RESOLVED",
         handled_by: "user-samco-it",
-        handled_by_name: "IT SAMCO",
+        handled_by_name: "IT SaigonBus",
         resolution: "Đã hướng dẫn lắp lại cuộn giấy nhiệt và vệ sinh đầu in.",
         pending_phone: null,
         created_at: vnAt(-1, "14:20"),
@@ -557,7 +568,7 @@ export function createState() {
         at: vnAt(0, "10:12"),
         action: "USER_PHONE_CHANGE_REQUEST",
         entity: "users",
-        actor_name: "IT SAMCO",
+        actor_name: "IT SaigonBus",
         target_name: "Lê Thu Hà",
         reason: "Nhân viên đổi SIM mới",
         reference: null,
@@ -570,7 +581,7 @@ export function createState() {
         at: vnAt(0, "09:30"),
         action: "USER_UPDATE",
         entity: "users",
-        actor_name: "IT SAMCO",
+        actor_name: "IT SaigonBus",
         target_name: "Nguyễn Minh Quân",
         reason: null,
         reference: null,
@@ -583,7 +594,7 @@ export function createState() {
         at: vnAt(0, "08:45"),
         action: "DEVICE_APPROVE",
         entity: "devices",
-        actor_name: "IT SAMCO",
+        actor_name: "IT SaigonBus",
         target_name: "POS-08-01",
         reason: null,
         reference: "st-1",
@@ -596,7 +607,7 @@ export function createState() {
         at: vnAt(-1, "16:20"),
         action: "SESSION_REVOKE_REMOTE",
         entity: "sessions",
-        actor_name: "IT SAMCO",
+        actor_name: "IT SaigonBus",
         target_name: "Trần Văn Bình",
         reason: "Quên đăng xuất sau ca",
         reference: null,
@@ -609,7 +620,7 @@ export function createState() {
         at: vnAt(-2, "14:10"),
         action: "USER_LOCK",
         entity: "users",
-        actor_name: "IT SAMCO",
+        actor_name: "IT SaigonBus",
         target_name: "Mai Văn Khóa",
         reason: "Mất điện thoại cá nhân",
         reference: null,
@@ -622,7 +633,7 @@ export function createState() {
         at: vnAt(0, "08:00"),
         action: "DEVICE_APPROVE",
         entity: "devices",
-        actor_name: "IT HTX 19/5",
+        actor_name: "IT Phương Trang",
         target_name: "POS-19-01",
         reason: null,
         reference: null,
@@ -635,6 +646,8 @@ export function createState() {
       current: new Map<string, BlacklistEntry>(),
       log: [] as Array<{ version: number; key: string; entry: BlacklistEntry; removed: boolean }>,
     },
+    trustedBrowsers: new Map<string, MockTrustedBrowser>(),
+    trustedBrowserCookieJar: [] as string[],
   };
 }
 

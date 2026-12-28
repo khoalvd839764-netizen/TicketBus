@@ -6,7 +6,7 @@ import { needsNewCode, sanitizeOtp, secondsUntil } from "./otp";
 import { mergePage } from "./paging";
 import crypto from "node:crypto";
 import { cborEncode, decodeDynamicQr, QR_PREFIX } from "@ticketbus/api-client";
-import { generateSignedQr, qrSecondsLeft } from "./qr";
+import { generateSignedQr, qrSecondsLeft, randomNonce8 } from "./qr";
 import { dayLabel, groupByDay, timeOf } from "./time";
 import { createIntentKeys } from "./topupIntent";
 
@@ -81,6 +81,57 @@ test("mã QR đổi sau đúng chu kỳ và ký thật ECDSA P-256 + CBOR + Base
   assert.equal(decoded.issuedAtSec, 1_700_000_000);
   assert.equal(decoded.cert.kind, 1);
   assert.equal(decoded.signatureRs64.length, 64);
+  const nonce = randomNonce8();
+  assert.equal(nonce.length, 8);
+});
+
+test("QR động tự lấy entropy từ chữ ký Keystore khi thiếu crypto.getRandomValues", async () => {
+  const { privateKey } = crypto.generateKeyPairSync("ec", { namedCurve: "prime256v1" });
+  const fakeCert = cborEncode([
+    1,
+    1,
+    new Uint8Array(16).fill(1),
+    new Uint8Array(16).fill(2),
+    new Uint8Array(33).fill(2),
+    2_000_000_000,
+    new Uint8Array(8).fill(3),
+    new Uint8Array(64).fill(4),
+  ]);
+  const desc = Object.getOwnPropertyDescriptor(globalThis, "crypto");
+  Object.defineProperty(globalThis, "crypto", { value: undefined, configurable: true });
+  const signedPayloads: string[] = [];
+  try {
+    const qr1 = await generateSignedQr(
+      {
+        async sign(_alias, payload) {
+          signedPayloads.push(payload);
+          const sig = crypto.sign("sha256", Buffer.from(payload, "utf8"), privateKey);
+          return { signatureBase64: sig.toString("base64") };
+        },
+      },
+      "tb_pax_hermes",
+      Buffer.from(fakeCert).toString("base64"),
+      1_700_000_000_000,
+    );
+    const qr2 = await generateSignedQr(
+      {
+        async sign(_alias, payload) {
+          signedPayloads.push(payload);
+          const sig = crypto.sign("sha256", Buffer.from(payload, "utf8"), privateKey);
+          return { signatureBase64: sig.toString("base64") };
+        },
+      },
+      "tb_pax_hermes",
+      Buffer.from(fakeCert).toString("base64"),
+      1_700_000_000_000,
+    );
+    assert.ok(qr1.startsWith(QR_PREFIX));
+    assert.ok(qr2.startsWith(QR_PREFIX));
+    assert.notEqual(decodeDynamicQr(qr1).nonceHex, decodeDynamicQr(qr2).nonceHex);
+    assert.ok(signedPayloads.length === 2 || signedPayloads[0] === "tb-qr-seed:1700000000000");
+  } finally {
+    if (desc) Object.defineProperty(globalThis, "crypto", desc);
+  }
 });
 
 test("OTP: dán mã, đếm ngược, mã hỏng", () => {

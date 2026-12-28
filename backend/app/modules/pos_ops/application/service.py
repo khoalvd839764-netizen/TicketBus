@@ -248,7 +248,7 @@ class PosOpsService:
             ) from exc
 
         self.sched_svc.mark_assignment_open(assignment["id"])
-        self.repo.touch_device(scope.device_id)
+        self.repo.touch_device(scope.device_id, clock_offset_ms=clock_offset_ms)
         pos_assignment = serialize_pos_assignment(
             {
                 **assignment,
@@ -592,18 +592,22 @@ class PosOpsService:
                 detail="Chữ ký challenge không khớp.",
             )
         dev = self.repo.get_device_for_revoked_sync(spki)
-        if not dev or dev["status"] != "REVOKED":
+        if not dev or dev["status"] not in ("REVOKED", "SUSPENDED"):
             raise ProblemException(
                 status=403,
                 code="DEVICE_PROOF_INVALID",
                 title="Không đủ điều kiện đồng bộ bù",
-                detail="Chỉ thiết bị đã bị thu hồi mới dùng luồng gửi nốt hàng đợi.",
+                detail="Chỉ thiết bị đã bị thu hồi hoặc đang tạm khóa mới dùng luồng gửi nốt hàng đợi.",
             )
         token, ttl = create_revoked_sync_token(device_id=dev["id"])
+        cutoff = dev.get("revoked_at") if dev["status"] == "REVOKED" else dev.get("suspended_at")
         return {
             "sync_token": token,
             "expires_in": ttl,
-            "revoked_at": dev["revoked_at"].isoformat() if dev.get("revoked_at") else None,
+            # Giữ trường revoked_at để tương thích app POS hiện tại; bổ sung trường tùy chọn cho trạng thái tạm khóa
+            "revoked_at": cutoff.isoformat() if cutoff else None,
+            "suspended_at": dev["suspended_at"].isoformat() if dev.get("suspended_at") else None,
+            "device_status": dev["status"],
         }
 
     # ---------- POS Events Sync & Online Scan ----------
@@ -666,12 +670,16 @@ class PosOpsService:
                 title="Thiết bị đã bị thu hồi",
                 detail="Thiết bị không tồn tại.",
             )
-        if device["status"] != "ACTIVE" and not (scope.sync_only and device["status"] == "REVOKED"):
+        if device["status"] != "ACTIVE" and not (scope.sync_only and device["status"] in ("REVOKED", "SUSPENDED")):
             raise ProblemException(
                 status=403,
-                code="DEVICE_REVOKED",
-                title="Thiết bị đã bị thu hồi",
-                detail="Thiết bị không còn hoạt động.",
+                code="DEVICE_SUSPENDED" if device["status"] == "SUSPENDED" else "DEVICE_REVOKED",
+                title="Thiết bị đang tạm khóa" if device["status"] == "SUSPENDED" else "Thiết bị đã bị thu hồi",
+                detail=(
+                    "Thiết bị đang bị tạm khóa, liên hệ IT đơn vị."
+                    if device["status"] == "SUSPENDED"
+                    else "Thiết bị không còn hoạt động."
+                ),
             )
         return device
 
@@ -759,14 +767,19 @@ class PosOpsService:
                 occurred_at = datetime.fromtimestamp(
                     (ev.occurred_at + int(shift["clock_offset_ms"])) / 1000.0, tz=timezone.utc
                 )
+                lock_cutoff = (
+                    device.get("revoked_at")
+                    if device["status"] == "REVOKED"
+                    else device.get("suspended_at")
+                )
                 is_revoked_late = (
                     scope.sync_only
                     and shift.get("force_closed_by") is not None
-                    and device.get("revoked_at") is not None
-                    and occurred_at <= device["revoked_at"]
+                    and lock_cutoff is not None
+                    and occurred_at <= lock_cutoff
                 )
-                if scope.sync_only and device.get("revoked_at") is not None and occurred_at > device["revoked_at"]:
-                    reject_code = "DEVICE_REVOKED"
+                if scope.sync_only and lock_cutoff is not None and occurred_at > lock_cutoff:
+                    reject_code = "DEVICE_SUSPENDED" if device["status"] == "SUSPENDED" else "DEVICE_REVOKED"
                 elif shift["status"] != "OPEN" and not is_revoked_late:
                     reject_code = "SHIFT_CLOSED"
 

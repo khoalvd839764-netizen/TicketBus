@@ -30,6 +30,7 @@ import { useAsyncAction } from "../features/auth/useAsyncAction";
 import { errorText } from "../features/errors";
 import { formatDayTime } from "../features/format";
 import { PAGE_SIZE, usePagedList } from "../features/list/usePagedList";
+import { ChangeNoticesModal } from "../features/qaReportModals";
 import { reenabledMethods } from "../features/routes/routeChange";
 
 export { summarizeChangeTitle };
@@ -81,6 +82,7 @@ export function ChangeRequestsPage({ onNavigate }: ChangeRequestsPageProps) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [keptResult, setKeptResult] = useState<ChangeRequestItem | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const [noticesOpen, setNoticesOpen] = useState(false);
   const [rejecting, setRejecting] = useState(false);
   const [rejectReason, setRejectReason] = useState("");
   const [notice, setNotice] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
@@ -287,6 +289,9 @@ export function ChangeRequestsPage({ onNavigate }: ChangeRequestsPageProps) {
             setRejectReason("");
           }}
         />
+        <Button size="table" variant="secondary" onClick={() => setNoticesOpen(true)}>
+          Thông báo đã gửi
+        </Button>
       </PageHeader>
 
       <div className="tb-cr-toolbar">
@@ -631,6 +636,7 @@ export function ChangeRequestsPage({ onNavigate }: ChangeRequestsPageProps) {
           if (selected) void handleApprove(selected);
         }}
       />
+      {noticesOpen ? <ChangeNoticesModal onClose={() => setNoticesOpen(false)} /> : null}
     </section>
   );
 }

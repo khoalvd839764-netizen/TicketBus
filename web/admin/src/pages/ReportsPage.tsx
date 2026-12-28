@@ -289,23 +289,43 @@ export function ReportsPage({ mode, search = "", onNavigate }: ReportsPageProps)
 
     if (rep.kind === "debt") {
       const t = rep.totals as ReportRows["debt"];
-      return view<"debt">(
-        [
-          { label: "Nợ phát sinh", value: formatMoney(t.incurred) },
-          { label: "Đã thu lại", value: formatMoney(t.collected) },
-          { label: "Còn nợ", value: formatMoney(t.outstanding), accent: true },
-        ],
-        [
-          labelColumn(260),
-          { key: "inc", header: "Phát sinh", width: 162, align: "right", render: (r) => fig(formatMoney(r.incurred)) },
-          { key: "col", header: "Đã thu", width: 162, align: "right", render: (r) => fig(formatMoney(r.collected)) },
-          { key: "out", header: "Còn nợ", width: 162, align: "right", render: (r) => fig(formatMoney(r.outstanding)) },
-          { key: "acc", header: "Tài khoản", width: 128, align: "right", render: (r) => fig(formatNumber(r.accounts)) },
-          { key: "ratio", header: "Tỷ lệ thu", width: 246, render: (r) => <CollectRate incurred={r.incurred} collected={r.collected} /> },
-        ],
-        withTotal<"debt">(),
-        "Báo cáo nợ và thất thu",
-        "Chưa có dữ liệu nợ trong khoảng ngày này.",
+      const aging = rep.aging ?? [];
+      return (
+        <>
+          {view<"debt">(
+            [
+              { label: "Nợ phát sinh", value: formatMoney(t.incurred) },
+              { label: "Đã thu lại", value: formatMoney(t.collected) },
+              { label: "Còn nợ", value: formatMoney(t.outstanding), accent: true },
+            ],
+            [
+              labelColumn(260),
+              { key: "inc", header: "Phát sinh", width: 162, align: "right", render: (r) => fig(formatMoney(r.incurred)) },
+              { key: "col", header: "Đã thu", width: 162, align: "right", render: (r) => fig(formatMoney(r.collected)) },
+              { key: "out", header: "Còn nợ", width: 162, align: "right", render: (r) => fig(formatMoney(r.outstanding)) },
+              { key: "acc", header: "Tài khoản", width: 128, align: "right", render: (r) => fig(formatNumber(r.accounts)) },
+              { key: "ratio", header: "Tỷ lệ thu", width: 246, render: (r) => <CollectRate incurred={r.incurred} collected={r.collected} /> },
+            ],
+            withTotal<"debt">(),
+            "Báo cáo nợ và thất thu",
+            "Chưa có dữ liệu nợ trong khoảng ngày này.",
+          )}
+          {aging.length > 0 ? (
+            <div style={{ marginTop: 20 }}>
+              <h3 style={{ margin: "0 0 8px", fontSize: 15 }}>Phân tích tuổi nợ</h3>
+              <DataTable
+                className="tb-table--r58"
+                caption="Phân tích tuổi nợ"
+                columns={[
+                  { key: "label", header: "Khoảng tuổi nợ", width: 220, render: (b) => <strong>{b.label}</strong> },
+                  { key: "accounts", header: "Tài khoản còn nợ", width: 180, align: "right", render: (b) => fig(formatNumber(b.accounts)) },
+                  { key: "outstanding", header: "Số tiền còn nợ", width: 200, align: "right", render: (b) => fig(formatMoney(b.outstanding)) },
+                ]}
+                rows={aging.map((b) => ({ ...b, id: b.bucket }))}
+              />
+            </div>
+          ) : null}
+        </>
       );
     }
 
@@ -652,7 +672,24 @@ function ComplaintsReportView({ report }: { report: ComplaintsReport }) {
         stats={[
           { label: "Tổng tiền hoàn", value: formatBigMoney(report.totals.refunded_amount), accent: true, main: true },
           { label: "Tổng khiếu nại", value: formatNumber(report.totals.total) },
-          { label: "Đang mở / Chờ Admin", value: `${formatNumber(report.totals.open)} / ${formatNumber(report.totals.waiting_admin)}` },
+          {
+            label: "Tỷ lệ khiếu nại",
+            value:
+              report.totals.complaint_rate != null
+                ? formatPercent(report.totals.complaint_rate)
+                : "—",
+          },
+          {
+            label: "Tỷ lệ chấp nhận",
+            value:
+              report.totals.acceptance_rate != null
+                ? formatPercent(report.totals.acceptance_rate)
+                : "—",
+          },
+          {
+            label: "Tiền hoàn TB / vụ",
+            value: formatMoney(report.totals.avg_refund_amount ?? 0),
+          },
           { label: "Quá hạn", value: formatNumber(report.totals.overdue), accent: report.totals.overdue > 0 },
         ]}
       />

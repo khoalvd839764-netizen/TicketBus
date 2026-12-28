@@ -47,9 +47,26 @@ def test_b3_recalculate_is_strictly_readonly_and_honest_when_unavailable():
         u=pax_uid,
     )
 
-    # Dùng tuyến 01 (FLAT, có bảng giá từ seed) và 1 lượt không gắn chuyến (không tính được)
-    r01 = _sql("SELECT id, company_id FROM routes WHERE ref = '01' LIMIT 1")[0]
-    route_id, comp_id = r01[0], r01[1]
+    # Tạo tuyến FLAT cô lập với bảng giá để không phụ thuộc seed hay đụng tuyến '01'
+    comp_id = _mk_company("Đơn Vị B3")
+    route_id = _mk_route(comp_id, f"B3-{uuid.uuid4().hex[:4].upper()}", "Tuyến B3")
+    fg_id = uuid.uuid4()
+    _sql(
+        "INSERT INTO fare_groups (id, name) VALUES (:id, :n)",
+        id=fg_id,
+        n=f"Nhóm giá B3-{fg_id.hex[:6]}",
+    )
+    _sql(
+        "INSERT INTO fare_group_prices (id, fare_group_id, base_fare, valid_from) VALUES (:id, :fg, 7000, '2025-01-01')",
+        id=uuid.uuid4(),
+        fg=fg_id,
+    )
+    _sql(
+        "INSERT INTO route_versions (id, route_id, fare_group_id, fare_mode, valid_from, name) VALUES (:id, :r, :fg, 'FLAT', '2025-01-01', 'Tuyến B3')",
+        id=uuid.uuid4(),
+        r=route_id,
+        fg=fg_id,
+    )
     dev_id = uuid.uuid4()
     _sql(
         "INSERT INTO devices (id, kind, name, status, company_id, public_key) VALUES (:d, 'POS', 'POS-B3', 'ACTIVE', :c, :pk)",

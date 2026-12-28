@@ -8,6 +8,7 @@ import {
   canWithdrawAbsence,
   classifyError,
   countdownText,
+  excludedHandoverRows,
   formatBonusLine,
   formatNextMilestone,
   formatSignedVnd,
@@ -259,4 +260,71 @@ test("lương: định dạng thưởng theo mốc và khoản riêng đã duy�
   assert.equal(formatSignedVnd(300000), "+300.000đ");
   assert.equal(formatSignedVnd(-100000), "-100.000đ");
   assert.equal(PAYROLL_ADJUSTMENT_LABELS.ALLOWANCE, "Phụ cấp");
+});
+
+test("chuyến đổi người giữa chừng và chuyến không tính công (BUG-076)", () => {
+  const handoverTrip: StaffTripItem = {
+    trip_id: "t-ho",
+    assignment_id: "a1",
+    work_date: "2026-12-22",
+    route_ref: "150",
+    vehicle_plate: "51B-12345",
+    direction: "OUT",
+    started_at: "2026-12-22T11:50:00+07:00",
+    ended_at: "2026-12-22T12:30:00+07:00",
+    auto_closed: false,
+    planned_departure: "11:50",
+    punctuality: "ON_TIME",
+    late_minutes: null,
+    handover_mid_trip: true,
+    credit_rule: "DEPARTURE_SHIFT",
+  };
+  const rows = tripRows([handoverTrip], [], "a1");
+  assert.equal(rows[0].handoverMidTrip, true);
+  assert.match(rows[0].note ?? "", /Đổi người giữa chừng/);
+
+  const excluded = excludedHandoverRows(
+    [
+      {
+        trip_id: "t-ex",
+        assignment_id: "a2",
+        work_date: "2026-12-22",
+        route_ref: "150",
+        vehicle_plate: "51B-12345",
+        direction: "BACK",
+        started_at: "2026-12-22T11:50:00+07:00",
+        ended_at: "2026-12-22T12:30:00+07:00",
+        reason: "STARTED_BEFORE_SHIFT",
+      },
+    ],
+    "a2",
+  );
+  assert.equal(excluded.length, 1);
+  assert.equal(excluded[0].badge?.label, "Không tính công");
+  assert.match(excluded[0].note ?? "", /Xuất bến trước giờ ca/);
+
+  const detail = payrollDetail(
+    {
+      assignment_id: "a1",
+      work_date: "2026-12-22",
+      role: "CREW",
+      duty: "DRIVER",
+      unit: "TRIP",
+      rate: 50000,
+      trips_count: 3,
+      hours: 6,
+      amount: 150000,
+      sync_pending: false,
+      planned_trips_count: 3,
+      handover_trips_count: 1,
+      route_ref: "150",
+      counter_location: null,
+      start_at: "2026-12-22T06:00:00+07:00",
+      end_at: "2026-12-22T12:00:00+07:00",
+      opened_at: null,
+      closed_at: null,
+    },
+    false,
+  );
+  assert.match(detail.text, /1 chuyến đổi người/);
 });

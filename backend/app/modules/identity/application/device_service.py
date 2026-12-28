@@ -44,6 +44,20 @@ def _device_proof_invalid(detail: str = "Chữ ký, nonce hoặc khóa công kha
 
 
 POS_KINDS = ["POS", "EXIT_READER", "COUNTER"]
+CLOCK_SKEW_WARN_MS = 5 * 60 * 1000
+_RECORDED_FAILURE_CODES = frozenset({
+    "ACCOUNT_NOT_ACTIVE",
+    "CLIENT_ROLE_MISMATCH",
+    "COMPANY_MISMATCH",
+    "COMPANY_SUSPENDED",
+    "COMPANY_NOT_ACTIVE",
+    "DEVICE_REJECTED",
+    "DEVICE_REVOKED",
+    "DEVICE_SUSPENDED",
+    "DEVICE_KIND_MISMATCH",
+    "NO_SHIFT_TODAY",
+    "IT_REQUIRED",
+})
 
 
 def _is_expired(dev: dict[str, Any]) -> bool:
@@ -51,7 +65,12 @@ def _is_expired(dev: dict[str, Any]) -> bool:
     return dev["status"] == "PENDING" and exp is not None and exp <= datetime.now(timezone.utc)
 
 
-def _serialize_admin_device(row: dict[str, Any], repo: DeviceRepository) -> dict[str, Any]:
+def _serialize_admin_device(
+    row: dict[str, Any],
+    repo: DeviceRepository,
+    *,
+    server_blacklist_version: int | None = None,
+) -> dict[str, Any]:
     req_shift = None
     if row["status"] == "PENDING" and row.get("enrolled_by_user_id"):
         role = "CASHIER" if row["kind"] == "COUNTER" else "CREW"
@@ -62,24 +81,43 @@ def _serialize_admin_device(row: dict[str, Any], repo: DeviceRepository) -> dict
                 "route_ref": shift["route_ref"],
                 "counter_location": shift["counter_location"],
             }
+    raw_offset = row.get("effective_clock_offset_ms")
+    if raw_offset is None:
+        raw_offset = row.get("clock_offset_ms")
+    clock_offset_ms = int(raw_offset) if raw_offset is not None else None
+    attached_to = (
+        row.get("vehicle_plate")
+        if row["kind"] == "EXIT_READER" and row.get("vehicle_plate")
+        else row.get("attached_to")
+    )
+    bl_ver = int(row["blacklist_version"]) if row.get("blacklist_version") is not None else None
     return {
         "id": str(row["id"]),
         "kind": row["kind"],
         "name": row["name"],
         "status": row["status"],
         "pairing_code": row.get("pairing_code") if row["status"] == "PENDING" else None,
-        "attached_to": row.get("attached_to"),
+        "attached_to": attached_to,
+        "vehicle_plate": row.get("vehicle_plate"),
         "suspicious": bool(row.get("suspicious", False)),
         "enrolled_at": row["enrolled_at"].isoformat(),
+        "approved_at": row["approved_at"].isoformat() if row.get("approved_at") else None,
+        "approved_by_name": row.get("approved_by_name"),
         "last_used_at": row["last_used_at"].isoformat() if row.get("last_used_at") else None,
         "last_user_name": row.get("last_user_name"),
         "requested_shift": req_shift,
         "approved_in_emergency": bool(row.get("approved_in_emergency", False)),
         "decision_note": row.get("decision_note"),
+        "suspended_at": row["suspended_at"].isoformat() if row.get("suspended_at") else None,
+        "revoked_at": row["revoked_at"].isoformat() if row.get("revoked_at") else None,
         "last_contact_at": row["last_contact_at"].isoformat() if row.get("last_contact_at") else None,
         "app_version": row.get("app_version"),
         "battery_pct": row.get("battery_pct"),
         "pending_count": row.get("pending_count"),
+        "blacklist_version": bl_ver,
+        "server_blacklist_version": server_blacklist_version,
+        "clock_offset_ms": clock_offset_ms,
+        "clock_skew_warning": clock_offset_ms is not None and abs(clock_offset_ms) > CLOCK_SKEW_WARN_MS,
     }
 
 
@@ -149,6 +187,16 @@ def _device_rejected(dev: dict[str, Any]) -> ProblemException:
         code="DEVICE_REJECTED",
         title="Máy không được duyệt",
         detail="Máy này không được duyệt, liên hệ IT đơn vị.",
+        extensions={"reason": dev.get("decision_note") or ""},
+    )
+
+
+def _device_suspended(dev: dict[str, Any]) -> ProblemException:
+    return ProblemException(
+        status=403,
+        code="DEVICE_SUSPENDED",
+        title="Máy đang tạm khóa",
+        detail="Máy này đang bị tạm khóa, liên hệ IT đơn vị.",
         extensions={"reason": dev.get("decision_note") or ""},
     )
 
@@ -326,7 +374,9 @@ class DeviceService:
         return _build_device_cert(dev), key
 
     # ---------- POS Login & Enrollment (device-enrollment.md) ----------
-    def _build_active_pos_response(self, user: Any, dev: dict[str, Any]) -> dict[str, Any]:
+    def _build_active_pos_response(
+        self, user: Any, dev: dict[str, Any], *, ip_address: str | None = None
+    ) -> dict[str, Any]:
         dev = self._renew_cert_if_needed(dev)
         company_name, _ = self.repo.get_company_status(dev["company_id"])
         hmac_b64 = decrypt_secret_key(bytes(dev["hmac_key_enc"])) if dev.get("hmac_key_enc") else ""
@@ -335,6 +385,7 @@ class DeviceService:
             client="pos",
             device_id=dev["id"],
             device_label=dev.get("name") or dev.get("pairing_code") or "POS",
+            ip_address=ip_address,
         )
         return {
             **tokens,
@@ -377,6 +428,7 @@ class DeviceService:
         device_name: str | None = None,
         device_kind: str | None = None,
         vehicle_plate: str | None = None,
+        ip_address: str | None = None,
     ) -> dict[str, Any]:
         pk_der = self._verify_proof(
             client="pos",
@@ -388,48 +440,72 @@ class DeviceService:
 
         user = self.identity_repo.get_user_by_username_or_phone(username.strip())
         if not user or not verify_password(user.password_hash, password):
+            if user:
+                self.identity_svc.record_failed_login(
+                    user_id=user.id,
+                    client="pos",
+                    reason="WRONG_PASSWORD",
+                    ip_address=ip_address,
+                    device_label=device_name,
+                )
             raise ProblemException(
                 status=401,
                 code="INVALID_CREDENTIALS",
                 title="Sai tài khoản hoặc mật khẩu",
                 detail="Thông tin đăng nhập không đúng.",
             )
-        if user.status != "ACTIVE":
-            raise _account_not_active("Tài khoản đang bị khóa hoặc chờ xác nhận.")
+        try:
+            if user.status != "ACTIVE":
+                raise _account_not_active("Tài khoản đang bị khóa hoặc chờ xác nhận.")
 
-        role_names = {r.role for r in user.roles}
-        is_it = "IT" in role_names
-        if not is_it and "CREW" not in role_names:
-            raise _client_role_mismatch()
+            role_names = {r.role for r in user.roles}
+            is_it = "IT" in role_names
+            if not is_it and "CREW" not in role_names:
+                raise _client_role_mismatch()
 
-        if user.company_id is None:
-            raise ProblemException(
-                status=403,
-                code="COMPANY_MISMATCH",
-                title="Thiếu đơn vị vận tải",
-                detail="Tài khoản chưa gắn đơn vị vận tải.",
+            if user.company_id is None:
+                raise ProblemException(
+                    status=403,
+                    code="COMPANY_MISMATCH",
+                    title="Thiếu đơn vị vận tải",
+                    detail="Tài khoản chưa gắn đơn vị vận tải.",
+                )
+
+            user_company_name, company_status = self.repo.get_company_status(user.company_id)
+            if company_status != "ACTIVE":
+                raise _company_suspended()
+
+            kind = device_kind or "POS"  # app cũ không gửi loại máy
+            if is_it and ("CREW" not in role_names or kind == "EXIT_READER"):
+                return self.prepare_device(
+                    user, pk_der, device_name, user_company_name or "", kind=kind, vehicle_plate=vehicle_plate
+                )
+            if kind != "POS":
+                raise ProblemException(
+                    status=403,
+                    code="IT_REQUIRED",
+                    title="Cần IT đơn vị",
+                    detail="Đầu đọc cửa ra chỉ do IT đơn vị chuẩn bị.",
+                )
+            return self.staff_on_device(
+                user,
+                pk_der,
+                None,
+                user_company_name or "",
+                kind="POS",
+                shift_role="CREW",
+                on_active=lambda u, d: self._build_active_pos_response(u, d, ip_address=ip_address),
             )
-
-        user_company_name, company_status = self.repo.get_company_status(user.company_id)
-        if company_status != "ACTIVE":
-            raise _company_suspended()
-
-        kind = device_kind or "POS"  # app cũ không gửi loại máy
-        if is_it and ("CREW" not in role_names or kind == "EXIT_READER"):
-            return self.prepare_device(
-                user, pk_der, device_name, user_company_name or "", kind=kind, vehicle_plate=vehicle_plate
-            )
-        if kind != "POS":
-            raise ProblemException(
-                status=403,
-                code="IT_REQUIRED",
-                title="Cần IT đơn vị",
-                detail="Đầu đọc cửa ra chỉ do IT đơn vị chuẩn bị.",
-            )
-        return self.staff_on_device(
-            user, pk_der, None, user_company_name or "",
-            kind="POS", shift_role="CREW", on_active=self._build_active_pos_response,
-        )
+        except ProblemException as exc:
+            if exc.code in _RECORDED_FAILURE_CODES:
+                self.identity_svc.record_failed_login(
+                    user_id=user.id,
+                    client="pos",
+                    reason=exc.code,
+                    ip_address=ip_address,
+                    device_label=device_name,
+                )
+            raise
 
     def prepare_device(
         self,
@@ -525,6 +601,8 @@ class DeviceService:
                     title="Máy đã thu hồi",
                     detail="Máy này đã bị thu hồi, không thể chuẩn bị lại.",
                 )
+            if existing["status"] == "SUSPENDED":
+                raise _device_suspended(existing)
             if existing["kind"] != kind and existing["status"] == "ACTIVE":
                 raise _device_kind_mismatch()
         plate = self._require_vehicle(user.company_id, vehicle_plate) if kind == "EXIT_READER" else None
@@ -637,6 +715,8 @@ class DeviceService:
                     title="Máy đã thu hồi",
                     detail="Máy này đã bị thu hồi, liên hệ IT đơn vị.",
                 )
+            if existing["status"] == "SUSPENDED":
+                raise _device_suspended(existing)
             if existing["status"] == "REJECTED":
                 raise _device_rejected(existing)
             if existing["kind"] != kind:
@@ -716,6 +796,8 @@ class DeviceService:
                 title="Máy đã thu hồi",
                 detail="Máy này đã bị thu hồi.",
             )
+        if dev["status"] == "SUSPENDED":
+            raise _device_suspended(dev)
         enr_exp = dev.get("enrollment_expires_at")
         if enr_exp is None or enr_exp <= datetime.now(timezone.utc):
             raise ProblemException(
@@ -771,18 +853,177 @@ class DeviceService:
         rows = self.repo.list_devices(
             scope, q=q, status=status, kind=kind, company_id=company_id, limit=limit + 1, offset=offset
         )
+        server_bl_ver = self.repo.get_server_blacklist_version()
         return {
-            "items": [_serialize_admin_device(r, self.repo) for r in rows[:limit]],
+            "items": [
+                _serialize_admin_device(r, self.repo, server_blacklist_version=server_bl_ver)
+                for r in rows[:limit]
+            ],
             "next_cursor": _encode_offset_cursor(offset + limit) if len(rows) > limit else None,
             "counts": self.repo.count_devices(scope),
         }
 
+    def get_admin_device(self, scope: DataScope, device_id: uuid.UUID) -> dict[str, Any]:
+        dev = self.repo.get_by_id_raw(device_id)
+        if not dev or dev["kind"] not in POS_KINDS:
+            raise not_found("Thiết bị")
+        assert_company_access(scope, dev.get("company_id"), "Thiết bị")
+        return _serialize_admin_device(
+            dev,
+            self.repo,
+            server_blacklist_version=self.repo.get_server_blacklist_version(),
+        )
+
+    def list_device_history(
+        self,
+        scope: DataScope,
+        device_id: uuid.UUID,
+        *,
+        cursor: str | None = None,
+        limit: int = 50,
+    ) -> dict[str, Any]:
+        dev = self.repo.get_by_id_raw(device_id)
+        if not dev or dev["kind"] not in POS_KINDS:
+            raise not_found("Thiết bị")
+        assert_company_access(scope, dev.get("company_id"), "Thiết bị")
+        offset = _decode_offset_cursor(cursor)
+        rows = self.repo.list_device_history(device_id, limit=limit + 1, offset=offset)
+        items: list[dict[str, Any]] = []
+        for r in rows[:limit]:
+            before = r.get("before_data") if isinstance(r.get("before_data"), dict) else {}
+            after = r.get("after_data") if isinstance(r.get("after_data"), dict) else {}
+            items.append(
+                {
+                    "id": str(r["id"]),
+                    "at": r["at"].isoformat(),
+                    "action": r["action"],
+                    "actor_name": r.get("actor_name"),
+                    "before_status": before.get("status"),
+                    "after_status": after.get("status"),
+                    "before_vehicle_plate": before.get("vehicle_plate"),
+                    "after_vehicle_plate": after.get("vehicle_plate"),
+                    "reason": r.get("reason"),
+                    "reference": r.get("reference"),
+                }
+            )
+        return {
+            "items": items,
+            "next_cursor": _encode_offset_cursor(offset + limit) if len(rows) > limit else None,
+        }
+
     def report_status(
-        self, scope: DataScope, *, app_version: str, battery_pct: int | None, pending_count: int
+        self,
+        scope: DataScope,
+        *,
+        app_version: str,
+        battery_pct: int | None,
+        pending_count: int,
+        blacklist_version: int | None = None,
+        device_time_ms: int | None = None,
     ) -> dict[str, str]:
         """Máy POS tự báo; máy lấy từ phiên, không nhận từ thân yêu cầu."""
-        self.repo.save_status(scope.device_id, app_version, battery_pct, pending_count)
+        clock_offset_ms: int | None = None
+        if device_time_ms is not None:
+            server_ms = int(datetime.now(timezone.utc).timestamp() * 1000)
+            clock_offset_ms = server_ms - device_time_ms
+        self.repo.save_status(
+            scope.device_id,
+            app_version,
+            battery_pct,
+            pending_count,
+            blacklist_version=blacklist_version,
+            clock_offset_ms=clock_offset_ms,
+        )
         return {"status": "ok"}
+
+    def suspend_device(self, scope: DataScope, *, device_id: uuid.UUID, reason: str) -> dict[str, Any]:
+        clean_reason = reason.strip()
+        if not clean_reason:
+            raise ProblemException(
+                status=400,
+                code="REASON_REQUIRED",
+                title="Thiếu lý do",
+                detail="Vui lòng ghi lý do tạm khóa máy.",
+            )
+        dev = self.repo.get_by_id_raw(device_id)
+        if not dev or dev["kind"] not in POS_KINDS:
+            raise not_found("Thiết bị")
+        assert_company_access(scope, dev.get("company_id"), "Thiết bị")
+        if dev["status"] != "ACTIVE":
+            raise ProblemException(
+                status=409,
+                code="DEVICE_NOT_ACTIVE",
+                title="Thiết bị không đang hoạt động",
+                detail="Chỉ tạm khóa được thiết bị đang ở trạng thái hoạt động.",
+            )
+        updated = self.repo.suspend_device(device_id=device_id, reason=clean_reason, actor_id=scope.user_id)
+        if not updated:
+            raise ProblemException(
+                status=409,
+                code="DEVICE_NOT_ACTIVE",
+                title="Thiết bị không đang hoạt động",
+                detail="Trạng thái thiết bị vừa thay đổi, vui lòng tải lại.",
+            )
+        write_audit_log(
+            self.db,
+            actor_id=scope.user_id,
+            action="DEVICE_SUSPEND",
+            entity="devices",
+            entity_id=device_id,
+            before={"status": "ACTIVE"},
+            after={"status": "SUSPENDED"},
+            reason=clean_reason,
+        )
+        return self.get_admin_device(scope, device_id)
+
+    def unsuspend_device(self, scope: DataScope, *, device_id: uuid.UUID, reason: str) -> dict[str, Any]:
+        clean_reason = reason.strip()
+        if not clean_reason:
+            raise ProblemException(
+                status=400,
+                code="REASON_REQUIRED",
+                title="Thiếu lý do",
+                detail="Vui lòng ghi lý do mở khóa máy.",
+            )
+        dev = self.repo.get_by_id_raw(device_id)
+        if not dev or dev["kind"] not in POS_KINDS:
+            raise not_found("Thiết bị")
+        assert_company_access(scope, dev.get("company_id"), "Thiết bị")
+        if dev["status"] != "SUSPENDED":
+            raise ProblemException(
+                status=409,
+                code="DEVICE_NOT_SUSPENDED",
+                title="Thiết bị không bị tạm khóa",
+                detail="Chỉ mở khóa được thiết bị đang bị tạm khóa.",
+            )
+        try:
+            with self.db.begin_nested():
+                updated = self.repo.unsuspend_device(device_id=device_id, reason=clean_reason)
+        except IntegrityError as exc:
+            raise ProblemException(
+                status=409,
+                code="VEHICLE_HAS_EXIT_READER",
+                title="Xe đã có đầu đọc khác",
+                detail="Xe gắn với đầu đọc này đã có một đầu đọc cửa ra khác đang hoạt động. Hãy đổi xe trước khi mở khóa.",
+            ) from exc
+        if not updated:
+            raise ProblemException(
+                status=409,
+                code="DEVICE_NOT_SUSPENDED",
+                title="Thiết bị không bị tạm khóa",
+                detail="Trạng thái thiết bị vừa thay đổi, vui lòng tải lại.",
+            )
+        write_audit_log(
+            self.db,
+            actor_id=scope.user_id,
+            action="DEVICE_UNSUSPEND",
+            entity="devices",
+            entity_id=device_id,
+            before={"status": "SUSPENDED"},
+            after={"status": "ACTIVE"},
+            reason=clean_reason,
+        )
+        return self.get_admin_device(scope, device_id)
 
     def approve_devices(
         self,

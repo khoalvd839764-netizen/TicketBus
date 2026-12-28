@@ -11,6 +11,11 @@ import { unitEndpoints } from "./handlers/unit";
 import { depositEndpoints } from "./handlers/deposit";
 import { feedbackEndpoints } from "./handlers/feedback";
 import { incidentEndpoints } from "./handlers/incident";
+import { qaScheduleEndpoints } from "./handlers/qaSchedule";
+import { qaDeviceEndpoints } from "./handlers/qaDevice";
+import { qaAttachmentEndpoints } from "./handlers/qaAttachment";
+import { qaAccountEndpoints } from "./handlers/qaAccount";
+import { qaReportEndpoints } from "./handlers/qaReport";
 import { m2Endpoints } from "./handlers/m2";
 import { passengerEndpoints, settleTopup } from "./handlers/passenger";
 import { posEndpoints } from "./handlers/pos";
@@ -57,7 +62,7 @@ export interface MockRouteSpec {
   roles: string[];
 }
 
-const ENDPOINTS: Endpoint[] = [...authEndpoints, ...passengerEndpoints, ...posEndpoints, ...adminEndpoints, ...m2Endpoints, ...be08Endpoints, ...dot8Endpoints, ...dot9Endpoints, ...dot10Endpoints, ...m4Endpoints, ...unitEndpoints, ...depositEndpoints, ...feedbackEndpoints, ...incidentEndpoints];
+const ENDPOINTS: Endpoint[] = [...authEndpoints, ...passengerEndpoints, ...posEndpoints, ...adminEndpoints, ...m2Endpoints, ...be08Endpoints, ...dot8Endpoints, ...dot9Endpoints, ...dot10Endpoints, ...m4Endpoints, ...unitEndpoints, ...depositEndpoints, ...feedbackEndpoints, ...incidentEndpoints, ...qaScheduleEndpoints, ...qaDeviceEndpoints, ...qaAttachmentEndpoints, ...qaAccountEndpoints, ...qaReportEndpoints];
 
 /** Cùng bảng với phần xử lý, nên danh sách và handler không lệch nhau. */
 export const MOCK_ROUTES: MockRouteSpec[] = ENDPOINTS.map(({ method, pattern, roles }) => ({ method, pattern, roles }));
@@ -118,10 +123,13 @@ function respond(state: MockState, method: string, url: URL, init?: RequestInit)
   } catch {
     body = {};
   }
-  const json = (value: unknown, status: number) =>
+  const json = (value: unknown, status: number, extraHeaders?: Record<string, string>) =>
     new Response(JSON.stringify(value), {
       status,
-      headers: { "Content-Type": status >= 400 ? "application/problem+json" : "application/json" },
+      headers: {
+        "Content-Type": status >= 400 ? "application/problem+json" : "application/json",
+        ...(extraHeaders ?? {}),
+      },
     });
   try {
     for (const { endpoint, regex, names } of COMPILED) {
@@ -133,8 +141,11 @@ function respond(state: MockState, method: string, url: URL, init?: RequestInit)
       const out = endpoint.handle({ state, auth, body, headers, query: url.searchParams, params: Object.fromEntries(names.map((n, i) => [n, match[i + 1]])) });
       if (!(out instanceof Reply)) return json(out, 200);
       return out.contentType
-        ? new Response(out.body as string, { status: out.status, headers: { "Content-Type": out.contentType } })
-        : json(out.body, out.status);
+        ? new Response(out.body as string, {
+            status: out.status,
+            headers: { "Content-Type": out.contentType, ...(out.headers ?? {}) },
+          })
+        : json(out.body, out.status, out.headers);
     }
     fail(404, "NOT_FOUND", `Endpoint không tồn tại: ${method} ${url.pathname}`);
   } catch (err) {

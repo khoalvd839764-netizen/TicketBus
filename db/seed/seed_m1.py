@@ -80,6 +80,36 @@ def upsert_company(conn, key: str, name: str, business_code: str, license_no: st
     return cid
 
 
+def rename_old_companies(conn) -> None:
+    """Database đã nạp trước 2026-12-28 còn tên đơn vị cũ. Chỉ đổi đúng giá trị mẫu cũ, không đụng tên người dùng tự sửa."""
+    for old, new, old_rep, old_address in (
+        ("Công ty TNHH MTV Xe khách Sài Gòn (SAMCO)", "CTCP Xe khách Sài Gòn (SaigonBus)",
+         "Nguyễn Văn An", "262-264 Trần Hưng Đạo, Q.1, TP.HCM"),
+        ("Hợp tác xã Vận tải 19/5", "CTCP Xe khách Phương Trang (FUTA Bus Lines)",
+         "Trần Thị Bình", "105 Hồng Bàng, Q.5, TP.HCM"),
+    ):
+        conn.execute(
+            text(
+                """
+                UPDATE transport_companies
+                SET name = :new,
+                    legal_representative = CASE WHEN legal_representative = :rep THEN 'Người đại diện (mẫu)' ELSE legal_representative END,
+                    address = CASE WHEN address = :addr THEN 'TP.HCM (địa chỉ mẫu)' ELSE address END
+                WHERE name = :old
+                """
+            ),
+            {"old": old, "new": new, "rep": old_rep, "addr": old_address},
+        )
+    for old, new in (("SAMCO", "SaigonBus"), ("HTX 19/5", "Phương Trang")):
+        conn.execute(
+            text(
+                "UPDATE users SET full_name = replace(full_name, :old, :new) "
+                "WHERE username LIKE ANY(ARRAY['ql.%', 'it.%']) AND full_name LIKE '%' || :old || '%'"
+            ),
+            {"old": old, "new": new},
+        )
+
+
 def upsert_user(
     conn,
     key: str,
@@ -337,13 +367,15 @@ def seed_all() -> None:
 
         # 1. Đơn vị vận tải (2 đơn vị hoạt động)
         samco_id = upsert_company(
-            conn, "samco", "Công ty TNHH MTV Xe khách Sài Gòn (SAMCO)",
-            "0300481551", "GP-VT-HCM-001", "Nguyễn Văn An", "262-264 Trần Hưng Đạo, Q.1, TP.HCM",
+            conn, "samco", "CTCP Xe khách Sài Gòn (SaigonBus)",
+            "0300481551", "GP-VT-HCM-001", "Người đại diện (mẫu)", "TP.HCM (địa chỉ mẫu)",
         )
         htx_id = upsert_company(
-            conn, "htx195", "Hợp tác xã Vận tải 19/5",
-            "0301950195", "GP-VT-HCM-002", "Trần Thị Bình", "105 Hồng Bàng, Q.5, TP.HCM",
+            conn, "htx195", "CTCP Xe khách Phương Trang (FUTA Bus Lines)",
+            "0301950195", "GP-VT-HCM-002", "Người đại diện (mẫu)", "TP.HCM (địa chỉ mẫu)",
         )
+
+        rename_old_companies(conn)
 
         # 2. Nhóm giá (1 nhóm có 2 mức giá ở 2 thời kỳ để thử offline về sau ngày đổi giá)
         fg_id = det_id("fare_group", "noi-thanh")
@@ -457,19 +489,19 @@ def seed_all() -> None:
             )
             upsert_role(conn, center_care, "MANAGER", "CENTER_CARE")
 
-        # Đơn vị 1 (SAMCO): 2 Quản lý, 1 IT, 1 CREW, 1 CASHIER
+        # Đơn vị 1 (SaigonBus): 2 Quản lý, 1 IT, 1 CREW, 1 CASHIER
         samco_mgr1 = upsert_user(
-            conn, "samco_mgr1", "0900000101", "Quản lý SAMCO 1",
+            conn, "samco_mgr1", "0900000101", "Quản lý SaigonBus 1",
             username="ql.samco1", password_hash=staff_pw_hash, company_id=samco_id, created_by=admin1,
         )
         upsert_role(conn, samco_mgr1, "MANAGER", "COMPANY")
         samco_mgr2 = upsert_user(
-            conn, "samco_mgr2", "0900000102", "Quản lý SAMCO 2",
+            conn, "samco_mgr2", "0900000102", "Quản lý SaigonBus 2",
             username="ql.samco2", password_hash=staff_pw_hash, company_id=samco_id, created_by=admin1,
         )
         upsert_role(conn, samco_mgr2, "MANAGER", "COMPANY")
         samco_it = upsert_user(
-            conn, "samco_it", "0900000103", "IT SAMCO",
+            conn, "samco_it", "0900000103", "IT SaigonBus",
             username="it.samco", password_hash=staff_pw_hash, company_id=samco_id, created_by=admin1,
         )
         upsert_role(conn, samco_it, "IT")
@@ -484,19 +516,19 @@ def seed_all() -> None:
         )
         upsert_role(conn, samco_cashier, "CASHIER")
 
-        # Đơn vị 2 (HTX 19/5): 2 Quản lý, 1 IT, 1 CREW, 1 CASHIER
+        # Đơn vị 2 (Phương Trang): 2 Quản lý, 1 IT, 1 CREW, 1 CASHIER
         htx_mgr1 = upsert_user(
-            conn, "htx_mgr1", "0900000201", "Quản lý HTX 19/5 1",
+            conn, "htx_mgr1", "0900000201", "Quản lý Phương Trang 1",
             username="ql.htx1", password_hash=staff_pw_hash, company_id=htx_id, created_by=admin1,
         )
         upsert_role(conn, htx_mgr1, "MANAGER", "COMPANY")
         htx_mgr2 = upsert_user(
-            conn, "htx_mgr2", "0900000202", "Quản lý HTX 19/5 2",
+            conn, "htx_mgr2", "0900000202", "Quản lý Phương Trang 2",
             username="ql.htx2", password_hash=staff_pw_hash, company_id=htx_id, created_by=admin1,
         )
         upsert_role(conn, htx_mgr2, "MANAGER", "COMPANY")
         htx_it = upsert_user(
-            conn, "htx_it", "0900000203", "IT HTX 19/5",
+            conn, "htx_it", "0900000203", "IT Phương Trang",
             username="it.htx", password_hash=staff_pw_hash, company_id=htx_id, created_by=admin1,
         )
         upsert_role(conn, htx_it, "IT")

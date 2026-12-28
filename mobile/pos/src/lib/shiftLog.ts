@@ -52,6 +52,15 @@ export function startTrip(log: ShiftLog, trip: { id: string; direction: Directio
 
 export const endTrip = (log: ShiftLog): ShiftLog => ({ ...log, trip: null, sale: null });
 
+/** Tự đóng chuyến sau 3 giờ nếu tiếp viên quên bấm kết chuyến. */
+export const TRIP_AUTO_CLOSE_MS = 3 * 60 * 60 * 1000;
+
+export function isTripExpired(trip: Pick<TripLog, "startedAt"> | null | undefined, nowMs: number = Date.now()): boolean {
+  if (!trip?.startedAt) return false;
+  const startedAtMs = Date.parse(trip.startedAt);
+  return Number.isFinite(startedAtMs) && nowMs - startedAtMs >= TRIP_AUTO_CLOSE_MS;
+}
+
 function add(log: ShiftLog, c: Counted, sign: 1 | -1): ShiftLog {
   const trip =
     log.trip && log.trip.id === c.tripId

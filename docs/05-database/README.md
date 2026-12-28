@@ -22,7 +22,7 @@ Nguồn chuẩn: [../00-dac-ta-tong-quan.md – mục 5, 7](../00-dac-ta-tong-qu
 - SQLite trên POS và đầu đọc cửa ra: [sqlite-pos](sqlite-pos.md).
 - Khóa idempotency của `ScanLogs` là UUIDv7 sinh trên POS (xem `docs/00-architecture/online-offline.md`).
 - Migration bằng Alembic; seed bằng script Python: 5 tuyến demo (01, 08, 19, 53, 150) lấy từ `data/processed/seed_routes.json` (sinh bằng `data/etl/build_seed_routes.py`; **không** dùng `routes.json` để nạp trạm vì thứ tự trạm sai và không có tên), 2 đơn vị vận tải mẫu, mỗi vai trò và mỗi phạm vi Quản lý một tài khoản mẫu, riêng Admin 2 và Quản lý đơn vị 2 mỗi đơn vị ([03-rbac](../03-rbac/README.md)).
-- Các tuyến OSM còn lại: `data/processed/more_routes.json.gz` (sinh bằng `data/etl/build_more_routes.py`), nạp riêng bằng `bash scripts/tb.sh load-routes`, không nằm trong seed mặc định. **Giá mẫu**: đồng giá nhóm "Nội thành TP.HCM", đơn vị SAMCO, kể cả tuyến đi tỉnh. Không nạp tuyến 46, 62-7 (sai thứ tự trạm); tuyến 23, 30, 64, 84, 85, 104 và Bình Dương 02, 04 chỉ có một chiều.
+- Các tuyến OSM còn lại: `data/processed/more_routes.json.gz` (sinh bằng `data/etl/build_more_routes.py`), nạp riêng bằng `bash scripts/tb.sh load-routes`, không nằm trong seed mặc định. **Giá mẫu**: đồng giá nhóm "Nội thành TP.HCM", đơn vị SaigonBus, kể cả tuyến đi tỉnh. Không nạp tuyến 46, 62-7 (sai thứ tự trạm); tuyến 23, 30, 64, 84, 85, 104 và Bình Dương 02, 04 chỉ có một chiều.
 - `Places` nạp bằng script riêng, không nằm trong seed chung: gần 380.000 dòng làm chậm mọi lần dựng database test. Kho Overture chỉ giữ vài bản phát hành gần nhất nên phải giữ lại file đã tải (không commit).
 - TODO: chỉ mục.
 

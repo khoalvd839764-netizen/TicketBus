@@ -35,7 +35,7 @@ import {
   type MockState,
   type MockUser,
 } from "../state";
-import { sessionInfo } from "./auth";
+import { createOtp, revokeTrustedBrowsers, sessionInfo, verifyOtp } from "./auth";
 import { listMockAdminComplaints, listMockChangeRequests, listMockOpsReferrals, summarizeMockPendingChanges } from "./be08";
 import {
   getMockCompanyMeta,
@@ -46,6 +46,7 @@ import {
 } from "./dot8";
 import { listAllMockFeedback, listOpenMockFeedback } from "./feedback";
 import { countOpenMockIncidents, listOpenMockIncidents } from "./incident";
+import { enforceMockActivationRateLimit } from "./qaAccount";
 
 const COMPANY = ["MANAGER:COMPANY"];
 const MANAGERS = ["MANAGER:COMPANY", "MANAGER:CENTER_OPS", "MANAGER:CENTER_CARE"];
@@ -124,7 +125,7 @@ function createUser({ state, body, auth }: Ctx) {
     fail(400, "INVALID_ROLE_COMBINATION", "Chỉ được kiêm CREW và CASHIER.");
   }
   let company = (str(body.company_id) || null) as CompanyId | null;
-  let status: MockUser["status"] = "ACTIVE";
+  const status: MockUser["status"] = "ACTIVE";
   if (auth.has("IT")) {
     if (!names.every((r) => r === "CREW" || r === "CASHIER")) fail(403, "IT_ROLE_LIMIT", "IT đơn vị chỉ được tạo CREW hoặc CASHIER.");
     company = auth.user.company_id;
@@ -134,7 +135,6 @@ function createUser({ state, body, auth }: Ctx) {
     if (inCompany && !company) fail(400, "COMPANY_REQUIRED", "Phải chọn đơn vị vận tải.");
     if (!inCompany && company) fail(400, "COMPANY_NOT_ALLOWED", "Vai trò này không thuộc đơn vị nào.");
     if (company && !COMPANY_NAMES[company]) notFound("Đơn vị");
-    if (roles.some((r) => r.role === "ADMIN" || r.scope === "CENTER_OPS" || r.scope === "CENTER_CARE")) status = "PENDING";
   }
   const phone = requireValidPhone(body.phone);
   const existing = state.users.find((u) => u.phone === phone);
@@ -223,7 +223,17 @@ function listSessions(ctx: Ctx) {
 // ---------- Thiết bị ----------
 const scopedDevices = (ctx: Ctx) => ctx.state.devices.filter((d) => inScope(ctx, d.company_id));
 const findDevice = (ctx: Ctx): MockDevice => scopedDevices(ctx).find((d) => d.id === ctx.params.device_id) ?? notFound("Thiết bị");
-const serializeDevice = ({ company_id: _company, ...d }: MockDevice): AdminDevice => d;
+const serializeDevice = ({ company_id: _company, ...d }: MockDevice): AdminDevice => {
+  const plate = d.vehicle_plate ?? (d.kind === "EXIT_READER" ? d.attached_to : null);
+  const offset = d.clock_offset_ms ?? null;
+  return {
+    ...d,
+    vehicle_plate: plate,
+    attached_to: d.kind === "EXIT_READER" && plate ? plate : d.attached_to,
+    clock_offset_ms: offset,
+    clock_skew_warning: offset !== null && Math.abs(offset) > 5 * 60 * 1000,
+  };
+};
 
 function listDevices(ctx: Ctx) {
   const all = scopedDevices(ctx);
@@ -239,7 +249,12 @@ function listDevices(ctx: Ctx) {
   const count = (kind: string) => all.filter((d) => d.kind === kind && d.status === "ACTIVE").length;
   return {
     ...page(found.map(serializeDevice), q),
-    counts: { POS: count("POS"), EXIT_READER: count("EXIT_READER"), COUNTER: count("COUNTER"), PENDING: all.filter((d) => d.status === "PENDING").length },
+    counts: {
+      POS: count("POS"),
+      EXIT_READER: count("EXIT_READER"),
+      COUNTER: count("COUNTER"),
+      PENDING: all.filter((d) => d.status === "PENDING").length,
+    },
   };
 }
 
@@ -580,6 +595,17 @@ function report(ctx: Ctx) {
     const rides = companies.reduce((n, c) => n + SAMPLE[c].paid + SAMPLE[c].free, 0);
     totals.offline_ratio = rides ? companies.reduce((n, c) => n + SAMPLE[c].offline, 0) / rides : 0;
   }
+  if (kind === "debt") {
+    const out = Number(totals.outstanding ?? 0);
+    const acc = Number(totals.accounts ?? 0);
+    const aging = [
+      { bucket: "0_7", label: "0–7 ngày", accounts: acc > 0 ? Math.max(1, Math.round(acc * 0.5)) : 0, outstanding: Math.round(out * 0.45) },
+      { bucket: "8_30", label: "8–30 ngày", accounts: acc > 1 ? Math.max(1, Math.round(acc * 0.3)) : 0, outstanding: Math.round(out * 0.35) },
+      { bucket: "31_90", label: "31–90 ngày", accounts: acc > 2 ? Math.max(1, acc - Math.round(acc * 0.5) - Math.round(acc * 0.3)) : 0, outstanding: out - Math.round(out * 0.45) - Math.round(out * 0.35) },
+      { bucket: "OVER_90", label: "Trên 90 ngày", accounts: 0, outstanding: 0 },
+    ];
+    return { kind, from, to, group_by, totals, rows, aging };
+  }
   return { kind, from, to, group_by, totals, rows };
 }
 
@@ -624,7 +650,20 @@ function complaintsReport(ctx: Ctx): ComplaintsReport {
     totals.refunded_amount += row.refunded_amount;
     by_reason.push(row);
   }
-  return { from_date, to_date, totals, by_reason };
+  const total_rides = Object.values(SAMPLE).reduce((n, s) => n + s.paid + s.free, 0);
+  const decided = totals.accepted + totals.rejected;
+  return {
+    from_date,
+    to_date,
+    totals: {
+      ...totals,
+      total_rides,
+      complaint_rate: total_rides > 0 ? Math.round((totals.total / total_rides) * 10000) / 10000 : null,
+      acceptance_rate: decided > 0 ? Math.round((totals.accepted / decided) * 10000) / 10000 : null,
+      avg_refund_amount: totals.accepted > 0 ? Math.round(totals.refunded_amount / totals.accepted) : 0,
+    },
+    by_reason,
+  };
 }
 
 function emptyQualityBucket(): ServiceQualityBucket {
@@ -1310,12 +1349,12 @@ function dashboardAttention(ctx: Ctx) {
   const uid = ctx.auth.user.id;
   const today = vnDay();
   const pending_users = ctx.state.users.filter(
-    (u) => u.status === "PENDING" && isManagement(u) && u.created_by !== uid,
+    (u) => u.status === "PENDING" && isManagement(u),
   ).length;
   const pending_phone_changes = ctx.state.users.filter((u) => {
     if (!u.pending_phone || u.status === "PENDING" || !isManagement(u)) return false;
     const byId = u.pending_phone.by_id;
-    if (!byId || byId === uid) return false;
+    if (!byId) return false;
     const proposer = ctx.state.users.find((x) => x.id === byId);
     return Boolean(proposer && proposer.roles.some((r) => r.role === "ADMIN"));
   }).length;
@@ -1392,18 +1431,55 @@ export const adminEndpoints: Endpoint[] = [
     serializeUser(findUser(ctx), isItOnly(ctx)),
   ),
   post("/users", ["ADMIN", "IT"], createUser),
+  post("/me/phone-change/otp", ["ADMIN"], (ctx) => {
+    const newPhone = requireValidPhone(ctx.body.new_phone);
+    if (newPhone === ctx.auth.user.phone) {
+      fail(422, "PHONE_SAME_AS_OLD", "Số điện thoại mới phải khác số điện thoại hiện tại.");
+    }
+    if (ctx.state.users.some((u) => u.phone === newPhone)) {
+      fail(409, "PHONE_EXISTS", "Số điện thoại đã được đăng ký.");
+    }
+    return createOtp(ctx.state, newPhone, "CHANGE_DEVICE");
+  }),
+  post("/me/phone-change", ["ADMIN"], (ctx) => {
+    const newPhone = requireValidPhone(ctx.body.new_phone);
+    const user = ctx.auth.user;
+    if (newPhone === user.phone) {
+      fail(422, "PHONE_SAME_AS_OLD", "Số điện thoại mới phải khác số điện thoại hiện tại.");
+    }
+    verifyOtp(ctx.state, ctx.body.challenge_id, newPhone, "CHANGE_DEVICE", ctx.body.code);
+    if (ctx.state.users.some((u) => u.phone === newPhone && u.id !== user.id)) {
+      fail(409, "PHONE_EXISTS", "Số điện thoại đã được đăng ký.");
+    }
+    user.phone = newPhone;
+    user.pending_phone = null;
+    revokeTrustedBrowsers(ctx.state, user.id, "PHONE_CHANGE");
+    revokeSessions(ctx.state, user.id);
+    return serializeUser(user);
+  }),
   { method: "PATCH", pattern: "/api/v1/admin/users/{user_id}", roles: ["ADMIN", "IT"], handle: (ctx) => {
     const user = findUser(ctx);
     const rolesBefore = user.roles.filter((r) => r.role !== "PASSENGER").map((r) => r.role);
+    const itOnly = isItOnly(ctx);
     if (typeof ctx.body.full_name === "string") user.full_name = ctx.body.full_name;
     if (Array.isArray(ctx.body.roles)) {
       const roles = ctx.body.roles as RoleGrant[];
       if (user.id === ctx.auth.user.id) fail(403, "SELF_ACTION_FORBIDDEN", "Không tự đổi vai trò của mình.");
-      const allowed = ctx.auth.has("IT") ? ["CREW", "CASHIER"] : ["MANAGER", "IT", "ADMIN"];
+      const allowed = itOnly ? ["CREW", "CASHIER"] : ["MANAGER", "IT", "ADMIN"];
       if (!roles.length || !roles.every((r) => allowed.includes(r.role))) {
-        fail(403, ctx.auth.has("IT") ? "IT_ROLE_LIMIT" : "ADMIN_ROLE_LIMIT", "Vai trò ngoài quyền được gán.");
+        fail(403, itOnly ? "IT_ROLE_LIMIT" : "ADMIN_ROLE_LIMIT", "Vai trò ngoài quyền được gán.");
       }
+      if (!itOnly) {
+        const hadAdmin = user.roles.some((r) => r.role === "ADMIN");
+        const willHaveAdmin = roles.some((r) => r.role === "ADMIN");
+        if (hadAdmin && !willHaveAdmin) {
+          const admins = ctx.state.users.filter((u) => u.status === "ACTIVE" && u.roles.some((r) => r.role === "ADMIN")).length;
+          if (admins <= 1) fail(409, "MIN_ACTIVE_ADMINS", "Phải còn ít nhất 1 Admin đang hoạt động.");
+        }
+      }
+      const oldKeys = new Set(user.roles.filter((r) => r.role !== "PASSENGER").map((r) => `${r.role}:${r.scope ?? ""}`));
       const newKeys = new Set(roles.map((r) => `${r.role}:${r.scope ?? ""}`));
+      const roleChanged = oldKeys.size !== newKeys.size || [...oldKeys].some((k) => !newKeys.has(k));
       const removedRoles = user.roles
         .filter((r) => r.role !== "PASSENGER" && !newKeys.has(`${r.role}:${r.scope ?? ""}`))
         .map((r) => r.role);
@@ -1414,8 +1490,13 @@ export const adminEndpoints: Endpoint[] = [
       ) {
         fail(409, "ROLE_IN_OPEN_SHIFT", "Nhân viên đang mở ca với vai trò bị bỏ. Kết ca trước rồi mới đổi vai trò.");
       }
+      const isCentral = (r: RoleGrant) => r.role === "ADMIN" || r.scope === "CENTER_OPS" || r.scope === "CENTER_CARE";
+      const central = roles.some(isCentral);
+      const addedCentral = roles.some((r) => isCentral(r) && !oldKeys.has(`${r.role}:${r.scope ?? ""}`));
+      if (!itOnly && central) user.company_id = null;
       user.roles = [...user.roles.filter((r) => r.role === "PASSENGER"), ...roles];
-      if (removedStaff.length) revokeSessions(ctx.state, user.id);
+      if (removedStaff.length || (!itOnly && addedCentral)) revokeSessions(ctx.state, user.id);
+      if (roleChanged) revokeTrustedBrowsers(ctx.state, user.id, "ROLE_CHANGE");
     }
     if (user.company_id) {
       appendUnitAudit(ctx.state, {
@@ -1430,13 +1511,23 @@ export const adminEndpoints: Endpoint[] = [
         roles_after: user.roles.filter((r) => r.role !== "PASSENGER").map((r) => r.role),
       });
     }
-    return serializeUser(user, isItOnly(ctx));
+    return serializeUser(user, itOnly);
   } },
   post("/users/{user_id}/confirm", ["ADMIN"], (ctx) => {
     const user = findUser(ctx);
+    if (!isManagement(user)) notFound("Tài khoản");
     if (user.status !== "PENDING") fail(409, "USER_NOT_PENDING", "Tài khoản không chờ xác nhận.");
-    if (user.created_by === ctx.auth.user.id) fail(403, "SELF_APPROVAL_FORBIDDEN", "Người xác nhận phải khác người tạo.");
     user.status = "ACTIVE";
+    return serializeUser(user);
+  }),
+  post("/users/{user_id}/reject", ["ADMIN"], (ctx) => {
+    const user = findUser(ctx);
+    if (!isManagement(user)) notFound("Tài khoản");
+    requireReason(ctx.body.reason);
+    if (user.status !== "PENDING") fail(409, "USER_NOT_PENDING", "Tài khoản không chờ xác nhận.");
+    user.status = "LOCKED";
+    revokeSessions(ctx.state, user.id);
+    revokeTrustedBrowsers(ctx.state, user.id, "USER_REJECT");
     return serializeUser(user);
   }),
   post("/users/{user_id}/lock", ["ADMIN", "IT", "MANAGER:COMPANY"], (ctx) => {
@@ -1445,9 +1536,10 @@ export const adminEndpoints: Endpoint[] = [
     const reason = requireReason(ctx.body.reason);
     if (user.status !== "ACTIVE") fail(409, "USER_NOT_ACTIVE", "Chỉ khóa được tài khoản đang hoạt động.");
     const admins = ctx.state.users.filter((u) => u.status === "ACTIVE" && u.roles.some((r) => r.role === "ADMIN")).length;
-    if (user.roles.some((r) => r.role === "ADMIN") && admins <= 2) fail(409, "MIN_ACTIVE_ADMINS", "Phải còn ít nhất 2 Admin đang hoạt động.");
+    if (user.roles.some((r) => r.role === "ADMIN") && admins <= 1) fail(409, "MIN_ACTIVE_ADMINS", "Phải còn ít nhất 1 Admin đang hoạt động.");
     user.status = "LOCKED";
     revokeSessions(ctx.state, user.id);
+    revokeTrustedBrowsers(ctx.state, user.id, "USER_LOCK");
     if (user.company_id) {
       appendUnitAudit(ctx.state, {
         company_id: user.company_id,
@@ -1487,11 +1579,25 @@ export const adminEndpoints: Endpoint[] = [
     const user = findUser(ctx);
     const items = [...ctx.state.sessions.values()]
       .filter((s) => s.user_id === user.id && s.client !== "passenger")
-      .map((s) => ({ at: s.created_at, last_seen_at: s.created_at, client: s.client, device_label: s.device_label, active: !s.revoked }));
+      .map((s) => ({
+        at: s.created_at,
+        last_seen_at: s.created_at,
+        client: s.client,
+        device_label: s.device_label,
+        active: !s.revoked,
+        ip_address: null,
+        success: true,
+        failure_reason: null,
+      }));
     return { items, next_cursor: null };
   }),
   post("/users/{user_id}/password-reset-link", ["ADMIN", "IT"], (ctx) => {
     const user = findUser(ctx);
+    const itOnly = isItOnly(ctx);
+    if (user.status === "DELETED" || (!itOnly && user.status === "PENDING")) {
+      fail(409, "USER_NOT_ACTIVE", "Không thể gửi liên kết đặt lại mật khẩu cho tài khoản này.");
+    }
+    enforceMockActivationRateLimit(ctx.state, user.id);
     if (user.company_id) {
       appendUnitAudit(ctx.state, {
         company_id: user.company_id,
@@ -1512,6 +1618,30 @@ export const adminEndpoints: Endpoint[] = [
     phoneChangeGuard(ctx, user);
     const reason = requireReason(ctx.body.reason);
     const phone = requireValidPhone(ctx.body.new_phone);
+    if (ctx.auth.roles.some((r) => r.role === "ADMIN")) {
+      if (user.status === "PENDING") {
+        fail(409, "USER_NOT_ACTIVE", "Xác nhận tài khoản trước rồi mới đổi số.");
+      }
+      if (ctx.state.users.some((u) => u.phone === phone)) fail(409, "PHONE_EXISTS", "Số điện thoại đã được đăng ký.");
+      user.phone = phone;
+      user.pending_phone = null;
+      revokeTrustedBrowsers(ctx.state, user.id, "PHONE_CHANGE");
+      revokeSessions(ctx.state, user.id);
+      if (user.company_id) {
+        appendUnitAudit(ctx.state, {
+          company_id: user.company_id,
+          action: "USER_PHONE_CHANGE",
+          entity: "users",
+          actor_name: ctx.auth.user.full_name,
+          target_name: user.full_name,
+          reason,
+          reference: null,
+          roles_before: null,
+          roles_after: null,
+        });
+      }
+      return serializeUser(user, false);
+    }
     if (user.pending_phone && !ctx.body.replace_pending) {
       fail(409, "PHONE_CHANGE_EXISTS", "Tài khoản đang có đề nghị đổi số chờ xác nhận.");
     }
@@ -1535,10 +1665,21 @@ export const adminEndpoints: Endpoint[] = [
   post("/users/{user_id}/confirm-phone-change", ["MANAGER:COMPANY", "ADMIN"], (ctx) => {
     const user = findUser(ctx);
     phoneChangeGuard(ctx, user, true);
-    if (user.pending_phone?.by_id === ctx.auth.user.id) fail(403, "SELF_APPROVAL_FORBIDDEN", "Người xác nhận phải khác người đề nghị.");
+    const privileged = isManagement(user);
+    if (privileged && user.pending_phone) {
+      const proposer = ctx.state.users.find((x) => x.id === user.pending_phone?.by_id);
+      if (!proposer || !proposer.roles.some((r) => r.role === "ADMIN")) {
+        fail(409, "PHONE_CHANGE_STALE", "Đề nghị đổi số này không do Admin lập; từ chối rồi đề nghị lại.");
+      }
+    }
+    if (!privileged && user.pending_phone?.by_id === ctx.auth.user.id) {
+      fail(403, "SELF_APPROVAL_FORBIDDEN", "Người xác nhận phải khác người đề nghị.");
+    }
     if (!user.pending_phone) fail(400, "NO_PENDING_PHONE", "Không có số chờ xác nhận.");
     user.phone = user.pending_phone.phone;
     user.pending_phone = null;
+    revokeTrustedBrowsers(ctx.state, user.id, "PHONE_CHANGE");
+    if (privileged) revokeSessions(ctx.state, user.id);
     if (user.company_id) {
       appendUnitAudit(ctx.state, {
         company_id: user.company_id,
@@ -1581,6 +1722,7 @@ export const adminEndpoints: Endpoint[] = [
     if (!offboardCheck(ctx.state, user).can_offboard) fail(409, "OFFBOARD_BLOCKED", "Còn ca hoặc phiên trên máy chưa xong.");
     const oldCompany = user.company_id;
     revokeSessions(ctx.state, user.id);
+    revokeTrustedBrowsers(ctx.state, user.id, "USER_OFFBOARD");
     user.company_id = null;
     user.roles = user.roles.filter((r) => r.role === "PASSENGER");
     for (const a of ctx.state.assignments) if (a.user_id === user.id && a.status === "PUBLISHED") a.status = "CANCELLED";
@@ -1604,6 +1746,7 @@ export const adminEndpoints: Endpoint[] = [
     const found = visibleSessions(ctx).find((x) => x.session.id === ctx.params.session_id) ?? notFound("Phiên");
     const reason = requireReason(ctx.body.reason);
     found.session.revoked = true;
+    revokeTrustedBrowsers(ctx.state, found.user.id, "SESSION_REVOKE_REMOTE");
     if (found.user.company_id) {
       appendUnitAudit(ctx.state, {
         company_id: found.user.company_id,
@@ -1851,12 +1994,14 @@ export const adminEndpoints: Endpoint[] = [
     return item;
   }),
   get("/concession-applications/{id}/document", ["MANAGER:CENTER_CARE"], (ctx) => {
-    if (!mockConcessions.some((c) => c.id === ctx.params.id)) notFound("Hồ sơ ưu đãi");
-    return new Reply("PNG", 200, "image/png");
+    const item = mockConcessions.find((c) => c.id === ctx.params.id) ?? notFound("Hồ sơ ưu đãi");
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="480" height="300" viewBox="0 0 480 300"><rect width="480" height="300" rx="16" fill="#F4F6F8" stroke="#CBD5E1" stroke-width="2"/><rect x="24" y="24" width="432" height="52" rx="8" fill="#0F4C81"/><text x="40" y="57" fill="#FFFFFF" font-family="sans-serif" font-size="18" font-weight="700">THẺ HỌC SINH / SINH VIÊN (MẪU)</text><text x="40" y="120" fill="#1E293B" font-family="sans-serif" font-size="16" font-weight="600">Trường: ${item.school}</text><text x="40" y="154" fill="#475569" font-family="sans-serif" font-size="14">Năm học: ${item.school_year}</text><text x="40" y="186" fill="#475569" font-family="sans-serif" font-size="14">Trạng thái: ${item.status}</text><text x="40" y="240" fill="#64748B" font-family="sans-serif" font-size="12">Ảnh giấy tờ minh họa dùng cho môi trường giả lập</text></svg>`;
+    return new Reply(svg, 200, "image/svg+xml");
   }),
   get("/concession-applications/{id}/cccd-document", ["MANAGER:CENTER_CARE"], (ctx) => {
-    if (!mockConcessions.some((c) => c.id === ctx.params.id)) notFound("Hồ sơ ưu đãi");
-    return new Reply("PNG", 200, "image/png");
+    const item = mockConcessions.find((c) => c.id === ctx.params.id) ?? notFound("Hồ sơ ưu đãi");
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="480" height="300" viewBox="0 0 480 300"><rect width="480" height="300" rx="16" fill="#FEFCE8" stroke="#EAB308" stroke-width="2"/><text x="32" y="52" fill="#854D0E" font-family="sans-serif" font-size="18" font-weight="700">CĂN CƯỚC CÔNG DÂN (MẪU)</text><text x="32" y="110" fill="#1E293B" font-family="sans-serif" font-size="16" font-weight="600">Hồ sơ HSSV: ${item.school}</text><text x="32" y="146" fill="#475569" font-family="sans-serif" font-size="14">Trạng thái: ${item.status}</text><text x="32" y="240" fill="#64748B" font-family="sans-serif" font-size="12">Ảnh đối chiếu CCCD minh họa dùng cho môi trường giả lập</text></svg>`;
+    return new Reply(svg, 200, "image/svg+xml");
   }),
   get("/ekyc-profiles", ["MANAGER:CENTER_CARE"], (ctx) => {
     const st = ctx.query.get("status");
@@ -1881,7 +2026,9 @@ export const adminEndpoints: Endpoint[] = [
     return { user_id: item.user_id, ekyc_status: item.ekyc_status, concession: item.concession };
   }),
   get("/ekyc-profiles/{user_id}/images/{side}", ["MANAGER:CENTER_CARE"], (ctx) => {
-    if (!mockEkycProfiles.some((e) => e.user_id === ctx.params.user_id)) notFound("Hồ sơ định danh");
-    return new Reply("PNG", 200, "image/png");
+    const item = mockEkycProfiles.find((e) => e.user_id === ctx.params.user_id) ?? notFound("Hồ sơ định danh");
+    const sideLabel = ctx.params.side === "back" ? "MẶT SAU" : "MẶT TRƯỚC";
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="480" height="300" viewBox="0 0 480 300"><rect width="480" height="300" rx="16" fill="#FEFCE8" stroke="#EAB308" stroke-width="2"/><text x="32" y="52" fill="#854D0E" font-family="sans-serif" font-size="18" font-weight="700">CCCD ${sideLabel} (MẪU)</text><text x="32" y="110" fill="#1E293B" font-family="sans-serif" font-size="16" font-weight="600">Họ tên: ${item.full_name ?? "Hành khách"}</text><text x="32" y="240" fill="#64748B" font-family="sans-serif" font-size="12">Ảnh định danh minh họa dùng cho môi trường giả lập</text></svg>`;
+    return new Reply(svg, 200, "image/svg+xml");
   }),
 ];

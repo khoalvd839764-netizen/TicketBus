@@ -79,7 +79,7 @@ Mỗi module có 4 tầng:
 |---|---|---|
 | Backend | Python, FastAPI, SQLAlchemy, Alembic | Viết nhanh, tự sinh tài liệu API, kiểm dữ liệu vào sẵn |
 | Database | PostgreSQL | Giao dịch chặt chẽ, cần cho sổ cái tiền |
-| Bốn app Android | TypeScript, React Native (Expo) | Một ngôn ngữ cho app và web; dùng được camera, NFC, GPS |
+| Bốn app Android | TypeScript, React Native (Expo) | Một ngôn ngữ cho app và web; dùng được camera, NFC, GPS, đọc pin (`expo-battery`), chọn và thu nhỏ ảnh (`expo-image-picker`, `expo-image-manipulator`) |
 | Dữ liệu trên POS | SQLite | Lưu lượt khi mất mạng, tắt máy không mất |
 | Web Admin | TypeScript, React, Vite, Leaflet | Phổ biến, dùng chung kiểu dữ liệu với app |
 | Cổng vào | nginx | Một địa chỉ cho mọi app, giới hạn số lần gọi |

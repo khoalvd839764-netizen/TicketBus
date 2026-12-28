@@ -11,13 +11,13 @@ DOCS = pathlib.Path(__file__).resolve().parents[1]
 ERD = DOCS / "diagrams/erd/erd.md"
 OUT = DOCS / "05-database/tu-dien-du-lieu.md"
 
-TYPES = {"uuid": "uuid", "string": "text", "int": "integer", "bigint": "bigint", "bytes": "bytea", "json": "jsonb",
+TYPES = {"uuid": "uuid", "string": "text", "int": "integer", "bigint": "bigint", "inet": "inet", "bytes": "bytea", "json": "jsonb",
          "bool": "boolean", "float": "double precision", "date": "date", "time": "time", "timestamptz": "timestamptz"}
 
 GROUPS = [
     ("Đơn vị, người, thiết bị (`identity`)", {
         "TransportCompanies": "Đơn vị vận tải", "Users": "Mọi người dùng: khách, nhân viên, quản lý", "UserRoles": "Vai trò của từng người",
-        "Devices": "Điện thoại khách, POS, đầu đọc cửa ra, máy quầy, điện thoại nhân viên", "DeviceChallenges": "Nonce chứng minh khóa thiết bị, dùng một lần", "Sessions": "Phiên đăng nhập",
+        "Devices": "Điện thoại khách, POS, đầu đọc cửa ra, máy quầy, điện thoại nhân viên", "DeviceChallenges": "Nonce chứng minh khóa thiết bị, dùng một lần", "Sessions": "Phiên đăng nhập", "TrustedBrowsers": "Trình duyệt đã nhớ của Web Admin để bỏ qua OTP trong 30 ngày; chỉ thêm và thu hồi", "LoginAttempts": "Lần đăng nhập sai của tài khoản có thật; chỉ thêm", "RecordAttachments": "Ảnh đính kèm yêu cầu hỗ trợ, khiếu nại, đơn xin nghỉ; chỉ thêm",
         "OtpChallenges": "Mã OTP đã gửi", "Notifications": "Thông báo trong app", "SupportTickets": "Yêu cầu hỗ trợ kỹ thuật"}),
     ("Tuyến, trạm, độ đông (`route_crowding`)", {
         "Routes": "Tuyến xe buýt", "RouteVersions": "Nhóm giá, cách tính, cách xác nhận xuống của tuyến theo từng thời kỳ", "Stops": "Trạm", "RouteStops": "Thứ tự trạm trên từng chiều của tuyến",
@@ -58,7 +58,11 @@ OWN = {
     "PosEvents.prev_hmac": "HMAC của sự kiện trước", "PosEvents.hmac": "HMAC của sự kiện này", "PosEvents.result_json": "Trả lại khi máy gửi lại", "PosEvents.reject_code": "Mã từ chối", "PosEvents.occurred_at": "Giờ xảy ra", "PosEvents.received_at": "Lúc server nhận",
     "Shifts.slip_code": "Mã phiếu", "Shifts.force_close_reason_code": "Nhóm lý do đóng cưỡng bức", "ScanLogs.event_hmac": "Để đối chiếu chuỗi băm",
     "OtpChallenges.phone": "Số nhận mã", "OtpChallenges.code_hash": "Mã OTP dạng băm", "OtpChallenges.attempts": "Số lần nhập sai", "OtpChallenges.used_at": "Lúc dùng; mỗi mã một lần",
+    "Sessions.ip_address": "Địa chỉ IP lúc đăng nhập", "LoginAttempts.client": "App đăng nhập", "LoginAttempts.reason": "Lý do không vào được", "LoginAttempts.ip_address": "Địa chỉ IP", "LoginAttempts.device_label": "Tên máy hoặc trình duyệt",
+    "RecordAttachments.entity_type": "Loại bản ghi", "RecordAttachments.entity_id": "Bản ghi chứa ảnh", "RecordAttachments.storage_key": "Khóa tệp", "RecordAttachments.content_type": "Định dạng ảnh", "RecordAttachments.byte_size": "Dung lượng, byte", "RecordAttachments.uploaded_by": "Người gửi ảnh",
+    "Devices.suspended_at": "Lúc tạm khóa", "Devices.blacklist_version": "Phiên bản danh sách chặn", "Devices.clock_offset_ms": "Độ lệch đồng hồ, mili giây",
     "Sessions.refresh_hash": "Refresh token dạng băm", "Sessions.last_seen_at": "Lần dùng gần nhất",
+    "TrustedBrowsers.token_hash": "Token nhớ trình duyệt dạng băm", "TrustedBrowsers.device_label": "Tên trình duyệt hoặc hệ điều hành", "TrustedBrowsers.ip_address": "Địa chỉ IP gần nhất", "TrustedBrowsers.last_used_at": "Lần đăng nhập gần nhất bằng ghi nhớ", "TrustedBrowsers.revoked_reason": "Lý do thu hồi ghi nhớ",
     "Notifications.kind": "Loại thông báo", "Notifications.title": "Tiêu đề", "Notifications.body": "Nội dung", "Notifications.read_at": "Lúc đọc",
     "PayeeAccounts.account_number": "Số tài khoản", "PayeeAccounts.account_name": "Tên chủ tài khoản",
     "PaymentOrders.amount": "Số tiền nạp, đồng", "PaymentOrders.gateway_tx_id": "Mã đối chiếu với cổng", "PaymentOrders.failure_reason": "Lý do thất bại", "PaymentOrders.settled_at": "Lúc cổng trả kết quả",
@@ -108,9 +112,9 @@ OWN = {
 # Cột được để trống
 NULLABLE = {
     "TransportCompanies": "status_reason", "Users": "username password_hash pending_phone pending_phone_by pending_phone_requested_at full_name company_id cccd_hash birth_year birth_date hometown cccd_front_image_url cccd_back_image_url cccd_selfie_image_url ekyc_revoked_reason ekyc_reviewed_by ekyc_reviewed_at ekyc_submitted_at concession_until concession_since created_by approved_by",
-    "UserRoles": "scope", "Devices": "status_reported_at app_version battery_pct pending_count name approved_by approved_at decision_note last_used_at hmac_key_enc user_id company_id vehicle_plate counter_location cert_expires_at revoked_at last_seq last_hmac revoke_version pairing_code attached_to enrolled_by_user_id enrollment_expires_at enrollment_claimed_at",
+    "UserRoles": "scope", "Devices": "suspended_at blacklist_version clock_offset_ms status_reported_at app_version battery_pct pending_count name approved_by approved_at decision_note last_used_at hmac_key_enc user_id company_id vehicle_plate counter_location cert_expires_at revoked_at last_seq last_hmac revoke_version pairing_code attached_to enrolled_by_user_id enrollment_expires_at enrollment_claimed_at",
     "DeviceChallenges": "user_id used_at",
-    "Sessions": "device_id device_label refresh_hash revoked_at revoked_by", "OtpChallenges": "user_id used_at", "Notifications": "data read_at", "SupportTickets": "device_id review_flag_id handled_by resolution resolved_at",
+    "Sessions": "device_id device_label refresh_hash revoked_at revoked_by ip_address", "TrustedBrowsers": "device_label ip_address revoked_at revoked_reason", "LoginAttempts": "ip_address device_label", "OtpChallenges": "user_id used_at", "Notifications": "data read_at", "SupportTickets": "device_id review_flag_id handled_by resolution resolved_at",
     "Routes": "company_id exit_methods_suspended", "RouteVersions": "exit_methods valid_to", "Stops": "osm_id", "RouteStops": "valid_to", "CompanyContracts": "decision_no", "ContractRoutes": "valid_to", "TripRatings": "stars",
     "WalletTransactions": "scan_log_id shift_id complaint_id payment_order_id pass_id", "PaymentOrders": "idempotency_key gateway_tx_id failure_reason settled_at", "PhysicalCards": "managed_by_user_id expiry_date locked_at", "Passes": "activated_at valid_until fare_group_id cancelled_at",
     "CardApplications": "cccd_document_url received_by reviewed_by reject_reason reviewed_at", "FareGroupPrices": "valid_to", "PassPrices": "fare_group_id valid_to", "FareStopBands": "to_stops valid_to", "TimeBands": "valid_to", "FarePolicies": "valid_to", "Blacklist": "child_qr_version removed_at",

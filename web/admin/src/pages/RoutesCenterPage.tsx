@@ -16,6 +16,7 @@ import { useAuth } from "../features/auth/AuthContext";
 import { useAsyncAction } from "../features/auth/useAsyncAction";
 import { errorText } from "../features/errors";
 import { useResource } from "../features/list/useResource";
+import { RouteVersionsModal } from "../features/qaReportModals";
 import { buildRouteAfter, methodList } from "../features/routes/routeChange";
 
 function nextDayIso(baseIso: string, addDays = 1): string {
@@ -28,6 +29,7 @@ export function RoutesCenterPage() {
   const { api } = useAuth();
   const res = useResource<ChangeRequestMeta>(useCallback(() => api.getChangeRequestMeta(), [api]));
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [versionsOpen, setVersionsOpen] = useState(false);
   const [composeOpen, setComposeOpen] = useState(false);
   const [suspendTarget, setSuspendTarget] = useState<ChangeMetaRoute | null>(null);
   const [suspendMethod, setSuspendMethod] = useState<"APP" | "READER">("APP");
@@ -172,9 +174,14 @@ export function RoutesCenterPage() {
 
         {selected ? (
           <div style={{ background: "var(--mau-trang-nga)", border: "1px solid var(--mau-duong-ke)", borderRadius: 20, padding: 24 }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 16 }}>
-              <RoutePlate routeRef={selected.ref} />
-              <h2 style={{ fontSize: 20 }}>{selected.name}</h2>
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, marginBottom: 16, flexWrap: "wrap" }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+                <RoutePlate routeRef={selected.ref} />
+                <h2 style={{ fontSize: 20 }}>{selected.name}</h2>
+              </div>
+              <Button size="table" variant="secondary" onClick={() => setVersionsOpen(true)}>
+                Lịch sử phiên bản
+              </Button>
             </div>
 
             <div style={{ display: "grid", gap: 12, marginBottom: 20 }}>
@@ -230,6 +237,15 @@ export function RoutesCenterPage() {
           </div>
         ) : null}
       </div>
+
+      {versionsOpen && selected ? (
+        <RouteVersionsModal
+          routeId={selected.id}
+          routeRef={selected.ref}
+          routeName={selected.name}
+          onClose={() => setVersionsOpen(false)}
+        />
+      ) : null}
 
       {composeOpen && selected ? (
         <Modal title={`Soạn thay đổi tuyến ${selected.ref}`} busy={busy} onClose={() => setComposeOpen(false)}>

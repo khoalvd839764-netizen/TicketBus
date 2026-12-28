@@ -71,6 +71,13 @@ class ExitReaderService:
                 title="Loại máy không hợp lệ",
                 detail="Chỉ gắn biển số xe cho thiết bị loại EXIT_READER.",
             )
+        if dev["status"] == "REVOKED":
+            raise ProblemException(
+                status=409,
+                code="DEVICE_ALREADY_REVOKED",
+                title="Thiết bị đã thu hồi",
+                detail="Không thể đổi xe cho đầu đọc đã thu hồi.",
+            )
         # A8: xe phải thuộc đơn vị vận tải của IT và đang hoạt động
         veh = (
             self.db.execute(
@@ -93,6 +100,26 @@ class ExitReaderService:
                 code="VEHICLE_INACTIVE",
                 title="Xe không hoạt động",
                 detail=f"Xe {plate} đang ngừng hoạt động, không thể gắn đầu đọc.",
+            )
+        if dev["vehicle_plate"] == plate:
+            return {"device_id": str(device_id), "vehicle_plate": plate, "status": dev["status"]}
+        other_active = self.db.execute(
+            text(
+                """
+                SELECT 1 FROM devices
+                WHERE kind = 'EXIT_READER' AND status = 'ACTIVE'
+                  AND vehicle_plate = :p AND id <> :id
+                LIMIT 1
+                """
+            ),
+            {"p": plate, "id": device_id},
+        ).first()
+        if other_active:
+            raise ProblemException(
+                status=409,
+                code="VEHICLE_HAS_EXIT_READER",
+                title="Xe đã có đầu đọc",
+                detail=f"Xe {plate} đã có một đầu đọc cửa ra đang hoạt động (tối đa 1 đầu đọc/xe).",
             )
         try:
             with self.db.begin_nested():
@@ -147,7 +174,12 @@ class ExitReaderService:
                 status=403,
                 code="DEVICE_NOT_ACTIVE",
                 title="Đầu đọc chưa sẵn sàng",
-                detail="Thiết bị không phải đầu đọc cửa ra đang hoạt động.",
+                detail=(
+                    "Đầu đọc cửa ra đang bị tạm khóa, liên hệ IT đơn vị."
+                    if dev and dev["status"] == "SUSPENDED"
+                    else "Thiết bị không phải đầu đọc cửa ra đang hoạt động."
+                ),
+                extensions={"device_status": dev["status"]} if dev else None,
             )
         token, ttl = create_exit_reader_token(device_id=dev["id"], company_id=dev["company_id"])
         self.db.execute(text("UPDATE devices SET last_used_at = now() WHERE id = :id"), {"id": dev["id"]})

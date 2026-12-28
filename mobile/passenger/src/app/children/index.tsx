@@ -1,5 +1,5 @@
 import React, { useCallback, useRef, useState } from "react";
-import { Alert, StyleSheet, View, useWindowDimensions } from "react-native";
+import { Alert, Linking, StyleSheet, View, useWindowDimensions } from "react-native";
 import * as MediaLibrary from "expo-media-library";
 import ViewShot from "react-native-view-shot";
 import { useFocusEffect, useRouter } from "expo-router";
@@ -34,7 +34,10 @@ export default function ChildrenRoute() {
     try {
       const perm = await askIfNeeded(() => MediaLibrary.getPermissionsAsync(), () => MediaLibrary.requestPermissionsAsync());
       if (!perm.granted) {
-        Alert.alert("Chưa có quyền", "Cần quyền lưu ảnh vào thư viện để xuất mã QR in.");
+        Alert.alert("Chưa có quyền", "Cần quyền lưu ảnh vào thư viện để xuất mã QR in.", [
+          { text: "Để sau", style: "cancel" },
+          { text: "Mở cài đặt", onPress: () => void Linking.openSettings() },
+        ]);
         return;
       }
       const uri = await shotRef.current?.capture?.();

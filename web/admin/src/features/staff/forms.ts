@@ -14,7 +14,6 @@ export interface ManagerRoleOption {
   desc: string;
   grants: RoleGrant[];
   needsCompany: boolean;
-  needsSecondAdmin: boolean;
 }
 
 export const MANAGER_ROLE_OPTIONS: ManagerRoleOption[] = [
@@ -24,7 +23,6 @@ export const MANAGER_ROLE_OPTIONS: ManagerRoleOption[] = [
     desc: "Phân ca, điều độ, đối soát tiền, lương của một đơn vị vận tải.",
     grants: [{ role: "MANAGER", scope: "COMPANY" }],
     needsCompany: true,
-    needsSecondAdmin: false,
   },
   {
     key: "IT",
@@ -32,7 +30,6 @@ export const MANAGER_ROLE_OPTIONS: ManagerRoleOption[] = [
     desc: "Tài khoản nhân viên, thiết bị, yêu cầu hỗ trợ của một đơn vị vận tải.",
     grants: [{ role: "IT", scope: null }],
     needsCompany: true,
-    needsSecondAdmin: false,
   },
   {
     key: "CENTER_OPS",
@@ -40,7 +37,6 @@ export const MANAGER_ROLE_OPTIONS: ManagerRoleOption[] = [
     desc: "Đơn vị vận tải, tuyến, giá, lịch chạy, tài khoản nhận tiền.",
     grants: [{ role: "MANAGER", scope: "CENTER_OPS" }],
     needsCompany: false,
-    needsSecondAdmin: true,
   },
   {
     key: "CENTER_CARE",
@@ -48,7 +44,6 @@ export const MANAGER_ROLE_OPTIONS: ManagerRoleOption[] = [
     desc: "Khiếu nại, hoàn tiền, nợ, thẻ, hồ sơ ưu đãi, lượt nghi vấn.",
     grants: [{ role: "MANAGER", scope: "CENTER_CARE" }],
     needsCompany: false,
-    needsSecondAdmin: true,
   },
   {
     key: "CENTER_BOTH",
@@ -59,7 +54,6 @@ export const MANAGER_ROLE_OPTIONS: ManagerRoleOption[] = [
       { role: "MANAGER", scope: "CENTER_CARE" },
     ],
     needsCompany: false,
-    needsSecondAdmin: true,
   },
   {
     key: "ADMIN",
@@ -67,7 +61,6 @@ export const MANAGER_ROLE_OPTIONS: ManagerRoleOption[] = [
     desc: "Duyệt thay đổi, xem báo cáo, quản lý tài khoản cấp quản lý.",
     grants: [{ role: "ADMIN", scope: null }],
     needsCompany: false,
-    needsSecondAdmin: true,
   },
 ];
 

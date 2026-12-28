@@ -29,6 +29,7 @@ export interface SidebarProps {
   currentPath: string;
   onNavigate: (path: string) => void;
   onLogout: () => void;
+  onOpenSecurity?: () => void;
   onOpenSearch?: () => void;
 }
 
@@ -114,6 +115,7 @@ export function Sidebar({
   currentPath,
   onNavigate,
   onLogout,
+  onOpenSecurity,
   onOpenSearch,
 }: SidebarProps) {
   const mainEntries = buildEntries(items.filter((i) => i.group !== "readonly"));
@@ -253,6 +255,20 @@ export function Sidebar({
               </div>
               <div className="tb-account-role">{roleTitle}</div>
             </div>
+            {onOpenSecurity ? (
+              <button
+                type="button"
+                className="tb-account-logout tb-account-action"
+                onClick={() => {
+                  setMenuOpen(false);
+                  onOpenSecurity();
+                }}
+                aria-label="Trình duyệt đã nhớ"
+                title="Trình duyệt đã nhớ"
+              >
+                <Icon name="shield" size={17} />
+              </button>
+            ) : null}
             <button
               type="button"
               className="tb-account-logout"

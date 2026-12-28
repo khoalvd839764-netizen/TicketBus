@@ -20,6 +20,8 @@ Dùng: bash scripts/tb.sh <lệnh>
   load-places [f]   lọc và nạp dữ liệu địa điểm Overture (parquet) vào bảng places
   load-routes       nạp mọi tuyến buýt OSM ngoài 5 tuyến mẫu, giá mẫu đồng giá
   load-timetables   nạp lịch chạy tham khảo (file tải riêng, xem db/seed/load_timetables.py)
+  load-demo         sao lưu rồi nạp dữ liệu mẫu 30 ngày (chỉ dev/demo, không chạy trên AWS)
+  reset-admin-phone <username> <số> đổi số điện thoại Admin trên máy chủ (thu hồi phiên và trình duyệt đã nhớ)
   reset             XÓA hết dữ liệu và tạo lại; tự sao lưu trước
 TXT
 }
@@ -259,6 +261,124 @@ cmd_load_timetables() {
     migrate python seed/load_timetables.py "$@"
 }
 
+cmd_load_demo() {
+  [ "${TB_AWS:-}" != 1 ] || die "không chạy 'load-demo' trên máy chủ AWS."
+  need_env
+  need_db
+  set -a
+  # shellcheck disable=SC1091
+  . ./.env
+  set +a
+  local env_name="${APP_ENV:-dev}"
+  case "$env_name" in
+    dev|demo) ;;
+    *) die "chỉ nạp dữ liệu mẫu 30 ngày khi APP_ENV là dev hoặc demo (hiện tại: $env_name)." ;;
+  esac
+  [ -n "${SEED_STAFF_PASSWORD:-}" ] || die "thiếu SEED_STAFF_PASSWORD trong .env (không tự sinh hay in ra màn hình)."
+  cmd_backup
+  compose run --rm --no-deps \
+    -v "$PWD/db:/app/db:ro" \
+    -v "${PROJECT}_uploads:/app/uploads" \
+    -e APP_ENV="$env_name" \
+    -e TB_AWS="${TB_AWS:-}" \
+    -e DB_MIGRATE_PASSWORD="$DB_MIGRATE_PASSWORD" \
+    -e SEED_STAFF_PASSWORD="$SEED_STAFF_PASSWORD" \
+    -e CCCD_HASH_KEY="${CCCD_HASH_KEY:-}" \
+    -e JWT_SECRET_KEY="${JWT_SECRET_KEY:-}" \
+    -e UPLOADS_DIR=/app/uploads \
+    migrate python seed/seed_demo_30days.py
+}
+
+cmd_reset_admin_phone() {
+  local username="${1:-}" new_phone="${2:-}"
+  [ -n "$username" ] && [ -n "$new_phone" ] || die "dùng: bash scripts/tb.sh reset-admin-phone <username> <số điện thoại mới>"
+  [[ "$new_phone" =~ ^0[0-9]{9}$ ]] || die "số điện thoại phải gồm 10 chữ số, bắt đầu bằng số 0."
+  need_db
+  local info target_id full_name old_phone status is_admin taken
+  info="$(compose exec -T db psql -qAt -F $'\t' -v ON_ERROR_STOP=1 -U tb_migrate -d ticketbus \
+    -v uname="$username" -v new_phone="$new_phone" <<'SQL'
+SELECT u.id,
+       COALESCE(u.full_name, u.username),
+       u.phone,
+       u.status,
+       EXISTS (SELECT 1 FROM user_roles ur WHERE ur.user_id = u.id AND ur.role = 'ADMIN'),
+       EXISTS (SELECT 1 FROM users u2 WHERE u2.phone = :'new_phone' AND u2.id <> u.id)
+FROM users u
+WHERE u.username = :'uname'
+SQL
+)"
+  [ -n "$info" ] || die "không tìm thấy tài khoản có tên đăng nhập '${username}'."
+  IFS=$'\t' read -r target_id full_name old_phone status is_admin taken <<< "$info"
+  [ "$is_admin" = "t" ] || die "tài khoản '${username}' không có vai trò ADMIN; lệnh này chỉ áp dụng cho ADMIN."
+  [ "$status" != "DELETED" ] || die "tài khoản '${username}' đã bị xóa."
+  [ "$taken" = "f" ] || die "số điện thoại ${new_phone} đã được dùng bởi tài khoản khác."
+  local old_masked new_masked
+  old_masked="$(printf '%*s%s' "$(( ${#old_phone} > 3 ? ${#old_phone} - 3 : 3 ))" '' "${old_phone: -3}" | tr ' ' '*')"
+  new_masked="$(printf '%*s%s' "$(( ${#new_phone} > 3 ? ${#new_phone} - 3 : 3 ))" '' "${new_phone: -3}" | tr ' ' '*')"
+  confirm "Sẽ đổi số điện thoại của Admin '${username}' (${full_name}) từ ${old_masked} sang ${new_masked}, thu hồi mọi phiên đăng nhập và trình duyệt đã nhớ." DOISO
+  local result updated revoked_sessions revoked_browsers
+  result="$(compose exec -T db psql -qAt -F $'\t' -v ON_ERROR_STOP=1 -U tb_migrate -d ticketbus \
+    -v target_id="$target_id" -v new_phone="$new_phone" \
+    -v old_masked="$old_masked" -v new_masked="$new_masked" <<'SQL'
+BEGIN;
+WITH upd AS (
+  UPDATE users u
+  SET phone = :'new_phone',
+      pending_phone = NULL,
+      pending_phone_by = NULL,
+      pending_phone_requested_at = NULL
+  WHERE u.id = :'target_id'::uuid
+    AND u.status <> 'DELETED'
+    AND EXISTS (SELECT 1 FROM user_roles ur WHERE ur.user_id = u.id AND ur.role = 'ADMIN')
+    AND NOT EXISTS (SELECT 1 FROM users u2 WHERE u2.phone = :'new_phone' AND u2.id <> u.id)
+  RETURNING u.id
+),
+rev_sess AS (
+  UPDATE sessions s
+  SET revoked_at = now(), revoked_by = upd.id
+  FROM upd
+  WHERE s.user_id = upd.id AND s.revoked_at IS NULL
+  RETURNING s.id
+),
+rev_tb AS (
+  UPDATE trusted_browsers tb
+  SET revoked_at = now(), revoked_reason = 'CLI_RESET_ADMIN_PHONE'
+  FROM upd
+  WHERE tb.user_id = upd.id AND tb.revoked_at IS NULL AND tb.expires_at > now()
+  RETURNING tb.id
+),
+aud AS (
+  INSERT INTO audit_logs (id, actor_id, action, entity, entity_id, before, after, reason)
+  SELECT gen_random_uuid(),
+         upd.id,
+         'ADMIN_PHONE_RESET_CLI',
+         'users',
+         upd.id,
+         jsonb_build_object('phone', :'old_masked'),
+         jsonb_build_object(
+           'phone', :'new_masked',
+           'source', 'tb.sh reset-admin-phone',
+           'revoked_sessions', (SELECT count(*) FROM rev_sess),
+           'revoked_trusted_browsers', (SELECT count(*) FROM rev_tb)
+         ),
+         'Khôi phục số điện thoại Admin trên máy chủ'
+  FROM upd
+  RETURNING id
+)
+SELECT (SELECT count(*) FROM upd),
+       (SELECT count(*) FROM rev_sess),
+       (SELECT count(*) FROM rev_tb);
+COMMIT;
+SQL
+)"
+  # Chỉ lấy dòng số liệu; grep -E không hiểu \t nên phải truyền dấu tab thật
+  result="$(printf '%s\n' "$result" | grep -E $'^[0-9]+\t[0-9]+\t[0-9]+$' | tail -1 || true)"
+  IFS=$'\t' read -r updated revoked_sessions revoked_browsers <<< "$result"
+  [ "${updated:-0}" = "1" ] || die "không cập nhật được tài khoản (dữ liệu đã thay đổi giữa chừng)."
+  echo "Đã đổi số điện thoại của Admin '${username}' sang ${new_masked}."
+  echo "Đã thu hồi ${revoked_sessions} phiên đăng nhập và ${revoked_browsers} trình duyệt đã nhớ. Đã ghi audit log (ADMIN_PHONE_RESET_CLI)."
+}
+
 cmd_reset() {
   need_env
   need_db
@@ -271,7 +391,7 @@ cmd_reset() {
 command -v docker > /dev/null || die "chưa cài Docker."
 action="${1:-}"; shift || true
 if [ "${TB_AWS:-}" = 1 ]; then
-  case "$action" in init|dev|demo|test|reset) die "không chạy '$action' trên máy chủ AWS." ;; esac
+  case "$action" in init|dev|demo|test|reset|load-demo) die "không chạy '$action' trên máy chủ AWS." ;; esac
 fi
 case "$action" in
   init) cmd_init ;;
@@ -288,6 +408,8 @@ case "$action" in
   load-places) cmd_load_places "$@" ;;
   load-routes) cmd_load_routes ;;
   load-timetables) cmd_load_timetables "$@" ;;
+  load-demo) cmd_load_demo ;;
+  reset-admin-phone) cmd_reset_admin_phone "$@" ;;
   reset) cmd_reset ;;
   ""|help|-h|--help) usage ;;
   *) usage; die "không có lệnh: $action" ;;

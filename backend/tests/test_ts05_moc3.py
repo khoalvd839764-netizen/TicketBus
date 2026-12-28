@@ -18,7 +18,7 @@ def test_ts05_cross_app_milestone3_end_to_end():
     suffix = uuid.uuid4().hex[:6]
     pw = "Ts05Pass@123"
     pw_hash = hash_password(pw)
-    plate = f"51B-{uuid.uuid4().int % 900 + 100}.{uuid.uuid4().int % 90 + 10}"
+    plate = f"51B-{uuid.uuid4().hex[:6].upper()}"
 
     with engine.begin() as conn:
         comp_id = uuid.uuid4()

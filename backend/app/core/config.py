@@ -47,6 +47,7 @@ class Settings(BaseSettings):
     refresh_ttl_staff_app_seconds: int = 30 * 86400  # 30 ngày
     refresh_ttl_pos_counter_seconds: int = 12 * 3600  # tối đa 12 giờ
     refresh_ttl_admin_seconds: int = 8 * 3600  # 8 giờ
+    trusted_browser_ttl_seconds: int = 30 * 86400  # 30 ngày nhớ trình duyệt Web Admin
 
     # OTP
     otp_ttl_seconds: int = 300
@@ -82,6 +83,9 @@ class Settings(BaseSettings):
 
     # CORS cho Vite dev server
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
+
+    # Proxy tin cậy (nginx nội bộ Docker) để đọc X-Real-IP / X-Forwarded-For
+    trusted_proxy_cidrs: str = "127.0.0.1/32,::1/128,172.16.0.0/12,10.0.0.0/8"
 
     @property
     def is_dev(self) -> bool:

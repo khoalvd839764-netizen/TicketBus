@@ -7,15 +7,31 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field
 
 
+TimetableMode = Literal["HEADWAY", "LIST"]
+
+
 class CreateTimetableBody(BaseModel):
     route_id: uuid.UUID
     direction: Literal["OUT", "BACK"]
     day_type: Literal["WEEKDAY", "SATURDAY", "SUNDAY_HOLIDAY"]
-    mode: Literal["HEADWAY", "LIST"]
+    mode: TimetableMode
     headway_rules: dict[str, Any] = Field(default_factory=dict)
     departure_times: list[str] | None = None
     duration_min: int | None = Field(default=None, ge=5, le=300)
     valid_from: date
+
+
+class UpdateTimetableBody(BaseModel):
+    mode: TimetableMode | None = None
+    headway_rules: dict[str, Any] | None = None
+    departure_times: list[str] | None = None
+    duration_min: int | None = Field(default=None, ge=5, le=300)
+    valid_from: date | None = None
+
+
+class ImportTimetablesCsvBody(BaseModel):
+    csv_text: str = Field(min_length=1, max_length=200_000)
+    dry_run: bool = True
 
 
 class GenerateShiftsBody(BaseModel):

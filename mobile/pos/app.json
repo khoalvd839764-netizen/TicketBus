@@ -2,7 +2,7 @@
   "expo": {
     "name": "TicketBus Soát vé POS",
     "slug": "ticketbus-pos",
-    "version": "0.2.3",
+    "version": "0.2.4",
     "scheme": "ticketbus-pos",
     "orientation": "portrait",
     "userInterfaceStyle": "dark",

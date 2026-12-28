@@ -13,7 +13,7 @@ import { unreadSmallCode } from "../../lib/aim";
 import { formatPosError, usePosApi } from "../../lib/api";
 import { CIRCUIT_DEFAULTS, CircuitBreaker } from "../../lib/circuitBreaker";
 import { createScanGate } from "../../lib/codes";
-import { checkHealth, probeHealth } from "../../lib/connectivity";
+import { checkHealth, isOsOffline, probeHealth } from "../../lib/connectivity";
 import type { SqliteConnection } from "../../lib/db";
 import {
   authenticateReader,
@@ -41,7 +41,7 @@ const SCHEDULE_EVERY_MS = 30_000;
 const SMALL_HINT_AFTER_MS = 800;
 const SMALL_HINT_GONE_MS = 600;
 
-export type ReaderPhase = "loading" | "setup" | "connecting" | "ready" | "revoked";
+export type ReaderPhase = "loading" | "setup" | "connecting" | "ready" | "suspended" | "revoked";
 
 export interface BindParams {
   username: string;
@@ -133,7 +133,17 @@ export function useExitReader() {
     tokenRef.current = null;
     await SecureStore.deleteItemAsync(TOKEN_KEY);
     await storeRef.current?.setMeta("revoked", "1");
+    await storeRef.current?.setMeta("suspended", "");
     goPhase("revoked");
+    await refreshStats();
+  }, [goPhase, refreshStats]);
+
+  const markSuspended = useCallback(async () => {
+    tokenRef.current = null;
+    await SecureStore.deleteItemAsync(TOKEN_KEY);
+    await storeRef.current?.setMeta("suspended", "1");
+    await storeRef.current?.setMeta("revoked", "");
+    goPhase("suspended");
     await refreshStats();
   }, [goPhase, refreshStats]);
 
@@ -145,6 +155,7 @@ export function useExitReader() {
     await SecureStore.setItemAsync(PLATE_KEY, res.device.vehicle_plate ?? "");
     await storeRef.current!.applyAuth(res.hmac_key, res.event_chain);
     await storeRef.current!.setMeta("revoked", "");
+    await storeRef.current!.setMeta("suspended", "");
     tokenRef.current = res.access_token;
     setPlate(res.device.vehicle_plate);
     setError(null);
@@ -157,18 +168,21 @@ export function useExitReader() {
       try {
         return await reauth(force);
       } catch (err) {
-        if (exitErrorKind(err) === "revoked") await markRevoked();
+        const kind = exitErrorKind(err);
+        if (kind === "suspended") await markSuspended();
+        else if (kind === "revoked") await markRevoked();
         else setError(formatPosError(err));
         return false;
       }
     },
-    [markRevoked, reauth],
+    [markRevoked, markSuspended, reauth],
   );
 
   const onApiError = useCallback(
     async (err: unknown) => {
       const kind = exitErrorKind(err);
-      if (kind === "revoked") await markRevoked();
+      if (kind === "suspended") await markSuspended();
+      else if (kind === "revoked") await markRevoked();
       else if (kind === "auth") {
         tokenRef.current = null;
         await signIn();
@@ -177,7 +191,7 @@ export function useExitReader() {
         setOffline(breakerRef.current.isOffline);
       }
     },
-    [markRevoked, setOffline, signIn],
+    [markRevoked, markSuspended, setOffline, signIn],
   );
 
   const refreshSchedule = useCallback(async () => {
@@ -241,13 +255,14 @@ export function useExitReader() {
         fetchedAtRef.current = Number(await store.getMeta("schedule_fetched_at")) || 0;
         const cached = await store.loadSchedule();
         const revoked = (await store.getMeta("revoked")) === "1";
+        const suspended = (await store.getMeta("suspended")) === "1";
         if (key) await store.applyAuth(key, null);
         if (!active) return;
         tokenRef.current = token;
         scheduleRef.current = cached;
         setSchedule(cached);
         setPlate(savedPlate);
-        goPhase(revoked ? "revoked" : key ? "ready" : "connecting");
+        goPhase(revoked ? "revoked" : suspended ? "suspended" : key ? "ready" : "connecting");
         await refreshStats();
       } catch (err) {
         if (active) setError(err instanceof Error ? err.message : "Không mở được bộ nhớ đầu đọc.");
@@ -272,13 +287,21 @@ export function useExitReader() {
       });
     let connected = true;
     const onState = (state: Network.NetworkState) => {
-      if (state.isConnected === false) {
+      if (isOsOffline(state)) {
         connected = false;
         breaker.onOsOffline();
         setOffline(true);
-      } else if (state.isConnected && !connected) {
+      } else if (!isOsOffline(state) && !connected) {
         connected = true;
         void probe();
+      } else if (!offlineRef.current && state.isInternetReachable === false) {
+        void checkHealth(breaker, () => api.health()).then((ok) => {
+          if (!ok) {
+            connected = false;
+            breaker.onOsOffline();
+            setOffline(true);
+          }
+        });
       }
     };
     breaker.onOsOffline();
@@ -397,7 +420,8 @@ export function useExitReader() {
             setOffline(breakerRef.current.isOffline);
           },
           onAuthError: (kind) => {
-            if (kind === "revoked") void markRevoked();
+            if (kind === "suspended") void markSuspended();
+            else if (kind === "revoked") void markRevoked();
             else {
               tokenRef.current = null;
               void signIn();

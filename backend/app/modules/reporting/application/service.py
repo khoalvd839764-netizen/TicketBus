@@ -463,6 +463,8 @@ class ReportingService:
                     "refunded_amount": rf,
                 }
             )
+        total_rides = self._repo(scope).query_complaints_ride_count(from_date=from_date, to_date=to_date)
+        decided = accepted_c + rejected_c
         return {
             "from_date": from_date.isoformat(),
             "to_date": to_date.isoformat(),
@@ -474,6 +476,10 @@ class ReportingService:
                 "rejected": rejected_c,
                 "overdue": overdue_c,
                 "refunded_amount": refunded_total,
+                "total_rides": total_rides,
+                "complaint_rate": round(total / total_rides, 4) if total_rides > 0 else None,
+                "acceptance_rate": round(accepted_c / decided, 4) if decided > 0 else None,
+                "avg_refund_amount": round(refunded_total / accepted_c) if accepted_c > 0 else 0,
             },
             "by_reason": by_reason,
         }
@@ -857,7 +863,25 @@ class ReportingService:
                 "forced_closures": t_fc,
             }
 
-        return {
+        aging_rows: list[dict[str, Any]] | None = None
+        if kind == "debt":
+            aging_map = {str(r["bucket"]): r for r in repo.query_debt_aging(as_of_date=date_to)}
+            aging_rows = [
+                {
+                    "bucket": bucket,
+                    "label": label,
+                    "accounts": int(aging_map[bucket]["accounts"]) if bucket in aging_map else 0,
+                    "outstanding": int(aging_map[bucket]["outstanding"]) if bucket in aging_map else 0,
+                }
+                for bucket, label in (
+                    ("0_7", "0–7 ngày"),
+                    ("8_30", "8–30 ngày"),
+                    ("31_90", "31–90 ngày"),
+                    ("OVER_90", "Trên 90 ngày"),
+                )
+            ]
+
+        result: dict[str, Any] = {
             "kind": kind,
             "from": date_from,
             "to": date_to,
@@ -865,6 +889,9 @@ class ReportingService:
             "totals": totals,
             "rows": rows,
         }
+        if aging_rows is not None:
+            result["aging"] = aging_rows
+        return result
 
     def export_report_xlsx(
         self,

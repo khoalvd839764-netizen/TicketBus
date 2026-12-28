@@ -11,7 +11,7 @@ Quyết định: [đặc tả 8.18](../00-dac-ta-tong-quan.md). Dùng cho `CREW`
 - **Tài khoản & Báo lỗi:** gửi và theo dõi yêu cầu hỗ trợ cho IT đơn vị ([support-ticket](support-ticket.md)); đổi mật khẩu, đăng xuất.
 
 ## Luồng xin nghỉ
-1. Nhân viên chọn ngày hoặc khoảng ngày, loại nghỉ (phép, ốm, việc riêng), ghi lý do → `StaffAbsences` `PENDING`. App hiện các ca bị ảnh hưởng trước khi gửi.
+1. Nhân viên chọn ngày hoặc khoảng ngày, loại nghỉ (phép, ốm, việc riêng), ghi lý do, có thể đính kèm ảnh minh chứng (chụp hoặc chọn từ thư viện, tự thu nhỏ cạnh dài 1600 px JPEG trước khi gửi; `images_base64`, tối đa 5 ảnh JPEG/PNG/WebP, kiểm magic bytes, tối đa 5 MB/ảnh) → `StaffAbsences` `PENDING`. App hiện các ca bị ảnh hưởng trước khi gửi. Ảnh chỉ người gửi và quản lý có quyền xem đơn tải được (`GET /api/v1/staff/absences/{id}/attachments/{att_id}`, `GET /api/v1/admin/absences/{id}/attachments/{att_id}`).
 2. Quản lý đơn vị nhận thông báo trên Web Admin, xem đơn, ca bị ảnh hưởng và gợi ý người thay ([timetable-dispatch mục 5](timetable-dispatch.md)).
 3. Duyệt → `APPROVED`: ca bị ảnh hưởng thành "Cần người thay". Từ chối → `REJECTED`, bắt buộc ghi lý do.
 4. Báo kết quả cho người gửi; người thay nhận thông báo ca mới.
@@ -24,7 +24,7 @@ Quyết định: [đặc tả 8.18](../00-dac-ta-tong-quan.md). Dùng cho `CREW`
 
 ## Tính công
 - Xe có cả tài xế và tiếp viên: hai `ShiftAssignments` cùng xe, cùng khung giờ, khác `duty`; đúng một người có `pos_holder` và mở ca POS. Xe một người: tài xế là `pos_holder`.
-- Chuyến của ca POS được tính công cho mọi người trong phân công cùng xe mà khung giờ của ca **chứa lúc chuyến bắt đầu** (tài xế và tiếp viên có thể lệch giờ ca; đổi người giữa chuyến thì chuyến thuộc về người đang trong ca lúc xuất bến; trừ người vắng hoặc đã được duyệt nghỉ).
+- Chuyến của ca POS được tính công cho mọi người trong phân công cùng xe mà khung giờ của ca **chứa lúc chuyến bắt đầu** (tài xế và tiếp viên có thể lệch giờ ca; đổi người giữa chuyến thì chuyến thuộc về người đang trong ca lúc xuất bến; trừ người vắng hoặc đã được duyệt nghỉ). API `GET /api/v1/staff/trips` trả thêm `handover_mid_trip`, `credit_rule` (`DEPARTURE_SHIFT`) cho chuyến chạy qua giờ kết ca và `excluded_handover_trips` cho chuyến xuất bến trước giờ vào ca; `GET /api/v1/staff/payroll` trả thêm `handover_trips_count` trên từng dòng ca.
 - Lương tạm tính = số chuyến (hoặc số giờ ca) × `PayRates` đang hiệu lực của đơn vị theo nhiệm vụ (người làm nhiều chức danh trong tháng được tính riêng từng chức danh) + thưởng theo mốc (`PayBonusRules`: mốc `TRIPS` cộng `amount` cho mọi chuyến của tháng ở chức danh đó, mốc `DAYS` cộng một lần theo số ngày có ca được tính lương, mỗi loại lấy mốc cao nhất đã đạt) + các khoản riêng đã duyệt (`PayAdjustments`: `ALLOWANCE` phụ cấp, `BONUS` thưởng, `BACKPAY` bù thiếu, hoặc `CORRECTION` trừ khoản cộng nhầm trỏ tới một khoản đã duyệt của cùng người, tổng trừ không vượt khoản đó).
 - Khoản riêng chỉ tạo cho tháng hiện tại hoặc tháng trước, theo quy tắc hai người: Quản lý đơn vị tạo (`PENDING`), Quản lý đơn vị khác duyệt hoặc từ chối (`SELF_APPROVAL_FORBIDDEN` nếu tự duyệt); khoản chờ duyệt người tạo rút lại được; khoản đã duyệt Quản lý khác người tạo mới hủy được kèm lý do. Chỉ khoản `APPROVED` được cộng vào tạm tính và hiện trên App Nhân viên. Thuế, bảo hiểm, phạt tiền không nằm trong phạm vi; không tự trừ lương khi ca lệch tiền. Tính khi xem, không lưu thành bảng lương.
 

@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { AdminMe } from "@ticketbus/api-client";
 import { createAdminApi, type TokenStore } from "../src/features/auth/api";
-import { derivePrimaryRole, getRoleMeta, type CenterScope, type PrimaryRole } from "../src/features/auth/roles";
+import { derivePrimaryRole, deviceStatusMeta, getRoleMeta, type CenterScope, type PrimaryRole } from "../src/features/auth/roles";
 import { canAccessPath, resolveRoute } from "../src/features/auth/routing";
+import { formatClockOffset, isClockSkewWarning } from "../src/features/devices/devices";
 import { INITIAL_SESSION, sessionReducer } from "../src/features/auth/session";
 import { createSingleFlight } from "../src/features/auth/singleFlight";
 import { errorText, friendlyErrorMessage, softConstraintDetail } from "../src/features/errors";
@@ -149,7 +150,7 @@ test("chọn vai trò chính theo quyền của phiên", () => {
   assert.equal(derivePrimaryRole([{ role: "MANAGER", scope: "COMPANY" }]), "MANAGER_COMPANY");
   assert.equal(derivePrimaryRole([{ role: "CREW", scope: null }]), null);
   for (const opt of MANAGER_ROLE_OPTIONS) assert.equal(choiceFromRoles(opt.grants), opt.key);
-  assert.equal(managerRole("CENTER_OPS").needsSecondAdmin, true);
+  assert.equal(managerRole("CENTER_OPS").needsCompany, false);
   assert.equal(managerRole("IT").needsCompany, true);
   assert.deepEqual(
     staffGrants(true, true).map((r) => r.role),
@@ -356,7 +357,7 @@ function adminApi() {
   return { api, tokens, invalid, signIn };
 }
 
-test("một client dùng suốt: OTP xong đăng nhập được, admin2 xác nhận được tài khoản admin1 tạo", async () => {
+test("một client dùng suốt: OTP xong đăng nhập được, một Admin tạo tài khoản Trung tâm có hiệu lực ngay", async () => {
   const { api, tokens, signIn } = adminApi();
   await signIn("admin1");
   const created = await api.createAdminUser(
@@ -366,14 +367,14 @@ test("một client dùng suốt: OTP xong đăng nhập được, admin2 xác nh
       roles: managerRole("CENTER_BOTH").grants,
     }),
   );
-  assert.equal(created.status, "PENDING");
+  assert.equal(created.status, "ACTIVE");
   await assert.rejects(api.confirmAdminUser(created.id), (e) =>
-    /do chính mình/.test(errorText(e, "")),
+    /không còn chờ xác nhận/.test(errorText(e, "")),
   );
   await api.logout("admin");
   tokens.current = null;
   await signIn("admin2");
-  assert.equal((await api.confirmAdminUser(created.id)).status, "ACTIVE");
+  assert.equal((await api.getAdminUser(created.id)).status, "ACTIVE");
 });
 
 test("hết phiên gọi callback mới nhất qua ref, nhiều lời gọi chỉ refresh một lần", async () => {
@@ -1133,5 +1134,44 @@ test("E1-E5 tach Trung tam: 3 tai khoan, mau tim man, URL nguoi kia bi cam va gi
   for (const legacy of ["/center/staff", "/center/devices", "/center/sos", "/center/audit-logs", "/center/reports"]) {
     assert.equal(resolveRoute("MANAGER_CENTER", legacy, mOps.defaultPath, opsSet).kind, "page");
     assert.equal(resolveRoute("MANAGER_CENTER", legacy, mCare.defaultPath, careSet).kind, "page");
+  }
+});
+
+test("nhom B web: trang thai SUSPENDED, canh bao lech gio > 5 phut, route chi tiet thiet bi va ma loi moi", () => {
+  assert.deepEqual(deviceStatusMeta("SUSPENDED"), { label: "Tạm khóa", tone: "cho" });
+  assert.equal(isClockSkewWarning(null), false);
+  assert.equal(isClockSkewWarning(300_000), false);
+  assert.equal(isClockSkewWarning(300_001), true);
+  assert.equal(isClockSkewWarning(-300_001), true);
+  assert.equal(formatClockOffset(null), "Chưa có dữ liệu");
+  assert.equal(formatClockOffset(500), "Khớp giờ máy chủ");
+  assert.equal(formatClockOffset(360_000), "Lệch 6 phút (máy chậm hơn máy chủ)");
+  assert.equal(formatClockOffset(-95_000), "Lệch 1 phút 35 giây (máy nhanh hơn máy chủ)");
+
+  assert.deepEqual(resolveRoute("IT", "/it/devices/dev-01", "/it/support"), {
+    kind: "page",
+    page: "it-device-detail",
+    id: "dev-01",
+  });
+  assert.deepEqual(resolveRoute("MANAGER_COMPANY", "/company/devices/dev-01", "/company/dashboard"), {
+    kind: "page",
+    page: "company-device-detail",
+    id: "dev-01",
+  });
+  assert.deepEqual(resolveRoute("MANAGER_CENTER", "/center/devices/dev-01", "/center/dashboard"), {
+    kind: "page",
+    page: "center-device-detail",
+    id: "dev-01",
+  });
+
+  for (const code of [
+    "DEVICE_SUSPENDED",
+    "DEVICE_NOT_ACTIVE",
+    "DEVICE_NOT_SUSPENDED",
+    "VEHICLE_HAS_EXIT_READER",
+    "VEHICLE_INACTIVE",
+    "INVALID_DEVICE_KIND",
+  ]) {
+    assert.notEqual(friendlyErrorMessage(code, "__fallback__"), "__fallback__", code);
   }
 });

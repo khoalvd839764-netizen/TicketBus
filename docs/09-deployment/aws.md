@@ -1,6 +1,6 @@
 # AWS và CI/CD
 
-Trạng thái (2026-12-26): đã viết đủ file và tạo EC2; **chưa chạy CloudFormation, chưa deploy lần nào**. Docker nền: [docker.md](docker.md).
+Trạng thái (2026-12-28): đã dựng CloudFormation, cấu hình CI/CD và **đã deploy lên EC2 `ticketbus.khoadang.site`**. Docker nền: [docker.md](docker.md).
 
 ```
 Điện thoại, trình duyệt ──HTTPS──> EC2: Caddy > gateway > backend > PostgreSQL

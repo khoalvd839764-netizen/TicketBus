@@ -1,3 +1,4 @@
+import * as Battery from "expo-battery";
 import Constants from "expo-constants";
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { AppState } from "react-native";
@@ -22,9 +23,10 @@ import { askIfNeeded, askPermission } from "./askPermission";
 import { EventChain } from "./chain";
 import { CIRCUIT_DEFAULTS, CircuitBreaker } from "./circuitBreaker";
 import { classifyCode } from "./codes";
-import { checkHealth, probeHealth } from "./connectivity";
+import { checkHealth, isOsOffline, probeHealth } from "./connectivity";
 import { migrateDb } from "./db";
 import { openExpoSqliteDb } from "./expoDb";
+import { buildDeviceStatusReport, DEVICE_SUSPENDED_MESSAGE, isDeviceSuspendedError, safeReadBatteryLevel } from "./deviceStatus";
 import { ageFromBirthYear } from "./format";
 import { detectReverseDirection, findNearestStop, resumeStop, type GeoPoint, type GeoStop } from "./gps";
 import { cccdHash } from "./hmac";
@@ -37,7 +39,7 @@ import { drainQueue, retryDelayMs } from "./revokedSync";
 import { warmUpQrVerify } from "./qrVerify";
 import { receiptNo, type SalePlan } from "./sale";
 import { submitScan } from "./scanFlow";
-import type { ShiftLog } from "./shiftLog";
+import { isTripExpired, type ShiftLog } from "./shiftLog";
 import { createSos, type SosState } from "./sos";
 import { playExitSignal, playResult } from "./sound";
 import { PosSqliteStore } from "./sqliteStore";
@@ -120,6 +122,7 @@ export function errorCode(err: unknown): string | null {
 }
 
 export function formatPosError(err: unknown): string {
+  if (isDeviceSuspendedError(err)) return DEVICE_SUSPENDED_MESSAGE;
   if (err instanceof ApiError) {
     if (err.problem.code === "NETWORK_ERROR" || err.problem.code === "TIMEOUT_ERROR") {
       return "Mất kết nối mạng. Kiểm tra Wi-Fi hoặc 4G rồi thử lại.";
@@ -175,6 +178,9 @@ function usePosState() {
   const lastSentRef = useRef<number | null>(null);
   const rejectedRef = useRef(0);
   const persist = useRef(serial()).current;
+  const autoClosingTripIdRef = useRef<string | null>(null);
+  /** Số lần kiểm máy chủ hỏng liên tiếp khi đang Online; tách khỏi bộ đếm lượt quét. */
+  const healthFailsRef = useRef(0);
   const lostRef = useRef<(message: string) => void>(() => {});
 
   const mode: "mock" | "real" = process.env.EXPO_PUBLIC_API_MODE === "mock" ? "mock" : "real";
@@ -204,12 +210,13 @@ function usePosState() {
     [mode],
   );
 
-  /** Gọi API của ca: máy bị thu hồi thì về đăng nhập. */
+  /** Gọi API của ca: máy bị thu hồi hoặc tạm khóa thì về đăng nhập, giữ nguyên khóa máy và hàng đợi. */
   const guard = useCallback(async <T,>(call: Promise<T>): Promise<T> => {
     try {
       return await call;
     } catch (err) {
-      if (errorCode(err) === "DEVICE_REVOKED") lostRef.current("Máy này đã bị thu hồi. Liên hệ IT đơn vị.");
+      if (isDeviceSuspendedError(err)) lostRef.current(DEVICE_SUSPENDED_MESSAGE);
+      else if (errorCode(err) === "DEVICE_REVOKED") lostRef.current("Máy này đã bị thu hồi. Liên hệ IT đơn vị.");
       throw err;
     }
   }, []);
@@ -353,7 +360,8 @@ function usePosState() {
       if (res.sent) recordNetSuccess();
     } else if (res.error) {
       const code = errorCode(res.error);
-      if (code === "DEVICE_REVOKED") lostRef.current("Máy này đã bị thu hồi. Liên hệ IT đơn vị.");
+      if (isDeviceSuspendedError(res.error)) lostRef.current(DEVICE_SUSPENDED_MESSAGE);
+      else if (code === "DEVICE_REVOKED") lostRef.current("Máy này đã bị thu hồi. Liên hệ IT đơn vị.");
       else if (!tokensRef.current) return res;
       else recordNetFailure();
     }
@@ -393,6 +401,39 @@ function usePosState() {
     await refreshLog();
   }, [api, chain, db, dropShift, guard, refreshLog, setShift]);
 
+  const newId = useCallback(() => uuid7(randomRef.current), []);
+
+  const appendEvent = useCallback(
+    async (body: Record<string, unknown>, metaOpts?: { subjectKey?: string | null; sendState?: "SENDING" | "QUEUED" }) => {
+      const s = shiftRef.current;
+      if (!s) throw new Error("Chưa mở ca.");
+      const eventId = (body.event_id as string | undefined) ?? newId();
+      await chain.append({ ...body, shift_id: s.id, event_id: eventId }, Date.now(), metaOpts);
+      return eventId;
+    },
+    [chain, newId],
+  );
+
+  /** Tự đóng chuyến sau 3 giờ (cả khi offline hoặc mở lại app), giữ nguyên chuỗi seq/HMAC. */
+  const autoCloseIfExpired = useCallback(async (): Promise<boolean> => {
+    const trip = logRef.current?.trip;
+    if (!trip || !shiftRef.current || !isTripExpired(trip, Date.now())) return false;
+    if (autoClosingTripIdRef.current === trip.id) return true;
+    autoClosingTripIdRef.current = trip.id;
+    try {
+      if (logRef.current?.trip?.id !== trip.id) return false;
+      await appendEvent({ kind: "TRIP_END", trip_id: trip.id, incident: false, auto_closed: true });
+      await refreshLog();
+      setLastCard(null);
+      setReverseWarn(false);
+      setNotice("Chuyến trước đã tự đóng sau 3 giờ. Hãy bắt đầu chuyến mới.");
+      void flush();
+      return true;
+    } finally {
+      if (autoClosingTripIdRef.current === trip.id) autoClosingTripIdRef.current = null;
+    }
+  }, [appendEvent, refreshLog, flush]);
+
   const booting = useRef(false);
   const boot = useCallback(async () => {
     if (booting.current) return;
@@ -427,12 +468,15 @@ function usePosState() {
         await chain.bind(auth.session.user_id, auth.hmacKey);
         setSession(auth.session);
         const local = await loadLocal(auth.session.user_id);
-        const refresh = refreshCurrentShift().catch((err) => {
-          if (errorCode(err) === "NETWORK_ERROR" || errorCode(err) === "TIMEOUT_ERROR") {
-            breakerRef.current.onOsOffline();
-            setOffline(true);
-          }
-        });
+        await autoCloseIfExpired().catch(() => {});
+        const refresh = refreshCurrentShift()
+          .then(() => autoCloseIfExpired().catch(() => {}))
+          .catch((err) => {
+            if (errorCode(err) === "NETWORK_ERROR" || errorCode(err) === "TIMEOUT_ERROR") {
+              breakerRef.current.onOsOffline();
+              setOffline(true);
+            }
+          });
         if (!local) await refresh;
       }
       syncQueueState();
@@ -442,7 +486,7 @@ function usePosState() {
     } finally {
       booting.current = false;
     }
-  }, [chain, db, loadLocal, refreshCurrentShift, setOffline, syncQueueState]);
+  }, [autoCloseIfExpired, chain, db, loadLocal, refreshCurrentShift, setOffline, syncQueueState]);
 
   useEffect(() => {
     const warm = setTimeout(warmUpQrVerify, 0);
@@ -450,13 +494,38 @@ function usePosState() {
     return () => clearTimeout(warm);
   }, []);
 
-  // Gửi lại hàng đợi, hoặc health check mỗi 10 giây (2 lần liên tiếp < 300 ms mới đóng cầu dao).
+  // Gửi lại hàng đợi, kiểm tra mạng định kỳ (kể cả khi chưa có lượt quét) và tự đóng chuyến quá 3 giờ.
   useEffect(() => {
     if (!session) return;
+    const checkNetwork = (state: Network.NetworkState) => {
+      if (isOsOffline(state)) {
+        breakerRef.current.onOsOffline();
+        setOffline(true);
+      } else if (!offlineRef.current && state.isInternetReachable === false) {
+        void checkHealth(breakerRef.current, () => api.health()).then((ok) => {
+          if (!ok) {
+            breakerRef.current.onOsOffline();
+            setOffline(true);
+          }
+        });
+      }
+    };
     const tick = () => {
+      void autoCloseIfExpired().catch(() => {});
+      void Network.getNetworkStateAsync().then(checkNetwork, () => {});
       if (chain.pending().length) void flush();
       if (offlineRef.current) {
         void checkHealth(breakerRef.current, () => api.health()).then(() => setOffline(breakerRef.current.isOffline));
+      } else {
+        // Không có lượt quét vẫn kiểm sức khỏe máy chủ để phát hiện tắt Wi-Fi/4G khi listener không báo.
+        void checkHealth(breakerRef.current, () => api.health()).then((ok) => {
+          healthFailsRef.current = ok ? 0 : healthFailsRef.current + 1;
+          if (healthFailsRef.current >= CIRCUIT_DEFAULTS.failureThreshold) {
+            healthFailsRef.current = 0;
+            breakerRef.current.onOsOffline();
+            setOffline(true);
+          }
+        });
       }
     };
     const timer = setInterval(tick, HEALTH_EVERY_MS);
@@ -465,21 +534,31 @@ function usePosState() {
       clearInterval(timer);
       sub.remove();
     };
-  }, [session, api, chain, flush, setOffline]);
+  }, [session, api, autoCloseIfExpired, chain, flush, setOffline]);
 
-  // Báo tình trạng máy cho IT đơn vị: chỉ phiên bản và số lượt chờ gửi, không có tiền. Lỗi thì bỏ qua.
+  // Báo tình trạng máy cho IT đơn vị: phiên bản, số lượt chờ gửi, blacklist_version, giờ máy và pin; không có tiền. Lỗi thì bỏ qua.
   useEffect(() => {
     if (!session) return;
     const report = () => {
       if (offlineRef.current) return;
-      void api
-        .reportPosDeviceStatus({ app_version: Constants.expoConfig?.version ?? "?", pending_count: chain.pendingAll() })
-        .catch(() => {});
+      void (async () => {
+        const versions = storeRef.current
+          ? await storeRef.current.getRefVersions().catch(() => ({} as { BLACKLIST?: number }))
+          : ({} as { BLACKLIST?: number });
+        const payload = buildDeviceStatusReport({
+          appVersion: Constants.expoConfig?.version ?? "?",
+          pendingCount: chain.pendingAll(),
+          blacklistVersion: versions.BLACKLIST,
+          deviceTimeMs: Date.now(),
+          batteryLevel: await safeReadBatteryLevel(() => Battery.getBatteryLevelAsync()),
+        });
+        await guard(api.reportPosDeviceStatus(payload));
+      })().catch(() => {});
     };
     report();
     const timer = setInterval(report, STATUS_REPORT_MS);
     return () => clearInterval(timer);
-  }, [session, api, chain]);
+  }, [session, api, chain, guard]);
 
   // Thu hồi máy hoặc phiên thì về đăng nhập ngay, không chờ tới thao tác kế tiếp hay lần mở lại app.
   useEffect(() => {
@@ -509,15 +588,23 @@ function usePosState() {
   useEffect(() => {
     let connected = true;
     const onState = (state: Network.NetworkState) => {
-      if (state.isConnected === false) {
+      if (isOsOffline(state)) {
         connected = false;
         breakerRef.current.onOsOffline();
         setOffline(true);
-      } else if (state.isConnected && !connected) {
+      } else if (!isOsOffline(state) && !connected) {
         connected = true;
         setReconnects((n) => n + 1);
         void probeHealth({ breaker: breakerRef.current, health: () => api.health() }).then(() => setOffline(breakerRef.current.isOffline));
         if (chain.pending().length) void flushRef.current();
+      } else if (!offlineRef.current && state.isInternetReachable === false) {
+        void checkHealth(breakerRef.current, () => api.health()).then((ok) => {
+          if (!ok) {
+            connected = false;
+            breakerRef.current.onOsOffline();
+            setOffline(true);
+          }
+        });
       }
     };
     void Network.getNetworkStateAsync().then(onState, () => {});
@@ -662,8 +749,6 @@ function usePosState() {
     };
   }, [session, activeTripId, api]);
 
-  const newId = useCallback(() => uuid7(randomRef.current), []);
-
   const buildDeviceProof = useCallback(async (): Promise<DeviceProof> => {
     const info = (await getKeyInfo(POS_KEY_ALIAS)) ?? (await generateKeyPair(POS_KEY_ALIAS));
     const ch = await api.createPosDeviceChallenge(info.publicKeyPem);
@@ -732,7 +817,9 @@ function usePosState() {
       setDrainState(null);
       await chain.bind(res.session.user_id, res.hmac_key, res.event_chain);
       await loadLocal(res.session.user_id);
+      await autoCloseIfExpired().catch(() => {});
       await refreshCurrentShift().catch(() => {});
+      await autoCloseIfExpired().catch(() => {});
       setDevice(res.device);
       setDeviceStatus(null);
       setNotice(null);
@@ -740,7 +827,7 @@ function usePosState() {
       syncQueueState();
       void flush();
     },
-    [chain, loadLocal, refreshCurrentShift, syncQueueState, flush],
+    [autoCloseIfExpired, chain, loadLocal, refreshCurrentShift, syncQueueState, flush],
   );
 
   const signOut = useCallback(async () => {
@@ -807,17 +894,6 @@ function usePosState() {
       await refreshLog();
     },
     [api, db, guard, refreshLog, setShift],
-  );
-
-  const appendEvent = useCallback(
-    async (body: Record<string, unknown>, metaOpts?: { subjectKey?: string | null; sendState?: "SENDING" | "QUEUED" }) => {
-      const s = shiftRef.current;
-      if (!s) throw new Error("Chưa mở ca.");
-      const eventId = (body.event_id as string | undefined) ?? newId();
-      await chain.append({ ...body, shift_id: s.id, event_id: eventId }, Date.now(), metaOpts);
-      return eventId;
-    },
-    [chain, newId],
   );
 
   const startTrip = useCallback(
@@ -901,6 +977,9 @@ function usePosState() {
   /** Ghi một lượt. `eventId` truyền vào khi ghi lại phần còn thiếu của một đợt bán. */
   const submit = useCallback(
     async (subject: ScanSubject, opts: { eventId?: string } = {}): Promise<Outcome> => {
+      if (await autoCloseIfExpired()) {
+        throw new Error("Chuyến trước đã tự đóng sau 3 giờ. Hãy bắt đầu chuyến mới.");
+      }
       const trip = logRef.current?.trip;
       if (!shiftRef.current || !trip) throw new Error("Chưa bắt đầu chuyến.");
       const outcome = await submitScan(
@@ -925,7 +1004,7 @@ function usePosState() {
       await refreshLog();
       return outcome;
     },
-    [chain, db, flush, mode, newId, recordNetFailure, refreshLog],
+    [autoCloseIfExpired, chain, db, flush, mode, newId, recordNetFailure, refreshLog],
   );
 
   const show = useCallback((f: Flash, card = true) => {

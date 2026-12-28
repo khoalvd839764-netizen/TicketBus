@@ -1,13 +1,15 @@
 from __future__ import annotations
 
+import re
 import uuid
 from datetime import date, datetime, timezone
 from typing import Any, Literal
 
-from fastapi import APIRouter, Cookie, Depends, Query, Response
+from fastapi import APIRouter, Cookie, Depends, Query, Request, Response
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
+from app.core.client_ip import extract_client_ip
 from app.core.config import get_settings
 from app.core.database import get_db
 from app.core.errors import ProblemException
@@ -41,6 +43,7 @@ class StaffLoginBody(BaseModel):
     otp_code: str | None = None
     challenge_id: uuid.UUID | None = None
     device_label: str | None = None
+    remember_browser: bool = False
 
 
 class DeviceProofBody(BaseModel):
@@ -92,6 +95,15 @@ class PasswordResetConfirmBody(BaseModel):
     challenge_id: uuid.UUID
     code: str = Field(min_length=4, max_length=10)
     new_password: str = Field(min_length=8, max_length=200)
+
+
+class ChangePasswordBody(BaseModel):
+    old_password: str = Field(min_length=1, max_length=200)
+    new_password: str = Field(min_length=8, max_length=200)
+
+
+class UpdatePassengerMeBody(BaseModel):
+    full_name: str = Field(min_length=1, max_length=200)
 
 
 class RoleInput(BaseModel):
@@ -159,6 +171,17 @@ class PhoneChangeBody(BaseModel):
     replace_pending: bool = False
 
 
+class SelfPhoneChangeOtpBody(BaseModel):
+    new_phone: str = Field(min_length=1, max_length=20)
+
+
+class SelfPhoneChangeConfirmBody(BaseModel):
+    new_phone: str = Field(min_length=1, max_length=20)
+    challenge_id: uuid.UUID
+    code: str = Field(min_length=4, max_length=10)
+    reason: str = Field(default="Admin tự đổi số điện thoại", min_length=1, max_length=500)
+
+
 class ReportWrongCompanyBody(BaseModel):
     claimed_company_id: uuid.UUID
 
@@ -187,6 +210,15 @@ def passenger_me(
     db: Session = Depends(get_db),
 ):
     return AdminExtraService(db).get_passenger_me(scope)
+
+
+@router.patch("/passenger/me")
+def update_passenger_me(
+    body: UpdatePassengerMeBody,
+    scope: DataScope = Depends(require_roles("PASSENGER")),
+    db: Session = Depends(get_db),
+):
+    return AdminExtraService(db).update_passenger_me(scope, body.full_name)
 
 
 @router.post("/passenger/devices/challenge")
@@ -240,7 +272,7 @@ def pos_device_challenge(body: DeviceChallengeBody, db: Session = Depends(get_db
 
 @router.post("/pos/auth/login")
 @public_endpoint
-def pos_login(body: PosLoginBody, db: Session = Depends(get_db)):
+def pos_login(body: PosLoginBody, request: Request, db: Session = Depends(get_db)):
     return DeviceService(db).pos_login(
         username=body.username,
         password=body.password,
@@ -250,6 +282,7 @@ def pos_login(body: PosLoginBody, db: Session = Depends(get_db)):
         device_name=body.device_name,
         device_kind=body.device_kind,
         vehicle_plate=body.vehicle_plate,
+        ip_address=extract_client_ip(request),
     )
 
 
@@ -271,6 +304,33 @@ def pos_enrollment_claim(
 # ---------- Staff / Admin Login, Refresh, Logout ----------
 ADMIN_REFRESH_COOKIE = "tb_admin_refresh"
 ADMIN_COOKIE_PATH = "/api/v1/admin/auth"
+ADMIN_TRUSTED_COOKIE = "tb_admin_trusted"
+ADMIN_TRUSTED_COOKIE_PATH = "/api/v1/admin/auth/login"
+_TRUSTED_TOKEN_RE = re.compile(r"^[A-Za-z0-9_-]{32,128}$")
+
+
+def _parse_trusted_tokens(raw: str | None) -> list[str]:
+    if not raw or len(raw) > 4096:
+        return []
+    seen: list[str] = []
+    for part in raw.split("."):
+        if _TRUSTED_TOKEN_RE.match(part) and part not in seen:
+            seen.append(part)
+    return seen[-10:]
+
+
+def _set_trusted_browser_cookie(response: Response, cookie_value: str) -> None:
+    """Cookie riêng chỉ gửi tới /api/v1/admin/auth/login để nhớ nhiều tài khoản trên cùng trình duyệt."""
+    settings = get_settings()
+    response.set_cookie(
+        ADMIN_TRUSTED_COOKIE,
+        cookie_value,
+        max_age=settings.trusted_browser_ttl_seconds,
+        path=ADMIN_TRUSTED_COOKIE_PATH,
+        httponly=True,
+        samesite="strict",
+        secure=settings.app_env.strip().lower() != "dev",
+    )
 
 
 def _move_refresh_to_cookie(response: Response, client: str, res: dict[str, Any]) -> dict[str, Any]:
@@ -295,9 +355,12 @@ def _move_refresh_to_cookie(response: Response, client: str, res: dict[str, Any]
 def staff_login(
     client: Literal["staff", "admin"],
     body: StaffLoginBody,
+    request: Request,
     response: Response,
     db: Session = Depends(get_db),
+    admin_trusted: str | None = Cookie(default=None, alias=ADMIN_TRUSTED_COOKIE),
 ):
+    trusted_cookie_out: list[str] = []
     res = IdentityService(db).staff_login(
         client=client,
         username=body.username,
@@ -305,8 +368,30 @@ def staff_login(
         otp_code=body.otp_code,
         challenge_id=body.challenge_id,
         device_label=body.device_label,
+        ip_address=extract_client_ip(request),
+        trusted_tokens=_parse_trusted_tokens(admin_trusted) if client == "admin" else None,
+        remember_browser=body.remember_browser if client == "admin" else False,
+        trusted_cookie_out=trusted_cookie_out if client == "admin" else None,
     )
+    if client == "admin" and trusted_cookie_out:
+        _set_trusted_browser_cookie(response, trusted_cookie_out[0])
     return _move_refresh_to_cookie(response, client, res)
+
+
+@router.get("/admin/auth/trusted-browsers")
+def count_trusted_browsers(
+    scope: DataScope = Depends(require_roles("ADMIN", "MANAGER:CENTER_OPS", "MANAGER:CENTER_CARE", "MANAGER:COMPANY", "IT")),
+    db: Session = Depends(get_db),
+):
+    return IdentityService(db).count_trusted_browsers(scope)
+
+
+@router.delete("/admin/auth/trusted-browsers")
+def forget_trusted_browsers(
+    scope: DataScope = Depends(require_roles("ADMIN", "MANAGER:CENTER_OPS", "MANAGER:CENTER_CARE", "MANAGER:COMPANY", "IT")),
+    db: Session = Depends(get_db),
+):
+    return IdentityService(db).forget_trusted_browsers(scope)
 
 
 @router.post("/{client}/auth/refresh")
@@ -334,6 +419,25 @@ def logout(
     if client == "admin":
         response.delete_cookie(ADMIN_REFRESH_COOKIE, path=ADMIN_COOKIE_PATH, httponly=True, samesite="strict")
     return {"status": "ok"}
+
+
+@router.post("/{client}/auth/change-password")
+def change_password(
+    client: Literal["pos", "counter", "staff", "admin"],
+    body: ChangePasswordBody,
+    response: Response,
+    scope: DataScope = Depends(require_authenticated()),
+    db: Session = Depends(get_db),
+):
+    res = IdentityService(db).change_password(
+        scope,
+        client=client,
+        old_password=body.old_password,
+        new_password=body.new_password,
+    )
+    if client == "admin":
+        response.delete_cookie(ADMIN_REFRESH_COOKIE, path=ADMIN_COOKIE_PATH, httponly=True, samesite="strict")
+    return res
 
 
 @router.post("/auth/password-reset/request")
@@ -445,6 +549,43 @@ def confirm_user(
     return IdentityService(db).confirm_user(scope, user_id)
 
 
+@router.post("/admin/users/{user_id}/reject")
+def reject_user(
+    user_id: uuid.UUID,
+    body: ReasonBody,
+    scope: DataScope = Depends(require_roles("ADMIN")),
+    db: Session = Depends(get_db),
+):
+    return IdentityService(db).reject_user(scope, user_id, body.reason)
+
+
+@router.post("/admin/me/phone-change/otp")
+def request_self_phone_change_otp(
+    body: SelfPhoneChangeOtpBody,
+    scope: DataScope = Depends(require_roles("ADMIN")),
+    db: Session = Depends(get_db),
+):
+    return IdentityService(db).request_self_phone_change_otp(scope, body.new_phone)
+
+
+@router.post("/admin/me/phone-change")
+def confirm_self_phone_change(
+    body: SelfPhoneChangeConfirmBody,
+    response: Response,
+    scope: DataScope = Depends(require_roles("ADMIN")),
+    db: Session = Depends(get_db),
+):
+    res = IdentityService(db).confirm_self_phone_change(
+        scope,
+        new_phone=body.new_phone,
+        challenge_id=body.challenge_id,
+        code=body.code,
+        reason=body.reason,
+    )
+    response.delete_cookie(ADMIN_REFRESH_COOKIE, path=ADMIN_COOKIE_PATH, httponly=True, samesite="strict")
+    return res
+
+
 @router.post("/admin/users/{user_id}/lock")
 def lock_user(
     user_id: uuid.UUID,
@@ -499,6 +640,15 @@ def send_password_reset_link(
     db: Session = Depends(get_db),
 ):
     return AdminExtraService(db).send_password_reset_link(scope, user_id)
+
+
+@router.post("/admin/users/{user_id}/resend-activation")
+def resend_staff_activation(
+    user_id: uuid.UUID,
+    scope: DataScope = Depends(require_roles("IT")),
+    db: Session = Depends(get_db),
+):
+    return AdminExtraService(db).resend_staff_activation(scope, user_id)
 
 
 @router.post("/admin/users/{user_id}/phone-change")
@@ -576,6 +726,9 @@ class DeviceStatusBody(BaseModel):
     app_version: str = Field(min_length=1, max_length=40)
     battery_pct: int | None = Field(default=None, ge=0, le=100)
     pending_count: int = Field(ge=0, le=1_000_000)
+    # BUG-028: trường tùy chọn để giữ tương thích với app POS hiện tại
+    blacklist_version: int | None = Field(default=None, ge=0)
+    device_time_ms: int | None = Field(default=None, ge=0)
 
 
 @router.post("/pos/device-status")
@@ -585,7 +738,12 @@ def report_pos_device_status(
     db: Session = Depends(get_db),
 ):
     return DeviceService(db).report_status(
-        scope, app_version=body.app_version, battery_pct=body.battery_pct, pending_count=body.pending_count
+        scope,
+        app_version=body.app_version,
+        battery_pct=body.battery_pct,
+        pending_count=body.pending_count,
+        blacklist_version=body.blacklist_version,
+        device_time_ms=body.device_time_ms,
     )
 
 
@@ -593,7 +751,7 @@ def report_pos_device_status(
 @router.get("/admin/devices")
 def list_admin_devices(
     q: str | None = Query(default=None),
-    status: Literal["PENDING", "ACTIVE", "REJECTED", "REVOKED"] | None = Query(default=None),
+    status: Literal["PENDING", "ACTIVE", "SUSPENDED", "REJECTED", "REVOKED"] | None = Query(default=None),
     kind: Literal["PASSENGER_PHONE", "POS", "EXIT_READER", "COUNTER", "STAFF_PHONE"] | None = Query(default=None),
     company_id: uuid.UUID | None = Query(default=None),
     cursor: str | None = Query(default=None),
@@ -604,6 +762,46 @@ def list_admin_devices(
     return DeviceService(db).list_admin_devices(
         scope, q=q, status=status, kind=kind, company_id=company_id, cursor=cursor, limit=limit
     )
+
+
+@router.get("/admin/devices/{device_id}")
+def get_admin_device(
+    device_id: uuid.UUID,
+    scope: DataScope = Depends(require_roles("IT", "MANAGER:COMPANY", "MANAGER:CENTER_OPS", "MANAGER:CENTER_CARE")),
+    db: Session = Depends(get_db),
+):
+    return DeviceService(db).get_admin_device(scope, device_id)
+
+
+@router.get("/admin/devices/{device_id}/history")
+def list_admin_device_history(
+    device_id: uuid.UUID,
+    cursor: str | None = Query(default=None),
+    limit: int = Query(default=50, ge=1, le=200),
+    scope: DataScope = Depends(require_roles("IT", "MANAGER:COMPANY", "MANAGER:CENTER_OPS", "MANAGER:CENTER_CARE")),
+    db: Session = Depends(get_db),
+):
+    return DeviceService(db).list_device_history(scope, device_id, cursor=cursor, limit=limit)
+
+
+@router.post("/admin/devices/{device_id}/suspend")
+def suspend_admin_device(
+    device_id: uuid.UUID,
+    body: ReasonBody,
+    scope: DataScope = Depends(require_roles("IT")),
+    db: Session = Depends(get_db),
+):
+    return DeviceService(db).suspend_device(scope, device_id=device_id, reason=body.reason)
+
+
+@router.post("/admin/devices/{device_id}/unsuspend")
+def unsuspend_admin_device(
+    device_id: uuid.UUID,
+    body: ReasonBody,
+    scope: DataScope = Depends(require_roles("IT")),
+    db: Session = Depends(get_db),
+):
+    return DeviceService(db).unsuspend_device(scope, device_id=device_id, reason=body.reason)
 
 
 @router.post("/admin/devices/approve")

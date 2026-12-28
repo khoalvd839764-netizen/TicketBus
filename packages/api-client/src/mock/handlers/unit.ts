@@ -25,5 +25,20 @@ export const unitEndpoints: Endpoint[] = [
       return page(items, query);
     },
   },
-  { method: "POST", pattern: "/api/v1/pos/device-status", roles: ["CREW"], handle: () => ({ status: "ok" }) },
+  {
+    method: "POST",
+    pattern: "/api/v1/pos/device-status",
+    roles: ["CREW"],
+    handle: ({ state, body }) => {
+      const target = state.devices.find((d) => d.kind === "POS" && d.status === "ACTIVE");
+      if (target) {
+        if (typeof body.app_version === "string") target.app_version = body.app_version;
+        if (typeof body.battery_pct === "number") target.battery_pct = body.battery_pct;
+        if (typeof body.pending_count === "number") target.pending_count = body.pending_count;
+        if (typeof body.blacklist_version === "number") target.blacklist_version = body.blacklist_version;
+        if (typeof body.device_time_ms === "number") target.clock_offset_ms = Date.now() - body.device_time_ms;
+      }
+      return { status: "ok" };
+    },
+  },
 ];

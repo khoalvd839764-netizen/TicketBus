@@ -3561,6 +3561,28 @@ button.tb-nav-section-toggle:hover {
 }
 
 @media (max-width: 640px) {
+  .tb-page,
+  .tb-content {
+    max-width: 100%;
+    overflow-x: hidden;
+  }
+
+  .tb-page-header,
+  .tb-header-actions,
+  .tb-toolbar,
+  .tb-dispatch-toolbar {
+    flex-wrap: wrap;
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .tb-tabs-scroll,
+  .tb-table-wrap {
+    max-width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
   .tb-form-grid-2 {
     grid-template-columns: minmax(0, 1fr);
   }

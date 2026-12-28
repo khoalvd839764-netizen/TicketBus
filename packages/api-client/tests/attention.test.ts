@@ -19,9 +19,9 @@ test("attention: chi ADMIN xem duoc, tu loai tai khoan va de nghi doi so do chin
 
   const a1 = await admin1.getDashboardAttention();
   const a2 = await admin2.getDashboardAttention();
-  // Seed co user-center-pending do admin1 tao
+  // Đã bỏ tài khoản chờ Admin thứ hai khỏi seed
   assert.equal(a1.pending_users, 0);
-  assert.equal(a2.pending_users, 1);
+  assert.equal(a2.pending_users, 0);
   // Seed co de nghi doi so cua thu ngan do IT tao: khong tinh cho Admin
   assert.equal(a1.pending_phone_changes, 0);
   assert.equal(a2.pending_phone_changes, 0);
@@ -29,14 +29,33 @@ test("attention: chi ADMIN xem duoc, tu loai tai khoan va de nghi doi so do chin
   assert.ok(a1.change_requests.total >= 2);
   assert.equal(a1.change_requests.overdue, 0);
 
-  // admin1 de nghi doi so cho ql.samco1 va chinh admin2: admin1 khong dem, admin2 dem ca 2
+  // Admin đổi số của ql.samco1 và admin2: có hiệu lực ngay, không tạo pending_phone_changes
   const samco1 = (await admin1.listAdminUsers({ q: "ql.samco1" })).items[0];
   const admin2User = (await admin1.listAdminUsers({ q: "admin2" })).items[0];
-  await admin1.requestAdminPhoneChange(samco1.id, { new_phone: "0988888001", reason: "đổi số" });
-  await admin1.requestAdminPhoneChange(admin2User.id, { new_phone: "0988888002", reason: "đổi số" });
-
+  const res1 = await admin1.requestAdminPhoneChange(samco1.id, { new_phone: "0988888001", reason: "đổi số" });
+  const res2 = await admin1.requestAdminPhoneChange(admin2User.id, { new_phone: "0988888002", reason: "đổi số" });
+  assert.equal(res1.pending_phone, null);
+  assert.equal(res2.pending_phone, null);
+  assert.equal(res1.phone, "*******001");
+  assert.equal(res2.phone, "*******002");
   assert.equal((await admin1.getDashboardAttention()).pending_phone_changes, 0);
-  assert.equal((await admin2.getDashboardAttention()).pending_phone_changes, 2);
+  // Phiên cũ của admin2 bị thu hồi ngay sau khi đổi số
+  await assert.rejects(() => admin2.getDashboardAttention(), code("SESSION_REVOKED"));
+
+  // Admin tự đổi số của mình: không OTP -> 403; có OTP gửi tới số mới -> thành công
+  const admin1User = (await admin1.listAdminUsers({ q: "admin1" })).items[0];
+  await assert.rejects(
+    () => admin1.requestAdminPhoneChange(admin1User.id, { new_phone: "0988888003", reason: "tự đổi" }),
+    code("SELF_ACTION_FORBIDDEN"),
+  );
+  const otp = await admin1.requestSelfAdminPhoneChangeOtp({ new_phone: "0988888003" });
+  const selfUpdated = await admin1.confirmSelfAdminPhoneChange({
+    new_phone: "0988888003",
+    challenge_id: otp.challenge_id,
+    code: otp.dev_otp ?? "333444",
+    reason: "Đổi số cá nhân",
+  });
+  assert.equal(selfUpdated.phone, "*******003");
 });
 
 test("K1: mock cho ADMIN xem hai API danh sach SOS, van chan ack va resolve", async () => {

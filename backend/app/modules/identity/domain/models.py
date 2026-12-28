@@ -45,6 +45,7 @@ class SessionEntity:
     user_company_id: uuid.UUID | None = None
     user_phone: str | None = None
     user_full_name: str | None = None
+    ip_address: object | None = None
 
 
 def refresh_ttl_for_client(

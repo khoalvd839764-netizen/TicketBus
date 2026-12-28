@@ -1,10 +1,12 @@
 import React, { useCallback, useState } from "react";
-import type { ChangeRequestItem, ChangeStatus } from "@ticketbus/api-client";
+import type { ChangeKind, ChangeRequestItem, ChangeStatus } from "@ticketbus/api-client";
 import {
   AlertBanner,
   Badge,
   Button,
   DataTable,
+  FilterBar,
+  FilterSelect,
   FormField,
   ListState,
   Modal,
@@ -23,6 +25,7 @@ import {
 import { errorText } from "../features/errors";
 import { formatDayTime, tomorrowIsoLocal } from "../features/format";
 import { PAGE_SIZE, usePagedList } from "../features/list/usePagedList";
+import { ChangeNoticesModal } from "../features/qaReportModals";
 
 const TABS: Array<{ value: "" | ChangeStatus; label: string }> = [
   { value: "", label: "Tất cả" },
@@ -53,7 +56,9 @@ export function CenterRequestsPage() {
   const { api, adminMe } = useAuth();
   const { busy, run } = useAsyncAction();
   const [status, setStatus] = useState<"" | ChangeStatus>("");
+  const [kind, setKind] = useState<"" | ChangeKind>("");
   const [viewing, setViewing] = useState<ChangeRequestItem | null>(null);
+  const [noticesOpen, setNoticesOpen] = useState(false);
   const [redraft, setRedraft] = useState<ChangeRequestItem | null>(null);
   const [rdReason, setRdReason] = useState("");
   const [rdDecisionNo, setRdDecisionNo] = useState("");
@@ -62,8 +67,14 @@ export function CenterRequestsPage() {
 
   const list = usePagedList<ChangeRequestItem>(
     useCallback(
-      (cursor) => api.listChangeRequests({ status: status || undefined, limit: PAGE_SIZE, cursor }),
-      [api, status],
+      (cursor) =>
+        api.listChangeRequests({
+          status: status || undefined,
+          kind: kind || undefined,
+          limit: PAGE_SIZE,
+          cursor,
+        }),
+      [api, status, kind],
     ),
   );
 
@@ -203,7 +214,26 @@ export function CenterRequestsPage() {
         subtitle="Theo dõi yêu cầu giá, chính sách, tuyến, đơn vị vận tải và tài khoản nhận tiền gửi Admin duyệt"
       >
         <Tabs label="Trạng thái yêu cầu" items={TABS} value={status} onChange={setStatus} />
+        <Button size="table" variant="secondary" onClick={() => setNoticesOpen(true)}>
+          Thông báo đã gửi
+        </Button>
       </PageHeader>
+
+      <FilterBar>
+        <FilterSelect
+          label="Loại thay đổi"
+          value={kind}
+          onChange={(v) => setKind(v as "" | ChangeKind)}
+          options={[
+            ["", "Tất cả loại"],
+            ["FARE", "Giá vé"],
+            ["POLICY", "Chính sách"],
+            ["ROUTE", "Tuyến xe"],
+            ["COMPANY", "Đơn vị vận tải"],
+            ["PAYEE", "Tài khoản nhận tiền"],
+          ]}
+        />
+      </FilterBar>
 
       {msg ? (
         <div style={{ marginBottom: 16 }}>
@@ -344,6 +374,7 @@ export function CenterRequestsPage() {
           </div>
         </Modal>
       ) : null}
+      {noticesOpen ? <ChangeNoticesModal onClose={() => setNoticesOpen(false)} /> : null}
     </section>
   );
 }

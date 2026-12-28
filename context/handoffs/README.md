@@ -15,8 +15,17 @@ Sau đó thêm một dòng vào bảng dưới (mới nhất ở trên).
 
 | Ngày | Gói | Tóm tắt một dòng | File |
 |---|---|---|---|
+| 2026-12-28 | P02, P03, P10, P11 | Cập nhật trước SRS: OTP nhớ trình duyệt 30 ngày, một Admin là đủ, dữ liệu mẫu 30 ngày, đơn vị SaigonBus và Phương Trang; migration `0038` | `2026-12-28-cap-nhat-truoc-srs.md` |
+| 2026-12-28 | P02–P11, P13 | Sửa hết lỗi QA và lỗi handoff còn tồn đọng (trừ sửa tuyến trên bản đồ), migration `0037`; BE 613, DB 15, web 46, api-client 76, app 236 pass; chờ test tay | `2026-12-28-sua-loi-ton-dong.md` |
+| 2026-12-27 | P10, P01, P03, P05 | Tách web Quản lý Khai thác và Quản lý Vé và khách hàng, migration `0036` | `2026-12-27-tach-quan-ly-trung-tam.md` |
+| 2026-12-27 | P10, P01, P03, P13 | Nâng cấp Web Quản lý đơn vị: gộp Tổng quan với Báo cáo, thưởng và khoản riêng, migration `0035` | `2026-12-27-nang-cap-web-quan-ly-don-vi.md` |
+| 2026-12-27 | P10, P03 | Nâng cấp Web IT đơn vị | `2026-12-27-nang-cap-web-it.md` |
+| 2026-12-27 | P11 | PDF màn hình 20 trang chia theo vai trò, ảnh Web Admin mới | `2026-12-small-tai-lieu.md` |
+| 2026-12-27 | P12, P10 | Logo động ở màn đăng nhập và menu Web Admin: trống xoay một vòng, đèn chớp theo nhịp trống; web 44 pass; chưa commit | `2026-12-small-design.md` |
 | 2026-12-27 | P10, P06 | Nâng cấp Web Admin cho Admin: Chờ duyệt đủ thông tin và có xác nhận, Tổng quan mới, Báo cáo sửa lỗi và thêm Thu hộ tại quầy, Nhật ký tiếng Việt; BE 549, web 38, api-client 65 pass; chờ review | `2026-12-27-nang-cap-web-admin.md` |
 | 2026-12-27 | P10 | Màn đăng nhập Web Admin: Liquid Glass, đồng hồ ngày giờ thực TP.HCM (bỏ pill `GO`), hiệu ứng dịu đèn/đèn pin mật khẩu, hoạt ảnh chào mừng sau đăng nhập; 34/34 test pass | `2026-12-26-web-hieu-ung-cd.md` |
+| 2026-12-27 | P11, P12 | PDF 11 trang màn hình để báo cáo; trang Figma mới chứa ảnh chụp app thật | `2026-12-small-tai-lieu.md` |
+| 2026-12-27 | P11 | PDF tổng quan 4 trang cho nhóm | `2026-12-small-tai-lieu.md` |
 | 2026-12-26 | P02, P05–P08 | Khách báo xe đón lên POS, dẫn đường đi bộ theo phố (OSRM tự chạy); POS chuyển sang GPS chính xác cao; DB 13, BE 533, JS/TS 310 pass; APK POS `0.2.3`, Hành khách `0.2.4` (nền bản đồ dự phòng qua gateway, tìm đường nhanh hơn) | `2026-12-26-bao-xe-don.md` |
 | 2026-12-26 | P02–P11, P13 | Review BigUpdate: sửa lỗi 500, quyền, eKYC, lương, tiền; đính chính bug ghi nhầm "xong"; APK `0.2.1`, ngưng bản cũ; DB 13, BE 508, JS/TS 297 pass | `2026-12-26-bigupdate-trien-khai.md` |
 | 2026-12-26 | P02–P11, P13 | BigUpdate QA 300 TC + Force Update 4 app (`v0.2.0`) + eKYC CCCD tự điền/auto-approve/hậu kiểm thu hồi (`0031`–`0032`) + build 4 APK (`downloads/apps.json`); DB 13, BE 493, JS/TS 288 pass | `2026-12-26-bigupdate-trien-khai.md` |

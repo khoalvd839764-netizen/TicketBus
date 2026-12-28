@@ -31,6 +31,7 @@ Quyết định gốc: [đặc tả 8.9](../00-dac-ta-tong-quan.md). Quyền t�
 ## HƯỚNG PHÁT TRIỂN (tạm thời chưa làm)
 
 - Ứng dụng cho iOS; hiện chỉ có Android.
+- Sửa trạm, lộ trình và thêm tuyến ngay trên bản đồ, đổi lộ trình tạm thời ([thiết kế](../../context/plan-sua-tuyen-tren-ban-do.md)). Hiện trạm và đường chạy nạp từ dữ liệu OpenStreetMap; Web Admin đổi được tên, nhóm giá, cách tính giá, cách xác nhận xuống của tuyến, qua Admin duyệt.
 - Tích hợp Metro, dùng chung một vé cho xe buýt và Metro.
 - Tích hợp AI: đếm số người trên xe theo thời gian thực, dự báo đông khách, chatbot. Hiện độ đông chỉ là số ước tính theo tuyến, chuyến từ lượt quét vé, không gắn với cá nhân.
 - Tính lương chuẩn, gồm thuế, bảo hiểm, phạt tiền. Hiện chỉ có lương tạm tính theo số chuyến hoặc số giờ, thưởng theo mốc và phụ cấp/khoản riêng do quản lý duyệt.

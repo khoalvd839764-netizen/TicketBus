@@ -39,7 +39,7 @@ class PosOpsRepository:
                 text(
                     """
                     SELECT id, name, kind, status, company_id, hmac_key_enc,
-                           last_seq, last_hmac, last_used_at, suspicious, revoked_at
+                           last_seq, last_hmac, last_used_at, suspicious, revoked_at, suspended_at
                     FROM devices
                     WHERE id = :did
                     FOR UPDATE
@@ -72,8 +72,14 @@ class PosOpsRepository:
             {"did": device_id},
         )
 
-    def touch_device(self, device_id: uuid.UUID) -> None:
-        self.db.execute(text("UPDATE devices SET last_used_at = now() WHERE id = :did"), {"did": device_id})
+    def touch_device(self, device_id: uuid.UUID, *, clock_offset_ms: int | None = None) -> None:
+        if clock_offset_ms is None:
+            self.db.execute(text("UPDATE devices SET last_used_at = now() WHERE id = :did"), {"did": device_id})
+        else:
+            self.db.execute(
+                text("UPDATE devices SET last_used_at = now(), clock_offset_ms = :co WHERE id = :did"),
+                {"did": device_id, "co": int(clock_offset_ms)},
+            )
 
     def revoke_device(self, device_id: uuid.UUID, *, reason: str) -> None:
         next_ver = next_revoke_version(self.db)
@@ -1159,7 +1165,7 @@ class PosOpsRepository:
             self.db.execute(
                 text(
                     """
-                    SELECT id, company_id, status, revoked_at, public_key
+                    SELECT id, company_id, status, revoked_at, suspended_at, public_key
                     FROM devices
                     WHERE public_key = :pk
                     LIMIT 1

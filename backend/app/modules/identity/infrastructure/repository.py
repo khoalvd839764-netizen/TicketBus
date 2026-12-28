@@ -11,6 +11,21 @@ from app.core.security import DataScope
 from app.modules.identity.domain.models import SessionEntity, UserEntity, UserRoleEntity
 
 
+def revoke_trusted_browsers(db: Session, user_id: uuid.UUID, reason: str) -> int:
+    """Thu hồi mọi trình duyệt đã nhớ còn hiệu lực của một tài khoản."""
+    res = db.execute(
+        text(
+            """
+            UPDATE trusted_browsers
+            SET revoked_at = now(), revoked_reason = :reason
+            WHERE user_id = :uid AND revoked_at IS NULL AND expires_at > now()
+            """
+        ),
+        {"uid": user_id, "reason": reason},
+    )
+    return res.rowcount or 0
+
+
 class IdentityRepository:
     def __init__(self, db: Session) -> None:
         self.db = db
@@ -183,6 +198,12 @@ class IdentityRepository:
         )
         return [r[0] for r in rows]
 
+    def lock_active_admin_guard(self) -> None:
+        self.db.execute(
+            text("SELECT pg_advisory_xact_lock(hashtext(:k))"),
+            {"k": "identity.min_active_admins"},
+        )
+
     def count_active_admins(self) -> int:
         return int(
             self.db.execute(
@@ -253,12 +274,13 @@ class IdentityRepository:
         device_label: str | None,
         refresh_hash: bytes,
         expires_at: datetime,
+        ip_address: str | None = None,
     ) -> None:
         self.db.execute(
             text(
                 """
-                INSERT INTO sessions (id, user_id, device_id, client, device_label, refresh_hash, expires_at)
-                VALUES (:id, :user_id, :device_id, :client, :device_label, :refresh_hash, :expires_at)
+                INSERT INTO sessions (id, user_id, device_id, client, device_label, refresh_hash, expires_at, ip_address)
+                VALUES (:id, :user_id, :device_id, :client, :device_label, :refresh_hash, :expires_at, CAST(:ip_address AS inet))
                 """
             ),
             {
@@ -269,6 +291,34 @@ class IdentityRepository:
                 "device_label": device_label,
                 "refresh_hash": refresh_hash,
                 "expires_at": expires_at,
+                "ip_address": ip_address,
+            },
+        )
+
+    def record_login_attempt(
+        self,
+        *,
+        user_id: uuid.UUID,
+        client: str,
+        reason: str,
+        ip_address: str | None = None,
+        device_label: str | None = None,
+    ) -> None:
+        """Chỉ ghi lượt đăng nhập sai của tài khoản có thật; không lưu mật khẩu hay tên đăng nhập lạ."""
+        self.db.execute(
+            text(
+                """
+                INSERT INTO login_attempts (id, user_id, client, reason, ip_address, device_label)
+                VALUES (:id, :user_id, :client, :reason, CAST(:ip_address AS inet), :device_label)
+                """
+            ),
+            {
+                "id": uuid.uuid4(),
+                "user_id": user_id,
+                "client": client,
+                "reason": reason,
+                "ip_address": ip_address,
+                "device_label": device_label,
             },
         )
 
@@ -326,6 +376,112 @@ class IdentityRepository:
             {"uid": user_id, "by": revoked_by},
         )
         return res.rowcount or 0
+
+    def find_active_trusted_browser(self, user_id: uuid.UUID, token_hashes: list[bytes]) -> uuid.UUID | None:
+        if not token_hashes:
+            return None
+        return self.db.execute(
+            text(
+                """
+                SELECT id FROM trusted_browsers
+                WHERE user_id = :uid
+                  AND token_hash = ANY(:hashes)
+                  AND revoked_at IS NULL
+                  AND expires_at > now()
+                ORDER BY last_used_at DESC
+                LIMIT 1
+                """
+            ),
+            {"uid": user_id, "hashes": token_hashes},
+        ).scalar_one_or_none()
+
+    def find_trusted_browser_hashes_for_user(self, user_id: uuid.UUID, token_hashes: list[bytes]) -> set[bytes]:
+        if not token_hashes:
+            return set()
+        rows = self.db.execute(
+            text(
+                """
+                SELECT token_hash FROM trusted_browsers
+                WHERE user_id = :uid AND token_hash = ANY(:hashes)
+                """
+            ),
+            {"uid": user_id, "hashes": token_hashes},
+        ).scalars()
+        return {bytes(h) for h in rows}
+
+    def revoke_trusted_browser_by_hashes(self, user_id: uuid.UUID, token_hashes: list[bytes], reason: str) -> int:
+        if not token_hashes:
+            return 0
+        res = self.db.execute(
+            text(
+                """
+                UPDATE trusted_browsers
+                SET revoked_at = now(), revoked_reason = :reason
+                WHERE user_id = :uid
+                  AND token_hash = ANY(:hashes)
+                  AND revoked_at IS NULL
+                  AND expires_at > now()
+                """
+            ),
+            {"uid": user_id, "hashes": token_hashes, "reason": reason},
+        )
+        return res.rowcount or 0
+
+    def create_trusted_browser(
+        self,
+        *,
+        browser_id: uuid.UUID,
+        user_id: uuid.UUID,
+        token_hash: bytes,
+        device_label: str | None,
+        ip_address: str | None,
+        expires_at: datetime,
+    ) -> None:
+        self.db.execute(
+            text(
+                """
+                INSERT INTO trusted_browsers (id, user_id, token_hash, device_label, ip_address, expires_at)
+                VALUES (:id, :user_id, :token_hash, :device_label, CAST(:ip_address AS inet), :expires_at)
+                """
+            ),
+            {
+                "id": browser_id,
+                "user_id": user_id,
+                "token_hash": token_hash,
+                "device_label": (device_label or "")[:120] or None,
+                "ip_address": ip_address,
+                "expires_at": expires_at,
+            },
+        )
+
+    def touch_trusted_browser(self, browser_id: uuid.UUID, ip_address: str | None) -> None:
+        """Cập nhật lần dùng gần nhất; không gia hạn expires_at."""
+        self.db.execute(
+            text(
+                """
+                UPDATE trusted_browsers
+                SET last_used_at = now(), ip_address = COALESCE(CAST(:ip_address AS inet), ip_address)
+                WHERE id = :id
+                """
+            ),
+            {"id": browser_id, "ip_address": ip_address},
+        )
+
+    def count_active_trusted_browsers(self, user_id: uuid.UUID) -> int:
+        return int(
+            self.db.execute(
+                text(
+                    """
+                    SELECT count(*) FROM trusted_browsers
+                    WHERE user_id = :uid AND revoked_at IS NULL AND expires_at > now()
+                    """
+                ),
+                {"uid": user_id},
+            ).scalar_one()
+        )
+
+    def revoke_all_trusted_browsers(self, user_id: uuid.UUID, reason: str) -> int:
+        return revoke_trusted_browsers(self.db, user_id, reason)
 
     def list_active_sessions(self, scope: DataScope) -> list[SessionEntity]:
         if scope.has_role("ADMIN"):

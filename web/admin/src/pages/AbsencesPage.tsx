@@ -1,6 +1,7 @@
 import React, { useCallback, useState } from "react";
 import type { DispatchShiftItem, Page, ReplacementStaff, StaffAbsenceItem } from "@ticketbus/api-client";
 import { AlertBanner, Badge, Button, ConfirmModal, FormField, Modal, PageHeader, StateView } from "../components";
+import { AttachmentGallery } from "../features/attachments/AttachmentGallery";
 import { useAuth } from "../features/auth/AuthContext";
 import { useAsyncAction } from "../features/auth/useAsyncAction";
 import { errorText, softConstraintDetail } from "../features/errors";
@@ -23,6 +24,11 @@ export function AbsencesPage() {
   const { busy, run } = useAsyncAction();
   const [statusFilter, setStatusFilter] = useState<string>("PENDING");
   const [approveTarget, setApproveTarget] = useState<StaffAbsenceItem | null>(null);
+  const [attachmentTarget, setAttachmentTarget] = useState<StaffAbsenceItem | null>(null);
+  const loadAbsenceAttachment = useCallback(
+    (attachmentId: string) => api.getAdminAbsenceAttachment(attachmentTarget?.id ?? "", attachmentId),
+    [api, attachmentTarget?.id],
+  );
   const [rejectId, setRejectId] = useState<string | null>(null);
   const [rejectReason, setRejectReason] = useState("");
   const [replaceQueue, setReplaceQueue] = useState<
@@ -190,7 +196,16 @@ export function AbsencesPage() {
                   <td className="tb-num">
                     {formatVnDate(a.from_date)} → {formatVnDate(a.to_date)}
                   </td>
-                  <td>{a.reason ?? "—"}</td>
+                  <td>
+                    <div>{a.reason ?? "—"}</div>
+                    {a.attachments && a.attachments.length > 0 ? (
+                      <div style={{ marginTop: 4 }}>
+                        <Button variant="secondary" onClick={() => setAttachmentTarget(a)}>
+                          Xem {a.attachments.length} ảnh
+                        </Button>
+                      </div>
+                    ) : null}
+                  </td>
                   <td>
                     <Badge
                       tone={
@@ -226,6 +241,20 @@ export function AbsencesPage() {
           </table>
         </div>
       )}
+
+      {attachmentTarget ? (
+        <Modal
+          title={`Ảnh đính kèm · ${attachmentTarget.user_name}`}
+          busy={false}
+          onClose={() => setAttachmentTarget(null)}
+        >
+          <AttachmentGallery
+            attachments={attachmentTarget.attachments}
+            loadBlob={loadAbsenceAttachment}
+            label="Ảnh đính kèm đơn xin nghỉ"
+          />
+        </Modal>
+      ) : null}
 
       <ConfirmModal
         open={approveTarget !== null}

@@ -13,7 +13,13 @@ import {
   uuid7,
 } from "@ticketbus/api-client";
 import { generateKeyPair, getKeyInfo, isNativeKeystoreAvailable, sign } from "@ticketbus/tb-keystore";
-import { errorCode, formatCounterError, isAmbiguousNetworkError } from "./counterLogic";
+import {
+  DEVICE_SUSPENDED_MESSAGE,
+  errorCode,
+  formatCounterError,
+  isAmbiguousNetworkError,
+  isCounterDeviceSuspended,
+} from "./counterLogic";
 import {
   MoneyOpRunner,
   PendingOpError,
@@ -186,8 +192,12 @@ export function CounterApiProvider({ children }: { children: React.ReactNode }) 
         onTokensUpdated: (tokens: TokenResponse) => {
           void persistTokens({ access_token: tokens.access_token, refresh_token: tokens.refresh_token });
         },
-        onSessionInvalid: () => {
-          void clearSessionState("Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.");
+        onSessionInvalid: (err) => {
+          void clearSessionState(
+            isCounterDeviceSuspended(err)
+              ? DEVICE_SUSPENDED_MESSAGE
+              : "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.",
+          );
         },
       }),
     [clearSessionState, persistTokens],
@@ -224,12 +234,16 @@ export function CounterApiProvider({ children }: { children: React.ReactNode }) 
       setOnline(true);
       return res.shift;
     } catch (err) {
-      if (formatCounterError(err).toLowerCase().includes("mất kết nối")) setOnline(false);
+      if (isCounterDeviceSuspended(err)) {
+        void clearSessionState(DEVICE_SUSPENDED_MESSAGE);
+      } else if (formatCounterError(err).toLowerCase().includes("mất kết nối")) {
+        setOnline(false);
+      }
       return null;
     } finally {
       setShiftLoading(false);
     }
-  }, [api]);
+  }, [api, clearSessionState]);
 
   const runner = useMemo(
     () =>

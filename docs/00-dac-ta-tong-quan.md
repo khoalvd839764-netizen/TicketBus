@@ -63,7 +63,7 @@ POS chỉ làm soát vé (không bán thẻ, không nạp tiền) để không g
 
 **IT đơn vị:** tài khoản nhân viên xe và thu ngân, thiết bị, yêu cầu hỗ trợ kỹ thuật của một đơn vị vận tải; không phân ca, không thấy số tiền (mục 8.22).
 
-**Admin:** chủ yếu xem báo cáo và duyệt, không thao tác vận hành hằng ngày. Việc cần Admin duyệt: bảng giá, chính sách (ưu đãi, trần, chuyển tuyến), tuyến và trạm, hồ sơ và hợp đồng đơn vị vận tải (gồm giao tuyến), hoàn tiền khiếu nại vượt ngưỡng ([change-approval](04-functions/change-approval.md)). Admin tạo và khóa tài khoản Quản lý, IT đơn vị, Admin; tạo Admin, hoặc thêm bất kỳ phạm vi Trung tâm nào, cần Admin thứ hai xác nhận.
+**Admin:** chủ yếu xem báo cáo và duyệt, không thao tác vận hành hằng ngày. Việc cần Admin duyệt: bảng giá, chính sách (ưu đãi, trần, chuyển tuyến), tuyến và trạm, hồ sơ và hợp đồng đơn vị vận tải (gồm giao tuyến), hoàn tiền khiếu nại vượt ngưỡng ([change-approval](04-functions/change-approval.md)). Admin tạo và khóa tài khoản Quản lý, IT đơn vị, Admin (một Admin làm có hiệu lực ngay, không cần Admin thứ hai xác nhận, chốt 2026-12-28). Luôn còn ít nhất 1 Admin đang hoạt động; Admin đổi số của chính mình cần xác minh OTP gửi tới số mới; trường hợp Admin duy nhất mất điện thoại thì khôi phục bằng lệnh máy chủ `tb.sh reset-admin-phone`.
 
 **Nhân viên nhiều vai trò:** chỉ được kiêm Nhân viên xe và Thu ngân, mỗi ca gắn một vai trò, chọn khi mở ca; không mở hai ca cùng lúc; tiền mặt đối soát theo ca. Quản lý, IT đơn vị và Admin không kiêm vai trò nhân viên nào khác, để không ai tự kiểm soát việc của mình. Quyền chi tiết: [03-rbac](03-rbac/README.md).
 

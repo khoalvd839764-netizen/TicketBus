@@ -173,3 +173,9 @@
 - Bổ sung: máy demo Xiaomi Pad 7 không có NFC; App Quầy demo bằng giả lập (`02-requirements`).
 - Bổ sung: đọc thẻ NFC thật chuyển thành ý tưởng test sau (`01-overview` Phạm vi); demo dùng giả lập.
 - Bổ sung: sửa dòng Điểm nhấn ở `01-overview` theo mô hình Ghi nhận khi offline.
+
+## 2026-12-27: Logo động trên Web Admin (P12, P10)
+- Đã gắn vào màn đăng nhập và menu; quy tắc ở [ui-ux](../../docs/07-ui-ux/README.md) mục Logo. Chưa commit.
+- [logo-web.html](../../demo/logo-web.html) là bản thử đầu, không có đèn nháy và nhịp trống; bản đúng nằm trong Web Admin.
+- `trong-dong-logo.webp` là trống gốc cắt tròn, cân màu theo logo. Tâm (256, 228), bán kính 149 trên khung 512; đổi logo thì phải so khớp lại.
+- Đã thử: Chromium, bản giả lập, khổ máy tính và điện thoại; web 44 test pass. Chưa thử Safari, Firefox.

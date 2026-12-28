@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="vi"><head><meta charset="utf-8"><title>TicketBus – Tổng quan cho nhóm</title>
+<style>
+/*FONTS*/
+@page{size:A4;margin:0}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font:400 10.2pt/1.5 "Be Vietnam Pro",sans-serif;color:#13241B;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.page{width:210mm;height:297mm;padding:16mm 17mm 18mm;position:relative;break-after:page;overflow:hidden}
+.page:last-child{break-after:auto}
+.foot{position:absolute;left:17mm;right:17mm;bottom:8mm;display:flex;justify-content:space-between;font-size:8pt;color:#4D5F55}
+h1{font-size:27pt;line-height:1.15;font-weight:700}
+h2{font-size:16pt;line-height:1.25;color:#075B3C;margin-bottom:2.5mm}
+h2:not(:first-child){margin-top:7.5mm}
+p{margin-bottom:2.5mm}
+b{font-weight:700}
+.cover{background:#06281C;color:#FFFDF7;margin:-16mm -17mm 8mm;padding:13mm 17mm 11mm;display:flex;gap:9mm;align-items:center}
+.cover img{width:33mm}
+.cover p{margin:2.5mm 0 0;font-size:11.5pt}
+.cover .d{color:#E9B44C;font-size:9pt}
+table{width:100%;border-collapse:collapse;font-size:9.5pt;line-height:1.42}
+th{text-align:left;color:#4D5F55;font-weight:700;font-size:8.5pt;border-bottom:.5mm solid #075B3C;padding:1.2mm 3mm 1.2mm 0}
+td{border-bottom:.2mm solid #CBD6CD;padding:1.8mm 3mm 1.8mm 0;vertical-align:top}
+td:first-child{font-weight:700}
+.key{background:#EDF3EC;border-radius:4mm;padding:5mm 6mm}
+.key p:last-child{margin:0}
+ul{padding-left:5mm}li{margin-bottom:1.3mm}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:9mm}
+.two h3{font-size:11pt;margin-bottom:2mm}
+ol.steps{list-style:none;padding:0;counter-reset:s}
+ol.steps li{counter-increment:s;position:relative;padding:0 0 2.6mm 9mm;margin:0}
+ol.steps li:before{content:counter(s);position:absolute;left:0;top:.2mm;width:5.6mm;height:5.6mm;border-radius:50%;background:#075B3C;color:#fff;font-size:8.5pt;font-weight:700;text-align:center;line-height:5.6mm}
+ol.steps li:not(:last-child):after{content:"";position:absolute;left:2.65mm;top:6.4mm;bottom:.4mm;width:.3mm;background:#CBD6CD}
+.off ol.steps li:before{background:#59646B}
+.colors{display:grid;grid-template-columns:repeat(3,1fr);gap:3mm;margin-top:1mm}
+.colors div{border-radius:3mm;padding:3mm 4mm;font-size:9.2pt;line-height:1.4}
+.colors b{display:block;font-size:11pt}
+svg text{font-family:"Be Vietnam Pro",sans-serif}
+.small{font-size:9pt;color:#4D5F55}
+code{font-family:"DejaVu Sans Mono",monospace;font-size:8.3pt}
+</style></head><body>
+
+<section class="page">
+ <div class="cover"><img src="LOGO" alt=""><div><h1>TicketBus</h1><p>Hệ thống bán vé và soát vé xe buýt TP.HCM.<br>Bản tổng quan ngắn cho nhóm.</p><p class="d">Đồ án Phân tích Thiết kế Hệ thống · cập nhật 27/12/2026</p></div></div>
+ <h2>Dự án làm gì?</h2>
+ <p>Khách nạp tiền vào ví trên điện thoại, lên xe thì đưa mã QR (hoặc thẻ) cho nhân viên quét. Hệ thống tự tính giá, trừ tiền và ghi lại lượt đi. Đơn vị vận tải dùng cùng hệ thống để phân ca, đối soát tiền. Trung tâm Quản lý Giao thông công cộng dùng để quản lý tuyến, giá vé và khiếu nại.</p>
+ <div class="key"><p><b>Điểm nhấn của đề tài: mất mạng vẫn soát vé được.</b></p>
+ <p>Xe vào vùng sóng yếu, máy soát vé tự kiểm mã QR và lưu lượt đi vào máy. Có mạng lại thì máy gửi lên server, server mới tính tiền. Gửi lại nhiều lần cũng chỉ trừ tiền một lần; ví thiếu tiền thì ghi nợ và chặn đến khi khách nạp thêm.</p></div>
+ <h2>Vấn đề và cách giải quyết</h2>
+ <table><tr><th style="width:44%">Vấn đề</th><th>TicketBus làm gì</th></tr>
+ <tr><td>Mất mạng thì khách ùn ở cửa xe</td><td>Quá 0,7 giây server chưa trả lời thì máy chuyển sang soát vé offline</td></tr>
+ <tr><td>Chụp màn hình mã QR rồi chia sẻ</td><td>Mã QR đổi mỗi 30 giây, do chính điện thoại của khách ký</td></tr>
+ <tr><td>Tiền và số lượt dễ đếm sai</td><td>Sổ cái không sửa được, đối soát tiền sau mỗi ca</td></tr>
+ <tr><td>Đi nhiều, chuyển tuyến phải trả nhiều lần</td><td>Có giá trần theo ngày, tuần; chuyển tuyến trong 45 phút được miễn chặng 2</td></tr>
+ <tr><td>Người già, trẻ em không có điện thoại</td><td>Quét CCCD, thẻ NFC, mã QR in cho trẻ em, vé lẻ tiền mặt</td></tr>
+ </table>
+ <div class="foot"><span>TicketBus · Tổng quan cho nhóm</span><span>1 / 4</span></div>
+</section>
+
+<section class="page">
+ <h2>Gồm 4 app Android và 1 trang web</h2>
+ <table><tr><th style="width:25%">Phần</th><th style="width:27%">Ai dùng</th><th>Dùng để</th></tr>
+ <tr><td>App Hành khách</td><td>Khách đi xe</td><td>Nạp ví, hiện mã QR, mua vé ngày/tuần/tháng, tìm đường, báo xe đón, xem lịch sử, khiếu nại</td></tr>
+ <tr><td>App Soát vé (POS)</td><td>Tài xế, tiếp viên</td><td>Mở ca, quét vé cả khi mất mạng, bán vé lẻ, nút SOS, kết ca</td></tr>
+ <tr><td>App Quầy</td><td>Thu ngân</td><td>Làm thẻ, nạp tiền mặt, nhận hồ sơ ưu đãi, nhận tiền ca xe</td></tr>
+ <tr><td>App Nhân viên</td><td>Nhân viên xe, thu ngân</td><td>Xem lịch làm, lương tạm tính, xin nghỉ, báo lỗi</td></tr>
+ <tr><td>Web Admin</td><td>Quản lý, IT đơn vị, Admin</td><td>Tuyến, giá, nhân viên, xe, phân ca, đối soát, khiếu nại, báo cáo</td></tr>
+ </table>
+ <h2>6 vai trò đăng nhập</h2>
+ <table><tr><th style="width:25%">Vai trò</th><th>Việc chính</th><th style="width:36%">Điều không được làm</th></tr>
+ <tr><td>Khách hàng</td><td>Đi xe, nạp tiền, khiếu nại</td><td>Xem ví của người khác</td></tr>
+ <tr><td>Nhân viên xe</td><td>Soát vé, bán vé lẻ</td><td>Tự chọn tuyến, xe; xem số dư khách</td></tr>
+ <tr><td>Thu ngân</td><td>Thẻ, tiền mặt tại quầy</td><td>Tự hoàn tiền khiếu nại</td></tr>
+ <tr><td>Quản lý đơn vị</td><td>Xe, phân ca, xử lý lệch tiền của đơn vị mình</td><td>Xem đơn vị khác, đặt giá vé</td></tr>
+ <tr><td>Quản lý Trung tâm</td><td><b>Khai thác:</b> soạn tuyến, giá, hợp đồng.<br><b>Vé và khách hàng:</b> ưu đãi, nợ, khiếu nại</td><td>Tự duyệt thay đổi mình soạn</td></tr>
+ <tr><td>IT đơn vị</td><td>Tài khoản nhân viên, thiết bị</td><td>Xem tiền, phân ca</td></tr>
+ <tr><td>Admin</td><td>Duyệt giá, tuyến, đơn vị mới; xem báo cáo</td><td>Tự soạn giá</td></tr>
+ </table>
+ <p class="small" style="margin-top:2.5mm">Quản lý đơn vị và Quản lý Trung tâm là <b>một</b> vai trò “Quản lý”, khác phạm vi, nên bảng có 7 dòng mà chỉ 6 vai trò. Khách vãng lai không đăng nhập nên không tính là vai trò.</p>
+ <div class="key" style="margin-top:4mm"><p><b>Ba nguyên tắc xuyên suốt</b></p><ul style="margin:0"><li>Không ai sửa hay xóa được lượt đi đã ghi. Sai thì ghi thêm một dòng điều chỉnh.</li><li>Người soạn không tự duyệt; người nộp, người nhận và người xử lý lệch tiền là ba người khác nhau.</li><li style="margin:0">Mỗi đơn vị vận tải chỉ thấy dữ liệu của mình.</li></ul></div>
+ <div class="foot"><span>TicketBus · Tổng quan cho nhóm</span><span>2 / 4</span></div>
+</section>
+
+<section class="page">
+ <h2>Một lượt lên xe diễn ra thế nào?</h2>
+ <div class="two">
+ <div><h3>Khi có mạng</h3><ol class="steps"><li>Khách đưa mã QR, thẻ hoặc CCCD</li><li>Máy soát vé gửi lên server</li><li>Server tính giá, kiểm tra ví</li><li>Đủ tiền thì trừ ví và báo Xanh; thiếu thì báo Đỏ</li></ol></div>
+ <div class="off"><h3>Khi mất mạng</h3><ol class="steps"><li>Khách đưa mã QR hoặc thẻ</li><li>Máy tự kiểm: mã thật, không bị chặn, chưa quét trong chuyến</li><li>Báo Xanh “Đã ghi nhận”, lưu lượt vào máy</li><li>Có mạng lại: gửi lên, server tính tiền hoặc ghi nợ</li></ol></div></div>
+ <div class="colors"><div style="background:#15803D;color:#fff"><b>Xanh</b>Hợp lệ, mời lên xe</div><div style="background:#FACC15"><b>Vàng</b>Đã quét trong chuyến này, không trừ thêm</div><div style="background:#B91C1C;color:#fff"><b>Đỏ</b>Từ chối, có hiện lý do</div></div>
+ <p style="margin-top:4mm"><b>Tính giá:</b> đa số tuyến đồng giá. Tuyến tính theo số trạm thì lên xe thu mức cao nhất, xác nhận xuống sớm được hoàn phần chênh; quên xác nhận không bị phạt.</p>
+ <h2>Hệ thống được xây ra sao?</h2>
+ <svg viewBox="0 0 704 292" width="100%" font-size="12.5" fill="#13241B" text-anchor="middle">
+  <defs><marker id="a" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" fill="#4D5F55"/></marker></defs>
+  <g fill="#EDF3EC" stroke="#075B3C"><rect x="1" y="1" width="130" height="46" rx="9"/><rect x="144" y="1" width="130" height="46" rx="9"/><rect x="287" y="1" width="130" height="46" rx="9"/><rect x="430" y="1" width="130" height="46" rx="9"/><rect x="573" y="1" width="130" height="46" rx="9"/></g>
+  <g font-weight="700"><text x="66" y="28">App Soát vé</text><text x="209" y="28">App Hành khách</text><text x="352" y="28">App Quầy</text><text x="495" y="28">App Nhân viên</text><text x="638" y="28">Web Admin</text></g>
+  <g stroke="#4D5F55" stroke-width="1.3" fill="none"><path d="M66 47V66H638V47M209 47V66M352 47V66M495 47V66"/><path d="M352 66V84" marker-end="url(#a)"/><path d="M352 116V134" marker-end="url(#a)"/><path d="M352 222V244" marker-end="url(#a)"/></g>
+  <rect x="222" y="86" width="260" height="30" rx="8" fill="#06281C"/><text x="352" y="106" fill="#fff"><tspan font-weight="700">nginx</tspan>: cổng vào chung</text>
+  <rect x="1" y="136" width="702" height="86" rx="10" fill="#075B3C"/><text x="352" y="156" fill="#fff"><tspan font-weight="700">Backend FastAPI</tspan>: một chương trình, 6 module</text>
+  <g fill="#FFFDF7"><rect x="11" y="166" width="107" height="46" rx="7"/><rect x="126" y="166" width="107" height="46" rx="7"/><rect x="241" y="166" width="107" height="46" rx="7"/><rect x="356" y="166" width="107" height="46" rx="7"/><rect x="471" y="166" width="107" height="46" rx="7"/><rect x="586" y="166" width="107" height="46" rx="7"/></g>
+  <g font-size="11" font-weight="700"><text x="64" y="185">identity</text><text x="179" y="185">fare_wallet</text><text x="294" y="185">pos_ops</text><text x="409" y="185">scheduling</text><text x="524" y="185">route_crowding</text><text x="639" y="185">reporting</text></g>
+  <g font-size="10"><text x="64" y="202">tài khoản, máy</text><text x="179" y="202">ví, giá, thẻ, nợ</text><text x="294" y="202">quét vé, đối soát</text><text x="409" y="202">xe, ca, lương</text><text x="524" y="202">tuyến, độ đông</text><text x="639" y="202">báo cáo</text></g>
+  <rect x="222" y="246" width="260" height="44" rx="9" fill="#EDF3EC" stroke="#075B3C"/><text x="352" y="273"><tspan font-weight="700">PostgreSQL</tspan>: dữ liệu chính</text>
+ </svg>
+ <p style="margin-top:3mm">Riêng App Soát vé có thêm <b>SQLite</b> trong máy để giữ các lượt chưa gửi được. Tiền luôn nằm trong ví ở server; thẻ NFC chỉ là mã nhận diện, nên mất thẻ không mất tiền.</p>
+ <p style="margin:0"><b>Công nghệ:</b> Python (FastAPI) cho backend; TypeScript với React Native (Expo) cho 4 app và React cho web; Docker Compose để chạy; bản đồ từ OpenStreetMap.</p>
+ <div class="foot"><span>TicketBus · Tổng quan cho nhóm</span><span>3 / 4</span></div>
+</section>
+
+<section class="page">
+ <h2>Đang ở đâu? (27/12/2026)</h2>
+ <p>Các phần chính đã có code và nối với server thật. Bản demo chạy tại <b>ticketbus.khoadang.site</b>, tải 4 app ngay ở màn đăng nhập. Giai đoạn này chủ yếu là thử trên máy thật, sửa lỗi và hoàn thiện báo cáo.</p>
+ <div class="two" style="margin-top:4mm">
+ <div><h3>Đã có</h3><ul><li>4 app, Web Admin và đủ 6 module backend</li><li>Soát vé offline rồi đồng bộ, đã qua kiểm thử tự động</li><li>Quét QR bằng camera trên máy tính bảng thật</li><li>Tìm đường, báo xe đón, SOS</li><li>Tự kiểm tra và tự deploy khi đẩy code lên <code>main</code></li></ul></div>
+ <div><h3>Còn phải làm</h3><ul><li>Thử hai điện thoại thật cùng lúc, tắt và bật mạng</li><li>Thử GPS, báo xe đón khi đi ngoài đường</li><li>Thử thẻ NFC (chưa có máy có NFC)</li><li>Thử quét vé qua 4G với server demo</li><li>Sửa nốt các lỗi QA mức thấp hơn</li><li>Vẽ tiếp sơ đồ tuần tự, trạng thái, lớp, BFD, DFD</li></ul></div></div>
+ <h2>Phần nào là giả lập, phần nào không làm?</h2>
+ <div class="two"><div><h3>Giả lập trong bản demo</h3><ul><li>Nạp tiền: khách tự bấm “Tôi đã chuyển tiền”, hệ thống <b>không kiểm tiền về</b></li><li>Định danh điện tử (eKYC)</li><li>Mã OTP: không gửi SMS thật</li><li>In biên lai: chỉ hiện trên màn hình</li></ul></div>
+ <div><h3>Ngoài phạm vi</h3><ul><li>Ứng dụng iOS</li><li>Metro</li><li>Quyết toán trợ giá, đấu thầu</li><li>Triển khai cho người dùng thật</li></ul></div></div>
+ <div class="key" style="margin-top:4mm"><b>Khi thử bản demo:</b> chỉ dùng thông tin giả. Đừng chuyển tiền thật, đừng nhập số hay ảnh CCCD thật.</div>
+ <h2>Muốn hiểu thêm thì đọc gì?</h2>
+ <table><tr><th style="width:43%">Cần biết</th><th>Mở trong repo</th></tr>
+ <tr><td>Các luồng nghiệp vụ, có sơ đồ</td><td><code>docs/01-overview/luong-nghiep-vu.md</code></td></tr>
+ <tr><td>Mọi quyết định đã chốt</td><td><code>docs/00-dac-ta-tong-quan.md</code></td></tr>
+ <tr><td>Ai được làm gì</td><td><code>docs/03-rbac/duoc-lam-khong-duoc-lam.md</code></td></tr>
+ <tr><td>Kiến trúc và lý do chọn</td><td><code>docs/00-architecture/kien-truc-tech-stack.md</code></td></tr>
+ <tr><td>Việc nào đang làm tới đâu</td><td><code>context/PACKAGES.md</code></td></tr></table>
+ <div class="foot"><span>TicketBus · Tổng quan cho nhóm</span><span>4 / 4</span></div>
+</section>
+</body></html>

@@ -2,7 +2,7 @@
   "expo": {
     "name": "TicketBus Nhân viên",
     "slug": "ticketbus-staff",
-    "version": "0.2.2",
+    "version": "0.2.3",
     "scheme": "ticketbus-staff",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
@@ -23,6 +23,18 @@
             "parentTheme": "Light",
             "enforceNavigationBarContrast": false
           }
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "microphonePermission": false
+        }
+      ],
+      [
+        "react-native-vision-camera",
+        {
+          "cameraPermissionText": "Dùng camera để chụp ảnh gửi kèm đơn xin nghỉ, yêu cầu hỗ trợ."
         }
       ]
     ]

@@ -86,29 +86,35 @@ def _refused(method: str, status: int, scope, *args):
     return ex.value.code
 
 
-def test_manager_phone_needs_a_second_admin_and_logs_out():
+def test_manager_phone_takes_effect_immediately_and_logs_out():
     ids, s = _people()
     sid = _mk_session(ids["mgr"], "admin")
     phone = _phone()
     _run("request_phone_change", s["a"], ids["mgr"], phone, "Mất số")
-    assert _refused("confirm_phone_change", 403, s["a"], ids["mgr"]) == "SELF_APPROVAL_FORBIDDEN"
-    _run("confirm_phone_change", s["b"], ids["mgr"])
-    assert _sql("SELECT phone FROM users WHERE id = :u", u=ids["mgr"])[0][0] == phone
+    assert _sql("SELECT phone, pending_phone FROM users WHERE id = :u", u=ids["mgr"])[0] == (phone, None)
     assert _sql("SELECT revoked_at IS NOT NULL FROM sessions WHERE id = :s", s=sid)[0][0]
     actions = {r[0] for r in _sql("SELECT action FROM audit_logs WHERE entity_id = :u", u=ids["mgr"])}
-    assert {"USER_PHONE_CHANGE_REQUEST", "USER_PHONE_CHANGE_CONFIRM"} <= actions
+    assert "USER_PHONE_CHANGE" in actions
+    assert _sql("SELECT count(*) FROM notifications WHERE user_id = :u AND kind = 'PHONE_CHANGED'", u=ids["mgr"])[0][0] >= 1
 
 
 def test_admin_phone_change_refusals():
     ids, s = _people()
-    _refused("request_phone_change", 403, s["a"], ids["a"], _phone(), "x")  # tự đổi số
+    _refused("request_phone_change", 403, s["a"], ids["a"], _phone(), "x")  # tự đổi số không qua OTP
     _refused("request_phone_change", 404, s["a"], ids["crew"], _phone(), "x")  # nhân viên: việc của IT
     _refused("request_phone_change", 404, s["it"], ids["mgr"], _phone(), "x")
     taken = _sql("SELECT phone FROM users WHERE id = :u", u=ids["it"])[0][0]
     assert _refused("request_phone_change", 409, s["a"], ids["mgr"], taken, "x") == "PHONE_EXISTS"
-    # Quản lý đơn vị không xác nhận được đề nghị cho tài khoản quản lý
-    _run("request_phone_change", s["a"], ids["it"], _phone(), "Đổi SIM")
+    # Dữ liệu cũ đang chờ đổi số của IT: Quản lý đơn vị không xác nhận được
+    pending_phone = _phone()
+    _sql(
+        "UPDATE users SET pending_phone = :p, pending_phone_by = :by WHERE id = :u",
+        p=pending_phone, by=ids["a"], u=ids["it"],
+    )
     _refused("confirm_phone_change", 404, s["mgr"], ids["it"])
+    # Một Admin bất kỳ (kể cả người đề nghị) xác nhận được dữ liệu cũ
+    _run("confirm_phone_change", s["a"], ids["it"])
+    assert _sql("SELECT phone, pending_phone FROM users WHERE id = :u", u=ids["it"])[0] == (pending_phone, None)
 
 
 def test_number_proposed_by_it_cannot_be_confirmed_by_admin_after_promotion():
@@ -132,14 +138,11 @@ def test_phone_change_endpoints_refuse_wrong_role():
         assert res.status_code == 403, res.text
 
 
-def test_two_admins_are_enough_owner_confirms_but_never_proposes():
+def test_admin_changes_other_admin_phone_immediately_and_cannot_skip_otp_for_self():
     ids, s = _people()
     phone = _phone()
     sid = _mk_session(ids["b"], "admin")
     _run("request_phone_change", s["a"], ids["b"], phone, "Đổi SIM")
-    # Người đề nghị không tự xác nhận
-    assert _refused("confirm_phone_change", 403, s["a"], ids["b"]) == "SELF_APPROVAL_FORBIDDEN"
-    _run("confirm_phone_change", s["b"], ids["b"])
-    assert _sql("SELECT phone FROM users WHERE id = :u", u=ids["b"])[0][0] == phone
+    assert _sql("SELECT phone, pending_phone FROM users WHERE id = :u", u=ids["b"])[0] == (phone, None)
     assert _sql("SELECT revoked_at IS NOT NULL FROM sessions WHERE id = :s", s=sid)[0][0]
     assert _refused("request_phone_change", 403, s["b"], ids["b"], _phone(), "x") == "SELF_ACTION_FORBIDDEN"

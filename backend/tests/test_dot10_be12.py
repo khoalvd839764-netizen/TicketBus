@@ -16,7 +16,7 @@ def _seed_staff_env():
     suffix = uuid.uuid4().hex[:6]
     pw = "Staff@12345"
     pw_hash = hash_password(pw)
-    plate = f"51B-{uuid.uuid4().int % 900 + 100}.{uuid.uuid4().int % 90 + 10}"
+    plate = f"51B-{uuid.uuid4().hex[:6].upper()}"
     with engine.begin() as conn:
         comp_id = uuid.uuid4()
         conn.execute(
