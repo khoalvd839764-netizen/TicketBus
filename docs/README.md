@@ -4,7 +4,6 @@
 - `00-architecture/` … `09-deployment/`: chi tiết theo từng mảng (kiến trúc, tổng quan, yêu cầu, phân quyền, chức năng, database, API, UI/UX, bảo mật, triển khai); link về đặc tả, không chép lại
 - `diagrams/usecase/`: sơ đồ Use Case
 - `diagrams/erd/`: sơ đồ ERD
-- `diagrams/sequence/`: sơ đồ tuần tự (mua vé, soát vé, đồng bộ offline)
-- `diagrams/architecture/`: sơ đồ kiến trúc
+- `diagrams/sequence/`, `diagrams/architecture/`: chưa vẽ; sơ đồ khối kiến trúc ở `00-architecture/kien-truc-tech-stack.md`
 
 Sơ đồ viết bằng Mermaid hoặc PlantUML.

@@ -1,6 +1,6 @@
 # Xác minh người cao tuổi và trẻ em (`age-verification`)
 
-Tính năng: F9, F10 · Gói: P05, P07, P08 · Trạng thái: đặc tả đã viết (2026-12-22).
+Tính năng: F9, F10 · Gói: P05, P07, P08 · Trạng thái: đã làm (đặc tả 2026-12-22).
 
 Quyết định: [đặc tả 8.21](../00-dac-ta-tong-quan.md). Mức giá từng nhóm: [đặc tả mục 5](../00-dac-ta-tong-quan.md). Giá các nhóm này cố định khi lên xe nên **không cần xác nhận xuống** ([exit-confirm](exit-confirm.md)).
 

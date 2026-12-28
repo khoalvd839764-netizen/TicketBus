@@ -1,6 +1,6 @@
 # Functions
 
-Trạng thái: đã viết đặc tả cho mọi chức năng chính (2026-12-22, đã bổ sung đăng ký/eKYC, mua vé kỳ, bản đồ tuyến & độ đông).
+Trạng thái: 23 chức năng, đều đã có code; phần chưa thử trên thiết bị thật ghi ở [pham-vi](../01-overview/pham-vi.md).
 
 Nguồn chuẩn: [../00-dac-ta-tong-quan.md – mục 2, 4, 5](../00-dac-ta-tong-quan.md).
 
@@ -31,7 +31,9 @@ Nguồn chuẩn: [../00-dac-ta-tong-quan.md – mục 2, 4, 5](../00-dac-ta-tong
 | Đơn vị vận tải: tham gia, hợp đồng, xe, tạm ngừng, chấm dứt | F5 | P03, P06, P10 |
 | Yêu cầu hỗ trợ kỹ thuật | F5 | P10, P13 |
 | Ghi nhận và duyệt máy POS, đầu đọc cửa ra, máy quầy | F1, F5 | P03, P08, P10 |
-| Báo khẩn cấp và sự cố chuyến (SOS) | F16 | P05, P08, P10 |
+| Báo khẩn cấp và sự cố chuyến (SOS) | Bổ sung | P05, P08, P10 |
+| Phản ánh dịch vụ | Bổ sung | P07, P10 |
+| Ghi nhận nộp tiền ca vào ngân hàng | F5 | P05, P10 |
 
 ## Mỗi chức năng một file
 Tên `docs/04-functions/<slug>.md`, gồm: đầu vào, đầu ra, luồng chính, trường hợp lỗi, tiêu chí nghiệm thu. Sơ đồ tuần tự đặt ở `docs/diagrams/sequence/`.

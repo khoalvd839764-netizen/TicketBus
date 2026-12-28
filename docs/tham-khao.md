@@ -10,6 +10,8 @@
 - Tiền Phong – Miễn phí vé xe buýt năm 2027: https://tienphong.vn/tphcm-mien-phi-ve-xe-buyt-cho-nguoi-dan-trong-nam-2027-post1901548.tpo
 - Báo Văn Hóa – Miễn vé thêm một năm, lên xe vẫn cần xác thực: https://baovanhoa.vn/tp-hcm-tinh-mien-ve-xe-buyt-them-mot-nam-len-xe-van-can-xac-thuc.html
 - CafeF – Miễn phí vé xe buýt năm 2027: https://cafef.vn/tphcm-mien-phi-ve-xe-buyt-cho-nguoi-dan-trong-nam-2027-188261209161738227.chn
+- VnExpress – TP.HCM miễn vé xe buýt từ hôm nay (đến hết 2026): https://vnexpress.net/tp-hcm-mien-ve-xe-buyt-tu-hom-nay-5091793.html
+- CafeF – Ai được miễn giảm giá vé xe buýt và metro tại TP.HCM giai đoạn 2027–2030 (dự thảo): https://cafef.vn/ai-duoc-mien-giam-gia-ve-xe-buyt-va-metro-tai-tphcm-giai-doan-2027-2030-188261213204159433.chn
 
 ## Mô hình Account-Based Ticketing
 - INIT whitepaper: https://www.initse.com/fileadmin/user_upload/Content/3_Solutions/2_Ticketing/INIT_whitepaper_ID_account_based_ticketing_en.pdf

@@ -1,6 +1,6 @@
 # Đăng ký, đăng nhập và eKYC (`auth-ekyc`)
 
-Tính năng: F9 · Gói: P03, P07, P08, P09, P10, P13 · Trạng thái: đặc tả đã viết (2026-12-22).
+Tính năng: F9 · Gói: P03, P07, P08, P09, P10, P13 · Trạng thái: đã làm (đặc tả 2026-12-22).
 
 Nguồn chuẩn: [đặc tả mục 3, 4, 8.2, 8.24](../00-dac-ta-tong-quan.md), [08-security](../08-security/README.md), [03-rbac](../03-rbac/README.md). Không chép lại quy tắc bảo mật/RBAC đã chốt, chỉ mô tả luồng.
 

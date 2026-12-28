@@ -5,7 +5,7 @@ Trạng thái: đã có Docker Compose, `scripts/tb.sh` (`init`, `dev`, `demo`, 
 Nguồn chuẩn: [../00-dac-ta-tong-quan.md – mục 6, 9](../00-dac-ta-tong-quan.md).
 
 ## Đã chốt
-- Docker Compose chạy: backend, PostgreSQL, Web Admin, nginx gateway.
+- Docker Compose chạy: backend, PostgreSQL, Web Admin, nginx gateway, OSRM.
 - Bốn app Android build thành APK, gọi API qua gateway.
 - Chỉ có môi trường local/demo; không có production. Bản trên AWS cũng là `APP_ENV=demo`, chỉ dùng dữ liệu giả ([aws.md](aws.md)).
 - Backend chạy một tiến trình; ảnh giấy tờ ở một volume riêng.

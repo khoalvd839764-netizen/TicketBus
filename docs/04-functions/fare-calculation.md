@@ -1,6 +1,6 @@
 # Tính giá một lượt (`fare-calculation`)
 
-Tính năng: F5, F6, F7, F8 · Gói: P04 · Trạng thái: đặc tả đã viết (2026-12-20); đổi vùng sang bậc số trạm (2026-12-21).
+Tính năng: F5, F6, F7, F8 · Gói: P04 · Trạng thái: đã làm (đặc tả 2026-12-20); đổi vùng sang bậc số trạm (2026-12-21).
 
 Thứ tự 7 bước, giá trị mặc định, nơi tính (online / offline): [đặc tả mục 5](../00-dac-ta-tong-quan.md). File này mô tả đầu vào, đầu ra và các trường hợp biên.
 

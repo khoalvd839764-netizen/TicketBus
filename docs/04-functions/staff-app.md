@@ -1,6 +1,6 @@
 # App Nhân viên: ca, chuyến, lương, xin nghỉ (`staff-app`)
 
-Tính năng: F5 (mở rộng) · Gói: P13, P10 · Trạng thái: đặc tả đã viết (2026-12-22).
+Tính năng: F5 (mở rộng) · Gói: P13, P10 · Trạng thái: đã làm (đặc tả 2026-12-22).
 
 Quyết định: [đặc tả 8.18](../00-dac-ta-tong-quan.md). Dùng cho `CREW` và `CASHIER`, trên điện thoại cá nhân, cần mạng (lịch đã tải vẫn xem được khi mất mạng). App không có chức năng soát vé, bán vé hay thu tiền.
 

@@ -2,7 +2,7 @@
 
 Sinh từ [ERD](../diagrams/erd/erd.md) bằng `python3 docs/src/build_tu_dien.py`; không sửa tay. Sai kiểu, khóa, ghi chú thì sửa ERD; sai ý nghĩa thì sửa trong script.
 
-72 bảng, 686 cột. PK: khóa chính (nhiều cột PK là khóa ghép). FK: khóa ngoại. UK: không trùng. Cột "Trống": có được để trống không.
+72 bảng, 684 cột. PK: khóa chính (nhiều cột PK là khóa ghép). FK: khóa ngoại. UK: không trùng. Cột "Trống": có được để trống không.
 
 ## Đơn vị, người, thiết bị (`identity`)
 
@@ -63,9 +63,9 @@ Vai trò của từng người.
 
 | Cột | Kiểu | Khóa | Trống | Ý nghĩa, giá trị |
 |---|---|---|---|---|
-| `user_id` | uuid | PK, FK → `Users` | không | Người dùng |
-| `role` | text | PK | không | PASSENGER, CREW, CASHIER, MANAGER, IT, ADMIN |
-| `scope` | text |  | có | COMPANY, CENTER_OPS, CENTER_CARE, chỉ MANAGER; duy nhất theo (user_id, role, scope) |
+| `user_id` | uuid | FK → `Users` | không | Người dùng |
+| `role` | text |  | không | PASSENGER, CREW, CASHIER, MANAGER, IT, ADMIN |
+| `scope` | text |  | có | COMPANY, CENTER_OPS, CENTER_CARE, chỉ MANAGER; bảng không có khóa chính, duy nhất theo (user_id, role, scope) |
 
 ### `Devices`
 Điện thoại khách, POS, đầu đọc cửa ra, máy quầy, điện thoại nhân viên.
@@ -101,7 +101,7 @@ Vai trò của từng người.
 | `approved_in_emergency` | boolean |  | không | true khi Quản lý đơn vị duyệt khẩn cấp |
 | `status_reported_at` | timestamptz |  | có | Lúc máy báo tình trạng gần nhất. lúc POS báo tình trạng |
 | `app_version` | text |  | có | Phiên bản app |
-| `battery_pct` | integer |  | có | Phần trăm pin |
+| `battery_pct` | smallint |  | có | Phần trăm pin |
 | `pending_count` | integer |  | có | Số lượt chưa đồng bộ. lượt chưa đồng bộ |
 | `suspended_at` | timestamptz |  | có | Lúc tạm khóa. lúc IT tạm khóa; mở khóa thì rỗng |
 | `blacklist_version` | bigint |  | có | Phiên bản danh sách chặn. bản danh sách chặn máy đang giữ |
@@ -254,7 +254,7 @@ Nhóm giá, cách tính, cách xác nhận xuống của tuyến theo từng th�
 | `fare_group_id` | uuid | FK → `FareGroups` | không | Nhóm giá |
 | `fare_mode` | text |  | không | FLAT, STOP_COUNT |
 | `exit_methods` | text |  | có | tập con của APP, READER; NONE = tắt hết; rỗng = theo mặc định |
-| `name` | text |  | không | Tên. tên tuyến mới từ valid_from; rỗng = không đổi tên |
+| `name` | text |  | có | Tên. tên tuyến mới từ valid_from; rỗng = không đổi tên |
 | `valid_from` | date |  | không | Ngày bắt đầu hiệu lực |
 | `valid_to` | date |  | có | Ngày hết hiệu lực; rỗng = chưa có hạn |
 
@@ -290,10 +290,10 @@ Hợp đồng giữa Trung tâm và đơn vị vận tải.
 | `company_id` | uuid | FK → `TransportCompanies` | không | Đơn vị vận tải |
 | `contract_no` | text | UK | không | Số hợp đồng |
 | `award_type` | text |  | không | TENDER, ORDER |
-| `decision_no` | text |  | có | quyết định trúng thầu hoặc đặt hàng |
+| `decision_no` | text |  | không | quyết định trúng thầu hoặc đặt hàng |
 | `starts_on` | date |  | không | Ngày bắt đầu |
 | `ends_on` | date |  | không | Ngày kết thúc |
-| `document_url` | text |  | không | Đường dẫn tệp, chỉ tải qua API có kiểm quyền |
+| `document_url` | text |  | có | Đường dẫn tệp, chỉ tải qua API có kiểm quyền |
 
 ### `ContractRoutes`
 Tuyến được giao theo hợp đồng.
@@ -303,7 +303,7 @@ Tuyến được giao theo hợp đồng.
 | `contract_id` | uuid | PK, FK → `CompanyContracts` | không | Hợp đồng |
 | `route_id` | uuid | PK, FK → `Routes` | không | Tuyến |
 | `valid_from` | date | PK | không | Ngày bắt đầu hiệu lực |
-| `valid_to` | date |  | có | Ngày hết hiệu lực; rỗng = chưa có hạn. không chồng ngày với hợp đồng khác trên cùng tuyến |
+| `valid_to` | date |  | không | Ngày hết hiệu lực; rỗng = chưa có hạn. không chồng ngày với hợp đồng khác trên cùng tuyến |
 
 ### `TripOccupancy`
 Số lượt lên, xuống của chuyến, để ước tính độ đông.
@@ -311,8 +311,6 @@ Số lượt lên, xuống của chuyến, để ước tính độ đông.
 | Cột | Kiểu | Khóa | Trống | Ý nghĩa, giá trị |
 |---|---|---|---|---|
 | `trip_id` | uuid | PK, FK → `Trips` | không | Chuyến |
-| `route_id` | uuid | FK → `Routes` | không | Tuyến |
-| `direction` | text |  | không | OUT, BACK |
 | `boarded` | integer |  | không | số lượt lên |
 | `exited` | integer |  | không | số lượt xác nhận xuống |
 | `updated_at` | timestamptz |  | không | Lần cập nhật gần nhất |
@@ -323,7 +321,7 @@ Khách đánh giá sau chuyến.
 | Cột | Kiểu | Khóa | Trống | Ý nghĩa, giá trị |
 |---|---|---|---|---|
 | `scan_log_id` | uuid | PK, FK → `ScanLogs` | không | Lượt đi |
-| `crowd` | text |  | không | LOW, MEDIUM, HIGH |
+| `crowd` | text |  | có | LOW, MEDIUM, HIGH |
 | `stars` | integer |  | có | 1-5, có thể rỗng |
 | `created_at` | timestamptz |  | không | Lúc tạo |
 
@@ -342,8 +340,8 @@ Khách đánh giá sau chuyến.
 | `category` | text |  | có | Loại địa điểm theo nguồn |
 | `lat` | double precision |  | không | Vĩ độ |
 | `lng` | double precision |  | không | Kinh độ |
-| `confidence` | double precision |  | không | độ tin cậy của nguồn, 0-1 |
-| `data_release` | text |  | không | bản phát hành đã nạp |
+| `confidence` | double precision |  | có | độ tin cậy của nguồn, 0-1 |
+| `data_release` | text |  | có | bản phát hành đã nạp |
 
 ### `RouteShapes`
 Đường chạy của tuyến theo từng chiều, để vẽ và tính quãng đường.
@@ -410,7 +408,7 @@ Tài khoản nhận tiền nạp ví, chỉ thêm.
 | `bank_bin` | text |  | không | mã ngân hàng NAPAS |
 | `account_number` | text |  | không | Số tài khoản |
 | `account_name` | text |  | không | Tên chủ tài khoản |
-| `change_request_id` | uuid | FK → `ChangeRequests` | không | yêu cầu đã được duyệt |
+| `change_request_id` | uuid | FK → `ChangeRequests`, UK | không | yêu cầu đã được duyệt |
 | `created_at` | timestamptz |  | không | Lúc tạo |
 
 ### `PhysicalCards`
@@ -427,7 +425,7 @@ Thẻ NFC, chỉ là mã định danh.
 | `deposit_amount` | integer |  | không | Tiền cọc đã thu, đồng |
 | `status` | text |  | không | Trạng thái. ACTIVE, LOCKED, RETURNED |
 | `locked_at` | timestamptz |  | có | Lúc khóa; lượt sau lúc này không tính cho khách |
-| `issued_at` | timestamptz |  | không | ngày phát, trống nếu không rõ |
+| `issued_at` | timestamptz |  | có | ngày phát, trống nếu không rõ |
 
 ### `Passes`
 Vé ngày, tuần, tháng.
@@ -591,7 +589,7 @@ Lịch chạy theo tuyến, chiều, loại ngày.
 | `direction` | text |  | không | OUT, BACK |
 | `day_type` | text |  | không | WEEKDAY, SATURDAY, SUNDAY_HOLIDAY |
 | `mode` | text |  | không | HEADWAY, LIST |
-| `headway_rules` | jsonb |  | có | giờ đầu, giờ cuối, phút/chuyến theo khung |
+| `headway_rules` | jsonb |  | không | giờ đầu, giờ cuối, phút/chuyến theo khung |
 | `valid_from` | date |  | không | Ngày bắt đầu hiệu lực |
 | `valid_to` | date |  | có | Ngày hết hiệu lực; rỗng = chưa có hạn |
 
@@ -603,7 +601,7 @@ Chuyến dự kiến.
 | `id` | uuid | PK | không | Khóa chính |
 | `timetable_id` | uuid | FK → `Timetables` | không | Lịch chạy |
 | `departure_time` | time |  | không | Giờ xuất bến |
-| `arrival_time` | time |  | có | ước tính |
+| `arrival_time` | time |  | không | ước tính |
 
 ### `ShiftAssignments`
 Ca được phân.
@@ -611,7 +609,7 @@ Ca được phân.
 | Cột | Kiểu | Khóa | Trống | Ý nghĩa, giá trị |
 |---|---|---|---|---|
 | `id` | uuid | PK | không | Khóa chính |
-| `user_id` | uuid | FK → `Users` | không | Người dùng |
+| `user_id` | uuid | FK → `Users` | có | Người dùng |
 | `route_id` | uuid | FK → `Routes` | có | Tuyến |
 | `company_id` | uuid | FK → `TransportCompanies` | không | Đơn vị vận tải. chụp lại, để nhân viên chuyển đơn vị không lộ ca cũ |
 | `vehicle_plate` | text |  | có | Biển số xe, chụp lại lúc ghi. ca POS |
@@ -710,7 +708,7 @@ Ngưỡng vận hành.
 
 | Cột | Kiểu | Khóa | Trống | Ý nghĩa, giá trị |
 |---|---|---|---|---|
-| `key` | text | PK | không | MAX_WORK_HOURS_DAY, MIN_REST_HOURS, LEAVE_NOTICE_HOURS, TRIP_MATCH_MINUTES |
+| `key` | text | PK | không | MAX_WORK_HOURS_DAY, MAX_WORK_HOURS_WEEK, MIN_REST_HOURS, MAX_DRIVING_CONTINUOUS_HOURS, LEAVE_NOTICE_HOURS, TRIP_MATCH_MINUTES |
 | `value` | text |  | không | Giá trị, đọc theo `key` |
 
 ## Ca, lượt đi, khiếu nại (`pos_ops`)
@@ -734,13 +732,13 @@ Ca thực tế trên POS hoặc quầy.
 | `cash_collected` | integer |  | có | hệ thống tính |
 | `cash_received` | integer |  | có | người nhận bàn giao nhập |
 | `received_by` | uuid | FK → `Users` | có | khác user_id |
-| `received_at` | timestamptz |  | không | lúc nhận tiền bàn giao |
-| `received_note` | text |  | không | ghi chú lúc nhận tiền |
+| `received_at` | timestamptz |  | có | lúc nhận tiền bàn giao |
+| `received_note` | text |  | có | ghi chú lúc nhận tiền |
 | `shift_assignment_id` | uuid | FK → `ShiftAssignments` | không | Ca được phân |
 | `received_in_shift_id` | uuid | FK → `Shifts` | có | ca quầy nhận tiền, có thể rỗng |
 | `resolved_by` | uuid | FK → `Users` | có | xử lý lệch, khác received_by |
-| `resolved_at` | timestamptz |  | không | Lúc xử lý xong. lúc xử lý lệch |
-| `reprint_count` | integer |  | không | số vé in lại |
+| `resolved_at` | timestamptz |  | có | Lúc xử lý xong. lúc xử lý lệch |
+| `reprint_count` | integer |  | có | số vé in lại |
 | `resolution` | text |  | có | Cách xử lý. PAID_BACK, MISCOUNT, COMPANY_BEARS |
 | `discrepancy_reason` | text |  | có | Lý do lệch tiền |
 | `force_closed_by` | uuid | FK → `Users` | có | Quản lý đơn vị đóng ca cưỡng bức; rỗng = kết ca bình thường |
@@ -771,7 +769,7 @@ Vị trí xe, giữ 35 ngày.
 | `id` | uuid | PK | không | Khóa chính |
 | `trip_id` | uuid | FK → `Trips` | có | Chuyến. rỗng nếu đầu đọc gửi mà chưa biết chuyến |
 | `device_id` | uuid | FK → `Devices` | không | Máy. đầu đọc cửa ra hoặc POS |
-| `vehicle_plate` | text |  | không | Biển số xe, chụp lại lúc ghi |
+| `vehicle_plate` | text |  | có | Biển số xe, chụp lại lúc ghi |
 | `lat` | double precision |  | không | Vĩ độ |
 | `lng` | double precision |  | không | Kinh độ |
 | `accuracy_m` | double precision |  | có | Sai số GPS, mét |
@@ -921,7 +919,7 @@ Cách tính hiện hành của lượt sau khi tính lại.
 |---|---|---|---|---|
 | `scan_log_id` | uuid | PK, FK → `ScanLogs` | không | Lượt đi. lượt lên |
 | `fare_rule` | text |  | không | bước quyết định giá sau khi tính lại |
-| `cap_fare` | integer |  | không | giá xét trần sau khi tính lại; rỗng = không tính trần |
+| `cap_fare` | integer |  | có | giá xét trần sau khi tính lại; rỗng = không tính trần |
 | `updated_at` | timestamptz |  | không | Lúc tính lại gần nhất |
 
 ### `ReviewFlags`
@@ -955,7 +953,7 @@ Báo động SOS từ POS.
 | `user_id` | uuid | FK → `Users` | không | Người dùng. người bấm |
 | `device_id` | uuid | FK → `Devices` | không | Máy POS đã bấm |
 | `route_id` | uuid | FK → `Routes` | không | Tuyến đang chạy |
-| `vehicle_plate` | text |  | không | Biển số xe |
+| `vehicle_plate` | text |  | có | Biển số xe |
 | `kind` | text |  | không | Loại. UNSPECIFIED, ASSAULT, MEDICAL, FIRE, ACCIDENT, BREAKDOWN, OTHER |
 | `lat` | double precision |  | có | Vĩ độ biết gần nhất |
 | `lng` | double precision |  | có | Kinh độ biết gần nhất |
@@ -975,7 +973,7 @@ Phản ánh dịch vụ của khách.
 | Cột | Kiểu | Khóa | Trống | Ý nghĩa, giá trị |
 |---|---|---|---|---|
 | `id` | uuid | PK | không | Khóa chính |
-| `number` | integer | UK | không | Số hiển thị cho khách |
+| `number` | bigint | UK | không | Số hiển thị cho khách |
 | `user_id` | uuid | FK → `Users` | không | Người dùng. khách gửi |
 | `company_id` | uuid | FK → `TransportCompanies` | không | Đơn vị vận tải. đơn vị khai thác tuyến vào ngày xảy ra |
 | `route_id` | uuid | FK → `Routes` | không | Tuyến |
@@ -1094,7 +1092,7 @@ Thay đổi chờ Admin duyệt.
 | `company_id` | uuid | FK → `TransportCompanies` | có | Đơn vị vận tải. chỉ COMPANY |
 | `target_key` | text |  | không | mục bị sửa, để không gửi hai yêu cầu chồng nhau |
 | `before` | jsonb |  | có | Giá trị cũ |
-| `after` | jsonb |  | không | Giá trị mới |
+| `after` | jsonb |  | có | Giá trị mới |
 | `reason` | text |  | không | Lý do |
 | `decision_no` | text |  | có | số quyết định của thành phố |
 | `effective_from` | date |  | có | rỗng với REFUND |
@@ -1104,8 +1102,8 @@ Thay đổi chờ Admin duyệt.
 | `reject_reason` | text |  | có | Lý do từ chối |
 | `created_at` | timestamptz |  | không | Lúc tạo |
 | `reviewed_at` | timestamptz |  | có | Lúc duyệt hoặc từ chối |
-| `notice` | jsonb |  | không | nội dung thông báo để nhắc vào ngày hiệu lực |
-| `reminded_at` | timestamptz |  | không | đã nhắc; mỗi yêu cầu một lần |
+| `notice` | jsonb |  | có | nội dung thông báo để nhắc vào ngày hiệu lực |
+| `reminded_at` | timestamptz |  | có | đã nhắc; mỗi yêu cầu một lần |
 
 ### `AuditLogs`
 Nhật ký thao tác, chỉ thêm.

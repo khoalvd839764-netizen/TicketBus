@@ -29,6 +29,7 @@ flowchart TB
     G --> B
     B --> D
     B -.-> X
+    B --> O["OSRM: đường đi bộ"]
 ```
 
 | Quyết định | Chọn | Vì sao | Không chọn |
@@ -81,16 +82,16 @@ Mỗi module có 4 tầng:
 | Database | PostgreSQL | Giao dịch chặt chẽ, cần cho sổ cái tiền |
 | Bốn app Android | TypeScript, React Native (Expo) | Một ngôn ngữ cho app và web; dùng được camera, NFC, GPS, đọc pin (`expo-battery`), chọn và thu nhỏ ảnh (`expo-image-picker`, `expo-image-manipulator`) |
 | Dữ liệu trên POS | SQLite | Lưu lượt khi mất mạng, tắt máy không mất |
-| Web Admin | TypeScript, React, Vite, Leaflet | Phổ biến, dùng chung kiểu dữ liệu với app |
+| Web Admin | TypeScript, React, Vite | Phổ biến, dùng chung kiểu dữ liệu với app |
 | Cổng vào | nginx | Một địa chỉ cho mọi app, giới hạn số lần gọi |
 | Chạy hệ thống | Docker Compose | Một lệnh chạy đủ backend, database, web, cổng vào |
-| Bản đồ | OpenStreetMap, MapTiler | Dữ liệu tuyến, trạm miễn phí |
+| Bản đồ (App Hành khách) | Leaflet, OpenStreetMap, MapTiler; tìm địa điểm từ Overture Maps, đường đi bộ bằng OSRM tự chạy | Dữ liệu miễn phí, không gửi vị trí khách ra ngoài |
 
 ## 4. Bảo mật
 
 | Vấn đề | Cách làm |
 |---|---|
-| Đăng nhập | JWT kèm phiên lưu ở server, đăng xuất từ xa có hiệu lực ngay |
+| Đăng nhập | JWT kèm phiên lưu ở server, đăng xuất từ xa có hiệu lực ngay; Web Admin thêm OTP, nhớ trình duyệt 30 ngày |
 | Mật khẩu | Băm Argon2 |
 | Mã QR đi xe | Điện thoại tự ký bằng ECDSA, đổi mỗi 30 giây |
 | Lượt lưu trên POS | Nối chuỗi bằng HMAC-SHA256, xóa bớt là bị phát hiện |
@@ -100,7 +101,7 @@ Chi tiết: [08-security](../08-security/README.md), [03-rbac](../03-rbac/README
 
 ## 5. Triển khai bản demo
 
-Backend, PostgreSQL, Web Admin và nginx chạy trên một laptop bằng Docker Compose. Các app Android cài trên điện thoại, gọi về laptop qua cùng một mạng Wi-Fi. Phần lõi không cần Internet; nền bản đồ thì cần.
+Backend, PostgreSQL, Web Admin và nginx chạy trên một laptop bằng Docker Compose. Các app Android cài trên điện thoại, gọi về laptop qua cùng một mạng Wi-Fi. Phần lõi không cần Internet; nền bản đồ thì cần. Có thêm một bản demo trên AWS, chỉ dùng dữ liệu giả ([aws](../09-deployment/aws.md)).
 
 ## 6. Giới hạn của kiến trúc
 

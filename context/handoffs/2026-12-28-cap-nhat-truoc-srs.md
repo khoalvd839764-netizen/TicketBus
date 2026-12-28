@@ -19,3 +19,11 @@
 ### Còn lại, rủi ro, câu hỏi mở
 - Số liệu mẫu gắn với tên doanh nghiệp thật: luận và demo phải ghi là dữ liệu giả định. Phương Trang mới có tuyến 19, 53, chưa đúng thực tế.
 - Khung Figma AA19 và PDF màn hình còn theo quy tắc hai Admin, OTP mỗi lần đăng nhập.
+
+## Rà soát web lần cuối
+- Ngày: 2026-12-28 · Gói: P05, P10 · Trạng thái: xong, chưa commit. Danh sách đã làm: [lastupbeforesrs mục 5](../lastupbeforesrs.md).
+- Quản lý đơn vị nhắn được trong yêu cầu hỗ trợ đang chờ quản lý (trường `can_message`).
+- Ngưỡng phân ca mới (migration `0039`): quy tắc ở [timetable-dispatch](../../docs/04-functions/timetable-dispatch.md). Căn cứ luật lấy từ trang tra cứu và báo, chưa đối chiếu văn bản gốc.
+- Danh sách CCCD chỉ trả 100 hồ sơ, kèm `total` để giao diện báo còn thiếu.
+- Máy dev: đã chạy `0039`, sửa tay vài dòng dữ liệu mẫu sai quy tắc (người soạn, giờ nghỉ của ca từ 29/12); ca đã qua giữ nguyên.
+- Kiểm: backend 639, database 23, web 49, api-client 82 đạt; chụp lại 15 trang ở 1440 và 390 px, không tràn ngang.

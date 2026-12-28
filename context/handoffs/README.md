@@ -15,6 +15,12 @@ Sau đó thêm một dòng vào bảng dưới (mới nhất ở trên).
 
 | Ngày | Gói | Tóm tắt một dòng | File |
 |---|---|---|---|
+| 2026-12-29 | P01, P02, P11 | Đồng bộ docs với code (72 bảng, 297 endpoint, use case, yêu cầu); BE 640, DB 23, web 49, api-client 82, app 251 pass; sẵn sàng viết báo cáo, còn thiếu sơ đồ UML | `2026-12-29-dong-bo-docs.md` |
+| 2026-12-29 | P12, P10 | Web Admin một theme chung, thẻ vai trò là điểm nhấn; nhãn trạng thái có hình; web 49 test pass; chưa commit | `2026-12-small-design.md` |
+| 2026-12-29 | P12, P07–P10, P13 | Icon bốn app và favicon Web Admin theo hướng "cận cảnh kính trước"; đã xem trên máy ảo; chưa commit | `2026-12-small-design.md` |
+| 2026-12-29 | P07–P09, P13, P06 | POS, Nhân viên, Quầy: màn ngang cho máy tính bảng, thanh điều hướng tráng gương, đăng nhập mới; chuyển tab mượt (cả App Hành khách); sửa tên trạm "Gần Gần"; chờ thử | `2026-12-29-giao-dien-pos-nhan-vien-quay.md` |
+| 2026-12-28 | P05–P08, P02 | Kế hoạch khách thấy vị trí xe trên bản đồ lấy từ POS; đã duyệt, chưa có code | `2026-12-28-vi-tri-xe-cho-khach.md` |
+| 2026-12-28 | P07, P02 | App Hành khách: thanh điều hướng cánh chim, tìm tuyến theo tên trạm không dấu, màn đăng nhập và mở app có logo động, API `public/stops` | `2026-12-28-thanh-canh-chim.md` |
 | 2026-12-28 | P02, P03, P10, P11 | Cập nhật trước SRS: OTP nhớ trình duyệt 30 ngày, một Admin là đủ, dữ liệu mẫu 30 ngày, đơn vị SaigonBus và Phương Trang; migration `0038` | `2026-12-28-cap-nhat-truoc-srs.md` |
 | 2026-12-28 | P02–P11, P13 | Sửa hết lỗi QA và lỗi handoff còn tồn đọng (trừ sửa tuyến trên bản đồ), migration `0037`; BE 613, DB 15, web 46, api-client 76, app 236 pass; chờ test tay | `2026-12-28-sua-loi-ton-dong.md` |
 | 2026-12-27 | P10, P01, P03, P05 | Tách web Quản lý Khai thác và Quản lý Vé và khách hàng, migration `0036` | `2026-12-27-tach-quan-ly-trung-tam.md` |

@@ -56,6 +56,7 @@ Nội dung từng yêu cầu: [danh-sach-yeu-cau](../docs/02-requirements/danh-s
 | FR49 | FE11 | BE11 | TS05 |
 | FR50 | FE14 | DB04, BE15 | TS06 |
 | FR51 | FE13 | BE14 | TS06 |
+| FR52–FR58 | Làm ngoài các gói FE, BE; xem docs chức năng tương ứng | | test tự động |
 
 ## Phi chức năng
 | Mã | Gói làm | Kiểm ở |

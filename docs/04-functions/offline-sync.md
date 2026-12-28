@@ -1,6 +1,6 @@
 # Đồng bộ POS – server (`offline-sync`)
 
-Tính năng: F1, F2, F5 · Gói: P05, P08 · Trạng thái: đặc tả đã viết (2026-12-20).
+Tính năng: F1, F2, F5 · Gói: P05, P08 · Trạng thái: đã làm (đặc tả 2026-12-20).
 
 Nguyên tắc đồng bộ (dữ liệu xuống, sự kiện lên, chuỗi băm, lệch giờ): [online-offline.md – Đồng bộ](../00-architecture/online-offline.md). File này mô tả luồng và xử lý lỗi.
 

@@ -11,6 +11,8 @@ rectangle "Hệ thống TicketBus" {
   usecase "Thêm trẻ em đi cùng" as UC21
   usecase "Bán vé lẻ" as UC20
   usecase "Ghi lượt miễn vé" as UC58
+  usecase "Nhận báo khách xuống, khách chờ" as UC68
+  usecase "Báo khẩn cấp (SOS)" as UC62
   usecase "Kết ca soát vé" as UC19
   usecase "Đồng bộ lượt đã ghi" as UC18
 }
@@ -19,6 +21,8 @@ A0 -- UC15
 A0 -- UC16
 A0 -- UC20
 A0 -- UC58
+A0 -- UC68
+A0 -- UC62
 A0 -- UC19
 UC16 ..> UC52 : <<include>>
 UC19 ..> UC18 : <<include>>

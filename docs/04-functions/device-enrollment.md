@@ -1,6 +1,6 @@
 # Ghi nhận và duyệt máy nghiệp vụ (`device-enrollment`)
 
-Tính năng: F1, F5 · Gói: P03, P08, P10 (máy quầy: P09) · Trạng thái: đặc tả đã viết (2026-12-22), máy mới phải được duyệt.
+Tính năng: F1, F5 · Gói: P03, P08, P10 (máy quầy: P09) · Trạng thái: đã làm (đặc tả 2026-12-22), máy mới phải được duyệt.
 
 Áp dụng cho `POS`, `EXIT_READER`, `COUNTER`. Điện thoại khách đăng ký theo [dynamic-qr](dynamic-qr.md). Quyết định và rủi ro chấp nhận: [đặc tả 8.19](../00-dac-ta-tong-quan.md).
 

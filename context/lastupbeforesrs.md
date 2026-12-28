@@ -7,6 +7,7 @@ Gom mọi thay đổi người dùng muốn làm nốt trước khi viết SRS. 
 | 2 | Dữ liệu mẫu 30 ngày để test và lấy số liệu báo cáo (`tb.sh load-demo`) | xong 2026-12-28, đã nạp vào máy dev |
 | 3 | Đổi hai đơn vị vận tải mẫu theo thực tế: SaigonBus và Phương Trang (FUTA) | xong 2026-12-28 (dùng tên thật) |
 | 4 | Bỏ yêu cầu Admin thứ hai xác nhận, một Admin là đủ | xong 2026-12-28, đã review |
+| 5 | Rà soát web: chỗ khó dùng, chỗ lệch quy tắc | xong 2026-12-28, đã review |
 
 ## 1. Web Admin chỉ hỏi OTP khi cần
 - **Vấn đề:** lần đăng nhập nào cũng phải nhập OTP. Web tự đăng xuất sau 30 phút không thao tác nên bị hỏi liên tục.
@@ -41,3 +42,26 @@ Gom mọi thay đổi người dùng muốn làm nốt trước khi viết SRS. 
 - **Admin mất điện thoại khi chỉ có một Admin:** cần lệnh khôi phục chạy trên máy chủ, vì không còn ai xác nhận đổi số.
 - Không giới hạn cứng số Admin ở 1: vẫn tạo được Admin dự phòng.
 - Sửa docs: 03-rbac, duoc-lam-khong-duoc-lam, timetable-dispatch, đặc tả mục 3. Làm sau mục 1 vì cùng sửa phần đăng nhập, tài khoản.
+
+## 5. Rà soát web (2026-12-28)
+Chụp 53 trang của 5 vai trò trên bản sao dữ liệu dev. Người dùng chốt: mọi mức giá, phần trăm giảm để quản lý tự đặt (đã có sẵn ở "Giá và chính sách"), không tách nhóm học sinh và sinh viên; sửa các mục còn lại.
+
+### A. Lệch quy tắc nghiệp vụ
+1. **Duyệt hồ sơ HSSV không hiện tên khách**, chỉ hiện mã `268380e1`; API cũng không trả tên. Người duyệt không đối chiếu được với tên trên thẻ học sinh.
+2. **Giờ làm:** mặc định nghỉ giữa hai ca 10 giờ, trong khi Bộ luật Lao động (Điều 110) yêu cầu ít nhất 12 giờ khi chuyển ca. Chưa cảnh báo quá 48 giờ một tuần và lái liên tục quá 4 giờ. Luật 118/2025 sửa Điều 64 từ 1/7/2026: bỏ mức 10 giờ lái một ngày, giữ mức 4 giờ liên tục ([LSVN](https://lsvn.vn/sua-doi-quy-dinh-gioi-han-thoi-gian-lai-xe-o-to-toi-da-trong-ngay-a167579.html)); cần đối chiếu văn bản gốc trước khi trích vào luận.
+3. **Đặc tả ghi miễn vé "dự kiến kéo dài hết 2027"**, báo ghi đến hết 2026 ([VnExpress](https://vnexpress.net/tp-hcm-mien-ve-xe-buyt-tu-hom-nay-5091793.html)). Giai đoạn 2027 đến 2030 mới là dự thảo: miễn cho học sinh, người cao tuổi; sinh viên giảm 50% vé tháng ([CafeF](https://cafef.vn/ai-duoc-mien-giam-gia-ve-xe-buyt-va-metro-tai-tphcm-giai-doan-2027-2030-188261213204159433.chn)). Hệ thống đang gộp học sinh và sinh viên một nhóm giảm 50%.
+4. **Dữ liệu mẫu sai quy tắc:** có đề nghị đổi giá do Vé và khách hàng soạn (chỉ Khai thác được soạn); vài người có hai ca cách nhau 0 đến 8 giờ.
+
+### B. Khó dùng
+1. Danh sách quá dài, không tìm được: Lịch chạy (khoảng 290 dòng, 21.800 px), Tuyến (182 dòng), Duyệt CCCD, Nộp ngân hàng (105 ca, tích từng dòng).
+2. Tổng quan và Báo cáo của đơn vị liệt kê cả trăm tuyến không có số liệu.
+3. Lộ mã kỹ thuật: `pass_price:WEEK:ALL`, `route:7281b5dd-...`, `STOP_MISMATCH`, mã tham chiếu dài ở Nhật ký, mã `a8f1c0e0` thay tên trẻ ở danh sách chặn.
+4. Thẻ SOS che góc phải mọi trang của Trung tâm kể cả khi đã có người nhận; che cả nút thao tác.
+5. Thời gian nhận SOS ghi "25313 phút".
+6. Tra cứu khách báo "Không có bản ghi nào phù hợp" khi chưa tìm; tab báo cáo của Admin bị cắt; tuyến trùng số (hai tuyến 03) không phân biệt được trong danh sách.
+
+## 6. Đồng bộ docs trước khi viết (2026-12-29)
+Docs khớp code tới thời điểm này; cách đối chiếu và kết quả test ở [handoff](handoffs/2026-12-29-dong-bo-docs.md). Còn thiếu cho báo cáo (trạng thái chuẩn ở [danh-sach-yeu-cau mục 3](../docs/02-requirements/danh-sach-yeu-cau.md)):
+- Chưa vẽ: sơ đồ tuần tự, lớp, trạng thái, phân rã chức năng, luồng dữ liệu.
+- Mới có một phần: sơ đồ hoạt động, thành phần, triển khai theo ký hiệu UML; đặc tả từng use case (15 trên 68); bảng ca kiểm thử để nộp.
+- PDF màn hình, PDF tổng quan và khung Figma còn giao diện, quy tắc cũ (hai Admin, OTP mỗi lần, màu riêng từng web).

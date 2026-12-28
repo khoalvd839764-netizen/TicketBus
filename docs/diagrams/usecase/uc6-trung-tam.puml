@@ -7,10 +7,13 @@ actor "Trung tâm Vé, khách hàng" as A2
 actor "Admin" as A3
 rectangle "Hệ thống TicketBus" {
   usecase "Xem, xuất báo cáo" as UC51
+  usecase "Xử lý báo động SOS" as UC63
   usecase "Quản lý đơn vị vận tải" as UC42
   usecase "Soạn thay đổi tuyến, giá, chính sách" as UC43
   usecase "Đặt lịch chạy" as UC44
+  usecase "Xác minh việc từ khiếu nại" as UC66
   usecase "Duyệt hồ sơ ưu đãi" as UC45
+  usecase "Duyệt, thu hồi xác thực CCCD" as UC67
   usecase "Xử lý khiếu nại" as UC46
   usecase "Xử lý thẻ chặn, nợ, lượt nghi vấn" as UC47
   usecase "Duyệt thay đổi" as UC48
@@ -20,10 +23,13 @@ rectangle "Hệ thống TicketBus" {
 A1 -- UC42
 A1 -- UC43
 A1 -- UC44
+A1 -- UC66
 A2 -- UC45
+A2 -- UC67
 A2 -- UC46
 A2 -- UC47
 A0 -- UC51
+A0 -- UC63
 A3 -- UC48
 A3 -- UC49
 A3 -- UC50

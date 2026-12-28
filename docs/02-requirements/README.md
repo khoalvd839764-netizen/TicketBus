@@ -1,6 +1,6 @@
 # Requirements
 
-Trạng thái: chức năng đã chốt ở mức tính năng; phi chức năng mới có vài chỉ tiêu.
+Trạng thái: đã chốt; danh sách đủ ở [danh-sach-yeu-cau.md](danh-sach-yeu-cau.md).
 
 Nguồn chuẩn: [../00-dac-ta-tong-quan.md – mục 2, 5](../00-dac-ta-tong-quan.md).
 
@@ -28,4 +28,4 @@ Nguồn chuẩn: [../00-dac-ta-tong-quan.md – mục 2, 5](../00-dac-ta-tong-qu
 ## File con
 
 - [ngoai-le-rang-buoc.md](ngoai-le-rang-buoc.md): trường hợp ngoại lệ, ràng buộc, rủi ro chấp nhận (dùng cho báo cáo).
-- [danh-sach-yeu-cau.md](danh-sach-yeu-cau.md): 49 yêu cầu chức năng, 18 phi chức năng, đặc tả cần có trong môn và trạng thái (dùng cho báo cáo).
+- [danh-sach-yeu-cau.md](danh-sach-yeu-cau.md): 58 yêu cầu chức năng, 20 phi chức năng, đặc tả cần có trong môn và trạng thái (dùng cho báo cáo).

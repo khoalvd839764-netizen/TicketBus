@@ -42,6 +42,7 @@ Quy ước chung: [README.md](README.md). Trường request, response: kiểu Ty
 | --- | --- | --- | --- | --- |
 | GET | `/api/v1/passenger/public/fare-preview` | Công khai (tùy chọn phiên) | M3, M5 | `NOT_FOUND`, `VALIDATION_ERROR` |
 | GET | `/api/v1/passenger/public/routes/{route_id}/crowding` | Công khai | M1, M2 | `NOT_FOUND` |
+| GET | `/api/v1/passenger/public/stops` | Công khai | M1 | `RATE_LIMITED` |
 | GET | `/api/v1/passenger/passes/options` | `PASSENGER` | K3 | — |
 | GET | `/api/v1/passenger/passes` | `PASSENGER` | K5 | — |
 | POST | `/api/v1/passenger/passes` | `PASSENGER` | K3 | `INSUFFICIENT_BALANCE`, `ACCOUNT_HAS_DEBT`, `VALIDATION_ERROR`, `INVALID_PASS_KIND`, `ROUTE_REQUIRED`, `IDEMPOTENCY_KEY_REQUIRED`, `NOT_FOUND` |
@@ -98,7 +99,8 @@ Quy tắc chính:
 | GET | `/api/v1/passenger/complaints` | `PASSENGER` | L3, N7 | — |
 | GET | `/api/v1/passenger/complaints/{complaint_id}/attachments/{attachment_id}` | `PASSENGER` (khiếu nại của mình) | Ảnh minh chứng | `NOT_FOUND` |
 | POST | `/api/v1/passenger/complaints` | `PASSENGER` | L3 | `VALIDATION_ERROR`, `NOT_FOUND` |
-| GET | `/api/v1/admin/concession-applications` | `MANAGER:CENTER_CARE`, `ADMIN` | FE09 | — |
+| GET | `/api/v1/admin/concession-applications` | `MANAGER:CENTER_CARE`, `ADMIN` | FE09 (`full_name`, `phone_masked` chỉ trả cho `MANAGER:CENTER_CARE`) | — |
+| GET | `/api/v1/admin/concession-applications/{id}` | `MANAGER:CENTER_CARE`, `ADMIN` | FE09 (`full_name`, `phone_masked` chỉ trả cho `MANAGER:CENTER_CARE`) | `NOT_FOUND` |
 | GET | `/api/v1/admin/concession-applications/{id}/document` | `MANAGER:CENTER_CARE`, `ADMIN` | FE09 | `NOT_FOUND` |
 | POST | `/api/v1/admin/concession-applications/{id}/review` | `MANAGER:CENTER_CARE` | FE09 | `NOT_FOUND`, `SELF_REVIEW_FORBIDDEN`, `VALIDATION_ERROR` |
 | GET | `/api/v1/admin/concession-applications/{id}/cccd-document` | `MANAGER:CENTER_CARE` | Web: duyệt hồ sơ | `NOT_FOUND` |
@@ -239,13 +241,14 @@ Quy tắc `BE08`:
 
 Quy tắc `BE09`:
 - `POST /api/v1/admin/assignments/generate-shifts`: thân `{ route_id, work_date, num_vehicles, vehicle_plates?, shift_hours? }`. Chia toàn bộ `PlannedTrips` của tuyến theo `day_type` của `work_date` thành `num_vehicles` ca; mỗi chuyến dự kiến thuộc đúng 1 ca trong ngày; chạy lại không nhân đôi (nếu đã sinh ca chưa mở cùng tuyến/ngày thì trả danh sách hiện có với `idempotent: true`).
-- `PUT /api/v1/admin/assignments/{id}/assign` và `POST /api/v1/admin/assignments` và `POST /api/v1/admin/dispatch/{id}/replace`: khóa nhân viên đích `FOR UPDATE` trước khi kiểm trùng giờ (hỗ trợ cả ca vắt qua nửa đêm `end_at` sang ngày hôm sau); kiểm sai vai trò, đơn nghỉ `APPROVED`, xe hết hạn phù hiệu, ngày ngoài hợp đồng `ContractRoutes` → lỗi cứng (409/422, không lưu). Vượt `MAX_WORK_HOURS_DAY` hoặc nghỉ giữa ca `< MIN_REST_HOURS` → trả `422 SOFT_CONSTRAINT_WARNING` kèm `warnings[]`; gửi lại kèm `override_reason` khác rỗng thì lưu và ghi `AuditLogs`.
+- `PUT /api/v1/admin/assignments/{id}/assign`, `POST /api/v1/admin/assignments`, `POST /api/v1/admin/dispatch/{id}/replace` (và `POST /api/v1/admin/assignments/{id}/trips` khi ca đích đã gán người hoặc là ca tài xế): khóa nhân viên đích `FOR UPDATE` trước khi kiểm trùng giờ (hỗ trợ cả ca vắt qua nửa đêm `end_at` sang ngày hôm sau); kiểm sai vai trò, đơn nghỉ `APPROVED`, xe hết hạn phù hiệu, ngày ngoài hợp đồng `ContractRoutes` → lỗi cứng (409/422, không lưu). Vượt `MAX_WORK_HOURS_DAY` (mặc định 10), `MAX_WORK_HOURS_WEEK` (mặc định 48, thứ Hai–Chủ nhật giờ VN), nghỉ giữa ca `< MIN_REST_HOURS` (mặc định 12), hoặc tài xế (`duty = DRIVER`) vượt `MAX_DRIVING_CONTINUOUS_HOURS` (mặc định 4, tính từ chuyến dự kiến với khoảng nghỉ dưới 15 phút tính là liên tục) → trả `422 SOFT_CONSTRAINT_WARNING` kèm chi tiết ngưỡng vượt; gửi lại kèm `override_reason` khác rỗng thì lưu và ghi `AuditLogs`. Chia ca tự động (`POST /api/v1/admin/assignments/generate-shifts`) không tự vượt `MAX_WORK_HOURS_DAY` và (với tài xế) `MAX_DRIVING_CONTINUOUS_HOURS`.
 - `IT` không gọi được API phân ca, điều độ, đối soát, lương (`403 FORBIDDEN`); `IT` đơn vị A chỉ thấy yêu cầu hỗ trợ, nhân viên, máy của đơn vị A.
 - `GET /api/v1/admin/reports/offline-sync`: lọc giống `query_offline_rows` (chỉ `tap = 'ON'`, `pos_result = 'GREEN'`, bỏ `VEHICLE_TRANSFER`, bỏ vé lẻ `CASH` của ca chưa nhận tiền).
 - `GET /api/v1/admin/reports/schedule-adherence`: chuyến chưa quá giờ chạy cộng `TRIP_MATCH_MINUTES` (giờ Việt Nam) không tính là bỏ chuyến và không đưa vào mẫu số; nếu đã chạy thì vẫn tính. Chuyến đã gắn lịch (`planned_trip_id`) chỉ ghép với lịch đó trong đúng ngày; còn lại ghép theo giờ gần nhất.
 - `GET /api/v1/admin/reports/schedule-adherence/export`, `offline-sync/export`, `counter-collections/export`, `complaints/export`, `service-quality/export`: xuất file `.xlsx` cùng quyền và phạm vi đơn vị với API xem.
 - `GET /api/v1/admin/reports/complaints`: thống kê khiếu nại và tiền hoàn theo lý do (`from_date`, `to_date`), không trả thông tin cá nhân.
 - `GET /api/v1/admin/reports/service-quality`: số lượng phản ánh theo từng loại, số chưa trả lời và số lượt nghi vấn đã kết luận vi phạm theo đơn vị và tuyến (`from_date`, `to_date`, `company_id?`); tuyệt đối không trả mã, nội dung hay thông tin người gửi.
+- `GET /api/v1/passenger/public/stops`: `{ stops: [{ name, lat, lng }], routes: { <route_id>: [chỉ số trong stops] } }`, trạm đang hiệu lực của mọi tuyến, cả hai chiều. App tải một lần mỗi ngày để tìm theo tên trạm và xếp tuyến gần khách **ngay trên máy**, không gửi vị trí khách lên server.
 - Độ đông (`GET /api/v1/passenger/public/routes/{route_id}/crowding`): tính từ `trip_occupancy` chuyến đang chạy của tuyến chia cho sức chứa (`vehicles.seats` hoặc `CROWDING_DEFAULT_SEATS`, dự phòng `50`), so ngưỡng `CROWDING_LOW_PCT` (`< 40%` Vắng) / `CROWDING_HIGH_PCT` (`<= 75%` Vừa, `> 75%` Đông), kết hợp đánh giá `trip_ratings` gần đây.
 
 ### Đơn vị vận tải, hợp đồng & xe (`BE10`, `FE10`)
@@ -409,7 +412,7 @@ Quy tắc: [shift-reconciliation](../04-functions/shift-reconciliation.md) mục
 
 | Phương thức | Đường dẫn | Vai trò | Màn dùng | Mã lỗi |
 |---|---|---|---|---|
-| POST | `/api/v1/admin/support-tickets/{id}/messages` | `IT`, `MANAGER:COMPANY` | Web: Yêu cầu hỗ trợ | `NOT_FOUND`, `FORBIDDEN`, `INVALID_STATUS`, `VALIDATION_ERROR` |
+| POST | `/api/v1/admin/support-tickets/{id}/messages` | `IT`; `MANAGER:COMPANY` khi tự gửi, gửi hộ, hoặc yêu cầu đang `WAITING_MANAGER` (trường `can_message` cho biết) | Web: Yêu cầu hỗ trợ | `NOT_FOUND`, `FORBIDDEN`, `INVALID_STATUS`, `VALIDATION_ERROR` |
 | POST | `/api/v1/pos/device-status` | `CREW` | POS (tự gửi) | — |
 | GET | `/api/v1/admin/unit-audit-logs` | `IT` | Web: Nhật ký đơn vị | `NOT_FOUND` |
 
@@ -458,3 +461,23 @@ Tham số thêm cho Web IT (2026-12-27):
 - `POST /api/v1/pos/devices/sync-token` và `POST /api/v1/pos/events/sync` chấp nhận cả máy `SUSPENDED` để đồng bộ nốt lượt offline ghi trước `suspended_at` (lượt sau mốc trả `reject_code = DEVICE_SUSPENDED`; response `sync-token` giữ `revoked_at` để tương thích app cũ và thêm tùy chọn `suspended_at`, `device_status`).
 - `GET /api/v1/admin/users/{user_id}/login-history` trả thêm `ip_address`, `success`, `failure_reason` (gộp phiên thành công và `login_attempts` của tài khoản có thật).
 - `PUT /api/v1/admin/devices/{device_id}/assign-vehicle` từ chối đầu đọc đã thu hồi (`409 DEVICE_ALREADY_REVOKED`) và chặn gắn vào xe đã có đầu đọc `ACTIVE` khác (`409 VEHICLE_HAS_EXIT_READER`).
+
+## Mã lỗi bổ sung
+Các mã có trong code nhưng chưa ghi ở những bảng trên (đối chiếu 2026-12-29).
+
+| Mã lỗi | HTTP | Ý nghĩa |
+|---|---|---|
+| `ABSENCE_EXPIRED` | 409 | Đã tới giờ bắt đầu ca mà đơn nghỉ chưa được xử lý |
+| `ALREADY_REVIEWED` | 400 | Hồ sơ đã được duyệt hoặc từ chối |
+| `ASSIGNMENT_IN_PAST` | 422 | Sinh hoặc tạo ca cho thời gian đã qua |
+| `NO_VEHICLES_AVAILABLE` | 422 | Đơn vị không có xe còn dùng và còn hạn phù hiệu để sinh ca |
+| `CARD_LOCKED_BY_CUSTOMER` | 409 | Khách tự khóa thẻ nên không mở được từ lượt nghi vấn |
+| `COMPLAINT_ALREADY_OPEN` | 409 | Lượt đi đã có khiếu nại đang mở |
+| `COMPLAINT_TOO_OLD`, `COMPLAINT_WINDOW_EXPIRED` | 422 | Lượt đi quá 30 ngày (trên app, tại quầy) |
+| `COMPANY_ALREADY_EXISTS` | 409 | Mã số doanh nghiệp hoặc số giấy phép đã có |
+| `CONTRACT_ROUTE_OVERLAP` | 409 | Hai hợp đồng chồng ngày trên cùng tuyến |
+| `LICENSE_DOCUMENT_REQUIRED`, `LICENSE_DOCUMENT_INVALID` | 422 | Thiếu, hoặc sai tệp bản chụp giấy phép |
+| `MANAGER_NOT_FOUND` | 404 | Số điện thoại người quản lý hộ thẻ chưa có tài khoản |
+| `PHONE_CHANGE_PENDING` | 403 | Quản lý đơn vị phải xác nhận đổi số trước |
+| `REENABLE_REQUIRES_APPROVAL` | 422 | Bật lại cách xác nhận xuống đang tắt khẩn cấp phải qua Admin duyệt |
+| `DEV_OTP_TOKEN_REQUIRED`, `DEV_OTP_TOKEN_INVALID`, `DEV_OTP_TOKEN_NOT_CONFIGURED` | 401, 403, 403 | Trang xem OTP của bản dev, demo thiếu, sai hoặc chưa đặt token |

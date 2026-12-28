@@ -1,6 +1,6 @@
 # Vòng đời thẻ NFC ở quầy (`card-lifecycle`)
 
-Tính năng: F10 · Gói: P04, P09 · Trạng thái: đặc tả đã viết (2026-12-20); thêm đổi thẻ lỗi, gợi ý nạp, tra cứu theo chuyến, phiếu hướng dẫn (2026-12-21).
+Tính năng: F10 · Gói: P04, P09 · Trạng thái: đã làm (đặc tả 2026-12-20); thêm đổi thẻ lỗi, gợi ý nạp, tra cứu theo chuyến, phiếu hướng dẫn (2026-12-21).
 
 Quy tắc thẻ (bắt buộc đăng ký, cọc, trả thẻ, báo mất): [đặc tả mục 5](../00-dac-ta-tong-quan.md). Quyền máy quầy: [đặc tả 8.6](../00-dac-ta-tong-quan.md). Thẻ chỉ là mã định danh, không ghi dữ liệu xuống chip: [online-offline.md – Thẻ NFC](../00-architecture/online-offline.md).
 

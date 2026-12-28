@@ -48,7 +48,7 @@ Một yêu cầu phải qua đủ các lớp; lớp sau không tin lớp trướ
 
 ## Secret (chỉ ghi tên)
 - `MAPTILER_KEY` – trong `config.js` (đã gitignore, tạo bằng `setup.sh`).
-- `.env` (đã gitignore) – TODO: liệt kê biến, vd khóa ký JWT, chuỗi kết nối PostgreSQL (riêng cho migration, backend, báo cáo), khóa mã hóa khóa HMAC, khóa ký chứng chỉ thiết bị.
+- `.env` (đã gitignore) – tên biến ở `.env.example`: mật khẩu ba tài khoản database, `JWT_SECRET_KEY`, `HMAC_ENC_KEY`, `CCCD_HASH_KEY`, `DEVICE_CERT_PRIVATE_KEY`, `DEV_OTP_TOKEN`.
 - `expo-secure-store` cho token trên app.
 
 ## Cần làm

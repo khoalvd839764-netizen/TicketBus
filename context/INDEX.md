@@ -32,10 +32,10 @@
 | **Các cập nhật cuối cần làm trước khi viết SRS** | `context/lastupbeforesrs.md` |
 | Danh sách test tay sau đợt sửa 2026-12-28 | `context/test-tay-2026-12-28.md` |
 | Kế hoạch sửa tuyến, trạm trên bản đồ (chưa làm) | `context/plan-sua-tuyen-tren-ban-do.md` |
+| Kế hoạch khách thấy vị trí xe buýt trên bản đồ, lấy từ POS (đã duyệt, chưa làm) | `context/plan-vi-tri-xe-cho-khach.md` |
 | Nguồn báo chí, tham khảo | `docs/tham-khao.md` |
 | **PDF tổng quan cho nhóm, PDF màn hình để báo cáo** và cách dựng lại | `docs/TicketBus-Tong-quan-nhom.pdf`, `docs/TicketBus-Man-hinh.pdf`; nội dung ở `docs/src/tong-quan-nhom/`, `docs/src/man-hinh-bao-cao/`; dựng bằng `python3 docs/src/build_tong_quan_nhom.py` (cần Chromium, `node_modules`) |
 | Bản đề xuất PDF hiện hành và script build | `~/Downloads/TicketBus-De-xuat-2026-12-22.pdf` (đã chuyển ra ngoài repo), dựng lại vào `docs/` bằng `docs/src/build_de_xuat_2026_12_22.py` |
-| Bản đề xuất PDF cũ (lỗi thời) | `docs/TicketBus-De-xuat.pdf`, `docs/src/build_de_xuat_pdf.py` |
 | Dữ liệu OSM thô, truy vấn Overpass, ETL | `data/raw/`, `data/processed/`, `data/etl/` |
 | Demo bản đồ | `demo/index.html`, `demo/all-routes.html`, `demo/metro.html` |
 | **Kế hoạch, thứ tự làm, gói frontend / backend / database / test / tài liệu** | `handoff-docs/README.md` |

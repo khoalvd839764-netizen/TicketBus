@@ -1,6 +1,6 @@
-# Kế hoạch Docker
+# Docker
 
-Trạng thái: các dịch vụ dưới đây đã có (2026-12-22); còn lại xem mục "Chia theo gói". Mô hình triển khai: [README](README.md). Làm dần theo gói, xem mục "Chia theo gói".
+Trạng thái: đã làm đủ. Mô hình triển khai: [README](README.md).
 
 ## Cái gì chạy trong Docker
 | Trong Docker | Ngoài Docker |
@@ -28,7 +28,7 @@ Trạng thái: các dịch vụ dưới đây đã có (2026-12-22); còn lại 
 | File | Dùng để |
 |---|---|
 | `docker-compose.yml` | Bản chuẩn, dùng cho demo |
-| `docker-compose.dev.yml` | Chồng lên khi code: mở cổng `db`; sau này thêm backend tự nạp lại khi sửa, không chạy `web` |
+| `docker-compose.dev.yml` | Chồng lên khi code: mở cổng `db`; backend tự nạp lại khi sửa, không chạy `web` |
 | `.env.example` | Chỉ tên biến, có commit |
 | `.env` | Giá trị thật, không commit; `tb.sh init` sinh mật khẩu và khóa ngẫu nhiên |
 | `backend/Dockerfile`, `web/admin/Dockerfile`, `gateway/nginx.conf` | Từng dịch vụ |

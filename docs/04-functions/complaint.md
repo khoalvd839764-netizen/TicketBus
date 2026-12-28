@@ -1,6 +1,6 @@
 # Khiếu nại trừ tiền sai (`complaint`)
 
-Tính năng: F5 (mở rộng) · Gói: P07, P10 · Trạng thái: đặc tả đã viết (2026-12-20).
+Tính năng: F5 (mở rộng) · Gói: P07, P10 · Trạng thái: đã làm (đặc tả 2026-12-20).
 
 Quy tắc chính: [đặc tả 8.11](../00-dac-ta-tong-quan.md).
 

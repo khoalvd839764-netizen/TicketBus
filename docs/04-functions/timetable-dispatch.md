@@ -1,6 +1,6 @@
 # Tài khoản, lịch chạy và điều độ (`timetable-dispatch`)
 
-Tính năng: F5 (mở rộng) · Gói: P01, P10 (P05 phần phân công cho POS) · Trạng thái: đặc tả đã viết (2026-12-21).
+Tính năng: F5 (mở rộng) · Gói: P01, P10 (P05 phần phân công cho POS) · Trạng thái: đã làm (đặc tả 2026-12-21).
 
 Quyết định và phạm vi code: [đặc tả 8.16](../00-dac-ta-tong-quan.md). Quy tắc ca (một vai trò, một tuyến, một xe; đổi xe thì kết ca, mở ca mới): [đặc tả mục 3](../00-dac-ta-tong-quan.md). Mở ca trên POS: [shift-reconciliation](shift-reconciliation.md).
 
@@ -29,9 +29,11 @@ Quyết định và phạm vi code: [đặc tả 8.16](../00-dac-ta-tong-quan.md
 - Không tối ưu tự động số xe/số người (ngoài phạm vi).
 
 ## 4. Phân ca tuần (Quản lý đơn vị)
-- Lưới nhân viên × ngày; gán ca vào ô.
-- Ràng buộc (ngưỡng do Quản lý Trung tâm (Khai thác) cấu hình ở `OpsSettings`, không cố định trong code): trùng giờ; vượt giờ làm tối đa trong ngày; nghỉ giữa hai ca dưới mức tối thiểu; sai vai trò (ca POS cần `CREW`, ca quầy cần `CASHIER`); xe hết hạn phù hiệu hoặc ngày ngoài hợp đồng ([company-onboarding](company-onboarding.md)); nhân viên đang nghỉ (`StaffAbsences` đã duyệt).
-- Vi phạm cứng (trùng giờ, sai vai trò, xe, hợp đồng) → không cho lưu; vi phạm mềm (giờ làm, nghỉ giữa ca) → cảnh báo, lưu được kèm lý do.
+- Lưới nhân viên × ngày; gán ca vào ô. Hiện tổng giờ tuần so với mức cấu hình (ví dụ `29/48 giờ`, tuần tính từ thứ Hai đến Chủ nhật theo giờ Việt Nam) và báo rõ nếu vượt ngưỡng nào.
+- Ràng buộc (ngưỡng do Quản lý Trung tâm (Khai thác) cấu hình ở `OpsSettings`, không cố định trong code): trùng giờ; vượt giờ làm tối đa trong ngày (`MAX_WORK_HOURS_DAY`, mặc định 10 giờ); vượt giờ làm tối đa trong tuần (`MAX_WORK_HOURS_WEEK`, mặc định 48 giờ, thứ Hai–Chủ nhật giờ Việt Nam); nghỉ giữa hai ca dưới mức tối thiểu (`MIN_REST_HOURS`, mặc định 12 giờ); lái xe liên tục quá mức (`MAX_DRIVING_CONTINUOUS_HOURS`, mặc định 4 giờ — chỉ xét cho `duty = DRIVER` dựa trên chuyến dự kiến của ca, hai chuyến cách nhau dưới 15 phút tính là lái liên tục; tổng thời lượng các chuyến trong chuỗi vượt ngưỡng sẽ cảnh báo); sai vai trò (ca POS cần `CREW`, ca quầy cần `CASHIER`); xe hết hạn phù hiệu hoặc ngày ngoài hợp đồng ([company-onboarding](company-onboarding.md)); nhân viên đang nghỉ (`StaffAbsences` đã duyệt).
+- Căn cứ tham khảo cho giá trị mặc định: Điều 110 Bộ luật Lao động 2019 (nghỉ chuyển ca ít nhất 12 giờ) và Điều 64 Luật Trật tự, an toàn giao thông đường bộ 2024 sửa bởi Luật 118/2025/QH15 (giữ mức 4 giờ lái xe liên tục) — **cần đối chiếu văn bản gốc** trước khi trích vào báo cáo.
+- Áp dụng trên mọi đường tạo/đổi ca (phân tay, gán người, chia ca từ lịch chạy, thay người, chuyển chuyến); chia tự động từ lịch chạy không được tự vượt `MAX_WORK_HOURS_DAY` và (với tài xế) `MAX_DRIVING_CONTINUOUS_HOURS`.
+- Vi phạm cứng (trùng giờ, sai vai trò, xe, hợp đồng) → không cho lưu; vi phạm mềm (giờ làm ngày/tuần, nghỉ giữa ca, lái liên tục) → cảnh báo, lưu được kèm lý do.
 
 ## 5. Điều độ hôm nay (Quản lý đơn vị)
 - Bảng ca trong ngày: nhân viên, xe, tuyến, trạng thái (Chưa mở / Đang chạy / Đã kết).

@@ -7,6 +7,7 @@ actor "Dịch vụ định danh" as A2
 actor "Cổng thanh toán" as A3
 rectangle "Hệ thống TicketBus" {
   usecase "Tra cứu tuyến, trạm, giá vé" as UC01
+  usecase "Tìm địa điểm, gợi ý tuyến" as UC59
   usecase "Đăng ký tài khoản" as UC02
   usecase "Xác thực OTP" as UC53
   usecase "Xác thực danh tính" as UC54
@@ -15,6 +16,7 @@ rectangle "Hệ thống TicketBus" {
   usecase "Trả nợ" as UC55
   usecase "Mua vé ngày, tuần, tháng" as UC05
   usecase "Hiện mã QR lên xe" as UC06
+  usecase "Báo xe tới đón" as UC60
   usecase "Xác nhận xuống xe" as UC07
   usecase "Xem lịch sử chuyến và ví" as UC08
   usecase "Gửi khiếu nại" as UC12
@@ -22,25 +24,29 @@ rectangle "Hệ thống TicketBus" {
   usecase "Báo mất thẻ" as UC56
   usecase "Quản lý mã QR của con" as UC10
   usecase "Nộp hồ sơ ưu đãi" as UC11
+  usecase "Gửi phản ánh dịch vụ" as UC61
   usecase "Xem thông báo" as UC13
 }
 A0 -- UC01
+A0 -- UC59
 A0 -- UC02
 A1 -- UC03
 A1 -- UC04
 A1 -- UC05
 A1 -- UC06
+A1 -- UC60
 A1 -- UC07
 A1 -- UC08
 A1 -- UC09
 A1 -- UC10
 A1 -- UC11
+A1 -- UC61
 A1 -- UC13
 A2 -- UC54
 A3 -- UC04
 UC02 ..> UC53 : <<include>>
-UC02 ..> UC54 : <<include>>
 UC03 ..> UC53 : <<include>>
+UC54 ..> UC02 : <<extend>>
 UC55 ..> UC04 : <<extend>>
 UC12 ..> UC08 : <<extend>>
 UC56 ..> UC09 : <<extend>>

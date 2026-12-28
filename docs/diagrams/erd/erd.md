@@ -279,7 +279,7 @@ erDiagram
     }
     ServiceFeedback {
         uuid id PK
-        int number UK
+        bigint number UK
         uuid user_id FK "khách gửi"
         uuid company_id FK "đơn vị khai thác tuyến vào ngày xảy ra"
         uuid route_id FK
@@ -346,8 +346,6 @@ erDiagram
     }
     TripOccupancy {
         uuid trip_id PK, FK
-        uuid route_id FK
-        string direction "OUT | BACK"
         int boarded "số lượt lên"
         int exited "số lượt xác nhận xuống"
         timestamptz updated_at
@@ -410,7 +408,7 @@ erDiagram
         string bank_bin "mã ngân hàng NAPAS"
         string account_number
         string account_name
-        uuid change_request_id FK "yêu cầu đã được duyệt"
+        uuid change_request_id FK, UK "yêu cầu đã được duyệt"
         timestamptz created_at
     }
     ChangeRequests {
@@ -501,15 +499,15 @@ erDiagram
         string cccd_front_image_url "tên tệp, chỉ tải qua API"
         string cccd_back_image_url
         string cccd_selfie_image_url
-        string status "PENDING (chờ kích hoạt hoặc dữ liệu cũ chờ Admin thứ hai) | ACTIVE | LOCKED | DELETED (ẩn danh)"
+        string status "PENDING (chờ kích hoạt nhân viên hoặc dữ liệu cũ chờ Admin thứ hai) | ACTIVE | LOCKED | DELETED (ẩn danh)"
         uuid created_by FK
         uuid approved_by FK "khác created_by"
         timestamptz created_at
     }
     UserRoles {
-        uuid user_id PK, FK
-        string role PK "PASSENGER | CREW | CASHIER | MANAGER | IT | ADMIN"
-        string scope "COMPANY | CENTER_OPS | CENTER_CARE, chỉ MANAGER; duy nhất theo (user_id, role, scope)"
+        uuid user_id FK
+        string role "PASSENGER | CREW | CASHIER | MANAGER | IT | ADMIN"
+        string scope "COMPANY | CENTER_OPS | CENTER_CARE, chỉ MANAGER; bảng không có khóa chính, duy nhất theo (user_id, role, scope)"
     }
     Devices {
         uuid id PK
@@ -541,7 +539,7 @@ erDiagram
         bool approved_in_emergency "true khi Quản lý đơn vị duyệt khẩn cấp"
         timestamptz status_reported_at "lúc POS báo tình trạng"
         string app_version
-        int battery_pct
+        smallint battery_pct
         int pending_count "lượt chưa đồng bộ"
         timestamptz suspended_at "lúc IT tạm khóa; mở khóa thì rỗng"
         bigint blacklist_version "bản danh sách chặn máy đang giữ"
@@ -776,7 +774,7 @@ erDiagram
         timestamptz resolved_at
     }
     OpsSettings {
-        string key PK "MAX_WORK_HOURS_DAY | MIN_REST_HOURS | LEAVE_NOTICE_HOURS | TRIP_MATCH_MINUTES"
+        string key PK "MAX_WORK_HOURS_DAY | MAX_WORK_HOURS_WEEK | MIN_REST_HOURS | MAX_DRIVING_CONTINUOUS_HOURS | LEAVE_NOTICE_HOURS | TRIP_MATCH_MINUTES"
         string value
     }
     Trips {

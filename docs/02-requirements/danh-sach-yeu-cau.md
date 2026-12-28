@@ -20,6 +20,8 @@ Bản tổng hợp cho báo cáo PTTKHT. Quy tắc chi tiết của từng chứ
 | FR11 | Gửi khiếu nại trừ tiền sai |
 | FR12 | Xem thông báo trong app |
 | FR50 | Tìm địa điểm, xem gợi ý tuyến kèm giá (không cần đăng nhập) |
+| FR53 | Báo xe tới đón ở trạm, xem xe gần nhất còn mấy trạm |
+| FR54 | Gửi phản ánh dịch vụ, xem trả lời |
 
 ### Nhân viên xe
 | Mã | Chức năng |
@@ -29,7 +31,7 @@ Bản tổng hợp cho báo cáo PTTKHT. Quy tắc chi tiết của từng chứ
 | FR15 | Soát vé khi mất mạng và tự đồng bộ sau |
 | FR16 | Bán vé lẻ tiền mặt |
 | FR17 | Ghi lượt miễn vé, thêm trẻ em đi cùng |
-| FR51 | Nghe tiếng báo và thấy số khách, trạm khi khách bấm xuống xe trên app |
+| FR51 | Nghe tiếng báo và thấy số khách, trạm khi khách bấm xuống xe trên app; thấy số khách chờ ở trạm sắp tới |
 
 ### Thu ngân
 | Mã | Chức năng |
@@ -57,6 +59,8 @@ Bản tổng hợp cho báo cáo PTTKHT. Quy tắc chi tiết của từng chứ
 | FR30 | Đối soát ca, xử lý tiền lệch |
 | FR31 | Đặt đơn giá lương, mốc thưởng và duyệt khoản phụ cấp/điều chỉnh riêng (hai người) |
 | FR32 | Khóa tài khoản, thu hồi máy, duyệt máy mới khi khẩn cấp |
+| FR55 | Ghi nhận nộp tiền ca vào ngân hàng, hủy phiếu ghi sai |
+| FR56 | Trả lời phản ánh dịch vụ của khách |
 
 ### IT đơn vị
 | Mã | Chức năng |
@@ -71,11 +75,12 @@ Phạm vi Khai thác: tuyến, giá, chính sách, lịch chạy, đơn vị v�
 | Mã | Chức năng |
 |---|---|
 | FR36 | Lập hồ sơ, tạm ngừng, chấm dứt đơn vị vận tải |
-| FR37 | Soạn thay đổi tuyến, giá, chính sách |
-| FR38 | Đặt lịch chạy |
-| FR39 | Duyệt hồ sơ ưu đãi |
+| FR37 | Soạn thay đổi tuyến, giá, chính sách, tài khoản nhận tiền |
+| FR38 | Đặt lịch chạy, ngưỡng phân ca |
+| FR39 | Duyệt hồ sơ ưu đãi; duyệt, thu hồi xác thực CCCD |
 | FR40 | Xử lý khiếu nại, hoàn tiền |
 | FR41 | Quản lý thẻ bị chặn, nợ, lượt nghi vấn |
+| FR57 | Chuyển việc từ khiếu nại sang Khai thác xác minh; Khai thác trả lời |
 
 ### Admin
 | Mã | Chức năng |
@@ -87,12 +92,13 @@ Phạm vi Khai thác: tuyến, giá, chính sách, lịch chạy, đơn vị v�
 ### Dùng chung và hệ thống tự làm
 | Mã | Chức năng |
 |---|---|
-| FR45 | Đăng nhập, quên mật khẩu, đổi mật khẩu cho nhân viên và quản lý |
+| FR45 | Đăng nhập, quên mật khẩu, đổi mật khẩu cho nhân viên và quản lý; Web Admin nhớ trình duyệt 30 ngày |
 | FR46 | Xem, xuất báo cáo theo phạm vi (Quản lý đơn vị, Quản lý Trung tâm, Admin) |
 | FR47 | Tính giá, trừ ví, ghi nợ, chặn và gỡ chặn |
 | FR48 | Phát hiện lượt nghi vấn |
 | FR49 | Đầu đọc cửa ra ghi nhận khách xuống xe |
 | FR52 | Nhân viên xe báo khẩn cấp từ POS; Quản lý đơn vị nhận và đóng báo động |
+| FR58 | Bắt buộc cập nhật khi bản app thấp hơn bản tối thiểu |
 
 ## 2. Yêu cầu phi chức năng (Non-functional Requirements)
 
@@ -142,5 +148,5 @@ Danh sách theo cách làm phổ biến của môn học và phương pháp đã
 | 15 | Kiến trúc, công nghệ | Có | [kien-truc-tech-stack](../00-architecture/kien-truc-tech-stack.md) |
 | 16 | **Sơ đồ thành phần, triển khai** (Component, Deployment) | Một phần: có sơ đồ khối, chưa theo ký hiệu UML | [kien-truc-tech-stack](../00-architecture/kien-truc-tech-stack.md) |
 | 17 | Thiết kế giao diện | Có | [07-ui-ux](../07-ui-ux/README.md) |
-| 18 | **Đặc tả API** | **Chưa**, mới có quy ước | [06-api](../06-api/README.md) |
-| 19 | **Ca kiểm thử** | Một phần: có tiêu chí nghiệm thu, chưa có bảng ca kiểm thử | [04-functions](../04-functions/README.md) |
+| 18 | Đặc tả API | Có cho mọi endpoint; FastAPI tự sinh OpenAPI | [06-api](../06-api/README.md) |
+| 19 | **Ca kiểm thử** | Một phần: có tiêu chí nghiệm thu và test tự động, chưa có bảng ca kiểm thử để nộp | [04-functions](../04-functions/README.md) |
