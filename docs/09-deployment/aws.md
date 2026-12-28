@@ -50,6 +50,7 @@ Chi phí khoảng 8 USD/tháng (IP, ổ đĩa, lưu trữ), trừ vào credit; h
 - `ci.yml`: mỗi pull request và mỗi lần đẩy lên `main`. Ruff mới chặn lỗi nặng, còn khoảng 350 lỗi kiểu viết có sẵn.
 - Test backend chạy một mạch: đổi thứ tự hoặc chia nhóm file thì `seed_m1.py` hỏng.
 - `deploy.yml`: chỉ chạy khi CI của đúng commit đã xanh. Nạp dữ liệu mẫu thì bấm tay (Run workflow). Trên máy: sao lưu > migration > bật bản mới > chờ khỏe; hỏng thì tự về image trước.
+- Nạp dữ liệu mẫu trên AWS gồm cả dữ liệu vận hành 30 ngày; tên doanh nghiệp thật được đổi thành "Đơn vị vận tải A/B (giả định)" vì số liệu là bịa và trang công khai.
 - **Migration không tự hạ**: thay đổi bảng phải chạy được với bản code trước.
 - Sửa trust policy nếu job deploy dùng `environment:`; `sub` của repo này có kèm ID.
 

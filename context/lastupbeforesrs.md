@@ -25,7 +25,7 @@ Gom mọi thay đổi người dùng muốn làm nốt trước khi viết SRS. 
 ## 2. Dữ liệu mẫu 30 ngày
 - Database dev gần như trống (34 lượt quét, chưa có khiếu nại, phản ánh, nộp ngân hàng) nên báo cáo không có số liệu.
 - Dữ liệu người là bịa. Số liệu lấy từ bộ này chỉ là **minh họa**, không ghi vào luận như kết quả đo thật.
-- Chỉ cho bản dev và demo trên máy, không nạp lên AWS.
+- ~~Chỉ cho bản dev và demo trên máy, không nạp lên AWS.~~ Đổi 2026-12-29 (người dùng chốt): được nạp lên AWS khi bấm nạp dữ liệu mẫu, **sau đó đổi tên hai doanh nghiệp thành tên giả định** (`db/seed/fake_company_names.py`).
 
 ## 3. Đơn vị vận tải mẫu theo thực tế
 - **Hiện tại:** "Công ty TNHH MTV Xe khách Sài Gòn (SAMCO)" giữ gần hết các tuyến, "Hợp tác xã Vận tải 19/5" giữ tuyến 19, 53.

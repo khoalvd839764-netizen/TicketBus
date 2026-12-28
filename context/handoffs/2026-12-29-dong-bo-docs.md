@@ -15,3 +15,7 @@
 - Đặc tả ghi báo cáo có bản đồ điểm sóng yếu, code chưa có: docs đã ghi "chưa làm". Cần người dùng quyết: làm, hay bỏ khỏi đặc tả.
 - Tham số `DEVICE_PENDING_HOURS` có trong chính sách nhưng không chỗ nào dùng.
 - Database dev có 2 tuyến mạng `TEST` và 6 tài khoản `u_...` do test để lại, nên xóa trước khi chụp màn hình cho báo cáo.
+
+## Dữ liệu 30 ngày trên AWS (2026-12-29)
+- Quy tắc ở [aws](../../docs/09-deployment/aws.md). Đã thử trên bản sạch ở máy (chạy hai lần, không còn tên thật trong database); mã số doanh nghiệp mẫu giữ nguyên.
+- Máy dev vẫn dùng tên SaigonBus, Phương Trang.

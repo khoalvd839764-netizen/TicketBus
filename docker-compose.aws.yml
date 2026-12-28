@@ -13,6 +13,14 @@ services:
     environment:
       # Có sẵn mật khẩu thì script không in mật khẩu ra log
       SEED_STAFF_PASSWORD: ${SEED_STAFF_PASSWORD:?}
+      APP_ENV: demo
+      CCCD_HASH_KEY: ${CCCD_HASH_KEY:-}
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:-}
+      UPLOADS_DIR: /app/uploads
+    volumes:
+      - uploads:/app/uploads
+    # Thêm dữ liệu vận hành 30 ngày; bước cuối đổi tên doanh nghiệp thật thành tên giả định
+    command: ["sh", "-c", "python seed/seed_m1.py && python seed/seed_m2_be07_be13.py && python seed/seed_m2_be09_be10.py && python seed/seed_m4_journey.py && python seed/seed_demo_30days.py && python seed/fake_company_names.py"]
 
   backend:
     image: ${IMAGE_PREFIX:?}/backend:${IMAGE_TAG:?}
