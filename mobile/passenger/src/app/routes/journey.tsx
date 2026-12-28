@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Pressable, StyleSheet, View, type ScrollView } from "react-native";
+import { Linking, Pressable, StyleSheet, View, type ScrollView } from "react-native";
 import { useRouter } from "expo-router";
 import * as Location from "expo-location";
 import type {
@@ -53,6 +53,7 @@ export default function JourneyRoute() {
   const [isOffline, setIsOffline] = useState(false);
   const [locating, setLocating] = useState(false);
   const [locError, setLocError] = useState<string | null>(null);
+  const [locDenied, setLocDenied] = useState(false);
   const searches = useRef(createLatest()).current;
   const locates = useRef(createLatest()).current;
 
@@ -155,6 +156,7 @@ export default function JourneyRoute() {
     locates.cancel();
     setLocating(false);
     setLocError(null);
+    setLocDenied(false);
   };
 
   const setPlace = (field: "origin" | "dest", place: PickedPlace) => {
@@ -175,6 +177,7 @@ export default function JourneyRoute() {
     const isLatest = locates.next();
     setLocating(true);
     setLocError(null);
+    setLocDenied(false);
     try {
       await ensureLocationReady();
       const fix = await measureFix();
@@ -185,6 +188,8 @@ export default function JourneyRoute() {
       setActiveField("dest");
     } catch (e) {
       if (!isLatest()) return;
+      const denied = e instanceof MeasureError && e.problem === "PERMISSION_DENIED";
+      setLocDenied(denied);
       const reason = e instanceof MeasureError ? exitTitle(e.problem) : "Chưa lấy được vị trí";
       setLocError(`${reason}. Bạn hãy tìm địa điểm hoặc chấm trên bản đồ.`);
     } finally {
@@ -302,7 +307,14 @@ export default function JourneyRoute() {
               style={styles.flex}
             />
           </View>
-          {locError ? <Txt size={13} color={colors.tuChoi}>{locError}</Txt> : null}
+          {locError ? (
+            <View style={styles.form}>
+              <Txt size={13} color={colors.tuChoi}>{locError}</Txt>
+              {locDenied ? (
+                <Button label="Mở cài đặt" compact variant="outline" onPress={() => void Linking.openSettings()} />
+              ) : null}
+            </View>
+          ) : null}
         </View>
 
         {isOffline ? (

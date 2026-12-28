@@ -10,8 +10,11 @@ rectangle "Hệ thống TicketBus" {
   usecase "Xếp người thay" as UC57
   usecase "Duyệt đơn nghỉ" as UC35
   usecase "Đối soát ca, xử lý lệch tiền" as UC36
+  usecase "Ghi nhận nộp tiền ngân hàng" as UC65
   usecase "Đặt đơn giá lương" as UC37
   usecase "Khóa, thu hồi khẩn cấp" as UC38
+  usecase "Xử lý báo động SOS" as UC63
+  usecase "Trả lời phản ánh dịch vụ" as UC64
   usecase "Xem, xuất báo cáo" as UC51
   usecase "Quản lý nhân viên" as UC39
   usecase "Quản lý thiết bị, phiên" as UC40
@@ -22,8 +25,11 @@ A0 -- UC33
 A0 -- UC34
 A0 -- UC35
 A0 -- UC36
+A0 -- UC65
 A0 -- UC37
 A0 -- UC38
+A0 -- UC63
+A0 -- UC64
 A0 -- UC51
 A1 -- UC39
 A1 -- UC40

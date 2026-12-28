@@ -8,6 +8,8 @@ import {
   FormField,
   Modal,
   PageHeader,
+  paginate,
+  Pagination,
   RoutePlate,
   StateView,
   type Column,
@@ -16,6 +18,7 @@ import { useAuth } from "../features/auth/AuthContext";
 import { useAsyncAction } from "../features/auth/useAsyncAction";
 import { errorText } from "../features/errors";
 import { useResource } from "../features/list/useResource";
+import { RouteVersionsModal } from "../features/qaReportModals";
 import { buildRouteAfter, methodList } from "../features/routes/routeChange";
 
 function nextDayIso(baseIso: string, addDays = 1): string {
@@ -28,6 +31,9 @@ export function RoutesCenterPage() {
   const { api } = useAuth();
   const res = useResource<ChangeRequestMeta>(useCallback(() => api.getChangeRequestMeta(), [api]));
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [search, setSearch] = useState("");
+  const [page, setPage] = useState(1);
+  const [versionsOpen, setVersionsOpen] = useState(false);
   const [composeOpen, setComposeOpen] = useState(false);
   const [suspendTarget, setSuspendTarget] = useState<ChangeMetaRoute | null>(null);
   const [suspendMethod, setSuspendMethod] = useState<"APP" | "READER">("APP");
@@ -55,7 +61,17 @@ export function RoutesCenterPage() {
 
   const meta = res.data;
   const routes = meta.routes;
-  const selected = routes.find((r) => r.id === selectedId) ?? routes[0] ?? null;
+  const q = search.trim().toLowerCase();
+  const filteredRoutes = q
+    ? routes.filter(
+        (r) =>
+          r.ref.toLowerCase().includes(q) ||
+          r.name.toLowerCase().includes(q) ||
+          (r.fare_group_name ?? "").toLowerCase().includes(q),
+      )
+    : routes;
+  const routePage = paginate(filteredRoutes, page, 15);
+  const selected = routes.find((r) => r.id === selectedId) ?? filteredRoutes[0] ?? routes[0] ?? null;
 
   function openCompose() {
     if (!selected) return;
@@ -124,8 +140,26 @@ export function RoutesCenterPage() {
   const cols: Column<ChangeMetaRoute>[] = [
     { key: "ref", header: "Tuyến", width: 90, render: (r) => <RoutePlate routeRef={r.ref} /> },
     { key: "name", header: "Tên tuyến", width: 220, render: (r) => <strong>{r.name}</strong> },
-    { key: "fg", header: "Nhóm giá", width: 150, render: (r) => r.fare_group_name ?? "—" },
-    { key: "mode", header: "Cách tính", width: 130, render: (r) => (r.fare_mode === "STOP_COUNT" ? "Theo số trạm" : "Đồng giá") },
+    { key: "fg", header: "Nhóm giá", width: 140, render: (r) => r.fare_group_name ?? "—" },
+    { key: "mode", header: "Cách tính", width: 120, render: (r) => (r.fare_mode === "STOP_COUNT" ? "Theo số trạm" : "Đồng giá") },
+    {
+      key: "pick",
+      header: "",
+      width: 80,
+      align: "right",
+      render: (r) => (
+        <Button
+          size="table"
+          variant={selected?.id === r.id ? "primary" : "secondary"}
+          onClick={(e) => {
+            e.stopPropagation();
+            setSelectedId(r.id);
+          }}
+        >
+          {selected?.id === r.id ? "Đang xem" : "Xem"}
+        </Button>
+      ),
+    },
   ];
 
   const suspList = (selected?.exit_methods_suspended ?? "")
@@ -149,32 +183,54 @@ export function RoutesCenterPage() {
 
       <div className="tb-split-2" style={{ alignItems: "start" }}>
         <div>
-          <DataTable
-            className="tb-table--r68"
-            columns={cols}
-            rows={routes}
-            caption="Danh sách tuyến xe"
-            onRowClick={(r) => setSelectedId(r.id)}
-          />
-          <div style={{ display: "flex", gap: 8, marginTop: 10, flexWrap: "wrap" }}>
-            {routes.map((r) => (
-              <Button
-                key={r.id}
-                size="table"
-                variant={selected?.id === r.id ? "primary" : "secondary"}
-                onClick={() => setSelectedId(r.id)}
-              >
-                Tuyến {r.ref}
-              </Button>
-            ))}
+          <div style={{ marginBottom: 12 }}>
+            <label style={{ display: "block" }}>
+              <span className="tb-sr-only">Tìm tuyến theo số, tên hoặc nhóm giá</span>
+              <input
+                type="search"
+                className="tb-input"
+                placeholder="Tìm số tuyến, tên tuyến hoặc nhóm giá..."
+                value={search}
+                onChange={(e) => {
+                  setSearch(e.target.value);
+                  setPage(1);
+                }}
+              />
+            </label>
           </div>
+          {filteredRoutes.length === 0 ? (
+            <StateView kind="empty" title="Không tìm thấy tuyến phù hợp." />
+          ) : (
+            <>
+              <DataTable
+                className="tb-table--r68"
+                columns={cols}
+                rows={routePage.pageItems}
+                rowClassName={(r) => (selected?.id === r.id ? "tb-row--active" : "")}
+                caption="Danh sách tuyến xe"
+                onRowClick={(r) => setSelectedId(r.id)}
+              />
+              <Pagination
+                page={routePage.currentPage}
+                totalItems={filteredRoutes.length}
+                pageSize={15}
+                onPageChange={setPage}
+                label="Phân trang danh sách tuyến"
+              />
+            </>
+          )}
         </div>
 
         {selected ? (
           <div style={{ background: "var(--mau-trang-nga)", border: "1px solid var(--mau-duong-ke)", borderRadius: 20, padding: 24 }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 16 }}>
-              <RoutePlate routeRef={selected.ref} />
-              <h2 style={{ fontSize: 20 }}>{selected.name}</h2>
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, marginBottom: 16, flexWrap: "wrap" }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+                <RoutePlate routeRef={selected.ref} />
+                <h2 style={{ fontSize: 20 }}>{selected.name}</h2>
+              </div>
+              <Button size="table" variant="secondary" onClick={() => setVersionsOpen(true)}>
+                Lịch sử phiên bản
+              </Button>
             </div>
 
             <div style={{ display: "grid", gap: 12, marginBottom: 20 }}>
@@ -230,6 +286,15 @@ export function RoutesCenterPage() {
           </div>
         ) : null}
       </div>
+
+      {versionsOpen && selected ? (
+        <RouteVersionsModal
+          routeId={selected.id}
+          routeRef={selected.ref}
+          routeName={selected.name}
+          onClose={() => setVersionsOpen(false)}
+        />
+      ) : null}
 
       {composeOpen && selected ? (
         <Modal title={`Soạn thay đổi tuyến ${selected.ref}`} busy={busy} onClose={() => setComposeOpen(false)}>

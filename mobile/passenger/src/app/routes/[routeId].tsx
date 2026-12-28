@@ -1,14 +1,15 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import type { Direction, RouteCrowding, RouteDetail } from "@ticketbus/api-client";
-import { colors } from "@ticketbus/tokens";
+import type { Direction, PassengerNotification, RouteCrowding, RouteDetail } from "@ticketbus/api-client";
+import { colors, radii } from "@ticketbus/tokens";
 import { Button, GlassPanel, StatusBadge, Txt } from "@ticketbus/ui-mobile";
 import { Header, LoadingView, Segmented, SheetScreen } from "../../features/common/ui";
 import { formatMoney } from "../../features/home/money";
 import { RoutesMap, type MapMarker, type MapPolyline } from "../../features/routes/RoutesMap";
 import { formatApiError, usePassengerApi } from "../../lib/api";
 import { withCache } from "../../lib/fileStore";
+import { routeChangeNotices } from "../../logic/routes";
 import { dayTimeLabel } from "../../logic/time";
 
 const CROWD_TONE = { LOW: "tot", MEDIUM: "cho", HIGH: "xau", UNKNOWN: "trungTinh" } as const;
@@ -24,8 +25,9 @@ export default function RouteDetailScreen() {
   }>();
   const { routeId } = params;
   const askedDirection: Direction = params.direction === "BACK" ? "BACK" : "OUT";
-  const { api } = usePassengerApi();
+  const { api, session } = usePassengerApi();
   const [route, setRoute] = useState<RouteDetail | null>(null);
+  const [notices, setNotices] = useState<PassengerNotification[]>([]);
   const [direction, setDirection] = useState<Direction>(askedDirection);
   const [path, setPath] = useState<Array<[number, number]>>([]);
   const [crowding, setCrowding] = useState<RouteCrowding | null>(null);
@@ -45,7 +47,15 @@ export default function RouteDetailScreen() {
       (e) => setError(formatApiError(e).message),
     );
     api.getRouteCrowding(routeId).then(setCrowding, () => setCrowdingFailed(true));
-  }, [api, routeId]);
+    if (session) {
+      api.listPassengerNotifications().then(
+        (res) => setNotices(res.items),
+        () => undefined,
+      );
+    } else {
+      setNotices([]);
+    }
+  }, [api, routeId, session]);
 
   useEffect(load, [load]);
 
@@ -98,6 +108,7 @@ export default function RouteDetailScreen() {
     [stops, boardSeq, leaveSeq, !!trip],
   );
   const polylines = useMemo((): MapPolyline[] => (path.length > 1 ? [{ id: "route", color: colors.xanhXeBuyt, points: path }] : []), [path]);
+  const routeNotices = useMemo(() => (route ? routeChangeNotices(notices, route) : []), [notices, route]);
   const fare = current?.listed_fare ?? route?.listed_fare ?? 0;
 
   return (
@@ -148,6 +159,13 @@ export default function RouteDetailScreen() {
               Đang mất mạng · cập nhật lúc {dayTimeLabel(new Date(staleAt).toISOString())}
             </Txt>
           ) : null}
+          {routeNotices.map((n) => (
+            <View key={n.id} style={styles.noticeBanner}>
+              <Txt weight="bold" size={14} color={colors.muc}>{n.title}</Txt>
+              <Txt size={13} color={colors.muc}>{n.body}</Txt>
+              <Txt size={11} color={colors.chuPhu}>{dayTimeLabel(n.created_at)}</Txt>
+            </View>
+          ))}
           {crowding || crowdingFailed ? (
             <View style={styles.crowd}>
               <Txt size={14}>Độ đông ước tính</Txt>
@@ -197,6 +215,14 @@ const styles = StyleSheet.create({
   top: { paddingHorizontal: 14, paddingBottom: 14 },
   glass: { gap: 6, paddingVertical: 20 },
   content: { gap: 12 },
+  noticeBanner: {
+    backgroundColor: "#FDEEC8",
+    borderRadius: radii.input,
+    borderLeftWidth: 4,
+    borderLeftColor: colors.vangDong,
+    padding: 12,
+    gap: 4,
+  },
   map: { borderRadius: 16, overflow: "hidden", borderWidth: 1, borderColor: colors.duongKe },
   crowd: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
   stop: { flexDirection: "row", gap: 14, minHeight: 38 },

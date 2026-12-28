@@ -77,20 +77,33 @@ export interface AdminDevice {
   /** Chỉ có khi chờ duyệt. */
   pairing_code: string | null;
   attached_to: string | null;
+  vehicle_plate?: string | null;
   suspicious: boolean;
   enrolled_at: string;
+  approved_at?: string | null;
+  approved_by_name?: string | null;
   last_used_at: string | null;
   last_user_name: string | null;
   /** Ca hôm nay của người đăng nhập đầu tiên, chỉ có khi chờ duyệt. */
   requested_shift: { start_at: string; route_ref: string | null; counter_location: string | null } | null;
   approved_in_emergency: boolean;
   decision_note: string | null;
+  suspended_at?: string | null;
+  revoked_at?: string | null;
   /** Lần máy liên lạc với server gần nhất. */
   last_contact_at?: string | null;
   app_version?: string | null;
   battery_pct?: number | null;
   /** Số lượt chưa đồng bộ lúc máy báo; không kèm tiền. */
   pending_count?: number | null;
+  /** Phiên bản danh sách chặn POS đã tải. */
+  blacklist_version?: number | null;
+  /** Phiên bản danh sách chặn mới nhất trên máy chủ. */
+  server_blacklist_version?: number | null;
+  /** Độ lệch giờ (server_ms - device_ms). Dương = đồng hồ máy chậm hơn máy chủ. */
+  clock_offset_ms?: number | null;
+  /** True khi |clock_offset_ms| > 5 phút. */
+  clock_skew_warning?: boolean;
 }
 
 export interface UnitAuditLog {
@@ -116,6 +129,8 @@ export interface DeviceStatusReport {
   app_version: string;
   pending_count: number;
   battery_pct?: number;
+  blacklist_version?: number;
+  device_time_ms?: number;
 }
 
 export interface DeviceQuery extends PageQuery {
@@ -252,6 +267,17 @@ export interface PhoneChangeRequest {
   new_phone: string;
   reason: string;
   replace_pending?: boolean;
+}
+
+export interface SelfPhoneChangeOtpRequest {
+  new_phone: string;
+}
+
+export interface SelfPhoneChangeConfirmRequest {
+  new_phone: string;
+  challenge_id: string;
+  code: string;
+  reason?: string;
 }
 
 export interface ReceiveCashRequest {
@@ -581,6 +607,10 @@ export interface ComplaintsReport {
     rejected: number;
     overdue: number;
     refunded_amount: number;
+    total_rides?: number;
+    complaint_rate?: number | null;
+    acceptance_rate?: number | null;
+    avg_refund_amount?: number;
   };
   by_reason: ComplaintsReportRow[];
 }
@@ -633,10 +663,18 @@ export interface ReportQuery {
   group_by: "company" | "route";
 }
 
+export interface DebtAgingBucket {
+  bucket: "0_7" | "8_30" | "31_90" | "OVER_90";
+  label: string;
+  accounts: number;
+  outstanding: number;
+}
+
 export interface Report<K extends ReportKind> extends ReportQuery {
   kind: K;
   totals: ReportRows[K];
   rows: Array<{ key: string; label: string; route_name?: string | null } & ReportRows[K]>;
+  aging?: DebtAgingBucket[];
 }
 
 // ---------- Lọc, tìm kiếm ----------

@@ -1,6 +1,6 @@
 # Đặc tả Use Case
 
-Đặc tả 15 use case chính theo mẫu. Danh sách đủ 58 use case và sơ đồ: [README](README.md). File này trình bày cho báo cáo; quy tắc chuẩn nằm ở file dẫn cuối mỗi use case.
+Đặc tả 15 use case chính theo mẫu. Danh sách đủ 68 use case và sơ đồ: [README](README.md). File này trình bày cho báo cáo; quy tắc chuẩn nằm ở file dẫn cuối mỗi use case.
 
 Điều kiện chung: trừ UC01, UC02, UC03, tác nhân phải đăng nhập đúng vai trò; hệ thống kiểm quyền ở server.
 
@@ -18,18 +18,19 @@
 1. Khách nhập số điện thoại.
 2. Hệ thống gửi mã OTP (UC53).
 3. Khách nhập mã OTP.
-4. Hệ thống yêu cầu chụp CCCD hai mặt và khuôn mặt (UC54).
-5. Dịch vụ định danh trả kết quả hợp lệ.
-6. Hệ thống tạo tài khoản, ví, đăng ký điện thoại và mở trang chủ.
+4. Hệ thống tạo tài khoản, ví, đăng ký điện thoại ký mã QR.
+5. App mời xác thực danh tính bằng CCCD; khách làm ngay (UC54) hoặc chọn "Bổ sung sau".
+6. App mở trang chủ, khách đi xe được ngay.
 
 **Luồng phụ, ngoại lệ**
 
 - **3a. OTP sai hoặc hết hạn:** báo lỗi, cho gửi lại mã; sai nhiều lần thì phải xin mã mới.
 - **1a. Số đã có tài khoản:** chuyển sang đăng nhập (UC03).
-- **5a. Định danh không đạt:** báo lý do, cho chụp lại; chưa đạt thì chưa có mã QR đi xe.
+- **5a. Khách làm xác thực:** quét QR trên CCCD và có ảnh mặt trước thì xác minh ngay; thiếu một trong hai, hoặc là người cao tuổi, thì chờ Trung tâm (Vé và khách hàng) duyệt.
 - **5b. CCCD đã gắn tài khoản khác:** từ chối, hướng dẫn liên hệ Trung tâm.
+- **5c. Bỏ qua:** vẫn có ví và mã QR; chỉ chưa có ưu đãi.
 
-Quy tắc chi tiết: [dynamic-qr](../../04-functions/dynamic-qr.md), [08-security](../../08-security/README.md)
+Quy tắc chi tiết: [auth-ekyc](../../04-functions/auth-ekyc.md), [dynamic-qr](../../04-functions/dynamic-qr.md), [08-security](../../08-security/README.md)
 
 ### UC04. Nạp tiền vào ví
 

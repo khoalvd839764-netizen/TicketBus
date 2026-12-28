@@ -63,6 +63,8 @@ export function DevicesPage({
   );
   const [target, setTarget] = useState<AdminDevice | null>(null);
   const [again, setAgain] = useState<AdminDevice | null>(null);
+  const [suspendTarget, setSuspendTarget] = useState<AdminDevice | null>(null);
+  const [unsuspendTarget, setUnsuspendTarget] = useState<AdminDevice | null>(null);
   const [msg, setMsg] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
   const counts = list.last?.counts;
 
@@ -101,6 +103,36 @@ export function DevicesPage({
         setMsg({ tone: "error", text: errorText(err, fail) });
       }
       setAgain(null);
+    });
+  }
+
+  async function suspend(reason: string) {
+    if (!suspendTarget) return;
+    setMsg(null);
+    await run(async () => {
+      try {
+        await api.suspendAdminDevice(suspendTarget.id, { reason });
+        setMsg({ tone: "ok", text: `Đã tạm khóa máy ${deviceName(suspendTarget)}.` });
+        void list.reload();
+      } catch (err) {
+        setMsg({ tone: "error", text: errorText(err, "Không tạm khóa được máy.") });
+      }
+      setSuspendTarget(null);
+    });
+  }
+
+  async function unsuspend(reason: string) {
+    if (!unsuspendTarget) return;
+    setMsg(null);
+    await run(async () => {
+      try {
+        await api.unsuspendAdminDevice(unsuspendTarget.id, { reason });
+        setMsg({ tone: "ok", text: `Đã mở khóa máy ${deviceName(unsuspendTarget)}.` });
+        void list.reload();
+      } catch (err) {
+        setMsg({ tone: "error", text: errorText(err, "Không mở khóa được máy.") });
+      }
+      setUnsuspendTarget(null);
     });
   }
 
@@ -148,7 +180,13 @@ export function DevicesPage({
       width: 142,
       render: (d) => (
         <>
-          <strong className="tb-nowrap">{deviceName(d)}</strong>
+          <button
+            type="button"
+            className="tb-link-btn tb-nowrap"
+            onClick={() => onNavigate(`${base}/${d.id}`)}
+          >
+            <strong>{deviceName(d)}</strong>
+          </button>
           {d.approved_in_emergency ? <div className="tb-muted">Duyệt khẩn cấp</div> : null}
         </>
       ),
@@ -201,16 +239,22 @@ export function DevicesPage({
         );
       },
     },
-  ];
-  if (mode !== "center") {
-    columns.push({
+    {
       key: "actions",
       header: "",
       align: "right",
-      width: 264,
+      width: 320,
       render: (d) => (
         <div className="tb-table-actions">
-          {d.status === "PENDING" ? (
+          <Button
+            size="table"
+            variant="secondary"
+            aria-label={`Xem chi tiết ${deviceName(d)}`}
+            onClick={() => onNavigate(`${base}/${d.id}`)}
+          >
+            Chi tiết
+          </Button>
+          {mode !== "center" && d.status === "PENDING" ? (
             <>
               <Button
                 size="table"
@@ -231,7 +275,7 @@ export function DevicesPage({
               ) : null}
             </>
           ) : null}
-          {d.status === "REJECTED" && mode === "it" ? (
+          {mode === "it" && d.status === "REJECTED" ? (
             <Button
               size="table"
               aria-label={`Duyệt lại ${deviceName(d)}`}
@@ -240,7 +284,26 @@ export function DevicesPage({
               Duyệt lại
             </Button>
           ) : null}
-          {d.status === "ACTIVE" ? (
+          {mode === "it" && d.status === "ACTIVE" ? (
+            <Button
+              size="table"
+              variant="secondary"
+              aria-label={`Tạm khóa ${deviceName(d)}`}
+              onClick={() => setSuspendTarget(d)}
+            >
+              Tạm khóa
+            </Button>
+          ) : null}
+          {mode === "it" && d.status === "SUSPENDED" ? (
+            <Button
+              size="table"
+              aria-label={`Mở khóa ${deviceName(d)}`}
+              onClick={() => setUnsuspendTarget(d)}
+            >
+              Mở khóa
+            </Button>
+          ) : null}
+          {mode !== "center" && (d.status === "ACTIVE" || d.status === "SUSPENDED") ? (
             <Button
               size="table"
               variant="danger"
@@ -252,8 +315,8 @@ export function DevicesPage({
           ) : null}
         </div>
       ),
-    });
-  }
+    },
+  ];
 
   const summary = counts
     ? `${counts.POS} máy POS, ${counts.EXIT_READER} đầu đọc cửa ra, ${counts.COUNTER} máy quầy`
@@ -301,6 +364,7 @@ export function DevicesPage({
             ["", "Mọi trạng thái"],
             ["PENDING", "Chờ duyệt"],
             ["ACTIVE", "Đang dùng"],
+            ["SUSPENDED", "Tạm khóa"],
             ["REJECTED", "Từ chối"],
             ["REVOKED", "Đã thu hồi"],
           ]}
@@ -354,6 +418,37 @@ export function DevicesPage({
         busy={busy}
         onCancel={() => setTarget(null)}
         onConfirm={(reason) => void reject(reason)}
+      />
+
+      <ConfirmModal
+        open={suspendTarget !== null}
+        title="Tạm khóa thiết bị?"
+        description={
+          suspendTarget
+            ? `Phiên hiện tại trên máy ${deviceName(suspendTarget)} sẽ bị thu hồi, chặn đăng nhập và quét mới. Lượt offline ghi trước lúc khóa vẫn đồng bộ được.`
+            : ""
+        }
+        confirmLabel="Tạm khóa máy"
+        danger
+        requireReason
+        busy={busy}
+        onCancel={() => setSuspendTarget(null)}
+        onConfirm={(reason) => void suspend(reason)}
+      />
+
+      <ConfirmModal
+        open={unsuspendTarget !== null}
+        title="Mở khóa thiết bị?"
+        description={
+          unsuspendTarget
+            ? `Máy ${deviceName(unsuspendTarget)} sẽ dùng lại được ngay mà không cần đăng ký lại.`
+            : ""
+        }
+        confirmLabel="Mở khóa máy"
+        requireReason
+        busy={busy}
+        onCancel={() => setUnsuspendTarget(null)}
+        onConfirm={(reason) => void unsuspend(reason)}
       />
     </section>
   );

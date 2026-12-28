@@ -110,9 +110,9 @@ export default function CounterHomeScreen() {
 }
 
 const styles = StyleSheet.create({
-  grid: { flexDirection: "row", flexWrap: "wrap", gap: 14, paddingBottom: 16 },
+  grid: { flexDirection: "row", flexWrap: "wrap", gap: 12, paddingBottom: 12 },
   card: {
-    width: "48.5%",
+    width: "48.8%",
     minHeight: 88,
     flexDirection: "row",
     alignItems: "center",

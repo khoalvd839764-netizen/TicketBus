@@ -4,14 +4,16 @@ import { Redirect, useRouter } from "expo-router";
 import type { ManualReason } from "@ticketbus/api-client";
 import { colors } from "@ticketbus/tokens";
 import { Button, Txt } from "@ticketbus/ui-mobile";
+import { useLayout } from "../features/common/layout";
 import { Sheet, Shell, useBack, useLock } from "../features/common/ui";
 import { formatPosError, usePosApi } from "../lib/api";
 
 /** E3, E4: lượt thủ công miễn vé. */
 export default function ManualRoute() {
   const router = useRouter();
+  const { wide } = useLayout();
   const { session, log, ref, submit, show } = usePosApi();
-  const [reason, setReason] = useState<ManualReason>("UNDER_AGE");
+  const [reason, setReason] = useState<ManualReason | null>(null);
   const [selectedNote, setSelectedNote] = useState<string | undefined>(undefined);
   const [busy, run] = useLock();
   useBack(() => {
@@ -29,13 +31,15 @@ export default function ManualRoute() {
     ["OTHER", "Người khuyết tật không có giấy tờ", "Người khuyết tật không có giấy tờ"],
     ["VEHICLE_TRANSFER", "Khách chuyển xe do sự cố"],
   ];
-  const save = () =>
-    run(async () => {
+  const save = () => {
+    const chosen = reason;
+    if (!chosen) return;
+    void run(async () => {
       try {
         show({
           outcome: await submit({
             method: "MANUAL_FREE",
-            manual_reason: reason,
+            manual_reason: chosen,
             ...(selectedNote ? { note: selectedNote } : {}),
           }),
         });
@@ -44,6 +48,7 @@ export default function ManualRoute() {
         Dialog.alert("Chưa ghi được lượt", formatPosError(err));
       }
     });
+  };
 
   return (
     <Shell
@@ -52,7 +57,7 @@ export default function ManualRoute() {
       footer={
         <View style={styles.actions}>
           <Button variant="outline" label="Hủy" onPress={() => router.back()} style={styles.cancel} />
-          <Button label="Ghi lượt 0đ" loading={busy} onPress={() => void save()} style={styles.save} />
+          <Button label="Ghi lượt 0đ" disabled={!reason} loading={busy} onPress={save} style={styles.save} />
         </View>
       }
     >
@@ -60,26 +65,28 @@ export default function ManualRoute() {
         <Txt size={15} color={colors.chuPhu}>
           Chọn lý do
         </Txt>
-        {reasons.map(([key, label, note]) => {
-          const on = key === reason && (note ?? undefined) === selectedNote;
-          return (
-            <Pressable
-              key={label}
-              style={[styles.option, on && styles.optionOn]}
-              onPress={() => {
-                setReason(key);
-                setSelectedNote(note);
-              }}
-              accessibilityRole="radio"
-              accessibilityState={{ selected: on }}
-            >
-              <View style={[styles.radio, on && styles.radioOn]}>{on ? <View style={styles.radioDot} /> : null}</View>
-              <Txt weight={on ? "semibold" : "medium"} style={styles.flex}>
-                {label}
-              </Txt>
-            </Pressable>
-          );
-        })}
+        <View style={[styles.list, wide && styles.grid]}>
+          {reasons.map(([key, label, note]) => {
+            const on = key === reason && (note ?? undefined) === selectedNote;
+            return (
+              <Pressable
+                key={label}
+                style={[styles.option, wide && styles.optionWide, on && styles.optionOn]}
+                onPress={() => {
+                  setReason(key);
+                  setSelectedNote(note);
+                }}
+                accessibilityRole="radio"
+                accessibilityState={{ selected: on }}
+              >
+                <View style={[styles.radio, on && styles.radioOn]}>{on ? <View style={styles.radioDot} /> : null}</View>
+                <Txt weight={on ? "semibold" : "medium"} style={styles.flex}>
+                  {label}
+                </Txt>
+              </Pressable>
+            );
+          })}
+        </View>
         {reason === "VEHICLE_TRANSFER" ? (
           <Txt size={14} color={colors.chuPhu}>
             Khách đã trả tiền ở xe cũ, không quét lại vé.
@@ -92,7 +99,10 @@ export default function ManualRoute() {
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
+  list: { gap: 12 },
+  grid: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", rowGap: 12 },
   option: { flexDirection: "row", alignItems: "center", gap: 14, minHeight: 68, borderRadius: 20, borderWidth: 1.5, borderColor: colors.duongKe, paddingHorizontal: 18, paddingVertical: 10 },
+  optionWide: { width: "48.8%" },
   optionOn: { borderColor: colors.xanhXeBuyt, borderWidth: 2, backgroundColor: colors.khoiNen },
   radio: { width: 24, height: 24, borderRadius: 12, borderWidth: 2, borderColor: colors.chuPhu, alignItems: "center", justifyContent: "center" },
   radioOn: { borderColor: colors.xanhXeBuyt, backgroundColor: colors.xanhXeBuyt },

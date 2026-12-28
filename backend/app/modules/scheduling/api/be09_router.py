@@ -4,7 +4,7 @@ import uuid
 from datetime import date
 from typing import Any
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Response
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
@@ -18,12 +18,14 @@ from app.modules.scheduling.domain.be09_models import (
     CreatePayRateBody,
     CreateTimetableBody,
     GenerateShiftsBody,
+    ImportTimetablesCsvBody,
     MarkAbsentBody,
     MoveShiftTripsBody,
     ReplaceShiftBody,
     ReviewAbsenceBody,
     ReviewPayAdjustmentBody,
     UpdateOpsSettingsBody,
+    UpdateTimetableBody,
     VoidPayAdjustmentBody,
 )
 
@@ -50,6 +52,34 @@ def create_timetable(
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     return Be09Service(db).create_timetable(scope, body)
+
+
+@router.post("/timetables/import-csv")
+def import_timetables_csv(
+    body: ImportTimetablesCsvBody,
+    scope: DataScope = Depends(require_roles("MANAGER:CENTER_OPS")),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    return Be09Service(db).import_timetables_csv(scope, body)
+
+
+@router.patch("/timetables/{timetable_id}")
+def update_timetable(
+    timetable_id: uuid.UUID,
+    body: UpdateTimetableBody,
+    scope: DataScope = Depends(require_roles("MANAGER:CENTER_OPS")),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    return Be09Service(db).update_timetable(scope, timetable_id, body)
+
+
+@router.delete("/timetables/{timetable_id}")
+def delete_timetable(
+    timetable_id: uuid.UUID,
+    scope: DataScope = Depends(require_roles("MANAGER:CENTER_OPS")),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    return Be09Service(db).delete_timetable(scope, timetable_id)
 
 
 @router.get("/timetables/{timetable_id}/trips")
@@ -197,6 +227,24 @@ def list_absences(
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     return Be09Service(db).list_absences(scope, status=status, company_id=company_id, cursor=cursor, limit=limit)
+
+
+@router.get("/absences/{absence_id}/attachments/{attachment_id}")
+def get_absence_attachment(
+    absence_id: uuid.UUID,
+    attachment_id: uuid.UUID,
+    scope: DataScope = Depends(require_roles("MANAGER:COMPANY", "MANAGER:CENTER_OPS", "ADMIN")),
+    db: Session = Depends(get_db),
+) -> Response:
+    data, media = Be09Service(db).get_absence_attachment(scope, absence_id, attachment_id)
+    return Response(
+        content=data,
+        media_type=media,
+        headers={
+            "Cache-Control": "private, no-store",
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
 
 
 @router.post("/absences/{absence_id}/review")

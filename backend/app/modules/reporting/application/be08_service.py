@@ -11,6 +11,12 @@ from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.orm import Session
 
+from app.core.attachments import (
+    ENTITY_COMPLAINT,
+    get_entity_attachment,
+    list_attachments_map,
+    save_attachments,
+)
 from app.core.audit import write_audit_log
 from app.core.config import get_settings
 from app.core.errors import ProblemException
@@ -564,7 +570,7 @@ class Be08Service:
             )
 
         if kind == "COMPANY":
-            return {"target_key": target_key, "deferred_to": "BE10"}
+            return {"target_key": target_key}
 
         if kind == "PAYEE":
             row = self.db.execute(
@@ -2054,6 +2060,7 @@ class Be08Service:
             ),
             {"uid": scope.user_id},
         ).mappings().all()
+        att_map = list_attachments_map(self.db, ENTITY_COMPLAINT, [r["id"] for r in rows])
         items = []
         for r in rows:
             scan_ids = [
@@ -2074,6 +2081,7 @@ class Be08Service:
                     "reply": None if r["status"] == "OPEN" else r["reply"],
                     "refund_amount": int(r["refund_amount"]) if r["refund_amount"] is not None else None,
                     "scan_ids": scan_ids,
+                    "attachments": att_map[r["id"]],
                     "created_at": r["created_at"].isoformat(),
                     "closed_at": r["closed_at"].isoformat() if r["closed_at"] else None,
                 }
@@ -2087,6 +2095,7 @@ class Be08Service:
         scan_ids: list[uuid.UUID],
         reason: str,
         description: str | None,
+        images_base64: list[str] | None = None,
     ) -> dict[str, Any]:
         uniq_ids = list(dict.fromkeys(scan_ids))
         now = datetime.now(timezone.utc)
@@ -2152,6 +2161,13 @@ class Be08Service:
                 detail="Một hoặc nhiều lượt bạn chọn đã có khiếu nại đang mở.",
             ) from exc
 
+        attachments = save_attachments(
+            self.db,
+            entity_type=ENTITY_COMPLAINT,
+            entity_id=cid,
+            uploaded_by=scope.user_id,
+            images_base64=images_base64,
+        )
         num = self.db.execute(
             text("SELECT number FROM complaints WHERE id = :id"), {"id": cid}
         ).scalar_one()
@@ -2163,9 +2179,42 @@ class Be08Service:
             "description": description.strip() if description else None,
             "status": "OPEN",
             "scan_ids": [str(sid) for sid in uniq_ids],
+            "attachments": attachments,
             "due_at": due_at.isoformat(),
             "created_at": now.isoformat(),
         }
+
+    def get_passenger_complaint_attachment(
+        self, scope: DataScope, complaint_id: uuid.UUID, attachment_id: uuid.UUID
+    ) -> tuple[bytes, str]:
+        owner = self.db.execute(
+            text("SELECT user_id FROM complaints WHERE id = :id"),
+            {"id": complaint_id},
+        ).scalar_one_or_none()
+        if owner is None or owner != scope.user_id:
+            raise not_found("Khiếu nại")
+        return get_entity_attachment(
+            self.db,
+            entity_type=ENTITY_COMPLAINT,
+            entity_id=complaint_id,
+            attachment_id=attachment_id,
+        )
+
+    def get_admin_complaint_attachment(
+        self, complaint_id: uuid.UUID, attachment_id: uuid.UUID
+    ) -> tuple[bytes, str]:
+        exists = self.db.execute(
+            text("SELECT 1 FROM complaints WHERE id = :id"),
+            {"id": complaint_id},
+        ).scalar_one_or_none()
+        if not exists:
+            raise not_found("Khiếu nại")
+        return get_entity_attachment(
+            self.db,
+            entity_type=ENTITY_COMPLAINT,
+            entity_id=complaint_id,
+            attachment_id=attachment_id,
+        )
 
     # ---------- Admin Complaints ----------
     def list_admin_complaints(
@@ -2436,6 +2485,7 @@ class Be08Service:
             "created_at": c["created_at"].isoformat(),
             "closed_at": c["closed_at"].isoformat() if c["closed_at"] else None,
             "scans": enriched_scans,
+            "attachments": list_attachments_map(self.db, ENTITY_COMPLAINT, [complaint_id])[complaint_id],
             "total_refundable": total_refundable,
             "same_day_scans": same_day_scans,
             "pos_events": pos_events,
@@ -2926,3 +2976,185 @@ class Be08Service:
             {"id": referral_id},
         ).mappings().one()
         return self._serialize_ops_referral(dict(updated))
+
+    # ---------- Lịch sử phiên bản bảng giá & tuyến (BUG-038) ----------
+    def list_fare_group_versions(self, fare_group_id: uuid.UUID) -> dict[str, Any]:
+        fg = self.db.execute(
+            text("SELECT id, name FROM fare_groups WHERE id = :id"),
+            {"id": fare_group_id},
+        ).mappings().first()
+        if not fg:
+            raise not_found("Nhóm giá")
+        today = _today_vn()
+        prices = self.db.execute(
+            text(
+                """
+                SELECT id, base_fare, valid_from, valid_to
+                FROM fare_group_prices
+                WHERE fare_group_id = :id
+                ORDER BY valid_from DESC, id DESC
+                """
+            ),
+            {"id": fare_group_id},
+        ).mappings().all()
+        bands = self.db.execute(
+            text(
+                """
+                SELECT id, from_stops, to_stops, fare, valid_from, valid_to
+                FROM fare_stop_bands
+                WHERE fare_group_id = :id
+                ORDER BY valid_from DESC, from_stops ASC
+                """
+            ),
+            {"id": fare_group_id},
+        ).mappings().all()
+
+        def _state(vf: date, vt: date | None) -> str:
+            if vf > today:
+                return "UPCOMING"
+            if vt is not None and vt < today:
+                return "EXPIRED"
+            return "ACTIVE"
+
+        items: list[dict[str, Any]] = []
+        for p in prices:
+            vf = p["valid_from"]
+            vt = p["valid_to"]
+            matched_bands = [
+                {
+                    "from_stops": int(b["from_stops"]),
+                    "to_stops": int(b["to_stops"]) if b["to_stops"] is not None else None,
+                    "fare": int(b["fare"]),
+                }
+                for b in bands
+                if b["valid_from"] <= vf and (b["valid_to"] is None or b["valid_to"] >= vf)
+            ]
+            items.append(
+                {
+                    "id": str(p["id"]),
+                    "base_fare": int(p["base_fare"]),
+                    "valid_from": vf.isoformat(),
+                    "valid_to": vt.isoformat() if vt else None,
+                    "status": _state(vf, vt),
+                    "stop_bands": matched_bands,
+                }
+            )
+        return {"fare_group_id": str(fg["id"]), "name": fg["name"], "items": items}
+
+    def list_route_versions(self, route_id: uuid.UUID) -> dict[str, Any]:
+        route = self.db.execute(
+            text("SELECT id, ref, name FROM routes WHERE id = :id"),
+            {"id": route_id},
+        ).mappings().first()
+        if not route:
+            raise not_found("Tuyến xe")
+        today = _today_vn()
+        rows = self.db.execute(
+            text(
+                """
+                SELECT rv.id, rv.name, rv.fare_group_id, fg.name AS fare_group_name,
+                       rv.fare_mode, rv.exit_methods, rv.valid_from, rv.valid_to
+                FROM route_versions rv
+                LEFT JOIN fare_groups fg ON fg.id = rv.fare_group_id
+                WHERE rv.route_id = :id
+                ORDER BY rv.valid_from DESC, rv.id DESC
+                """
+            ),
+            {"id": route_id},
+        ).mappings().all()
+
+        def _state(vf: date, vt: date | None) -> str:
+            if vf > today:
+                return "UPCOMING"
+            if vt is not None and vt < today:
+                return "EXPIRED"
+            return "ACTIVE"
+
+        return {
+            "route_id": str(route["id"]),
+            "ref": route["ref"],
+            "name": route["name"],
+            "items": [
+                {
+                    "id": str(r["id"]),
+                    "name": r["name"] or route["name"],
+                    "fare_group_id": str(r["fare_group_id"]) if r["fare_group_id"] else None,
+                    "fare_group_name": r["fare_group_name"],
+                    "fare_mode": r["fare_mode"],
+                    "exit_methods": r["exit_methods"],
+                    "valid_from": r["valid_from"].isoformat(),
+                    "valid_to": r["valid_to"].isoformat() if r["valid_to"] else None,
+                    "status": _state(r["valid_from"], r["valid_to"]),
+                }
+                for r in rows
+            ],
+        }
+
+    # ---------- Danh sách thông báo thay đổi đã gửi (BUG-039) ----------
+    def list_change_notices(
+        self,
+        *,
+        kind: str | None = None,
+        cursor: str | None = None,
+        limit: int = 50,
+    ) -> dict[str, Any]:
+        lim = min(max(limit, 1), 100)
+        clauses = ["cr.status = 'APPROVED'", "(cr.notice IS NOT NULL OR cr.reminded_at IS NOT NULL OR cr.kind IN ('FARE', 'POLICY', 'ROUTE', 'COMPANY'))"]
+        params: dict[str, Any] = {"lim": lim + 1}
+        if kind:
+            clauses.append("cr.kind = :kind")
+            params["kind"] = kind
+        if cursor:
+            clauses.append("(COALESCE(cr.reviewed_at, cr.created_at), cr.id) < (:c_at, :c_id)")
+            params["c_at"], params["c_id"] = _decode_cursor(cursor)
+        rows = self.db.execute(
+            text(
+                f"""
+                SELECT cr.id, cr.kind, cr.target_key, cr.reason, cr.decision_no,
+                       cr.effective_from, cr.status, cr.notice, cr.reminded_at,
+                       cr.reviewed_at, cr.created_at,
+                       u.full_name AS reviewed_by_name,
+                       COALESCE(n.cnt, 0) AS notification_count,
+                       n.last_sent_at
+                FROM change_requests cr
+                LEFT JOIN users u ON u.id = cr.reviewed_by
+                LEFT JOIN LATERAL (
+                    SELECT COUNT(*) AS cnt, MAX(created_at) AS last_sent_at
+                    FROM notifications
+                    WHERE data->>'change_request_id' = cr.id::text
+                ) n ON TRUE
+                WHERE {' AND '.join(clauses)}
+                ORDER BY COALESCE(cr.reviewed_at, cr.created_at) DESC, cr.id DESC
+                LIMIT :lim
+                """
+            ),
+            params,
+        ).mappings().all()
+        has_more = len(rows) > lim
+        items = rows[:lim]
+        next_cursor = (
+            _encode_cursor(items[-1]["reviewed_at"] or items[-1]["created_at"], items[-1]["id"])
+            if has_more and items
+            else None
+        )
+        return {
+            "items": [
+                {
+                    "change_request_id": str(r["id"]),
+                    "kind": r["kind"],
+                    "target_key": r["target_key"],
+                    "reason": r["reason"],
+                    "decision_no": r["decision_no"],
+                    "effective_from": r["effective_from"].isoformat() if r["effective_from"] else None,
+                    "status": r["status"],
+                    "notice": r["notice"],
+                    "reminded_at": r["reminded_at"].isoformat() if r["reminded_at"] else None,
+                    "reviewed_at": r["reviewed_at"].isoformat() if r["reviewed_at"] else None,
+                    "reviewed_by_name": r["reviewed_by_name"],
+                    "notification_count": int(r["notification_count"]),
+                    "last_sent_at": r["last_sent_at"].isoformat() if r["last_sent_at"] else None,
+                }
+                for r in items
+            ],
+            "next_cursor": next_cursor,
+        }

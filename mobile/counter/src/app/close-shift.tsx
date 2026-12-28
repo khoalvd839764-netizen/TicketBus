@@ -7,7 +7,7 @@ import { Alert, Button, GlassPanel, Txt } from "@ticketbus/ui-mobile";
 import { CounterShell } from "../features/common/CounterShell";
 import { Row } from "../features/common/parts";
 import { useCounterApi } from "../lib/counterApi";
-import { formatCounterError, formatDateTimeVn, formatTimeVn, formatVnd } from "../lib/counterLogic";
+import { formatCounterError, formatDateTimeVn, formatDeviceName, formatTimeVn, formatVnd } from "../lib/counterLogic";
 
 /** U4: kết ca. Phiếu bàn giao không có số tiền phải nộp và số vé lẻ. */
 export default function CloseShiftScreen() {
@@ -76,7 +76,7 @@ export default function CloseShiftScreen() {
   return (
     <CounterShell
       title="Kết ca"
-      subtitle={`${shift?.counter_location ?? device?.name ?? "Quầy"}, mở lúc ${formatTimeVn(shift?.opened_at)}`}
+      subtitle={`${shift?.counter_location ?? formatDeviceName(device?.name, "Quầy")}, mở lúc ${formatTimeVn(shift?.opened_at)}`}
       footer={
         <>
           <View style={{ flex: 1 }}>

@@ -4,7 +4,7 @@ import { useRouter } from "expo-router";
 import type { PassengerCard } from "@ticketbus/api-client";
 import { colors, radii } from "@ticketbus/tokens";
 import { Button, GlassPanel, StatusBadge, TextInput, Txt } from "@ticketbus/ui-mobile";
-import { Header, SheetScreen } from "../features/common/ui";
+import { Header, MessageView, SheetScreen } from "../features/common/ui";
 import { formatMoney } from "../features/home/money";
 import { usePassengerApi } from "../lib/api";
 
@@ -105,7 +105,7 @@ export default function CardsRoute() {
       ) : null}
       <View style={styles.actions}>
         {mine ? (
-          <Button compact variant="soft" label="Lịch sử" onPress={() => router.push("/trips")} style={styles.flex} />
+          <Button compact variant="soft" label="Lịch sử" onPress={() => router.dismissTo("/trips")} style={styles.flex} />
         ) : card.status !== "RETURNED" ? (
           <Button
             compact
@@ -139,7 +139,11 @@ export default function CardsRoute() {
         {owned.map((c) => renderCard(c, true))}
         {managed.map((c) => renderCard(c, false))}
         {!loading && !error && !owned.length && !managed.length ? (
-          <Txt size={14} color={colors.chuPhu}>Bạn chưa có thẻ NFC nào.</Txt>
+          <MessageView
+            icon="nfc"
+            title="Chưa có thẻ NFC"
+            message="Thẻ của bạn và thẻ quản lý hộ sẽ hiện ở đây sau khi phát hành tại quầy."
+          />
         ) : null}
         <Txt size={14} color={colors.chuPhu}>
           Cần thẻ mới? Ra quầy, mang theo tiền cọc{deposit ? ` ${formatMoney(deposit)}` : ""}.

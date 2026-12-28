@@ -48,47 +48,24 @@ Ngưỡng chuẩn WCAG AA: chữ thường **≥ 4.5:1**, chữ lớn (≥ 18pt 
 
 Khác Figma để đạt AA: ba nền dùng xanh đậm thêm 8%, chữ nhãn Tốt đậm hơn, viền ô nhập đậm hơn.
 
-## Web Admin — vai trò IT đơn vị (2026-12-27)
-Bảng màu riêng trong `.tb-app-shell--it` (`web/admin/src/index.css`), không sửa `packages/tokens`.
+## Web Admin — theme chung và màu nhấn vai trò (2026-12-29)
+Biến `--web-*`, `--dv-*` trong `web/admin/src/index.css`, không sửa `packages/tokens`. Quy tắc dùng: [README](README.md) mục màu Web Admin.
 
 | Cặp màu (nơi dùng) | Chữ / viền | Nền | Tỉ lệ | Đánh giá AA |
 |---|---|---|---:|---|
-| Trắng ngà / mặt thẻ trên khoang máy (menu, tấm số liệu, tấm quyền) | `#FFFDF7` / `#FBFDFD` | `#10303F` | 13.61:1 | Đạt |
-| Vàng đồng trên khoang máy (tên vai trò, nhấn trong tấm tối) | `#E9B44C` | `#10303F` | 7.32:1 | Đạt |
-| Vàng đồng trên thép nổi (mục menu đang chọn, thẻ vai trò) | `#E9B44C` | `#1B4557` | 5.45:1 | Đạt |
-| Chữ mặt thẻ trên xanh thép (nút chính) | `#FBFDFD` | `#1D5B75` | 7.36:1 | Đạt |
-| Chữ phụ trên mặt xưởng (nền trang) | `#475962` | `#EEF3F5` | 6.53:1 | Đạt |
-| Chữ phụ trên khối nền | `#475962` | `#E1EBEF` | 6.03:1 | Đạt |
-| Viền ô nhập trên mặt thẻ | `#6B828E` | `#FBFDFD` | 3.95:1 | Đạt thành phần UI (≥ 3:1) |
-
-## Web Admin — vai trò Quản lý đơn vị (2026-12-27)
-Bảng màu riêng trong `.tb-app-shell--light` (`web/admin/src/index.css`, biến `--dv-*`), không sửa `packages/tokens`.
-
-| Cặp màu (nơi dùng) | Chữ / viền | Nền | Tỉ lệ | Đánh giá AA |
-|---|---|---|---:|---|
-| Chữ mực trên nền trang (Sân bến) | `#13241B` | `#F1F5F0` | 14.71:1 | Đạt |
-| Chữ phụ trên nền trang (Sân bến) | `#4D5F55` | `#F1F5F0` | 6.18:1 | Đạt |
-| Chữ trắng ngà trên ca đang chạy / nút chính (Xanh xe buýt) | `#FFFDF7` | `#075B3C` | 8.03:1 | Đạt |
+| Trắng trên menu | `#FFFFFF` | `#06281C` | 15.81:1 | Đạt |
+| Vàng đồng trên menu, tấm tối | `#E9B44C` | `#06281C` | 8.36:1 | Đạt |
+| Chữ trên thẻ vai trò Admin | `#06281C` | `#E9B44C` | 8.36:1 | Đạt |
+| Chữ trên thẻ vai trò Khai thác | `#06281C` | `#6FD0A0` | 8.44:1 | Đạt |
+| Chữ trên thẻ vai trò Vé và khách hàng | `#06281C` | `#DCCBFA` | 10.52:1 | Đạt |
+| Chữ trên thẻ vai trò Quản lý đơn vị | `#06281C` | `#FFFDF7` | 15.55:1 | Đạt |
+| Chữ trên thẻ vai trò IT đơn vị | `#06281C` | `#5AB4E0` | 6.81:1 | Đạt |
+| Nút chính, link | `#FFFFFF` / `#075B3C` | `#075B3C` / `#FFFFFF` | 8.17:1 | Đạt |
+| Chữ mực trên nền trang | `#13241B` | `#F3F6F4` | 14.89:1 | Đạt |
+| Chữ phụ trên nền trang / khối nền | `#4D5F55` | `#F3F6F4` / `#E6EFE9` | 6.26:1 / 5.80:1 | Đạt |
+| Viền ô nhập trên nền trang | `#6F8277` | `#F3F6F4` | 3.76:1 | Đạt thành phần UI (≥ 3:1) |
 | Chữ mực trên ca chờ | `#13241B` | `#D3E5DA` | 12.34:1 | Đạt |
-| Viền ca chờ trên mặt bảng | `#4F8468` | `#FFFDF7` | 4.27:1 | Đạt thành phần UI (≥ 3:1) |
 | Chữ phụ trên ca xong | `#4D5F55` | `#E3E8E3` | 5.49:1 | Đạt |
-| Vạch giờ hiện tại trên mặt bảng | `#A65F00` | `#FFFDF7` | 4.85:1 | Đạt |
-| Chữ phụ trên nền menu | `#4D5F55` | `#E4EEE7` | 5.73:1 | Đạt |
-
-## Web Admin — vai trò Quản lý Vé và khách hàng (2026-12-27)
-Bảng màu tím mận riêng trong `.tb-app-shell--care` (`web/admin/src/index.css`, biến `--vk-*`), không sửa `packages/tokens`.
-
-| Cặp màu (nơi dùng) | Chữ / viền | Nền | Tỉ lệ | Đánh giá AA |
-|---|---|---|---:|---|
-| Trắng ngà trên mận chín (menu, tấm số liệu, thẻ phiên) | `#FFFDF7` | `#46283F` | 12.62:1 | Đạt |
-| Trắng ngà trên mận nổi (mục chọn, thẻ vai trò) | `#FFFDF7` | `#5F3A57` | 9.26:1 | Đạt |
-| Trắng ngà trên mận (nút chính) | `#FFFDF7` | `#6B3F62` | 8.22:1 | Đạt |
-| Vàng đồng trên mận chín (tên vai trò, số liệu tấm tối) | `#E9B44C` | `#46283F` | 6.78:1 | Đạt |
-| Vàng đồng trên mận nổi (mục menu đang chọn) | `#E9B44C` | `#5F3A57` | 4.98:1 | Đạt |
-| Mận trên nền trang (link, nút phụ) | `#6B3F62` | `#F6F1F4` | 7.49:1 | Đạt |
-| Chữ chính trên nền trang | `#2A1D27` | `#F6F1F4` | 14.43:1 | Đạt |
-| Chữ phụ trên nền trang | `#5E4C59` | `#F6F1F4` | 7.09:1 | Đạt |
-| Viền ô nhập trên mặt thẻ | `#8A7384` | `#FFFDF7` | 4.24:1 | Đạt thành phần UI (≥ 3:1) |
 
 ## Ghi chú và rủi ro
 - **Nhãn Tốt** (`#15803D` trên `#DCF3E3`): **4.29:1**, không đạt chữ thường (13px). Web Admin dùng `#116631`; app cần kiểm riêng.

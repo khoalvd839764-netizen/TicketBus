@@ -3,6 +3,8 @@ import { ScrollView, StyleSheet, View } from "react-native";
 import type { StaffTicketItem } from "@ticketbus/api-client";
 import { colors } from "@ticketbus/tokens";
 import { Alert, Button, TextInput, Txt } from "@ticketbus/ui-mobile";
+import { AttachmentPicker, discardLocalAttachment, type LocalAttachment } from "../common/AttachmentPicker";
+import { AttachmentViewer } from "../common/AttachmentViewer";
 import { InfoRow } from "../common/parts";
 import { useStaffApi } from "../../lib/staffApi";
 import { canReopenTicket, formatStaffError, ticketTimeline } from "../../lib/staffLogic";
@@ -10,9 +12,10 @@ import { dayMonth, vnTime } from "../../lib/vnTime";
 
 /** TA3/TA7: tiến độ yêu cầu; bổ sung thông tin khi đang xử lý, mở lại trong 24 giờ. */
 export function TicketDetail({ item, onChanged }: { item: StaffTicketItem; onChanged: (t: StaffTicketItem) => void }) {
-  const { api, online } = useStaffApi();
+  const { api, online, session } = useStaffApi();
   const [writing, setWriting] = useState(false);
   const [note, setNote] = useState("");
+  const [images, setImages] = useState<LocalAttachment[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -29,8 +32,10 @@ export function TicketDetail({ item, onChanged }: { item: StaffTicketItem; onCha
     setError(null);
     try {
       const updated = open
-        ? await api.addStaffTicketNote(item.id, note.trim())
+        ? await api.addStaffTicketNote(item.id, note.trim(), images.map((x) => x.base64))
         : await api.reopenStaffSupportTicket(item.id, note.trim() || undefined);
+      images.forEach(discardLocalAttachment);
+      setImages([]);
       onChanged(updated);
       setNote("");
       setWriting(false);
@@ -47,16 +52,24 @@ export function TicketDetail({ item, onChanged }: { item: StaffTicketItem; onCha
         <Txt weight="bold" size={18} color={colors.muc}>
           {item.description}
         </Txt>
+        <AttachmentViewer
+          attachments={item.attachments ?? []}
+          loadBlob={(attId) => api.getStaffTicketAttachment(item.id, attId)}
+        />
         {item.device_name ? <InfoRow label="Máy" value={item.device_name} /> : null}
         <InfoRow label="Gửi lúc" value={`${dayMonth(item.created_at)}, ${vnTime(item.created_at)}`} />
         {(item.messages ?? []).map((m) => (
           <View key={m.id} style={{ paddingTop: 8 }}>
             <Txt weight="semibold" size={14} color={colors.chuPhu}>
-              {m.from_it ? "IT đơn vị" : "Bạn"} · {dayMonth(m.created_at)}, {vnTime(m.created_at)}
+              {m.from_it ? "IT đơn vị" : !m.author_name || m.author_name === session?.full_name ? "Bạn" : m.author_name} · {dayMonth(m.created_at)}, {vnTime(m.created_at)}
             </Txt>
             <Txt size={16} color={colors.muc}>
               {m.body}
             </Txt>
+            <AttachmentViewer
+              attachments={m.attachments ?? []}
+              loadBlob={(attId) => api.getStaffTicketAttachment(item.id, attId)}
+            />
           </View>
         ))}
         <View style={{ paddingTop: 12 }}>
@@ -88,6 +101,7 @@ export function TicketDetail({ item, onChanged }: { item: StaffTicketItem; onCha
             maxLength={500}
           />
         ) : null}
+        {writing && open ? <AttachmentPicker items={images} onChange={setImages} /> : null}
         {error ? <Alert tone="chan" title="Không gửi được" message={error} /> : null}
       </View>
       {open || reopenable ? (

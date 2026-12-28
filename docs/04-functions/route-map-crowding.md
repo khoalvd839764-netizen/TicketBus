@@ -1,6 +1,6 @@
 # Bản đồ tuyến, độ đông và đánh giá chuyến (`route-map-crowding`)
 
-Tính năng: F11 · Gói: P06, P07, P10 · Trạng thái: đặc tả đã viết (2026-12-22).
+Tính năng: F11 · Gói: P06, P07, P10 · Trạng thái: đã làm (đặc tả 2026-12-22).
 
 Nguồn chuẩn: [đặc tả mục 4, 6](../00-dac-ta-tong-quan.md), [06-api](../06-api/README.md), [03-rbac](../03-rbac/README.md).
 

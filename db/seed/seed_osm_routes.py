@@ -1,6 +1,6 @@
 """Nạp mọi tuyến buýt OSM ngoài 5 tuyến mẫu (chạy lại không tạo trùng, không sửa tuyến đã có).
 
-Giá là GIÁ MẪU: đồng giá theo nhóm "Nội thành TP.HCM", đơn vị vận tải là SAMCO. Không nằm trong seed mặc định,
+Giá là GIÁ MẪU: đồng giá theo nhóm "Nội thành TP.HCM", đơn vị vận tải là SaigonBus. Không nằm trong seed mặc định,
 chạy riêng bằng: bash scripts/tb.sh load-routes
 """
 from __future__ import annotations

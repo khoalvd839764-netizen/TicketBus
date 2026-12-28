@@ -35,6 +35,7 @@ export type PageName =
   | "it-staff-form"
   | "it-offboard"
   | "it-devices"
+  | "it-device-detail"
   | "it-devices-pending"
   | "it-vehicles"
   | "it-device-approve"
@@ -57,6 +58,7 @@ export type PageName =
   | "company-staff-detail"
   | "company-staff-lock"
   | "company-devices"
+  | "company-device-detail"
   | "company-device-approve"
   | "company-device-revoke"
   | "company-shifts"
@@ -85,6 +87,7 @@ export type PageName =
   | "center-ops-referrals"
   | "center-staff"
   | "center-devices"
+  | "center-device-detail"
   | "center-companies"
   | "center-company-detail";
 
@@ -119,6 +122,7 @@ const PAGES: Record<PrimaryRole, Array<[string, PageName]>> = {
     ["/it/devices/pending", "it-devices-pending"],
     ["/it/devices/:id/approve", "it-device-approve"],
     ["/it/devices/:id/revoke", "it-device-revoke"],
+    ["/it/devices/:id", "it-device-detail"],
     ["/it/sessions", "it-sessions"],
     ["/it/support", "it-support"],
     ["/it/audit-logs", "it-audit-logs"],
@@ -140,6 +144,7 @@ const PAGES: Record<PrimaryRole, Array<[string, PageName]>> = {
     ["/company/devices", "company-devices"],
     ["/company/devices/:id/approve", "company-device-approve"],
     ["/company/devices/:id/revoke", "company-device-revoke"],
+    ["/company/devices/:id", "company-device-detail"],
     ["/company/shifts", "company-shifts"],
     ["/company/shifts/force-close", "company-shift-force-close"],
     ["/company/shifts/:id/receive-cash", "company-shift-receive"],
@@ -169,6 +174,7 @@ const PAGES: Record<PrimaryRole, Array<[string, PageName]>> = {
     ["/center/ops-referrals", "center-ops-referrals"],
     ["/center/staff", "center-staff"],
     ["/center/devices", "center-devices"],
+    ["/center/devices/:id", "center-device-detail"],
     ["/center/companies", "center-companies"],
     ["/center/companies/:id", "center-company-detail"],
   ],

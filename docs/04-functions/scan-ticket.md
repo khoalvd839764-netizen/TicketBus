@@ -1,6 +1,6 @@
 # Soát vé trên POS (`scan-ticket`)
 
-Tính năng: F1, F2, F4 · Gói: P05, P08 · Trạng thái: đặc tả đã viết (2026-12-20); thêm sơ đồ lộ trình và đầu đọc cửa ra (2026-12-21).
+Tính năng: F1, F2, F4 · Gói: P05, P08 · Trạng thái: đã làm (đặc tả 2026-12-20); thêm sơ đồ lộ trình và đầu đọc cửa ra (2026-12-21).
 
 Quy tắc chuyển Online/Offline, ghi nhận khi offline, thẻ NFC: [online-offline.md](../00-architecture/online-offline.md). File này chỉ mô tả luồng trên POS và đầu đọc cửa ra.
 

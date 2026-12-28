@@ -5,6 +5,9 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import { colors } from "@ticketbus/tokens";
 import { GlassPanel, Icon, Txt } from "@ticketbus/ui-mobile";
+import { useLayout } from "./layout";
+
+const WideAsideCtx = React.createContext(false);
 
 /** Chống bấm hai lần: ref chặn ngay, state chỉ để hiện đang chạy. */
 export function useLock(): [boolean, (job: () => Promise<unknown>) => Promise<void>] {
@@ -90,6 +93,7 @@ export function Shell({
   title,
   onBack,
   right,
+  aside,
   footer,
   footerOnSheet,
   children,
@@ -97,29 +101,85 @@ export function Shell({
   title?: string;
   onBack?: () => void;
   right?: React.ReactNode;
+  /** Khối nhấn (GlassPanel, DrumMessage, BigCount...): điện thoại đặt trên children, wide đặt cột trái (~42%). */
+  aside?: React.ReactNode;
   footer?: React.ReactNode;
   /** Chân trang nằm trên nền trắng, liền với Sheet. */
   footerOnSheet?: boolean;
   children?: React.ReactNode;
 }) {
   const insets = useSafeAreaInsets();
+  const { tablet, wide } = useLayout();
+  const twoCol = wide && !!aside;
+  const centeredTablet = tablet && !twoCol;
+
+  const header = title ? <Header title={title} onBack={onBack} right={right} /> : <View style={{ height: insets.top }} />;
+
+  if (twoCol) {
+    return (
+      <WideAsideCtx.Provider value={true}>
+        <KeyboardAvoidingView style={styles.screen} behavior="padding">
+          <Background />
+          {header}
+          <View style={styles.wideBody}>
+            <View style={[styles.wideAside, { paddingBottom: insets.bottom + 16 }]}>{aside}</View>
+            <View style={styles.wideMain}>
+              <ScrollView style={styles.flex} contentContainerStyle={styles.grow} keyboardShouldPersistTaps="handled">
+                {children}
+              </ScrollView>
+              {footer ? (
+                <View
+                  style={[
+                    styles.footer,
+                    footerOnSheet && styles.footerSheet,
+                    styles.wideFooter,
+                    { paddingBottom: insets.bottom + 16, paddingRight: Math.max(insets.right, 22) },
+                  ]}
+                >
+                  {footer}
+                </View>
+              ) : null}
+            </View>
+          </View>
+        </KeyboardAvoidingView>
+      </WideAsideCtx.Provider>
+    );
+  }
+
   return (
-    <KeyboardAvoidingView style={styles.screen} behavior="padding">
-      <Background />
-      {title ? <Header title={title} onBack={onBack} right={right} /> : <View style={{ height: insets.top }} />}
-      <ScrollView style={styles.flex} contentContainerStyle={styles.grow} keyboardShouldPersistTaps="handled">
-        {children}
-      </ScrollView>
-      {footer ? (
-        <View style={[styles.footer, footerOnSheet && styles.footerSheet, { paddingBottom: insets.bottom + 16 }]}>{footer}</View>
-      ) : null}
-    </KeyboardAvoidingView>
+    <WideAsideCtx.Provider value={false}>
+      <KeyboardAvoidingView style={styles.screen} behavior="padding">
+        <Background />
+        {header}
+        <ScrollView style={styles.flex} contentContainerStyle={styles.grow} keyboardShouldPersistTaps="handled">
+          <View style={[styles.grow, centeredTablet && styles.tabletCol]}>
+            {aside}
+            {children}
+          </View>
+        </ScrollView>
+        {footer ? (
+          <View style={[styles.footerWrap, footerOnSheet && styles.footerSheetBg]}>
+            <View
+              style={[
+                styles.footer,
+                footerOnSheet && styles.footerSheet,
+                centeredTablet && styles.tabletCol,
+                { paddingBottom: insets.bottom + 16 },
+              ]}
+            >
+              {footer}
+            </View>
+          </View>
+        ) : null}
+      </KeyboardAvoidingView>
+    </WideAsideCtx.Provider>
   );
 }
 
 /** Tấm trắng bo góc trên, chiếm hết phần còn lại. */
 export function Sheet({ children, style }: { children?: React.ReactNode; style?: StyleProp<ViewStyle> }) {
-  return <View style={[styles.sheet, style]}>{children}</View>;
+  const inWideAside = React.useContext(WideAsideCtx);
+  return <View style={[styles.sheet, inWideAside && styles.sheetWideRight, style]}>{children}</View>;
 }
 
 /** Mặt kính trống đồng với lời báo lớn (A4–A7). */
@@ -146,8 +206,15 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   grow: { flexGrow: 1 },
   header: { flexDirection: "row", alignItems: "center", gap: 8, paddingRight: 22, paddingBottom: 12 },
-  back: { width: 38, height: 34, alignItems: "center", justifyContent: "center" },
-  link: { minHeight: 34, justifyContent: "center" },
+  back: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
+  link: { minHeight: 44, justifyContent: "center" },
+  wideBody: { flex: 1, flexDirection: "row" },
+  wideAside: { width: "42%", justifyContent: "center" },
+  wideMain: { flex: 1 },
+  wideFooter: { alignItems: "stretch" },
+  tabletCol: { width: "100%", maxWidth: 720, alignSelf: "center" },
+  footerWrap: { width: "100%" },
+  footerSheetBg: { backgroundColor: colors.trangNga },
   footer: { paddingHorizontal: 14, paddingTop: 12, gap: 14 },
   footerSheet: { backgroundColor: colors.trangNga, paddingHorizontal: 22 },
   sheet: {
@@ -160,6 +227,7 @@ const styles = StyleSheet.create({
     paddingBottom: 8,
     gap: 12,
   },
+  sheetWideRight: { borderTopRightRadius: 0 },
   drum: { marginHorizontal: 14, minHeight: 440, justifyContent: "flex-end", gap: 12, paddingHorizontal: 30, paddingVertical: 36 },
   code: { letterSpacing: 1 },
 });

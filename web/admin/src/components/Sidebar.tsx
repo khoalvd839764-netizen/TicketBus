@@ -4,6 +4,9 @@ import { Icon, type IconName } from "./Icon";
 
 export type SidebarTheme = "admin" | "center" | "care" | "light" | "it";
 
+/** Icon trên thẻ vai trò, đi cùng màu nhấn. */
+export const ROLE_ICON: Record<SidebarTheme, IconName> = { admin: "shield", center: "cal", care: "users", light: "chart", it: "phone" };
+
 export interface NavItem {
   path: string;
   label: string;
@@ -29,6 +32,7 @@ export interface SidebarProps {
   currentPath: string;
   onNavigate: (path: string) => void;
   onLogout: () => void;
+  onOpenSecurity?: () => void;
   onOpenSearch?: () => void;
 }
 
@@ -114,6 +118,7 @@ export function Sidebar({
   currentPath,
   onNavigate,
   onLogout,
+  onOpenSecurity,
   onOpenSearch,
 }: SidebarProps) {
   const mainEntries = buildEntries(items.filter((i) => i.group !== "readonly"));
@@ -201,9 +206,12 @@ export function Sidebar({
         className={`tb-sidebar-body${menuOpen ? " tb-sidebar-body--open" : ""}`}
       >
         <div className="tb-role-card">
-          <div className="tb-role-card-title">{roleTitle}</div>
-          <div className="tb-role-card-scope" title={scopeLabel}>
-            {scopeLabel}
+          <Icon name={ROLE_ICON[theme]} size={22} />
+          <div>
+            <div className="tb-role-card-title">{roleTitle}</div>
+            <div className="tb-role-card-scope" title={scopeLabel}>
+              {scopeLabel}
+            </div>
           </div>
         </div>
 
@@ -253,6 +261,20 @@ export function Sidebar({
               </div>
               <div className="tb-account-role">{roleTitle}</div>
             </div>
+            {onOpenSecurity ? (
+              <button
+                type="button"
+                className="tb-account-logout tb-account-action"
+                onClick={() => {
+                  setMenuOpen(false);
+                  onOpenSecurity();
+                }}
+                aria-label="Trình duyệt đã nhớ"
+                title="Trình duyệt đã nhớ"
+              >
+                <Icon name="shield" size={17} />
+              </button>
+            ) : null}
             <button
               type="button"
               className="tb-account-logout"

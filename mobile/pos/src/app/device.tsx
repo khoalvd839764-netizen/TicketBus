@@ -63,6 +63,25 @@ export default function DeviceRoute() {
     <View style={{ flex: 1 }}>
       <Shell
         title={deviceStatus.kind === "COMPANY_MISMATCH" ? "Sai đơn vị" : "Máy mới"}
+        aside={
+          deviceStatus.kind === "PENDING" ? (
+            <DrumMessage
+              code={groupPairingCode(deviceStatus.pending.pairing_code)}
+              title="Nhờ IT đơn vị duyệt máy này"
+              message={`${deviceStatus.pending.user_name}, máy soát vé. Được duyệt thì app tự vào ca.`}
+            />
+          ) : deviceStatus.kind === "REJECTED" ? (
+            <DrumMessage
+              title="Máy này không được duyệt"
+              message={`${deviceStatus.reason ? `Lý do: ${deviceStatus.reason.replace(/^./, (c) => c.toLowerCase())}\n` : ""}Liên hệ IT đơn vị nếu có nhầm lẫn.`}
+            />
+          ) : (
+            <DrumMessage
+              title={`Máy này của ${deviceStatus.deviceCompanyName ?? "đơn vị khác"}`}
+              message={`Tài khoản của bạn thuộc ${deviceStatus.userCompanyName ?? "đơn vị khác"}. Hãy lấy máy POS của đơn vị mình.`}
+            />
+          )
+        }
         footer={
           <Button
             variant={deviceStatus.kind === "COMPANY_MISMATCH" ? "accent" : "onDark"}
@@ -71,23 +90,6 @@ export default function DeviceRoute() {
           />
         }
       >
-        {deviceStatus.kind === "PENDING" ? (
-          <DrumMessage
-            code={groupPairingCode(deviceStatus.pending.pairing_code)}
-            title="Nhờ IT đơn vị duyệt máy này"
-            message={`${deviceStatus.pending.user_name}, máy soát vé. Được duyệt thì app tự vào ca.`}
-          />
-        ) : deviceStatus.kind === "REJECTED" ? (
-          <DrumMessage
-            title="Máy này không được duyệt"
-            message={`${deviceStatus.reason ? `Lý do: ${deviceStatus.reason.replace(/^./, (c) => c.toLowerCase())}\n` : ""}Liên hệ IT đơn vị nếu có nhầm lẫn.`}
-          />
-        ) : (
-          <DrumMessage
-            title={`Máy này của ${deviceStatus.deviceCompanyName ?? "đơn vị khác"}`}
-            message={`Tài khoản của bạn thuộc ${deviceStatus.userCompanyName ?? "đơn vị khác"}. Hãy lấy máy POS của đơn vị mình.`}
-          />
-        )}
         {pollError ? (
           <Txt color={colors.vangDong} align="center" style={{ padding: 16 }}>
             {pollError} App vẫn tự hỏi lại.

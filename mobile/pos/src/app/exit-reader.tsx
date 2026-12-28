@@ -40,6 +40,15 @@ export default function ExitReaderScreen() {
   if (phase === "setup") {
     return reader.canBind ? <ExitReaderSetup onBind={reader.bind} onCancel={() => router.replace("/")} /> : <View style={styles.blank} />;
   }
+  if (phase === "suspended") {
+    return (
+      <Stopped
+        title="Máy đang tạm khóa"
+        message={`Máy đang tạm khóa, liên hệ IT.${reader.pendingCount ? `\nCòn ${reader.pendingCount} lượt chưa gửi, vẫn giữ trên máy.` : ""}`}
+        onRetry={() => void reader.retry()}
+      />
+    );
+  }
   if (phase === "revoked") {
     return (
       <Stopped

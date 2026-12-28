@@ -84,7 +84,7 @@ export default function SupportScreen() {
                     {TICKET_KIND_LABELS[t.kind]}, {dayMonth(t.created_at)}
                   </Txt>
                 </View>
-                <StatusBadge tone={tone(t.status)} label={TICKET_STATUS_LABELS[t.status]} />
+                <View style={{ alignSelf: "center" }}><StatusBadge tone={tone(t.status)} label={TICKET_STATUS_LABELS[t.status]} /></View>
                 <Icon name="chev" size={18} color={colors.chuPhu} />
               </ListRow>
             ))}

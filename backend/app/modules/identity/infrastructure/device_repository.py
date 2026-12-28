@@ -86,10 +86,17 @@ class DeviceRepository:
                 text(
                     """
                     SELECT d.*, tc.name AS company_name,
-                           u.full_name AS last_user_name
+                           u.full_name AS last_user_name,
+                           ap.full_name AS approved_by_name,
+                           COALESCE(
+                               d.clock_offset_ms,
+                               (SELECT s.clock_offset_ms FROM shifts s
+                                WHERE s.device_id = d.id ORDER BY s.opened_at DESC LIMIT 1)
+                           ) AS effective_clock_offset_ms
                     FROM devices d
                     LEFT JOIN transport_companies tc ON tc.id = d.company_id
                     LEFT JOIN users u ON u.id = d.enrolled_by_user_id
+                    LEFT JOIN users ap ON ap.id = d.approved_by
                     WHERE d.public_key = :pk AND d.kind = ANY(:kinds)
                     ORDER BY d.status = 'REVOKED', d.enrolled_at DESC
                     LIMIT 1
@@ -108,10 +115,24 @@ class DeviceRepository:
                 text(
                     """
                     SELECT d.*, tc.name AS company_name,
-                           u.full_name AS last_user_name
+                           COALESCE(
+                               (SELECT u2.full_name FROM sessions s2 JOIN users u2 ON u2.id = s2.user_id
+                                WHERE s2.device_id = d.id ORDER BY s2.last_seen_at DESC LIMIT 1),
+                               u.full_name
+                           ) AS last_user_name,
+                           ap.full_name AS approved_by_name,
+                           GREATEST(d.last_used_at, d.status_reported_at,
+                                    (SELECT max(s3.last_seen_at) FROM sessions s3 WHERE s3.device_id = d.id)
+                           ) AS last_contact_at,
+                           COALESCE(
+                               d.clock_offset_ms,
+                               (SELECT s4.clock_offset_ms FROM shifts s4
+                                WHERE s4.device_id = d.id ORDER BY s4.opened_at DESC LIMIT 1)
+                           ) AS effective_clock_offset_ms
                     FROM devices d
                     LEFT JOIN transport_companies tc ON tc.id = d.company_id
                     LEFT JOIN users u ON u.id = d.enrolled_by_user_id
+                    LEFT JOIN users ap ON ap.id = d.approved_by
                     WHERE d.id = :id
                     """
                 ),
@@ -121,6 +142,9 @@ class DeviceRepository:
             .first()
         )
         return dict(row) if row else None
+
+    def get_server_blacklist_version(self) -> int:
+        return int(self.db.execute(text("SELECT COALESCE(MAX(version), 0) FROM blacklist")).scalar_one())
 
     def get_active_passenger_device(self, user_id: uuid.UUID) -> dict[str, Any] | None:
         row = (
@@ -133,6 +157,70 @@ class DeviceRepository:
                     """
                 ),
                 {"uid": user_id},
+            )
+            .mappings()
+            .first()
+        )
+        return dict(row) if row else None
+
+    def suspend_device(
+        self,
+        *,
+        device_id: uuid.UUID,
+        reason: str,
+        actor_id: uuid.UUID,
+    ) -> dict[str, Any] | None:
+        self.db.execute(text("SELECT 1 FROM devices WHERE id = :id FOR UPDATE"), {"id": device_id})
+        row = (
+            self.db.execute(
+                text(
+                    """
+                    UPDATE devices
+                    SET status = 'SUSPENDED',
+                        suspended_at = now(),
+                        decision_note = :reason
+                    WHERE id = :id AND status = 'ACTIVE'
+                    RETURNING *
+                    """
+                ),
+                {"id": device_id, "reason": reason},
+            )
+            .mappings()
+            .first()
+        )
+        if row:
+            self.db.execute(
+                text(
+                    """
+                    UPDATE sessions
+                    SET revoked_at = now(), revoked_by = :actor
+                    WHERE device_id = :did AND revoked_at IS NULL
+                    """
+                ),
+                {"did": device_id, "actor": actor_id},
+            )
+        return dict(row) if row else None
+
+    def unsuspend_device(
+        self,
+        *,
+        device_id: uuid.UUID,
+        reason: str,
+    ) -> dict[str, Any] | None:
+        self.db.execute(text("SELECT 1 FROM devices WHERE id = :id FOR UPDATE"), {"id": device_id})
+        row = (
+            self.db.execute(
+                text(
+                    """
+                    UPDATE devices
+                    SET status = 'ACTIVE',
+                        suspended_at = NULL,
+                        decision_note = :reason
+                    WHERE id = :id AND status = 'SUSPENDED'
+                    RETURNING *
+                    """
+                ),
+                {"id": device_id, "reason": reason},
             )
             .mappings()
             .first()
@@ -449,15 +537,71 @@ class DeviceRepository:
         return dict(row) if row else None
 
     def save_status(
-        self, device_id: uuid.UUID | None, app_version: str, battery_pct: int | None, pending_count: int
+        self,
+        device_id: uuid.UUID | None,
+        app_version: str,
+        battery_pct: int | None,
+        pending_count: int,
+        *,
+        blacklist_version: int | None = None,
+        clock_offset_ms: int | None = None,
     ) -> None:
         self.db.execute(
             text(
-                "UPDATE devices SET status_reported_at = now(), app_version = :v, battery_pct = :b,"
-                " pending_count = :p WHERE id = :id"
+                """
+                UPDATE devices
+                SET status_reported_at = now(),
+                    app_version = :v,
+                    battery_pct = :b,
+                    pending_count = :p,
+                    blacklist_version = COALESCE(:bv, blacklist_version),
+                    clock_offset_ms = COALESCE(:co, clock_offset_ms)
+                WHERE id = :id
+                """
             ),
-            {"id": device_id, "v": app_version, "b": battery_pct, "p": pending_count},
+            {
+                "id": device_id,
+                "v": app_version,
+                "b": battery_pct,
+                "p": pending_count,
+                "bv": blacklist_version,
+                "co": clock_offset_ms,
+            },
         )
+
+    def list_device_history(self, device_id: uuid.UUID, *, limit: int = 50, offset: int = 0) -> list[dict[str, Any]]:
+        rows = (
+            self.db.execute(
+                text(
+                    """
+                    SELECT a.id, a.at, a.action, a.reason, a.reference,
+                           a.before AS before_data, a.after AS after_data,
+                           actor.full_name AS actor_name
+                    FROM audit_logs a
+                    LEFT JOIN users actor ON actor.id = a.actor_id
+                    WHERE a.entity = 'devices'
+                      AND a.entity_id = :did
+                      AND a.action IN (
+                          'DEVICE_PREPARE',
+                          'DEVICE_ENROLL_PENDING',
+                          'DEVICE_APPROVE',
+                          'DEVICE_APPROVE_EMERGENCY',
+                          'DEVICE_REJECT',
+                          'DEVICE_SUSPEND',
+                          'DEVICE_UNSUSPEND',
+                          'DEVICE_REVOKE',
+                          'DEVICE_ASSIGN_VEHICLE'
+                      )
+                    ORDER BY a.at DESC, a.id DESC
+                    LIMIT :lim OFFSET :off
+                    """
+                ),
+                {"did": device_id, "lim": limit, "off": offset},
+            )
+            .mappings()
+            .all()
+        )
+        return [dict(r) for r in rows]
 
     def touch_device_used(self, device_id: uuid.UUID) -> None:
         self.db.execute(
@@ -547,13 +691,20 @@ class DeviceRepository:
                                 WHERE s2.device_id = d.id ORDER BY s2.last_seen_at DESC LIMIT 1),
                                u.full_name
                            ) AS last_user_name,
+                           ap.full_name AS approved_by_name,
                            -- GREATEST bỏ qua NULL: máy chưa liên lạc lần nào thì rỗng
                            GREATEST(d.last_used_at, d.status_reported_at,
                                     (SELECT max(s3.last_seen_at) FROM sessions s3 WHERE s3.device_id = d.id)
-                           ) AS last_contact_at
+                           ) AS last_contact_at,
+                           COALESCE(
+                               d.clock_offset_ms,
+                               (SELECT s4.clock_offset_ms FROM shifts s4
+                                WHERE s4.device_id = d.id ORDER BY s4.opened_at DESC LIMIT 1)
+                           ) AS effective_clock_offset_ms
                     FROM devices d
                     LEFT JOIN transport_companies tc ON tc.id = d.company_id
                     LEFT JOIN users u ON u.id = d.enrolled_by_user_id
+                    LEFT JOIN users ap ON ap.id = d.approved_by
                     WHERE {where}
                     ORDER BY
                         CASE d.status WHEN 'PENDING' THEN 0 ELSE 1 END ASC,

@@ -22,6 +22,7 @@ from app.core.crypto import get_cccd_hash_key_b64, sign_child_qr
 from app.core.errors import ProblemException
 from app.core.rbac import not_found
 from app.core.security import DataScope
+from app.core.storage import on_transaction_end
 from app.core.versioning import next_blacklist_version
 
 
@@ -100,6 +101,19 @@ def _decode_document(document_base64: str) -> tuple[bytes, str]:
     raise _invalid("Ảnh không hợp lệ", "Chỉ nhận ảnh JPEG hoặc PNG.")
 
 
+def _unlink_upload(root: Path, key: str | None) -> None:
+    name = str(key or "")
+    if not name or "/" in name or "\\" in name or ".." in name:
+        return
+    base = root.resolve()
+    path = (base / name).resolve()
+    if path.parent == base:
+        try:
+            path.unlink(missing_ok=True)
+        except OSError:
+            pass
+
+
 def _read_upload(key: str | None) -> tuple[bytes, str]:
     """Đọc ảnh đã lưu theo tên tệp trong database."""
     name = str(key or "")
@@ -142,7 +156,11 @@ class Be13Service:
             raise ProblemException(status=422, code="VALIDATION_ERROR", title="Năm sinh không hợp lệ", detail="Năm sinh nằm ngoài khoảng cho phép.")
 
         user = self.db.execute(
-            text("SELECT concession, full_name, ekyc_status, ekyc_revoked_reason FROM users WHERE id = :uid FOR UPDATE"),
+            text(
+                "SELECT concession, full_name, ekyc_status, ekyc_revoked_reason,"
+                " cccd_front_image_url, cccd_back_image_url, cccd_selfie_image_url"
+                " FROM users WHERE id = :uid FOR UPDATE"
+            ),
             {"uid": scope.user_id},
         ).mappings().one()
         cccd_hash = _hash_cccd(cccd_number)
@@ -229,13 +247,30 @@ class Be13Service:
                 )
         except IntegrityError as exc:
             for key in keys.values():
-                (root / key).unlink(missing_ok=True)
+                _unlink_upload(root, key)
             raise ProblemException(
                 status=409,
                 code="CCCD_ALREADY_BOUND",
                 title="CCCD đã gắn tài khoản khác",
                 detail="Số CCCD này đã được liên kết với một tài khoản khác.",
             ) from exc
+
+        new_key_set = set(keys.values())
+        old_keys = [
+            user[col]
+            for col in ("cccd_front_image_url", "cccd_back_image_url", "cccd_selfie_image_url")
+            if user[col] and user[col] not in new_key_set
+        ]
+
+        def _delete_files(names: list[str]) -> None:
+            for name in names:
+                _unlink_upload(root, name)
+
+        on_transaction_end(
+            self.db,
+            commit=lambda: _delete_files(old_keys),
+            rollback=lambda: _delete_files(list(new_key_set)),
+        )
         write_audit_log(
             self.db,
             actor_id=scope.user_id,
@@ -323,7 +358,8 @@ class Be13Service:
                     SELECT id, full_name, phone, birth_year, birth_date, hometown,
                            ekyc_verified, ekyc_status, ekyc_revoked_reason,
                            cccd_front_image_url, cccd_back_image_url,
-                           concession, ekyc_reviewed_at, ekyc_submitted_at
+                           concession, ekyc_reviewed_at, ekyc_submitted_at,
+                           count(*) OVER () AS total
                     FROM users
                     WHERE {' AND '.join(clauses)}
                     ORDER BY CASE ekyc_status WHEN 'PENDING_REVIEW' THEN 0 WHEN 'AUTO_APPROVED' THEN 1 ELSE 2 END,
@@ -338,6 +374,8 @@ class Be13Service:
             .all()
         )
         return {
+            # Danh sách chỉ trả 100 hồ sơ; giao diện dùng total để báo còn thiếu
+            "total": int(rows[0]["total"]) if rows else 0,
             "items": [
                 {
                     "user_id": str(r["id"]),
@@ -467,8 +505,8 @@ class Be13Service:
         return {"user_id": str(user_id), "ekyc_status": "REVOKED", "concession": new_conc}
 
     # ---------- Hồ sơ HSSV ----------
-    def _serialize_app(self, r: dict[str, Any]) -> dict[str, Any]:
-        return {
+    def _serialize_app(self, r: dict[str, Any], *, include_pii: bool = False) -> dict[str, Any]:
+        out: dict[str, Any] = {
             "id": str(r["id"]),
             "user_id": str(r["user_id"]),
             "kind": r["kind"],
@@ -483,6 +521,12 @@ class Be13Service:
             "received_by": str(r["received_by"]) if r.get("received_by") else None,
             "reviewed_by": str(r["reviewed_by"]) if r.get("reviewed_by") else None,
         }
+        if include_pii:
+            from app.core.security import mask_phone
+
+            out["full_name"] = r.get("full_name")
+            out["phone_masked"] = mask_phone(r.get("phone"))
+        return out
 
     def list_passenger_applications(self, scope: DataScope) -> dict[str, Any]:
         rows = (
@@ -591,21 +635,28 @@ class Be13Service:
             raise not_found("Hồ sơ HSSV")
         return _read_upload(row["document_url"])
 
-    def list_admin_applications(self, *, status: str | None = None, limit: int = 20) -> dict[str, Any]:
+    def list_admin_applications(
+        self, *, status: str | None = None, limit: int = 20, include_pii: bool = False
+    ) -> dict[str, Any]:
         params: dict[str, Any] = {"lim": min(max(1, limit), 100)}
         where = ""
         if status:
-            where = "WHERE status = :status"
+            where = "WHERE ca.status = :status"
             params["status"] = status.strip().upper()
+        user_cols = ", u.full_name, u.phone" if include_pii else ""
+        user_join = "JOIN users u ON u.id = ca.user_id" if include_pii else ""
         rows = (
             self.db.execute(
                 text(
                     f"""
-                    SELECT id, user_id, kind, school, school_year, document_url, cccd_document_url,
-                           received_by, reviewed_by, status, reject_reason, created_at, reviewed_at
-                    FROM card_applications
+                    SELECT ca.id, ca.user_id, ca.kind, ca.school, ca.school_year,
+                           ca.document_url, ca.cccd_document_url, ca.received_by,
+                           ca.reviewed_by, ca.status, ca.reject_reason,
+                           ca.created_at, ca.reviewed_at{user_cols}
+                    FROM card_applications ca
+                    {user_join}
                     {where}
-                    ORDER BY created_at DESC
+                    ORDER BY ca.created_at DESC
                     LIMIT :lim
                     """
                 ),
@@ -614,7 +665,32 @@ class Be13Service:
             .mappings()
             .all()
         )
-        return {"items": [self._serialize_app(dict(r)) for r in rows], "next_cursor": None}
+        return {"items": [self._serialize_app(dict(r), include_pii=include_pii) for r in rows], "next_cursor": None}
+
+    def get_admin_application(self, app_id: uuid.UUID, *, include_pii: bool = False) -> dict[str, Any]:
+        user_cols = ", u.full_name, u.phone" if include_pii else ""
+        user_join = "JOIN users u ON u.id = ca.user_id" if include_pii else ""
+        row = (
+            self.db.execute(
+                text(
+                    f"""
+                    SELECT ca.id, ca.user_id, ca.kind, ca.school, ca.school_year,
+                           ca.document_url, ca.cccd_document_url, ca.received_by,
+                           ca.reviewed_by, ca.status, ca.reject_reason,
+                           ca.created_at, ca.reviewed_at{user_cols}
+                    FROM card_applications ca
+                    {user_join}
+                    WHERE ca.id = :id
+                    """
+                ),
+                {"id": app_id},
+            )
+            .mappings()
+            .first()
+        )
+        if not row:
+            raise not_found("Hồ sơ HSSV")
+        return self._serialize_app(dict(row), include_pii=include_pii)
 
     def review_application(
         self,
@@ -709,7 +785,19 @@ class Be13Service:
                 "data": json.dumps({"application_id": str(app_id), "status": dec}, ensure_ascii=False),
             },
         )
-        return self._serialize_app(dict(updated))
+        user_info = (
+            self.db.execute(
+                text("SELECT full_name, phone FROM users WHERE id = :uid"),
+                {"uid": app_row["user_id"]},
+            )
+            .mappings()
+            .first()
+        )
+        merged = dict(updated)
+        if user_info:
+            merged["full_name"] = user_info["full_name"]
+            merged["phone"] = user_info["phone"]
+        return self._serialize_app(merged, include_pii=True)
 
     # ---------- Mã QR trẻ em đi một mình ----------
     def _serialize_child(self, r: dict[str, Any], daily_limit: int, remind_days: int) -> dict[str, Any]:

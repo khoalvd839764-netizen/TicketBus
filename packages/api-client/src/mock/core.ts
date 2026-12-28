@@ -35,7 +35,7 @@ export interface Ctx {
 }
 
 export interface Endpoint {
-  method: "GET" | "POST" | "PUT" | "PATCH";
+  method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
   pattern: string;
   /** Vai trò được gọi, ghi như cột "Vai trò" của docs; rỗng = công khai hoặc chỉ cần phiên. */
   roles: string[];
@@ -66,6 +66,7 @@ export class Reply {
     public readonly body: unknown,
     public readonly status = 200,
     public readonly contentType?: string,
+    public readonly headers?: Record<string, string>,
   ) {}
 }
 

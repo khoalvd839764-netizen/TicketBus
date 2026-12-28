@@ -7,7 +7,7 @@ import test from "node:test";
 import { ApiError, type PosShift, type ScanSubject, type SignedEvent, type SyncResponse } from "@ticketbus/api-client";
 import { EventChain } from "./chain";
 import { CircuitBreaker } from "./circuitBreaker";
-import { probeHealth } from "./connectivity";
+import { isOsOffline, probeHealth } from "./connectivity";
 import { setLong, type KV } from "./kv";
 import { drainQueue, retryDelayMs } from "./revokedSync";
 import { submitScan, type ScanDeps } from "./scanFlow";
@@ -274,6 +274,40 @@ test("gửi thành công khi đang Offline không đóng cầu dao; 2 health che
   await probeHealth({ breaker: cb, health: async () => ++calls, gapMs: 0 });
   assert.equal(calls, 2);
   assert.equal(cb.isOffline, false);
+});
+
+test("isOsOffline nhận biết tắt Wi-Fi/4G và type NONE", () => {
+  assert.equal(isOsOffline({ isConnected: false }), true);
+  assert.equal(isOsOffline({ isConnected: true, type: "NONE" }), true);
+  assert.equal(isOsOffline({ isConnected: true, type: "WIFI" }), false);
+  assert.equal(isOsOffline({ isConnected: null, type: "UNKNOWN" }), false);
+});
+
+test("isTripExpired và tự đóng chuyến giữ nguyên chuỗi seq/HMAC khi offline", async () => {
+  const { isTripExpired, TRIP_AUTO_CLOSE_MS } = await import("./shiftLog");
+  const t0 = Date.parse("2026-12-28T06:00:00.000Z");
+  const trip = { startedAt: new Date(t0).toISOString() };
+  assert.equal(isTripExpired(trip, t0 + TRIP_AUTO_CLOSE_MS - 1), false);
+  assert.equal(isTripExpired(trip, t0 + TRIP_AUTO_CLOSE_MS), true);
+  assert.equal(isTripExpired(trip, t0 + TRIP_AUTO_CLOSE_MS + 60_000), true);
+  assert.equal(isTripExpired(null, t0 + TRIP_AUTO_CLOSE_MS), false);
+  assert.equal(isTripExpired({ startedAt: "invalid" }, t0 + TRIP_AUTO_CLOSE_MS), false);
+
+  const { store, chain } = await rig();
+  const s = shift("s-auto");
+  await store.saveShift(s, "u1", true);
+  const startEv = await chain.append({ event_id: "start-auto", kind: "TRIP_START", trip_id: "t-auto", direction: "OUT", shift_id: s.id }, t0);
+  const endEv = await chain.append(
+    { event_id: "end-auto", kind: "TRIP_END", trip_id: "t-auto", incident: false, auto_closed: true, shift_id: s.id },
+    t0 + TRIP_AUTO_CLOSE_MS,
+  );
+  assert.equal(endEv.seq, startEv.seq + 1);
+  assert.equal(endEv.signed.prev_hmac, startEv.signed.hmac);
+  const payload = JSON.parse(endEv.signed.payload);
+  assert.equal(payload.kind, "TRIP_END");
+  assert.equal(payload.auto_closed, true);
+  assert.equal(payload.incident, false);
+  assert.equal((await store.buildShiftLog(s.id)).trip, null);
 });
 
 test("health check ngay khi có mạng lại mà lỗi thì vẫn Offline", async () => {

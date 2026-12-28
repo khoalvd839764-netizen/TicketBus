@@ -1,15 +1,18 @@
 {
   "expo": {
-    "name": "TicketBus Quầy vé",
+    "name": "Quầy vé",
     "slug": "ticketbus-counter",
-    "version": "0.2.2",
+    "version": "0.2.3",
     "scheme": "ticketbus-counter",
     "orientation": "landscape",
     "userInterfaceStyle": "light",
+    "icon": "./assets/icon.png",
     "android": {
       "package": "vn.ticketbus.counter",
       "adaptiveIcon": {
-        "backgroundColor": "#06281C"
+        "foregroundImage": "./assets/icon-foreground.png",
+        "monochromeImage": "./assets/icon-monochrome.png",
+        "backgroundColor": "#075B3C"
       }
     },
     "plugins": [

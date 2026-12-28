@@ -74,7 +74,7 @@ export class PendingOpError extends Error {
  * Lỗi do phiên hoặc máy chặn trước khi tới phần chống trùng: không cho biết lần gửi trước ra sao.
  * SHIFT_NOT_OPEN không nằm đây: server tìm kết quả cũ trước khi đòi ca, nên mã này là chắc chắn chưa ghi.
  */
-const GUARD_CODES = new Set(["DEVICE_REVOKED", "DEVICE_NOT_ACTIVE", "FORBIDDEN"]);
+const GUARD_CODES = new Set(["DEVICE_REVOKED", "DEVICE_SUSPENDED", "DEVICE_NOT_ACTIVE", "FORBIDDEN"]);
 
 /** true: server chắc chắn chưa ghi thao tác này, bỏ khóa được. */
 export function isDefinitiveError(err: unknown, wasUncertain: boolean): boolean {

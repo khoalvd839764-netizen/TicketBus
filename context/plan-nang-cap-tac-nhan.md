@@ -1,7 +1,7 @@
 # Đề xuất nâng cấp theo tác nhân (đã làm, chờ review)
 Ngày: 2026-12-24 · Gói: P03, P10, P13 · Quyền hiện hành: [03-rbac](../docs/03-rbac/README.md). Làm mục nào thì đưa vào docs chuẩn trước.
 
-Tiến độ 2026-12-25: **đã xong** IT1, IT2, IT8, IT9, IT10, hai điểm "Cần quyết định", tách Quản lý Trung tâm, phản ánh dịch vụ, ghi nhận nộp ngân hàng, "Docs cần thống nhất". Còn: đọc pin trên POS (cần thêm thư viện). Chi tiết: [handoff](handoffs/2026-12-24-nang-cap-tac-nhan.md).
+Tiến độ 2026-12-25: **đã xong** IT1, IT2, IT8, IT9, IT10, hai điểm "Cần quyết định", tách Quản lý Trung tâm, phản ánh dịch vụ, ghi nhận nộp ngân hàng, "Docs cần thống nhất". Đọc pin trên POS: xong 2026-12-28. Chi tiết: [handoff](handoffs/2026-12-24-nang-cap-tac-nhan.md).
 
 ## Đã chốt
 - **Không** thêm Kiểm tra viên, kế toán, nhân sự, điều độ viên, tổng đài.

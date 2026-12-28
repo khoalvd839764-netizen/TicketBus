@@ -128,6 +128,7 @@ export function IncidentAlerts({
   const { api } = useAuth();
   const [items, setItems] = useState<Incident[]>([]);
   const [closing, setClosing] = useState<Incident | null>(null);
+  const [expandedAcked, setExpandedAcked] = useState<Record<string, boolean>>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [lost, setLost] = useState(false);
@@ -221,35 +222,69 @@ export function IncidentAlerts({
       {!hideDock && (rest.length || lost) ? (
         <aside className="tb-sos-dock" aria-label="Báo động SOS đang mở">
           {lost ? <div className="tb-sos-card">Mất liên lạc máy chủ, có thể đang lỡ báo động SOS.</div> : null}
-          {rest.map((item) => (
-            <div className="tb-sos-card" key={item.id}>
-              <strong>
-                SOS tuyến {item.route_ref}, {item.vehicle_plate}
-              </strong>
-              <span>
-                {KIND[item.kind]}. {item.status === "NEW" ? "Chưa ai nhận" : `${item.acked_by_name ?? "Quản lý"} đã nhận`}
-              </span>
-              <div>
-                {item.status === "NEW" ? (
-                  <Button size="table" variant="danger-solid" disabled={busy} onClick={() => void act(() => api.ackIncident(item.id))}>
-                    Đã nhận
+          {rest.map((item) => {
+            const isAcked = item.status === "ACKNOWLEDGED";
+            const isExpanded = !isAcked || Boolean(expandedAcked[item.id]);
+            if (isAcked && !isExpanded) {
+              return (
+                <div className="tb-sos-card tb-sos-card--compact" key={item.id}>
+                  <span className="tb-sos-compact-text">
+                    <strong>Tuyến {item.route_ref}</strong>
+                    {item.vehicle_plate ? `, ${item.vehicle_plate}` : ""} · {item.acked_by_name ?? "Quản lý"} đã nhận
+                  </span>
+                  <Button
+                    size="table"
+                    variant="secondary"
+                    aria-expanded={false}
+                    onClick={() => setExpandedAcked((prev) => ({ ...prev, [item.id]: true }))}
+                  >
+                    Mở
                   </Button>
-                ) : null}
-                {item.kind === "BREAKDOWN" && !center ? (
-                  <Button size="table" variant="secondary" onClick={() => onNavigate("/company/schedule")}>
-                    Xếp ca thay thế
+                </div>
+              );
+            }
+            return (
+              <div className="tb-sos-card" key={item.id}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+                  <strong>
+                    SOS tuyến {item.route_ref}, {item.vehicle_plate}
+                  </strong>
+                  {isAcked ? (
+                    <Button
+                      size="table"
+                      variant="secondary"
+                      aria-expanded={true}
+                      onClick={() => setExpandedAcked((prev) => ({ ...prev, [item.id]: false }))}
+                    >
+                      Thu gọn
+                    </Button>
+                  ) : null}
+                </div>
+                <span>
+                  {KIND[item.kind]}. {item.status === "NEW" ? "Chưa ai nhận" : `${item.acked_by_name ?? "Quản lý"} đã nhận`}
+                </span>
+                <div>
+                  {item.status === "NEW" ? (
+                    <Button size="table" variant="danger-solid" disabled={busy} onClick={() => void act(() => api.ackIncident(item.id))}>
+                      Đã nhận
+                    </Button>
+                  ) : null}
+                  {item.kind === "BREAKDOWN" && !center ? (
+                    <Button size="table" variant="secondary" onClick={() => onNavigate("/company/schedule")}>
+                      Xếp ca thay thế
+                    </Button>
+                  ) : null}
+                  <Button
+                    size="table"
+                    variant="secondary"
+                    onClick={() => setClosing(item)}
+                  >
+                    Đã xử lý
                   </Button>
-                ) : null}
-                <Button
-                  size="table"
-                  variant="secondary"
-                  onClick={() => setClosing(item)}
-                >
-                  Đã xử lý
-                </Button>
+                </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </aside>
       ) : null}
     </>

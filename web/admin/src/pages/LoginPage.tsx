@@ -31,6 +31,7 @@ export function LoginPage({
   const [challengeId, setChallengeId] = useState<string | null>(null);
   const [digits, setDigits] = useState(EMPTY_OTP);
   const [devOtp, setDevOtp] = useState<string | null>(null);
+  const [rememberBrowser, setRememberBrowser] = useState(false);
   const [countdown, setCountdown] = useState(0);
   const [lockedAccount, setLockedAccount] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -89,6 +90,7 @@ export function LoginPage({
         if ("otp_required" in res) {
           setChallengeId(res.challenge_id);
           setDevOtp(res.dev_otp ?? null);
+          setRememberBrowser(false);
           setCountdown(Math.min(RESEND_AFTER_S, res.expires_in || RESEND_AFTER_S));
           setDigits(EMPTY_OTP);
           setFocusedField(null);
@@ -117,7 +119,7 @@ export function LoginPage({
     setError(null);
     await run(async () => {
       try {
-        const res = await loginStep(username.trim(), password, code, challengeId);
+        const res = await loginStep(username.trim(), password, code, challengeId, rememberBrowser);
         if (!("otp_required" in res)) onAuthenticated();
       } catch (err) {
         fail(err, "Không xác nhận được mã.");
@@ -208,6 +210,16 @@ export function LoginPage({
             )}
             {devOtp ? ` · Mã môi trường dev: ${devOtp}` : ""}
           </p>
+          <label className="tb-remember-browser" htmlFor="login-remember-browser">
+            <input
+              id="login-remember-browser"
+              type="checkbox"
+              checked={rememberBrowser}
+              onChange={(e) => setRememberBrowser(e.target.checked)}
+            />
+            <span>Nhớ trình duyệt này trong 30 ngày</span>
+          </label>
+          <p className="tb-auth-note">Không chọn nếu dùng máy tính chung.</p>
           {error ? <AlertBanner tone="error">{error}</AlertBanner> : null}
           <div className="tb-stack">
             <Button
@@ -227,6 +239,7 @@ export function LoginPage({
               onClick={() => {
                 setChallengeId(null);
                 setDevOtp(null);
+                setRememberBrowser(false);
                 setError(null);
               }}
             >
@@ -317,6 +330,16 @@ export function LoginPage({
         <AlertBanner tone="warn">Phiên tự hết sau 8 giờ. Đăng nhập lại để làm tiếp.</AlertBanner>
         <form className="tb-login-form" onSubmit={submitCredentials}>
           {passwordField}
+          <label className="tb-remember-browser" htmlFor="login-remember-browser">
+            <input
+              id="login-remember-browser"
+              type="checkbox"
+              checked={rememberBrowser}
+              onChange={(e) => setRememberBrowser(e.target.checked)}
+            />
+            <span>Nhớ trình duyệt này trong 30 ngày</span>
+          </label>
+          <p className="tb-auth-note">Không chọn nếu dùng máy tính chung.</p>
           {error ? <AlertBanner tone="error">{error}</AlertBanner> : null}
           <div className="tb-stack">
             <Button

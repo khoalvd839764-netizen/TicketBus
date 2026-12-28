@@ -13,7 +13,13 @@ import {
   uuid7,
 } from "@ticketbus/api-client";
 import { generateKeyPair, getKeyInfo, isNativeKeystoreAvailable, sign } from "@ticketbus/tb-keystore";
-import { errorCode, formatCounterError, isAmbiguousNetworkError } from "./counterLogic";
+import {
+  DEVICE_SUSPENDED_MESSAGE,
+  errorCode,
+  formatCounterError,
+  isAmbiguousNetworkError,
+  isCounterDeviceSuspended,
+} from "./counterLogic";
 import {
   MoneyOpRunner,
   PendingOpError,
@@ -94,6 +100,7 @@ interface CounterContextValue {
   checkConnection: () => Promise<boolean>;
   session: CounterUserMeta | null;
   device: CounterDeviceMeta | null;
+  saveDeviceMeta: (next: CounterDeviceMeta) => Promise<void>;
   shift: CounterShiftInfo | null;
   shiftLoading: boolean;
   refreshShift: () => Promise<CounterShiftInfo | null>;
@@ -186,8 +193,12 @@ export function CounterApiProvider({ children }: { children: React.ReactNode }) 
         onTokensUpdated: (tokens: TokenResponse) => {
           void persistTokens({ access_token: tokens.access_token, refresh_token: tokens.refresh_token });
         },
-        onSessionInvalid: () => {
-          void clearSessionState("Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.");
+        onSessionInvalid: (err) => {
+          void clearSessionState(
+            isCounterDeviceSuspended(err)
+              ? DEVICE_SUSPENDED_MESSAGE
+              : "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.",
+          );
         },
       }),
     [clearSessionState, persistTokens],
@@ -224,12 +235,16 @@ export function CounterApiProvider({ children }: { children: React.ReactNode }) 
       setOnline(true);
       return res.shift;
     } catch (err) {
-      if (formatCounterError(err).toLowerCase().includes("mất kết nối")) setOnline(false);
+      if (isCounterDeviceSuspended(err)) {
+        void clearSessionState(DEVICE_SUSPENDED_MESSAGE);
+      } else if (formatCounterError(err).toLowerCase().includes("mất kết nối")) {
+        setOnline(false);
+      }
       return null;
     } finally {
       setShiftLoading(false);
     }
-  }, [api]);
+  }, [api, clearSessionState]);
 
   const runner = useMemo(
     () =>
@@ -437,6 +452,15 @@ export function CounterApiProvider({ children }: { children: React.ReactNode }) 
     [persistTokens, refreshShift],
   );
 
+  const saveDeviceMeta = useCallback(async (next: CounterDeviceMeta) => {
+    setDevice(next);
+    try {
+      await SecureStore.setItemAsync(SECURE_DEVICE_KEY, JSON.stringify(next));
+    } catch {
+      // vẫn giữ trong bộ nhớ cho phiên hiện tại
+    }
+  }, []);
+
   const signOut = useCallback(async () => {
     if (runner.current() || (userId && (await pendingStore.load(userId)))) {
       setNotice("Còn giao dịch chưa rõ kết quả, chưa đăng xuất được.");
@@ -471,6 +495,7 @@ export function CounterApiProvider({ children }: { children: React.ReactNode }) 
     checkConnection,
     session,
     device,
+    saveDeviceMeta,
     shift,
     shiftLoading,
     refreshShift,

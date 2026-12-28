@@ -1,5 +1,5 @@
 import { created, fail, type Endpoint } from "../core";
-import { getRouteDetail } from "../routes";
+import { getRouteDetail, SEED_ROUTES } from "../routes";
 import { walletOf } from "../state";
 import type {
   PassengerProfile,
@@ -14,6 +14,7 @@ import type {
   PassengerNotification,
   PassengerPass,
   PhoneOnlyExitReport,
+  PublicStops,
   RouteCrowding,
 } from "../../types";
 
@@ -181,6 +182,37 @@ export const m2Endpoints: Endpoint[] = [
   },
 
   // BE07: Xem trước giá & độ đông (công khai)
+  {
+    method: "GET",
+    pattern: "/api/v1/passenger/public/stops",
+    roles: [],
+    handle: () => {
+      const stops: PublicStops["stops"] = [];
+      const stopIndex = new Map<string, number>();
+      const routes: Record<string, number[]> = {};
+      for (const r of SEED_ROUTES) {
+        const ids: number[] = [];
+        const seen = new Set<number>();
+        for (const d of r.directions) {
+          for (const s of d.stops) {
+            const key = `${s.name}|${s.lat}|${s.lng}`;
+            let idx = stopIndex.get(key);
+            if (idx === undefined) {
+              idx = stops.length;
+              stopIndex.set(key, idx);
+              stops.push({ name: s.name, lat: s.lat, lng: s.lng });
+            }
+            if (!seen.has(idx)) {
+              seen.add(idx);
+              ids.push(idx);
+            }
+          }
+        }
+        routes[r.id] = ids;
+      }
+      return { stops, routes } satisfies PublicStops;
+    },
+  },
   {
     method: "GET",
     pattern: "/api/v1/passenger/public/fare-preview",

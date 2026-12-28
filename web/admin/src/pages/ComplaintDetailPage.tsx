@@ -11,6 +11,7 @@ import {
   RevealPhoneButton,
   StateView,
 } from "../components";
+import { AttachmentGallery } from "../features/attachments/AttachmentGallery";
 import { useAuth } from "../features/auth/AuthContext";
 import { useAsyncAction } from "../features/auth/useAsyncAction";
 import { errorText } from "../features/errors";
@@ -97,6 +98,10 @@ export function ComplaintDetailPage({ complaintId, onNavigate }: ComplaintDetail
   const [refNote, setRefNote] = useState("");
   const [msg, setMsg] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
   const { busy, run } = useAsyncAction();
+  const loadAttachment = useCallback(
+    (attachmentId: string) => api.getAdminComplaintAttachment(complaintId, attachmentId),
+    [api, complaintId],
+  );
 
   if (res.loading && !res.data) return <StateView kind="loading" />;
   if (res.error || !res.data) {
@@ -235,6 +240,7 @@ export function ComplaintDetailPage({ complaintId, onNavigate }: ComplaintDetail
         <div>
           <strong>Mô tả của khách:</strong> {c.description || "Không có mô tả thêm."}
         </div>
+        <AttachmentGallery attachments={c.attachments} loadBlob={loadAttachment} label="Ảnh minh chứng" />
       </div>
 
       {/* Lượt gốc + tính lại giá chỉ đọc */}

@@ -102,7 +102,7 @@ test("loi nghiep vu dut diem thi bo khoa; thao tac sau dung khoa moi", async () 
 });
 
 test("dang chua ro ma gap loi phien/may thi khong duoc coi la chua ghi; ca da dong thi chac chan chua ghi", async () => {
-  for (const guard of [problem(401, "UNAUTHENTICATED"), problem(403, "DEVICE_REVOKED")]) {
+  for (const guard of [problem(401, "UNAUTHENTICATED"), problem(403, "DEVICE_REVOKED"), problem(403, "DEVICE_SUSPENDED")]) {
     const { map, store } = memoryStore();
     const { r } = runner([problem(0, "TIMEOUT_ERROR"), guard], store);
     await r.run("u1", "t", RETURN_OP);

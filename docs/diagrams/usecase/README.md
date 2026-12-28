@@ -1,6 +1,6 @@
 # Sơ đồ Use Case
 
-- 7 sơ đồ: 1 tổng quát, 6 theo tác nhân; 58 use case. Đặc tả 15 use case chính: [dac-ta-use-case.md](dac-ta-use-case.md).
+- 7 sơ đồ: 1 tổng quát, 6 theo tác nhân; 68 use case. Đặc tả 15 use case chính: [dac-ta-use-case.md](dac-ta-use-case.md).
 - Mỗi sơ đồ có 3 bản: `.svg` để xem, `.png` để chèn Word, `.puml` để mở bằng PlantUML. Cả ba sinh từ [build_usecase.py](../../src/build_usecase.py), sửa ở đó rồi chạy lại.
 - Ký hiệu: «include» là bước luôn phải làm; «extend» là phần chỉ xảy ra khi có điều kiện; mũi tên tam giác rỗng là tác nhân con kế thừa tác nhân cha.
 - Nhân viên là tác nhân cha của Nhân viên xe và Thu ngân, chỉ dùng trong sơ đồ, không phải vai trò. Quản lý đơn vị và Quản lý Trung tâm là một vai trò ([03-rbac](../../03-rbac/README.md)). Quản lý Trung tâm là tác nhân cha trừu tượng (báo cáo), hai tác nhân con là Trung tâm Khai thác và Trung tâm Vé, khách hàng; không có tài khoản mang vai trò cha.
@@ -92,8 +92,18 @@ Cột "Yêu cầu" trỏ tới mã ở [danh-sach-yeu-cau](../../02-requirements
 | UC51 | Xem, xuất báo cáo | Quản lý đơn vị, Quản lý Trung tâm, Admin | FR46 |
 | UC52 | Tính giá và trừ ví | include vào UC16 | FR47 |
 | UC53 | Xác thực OTP | include vào UC02; include vào UC03; include vào UC24 | FR02 |
-| UC54 | Xác thực danh tính | Dịch vụ định danh | FR02 |
+| UC54 | Xác thực danh tính | extend UC02; Dịch vụ định danh | FR02 |
 | UC55 | Trả nợ | extend UC04 | FR03 |
 | UC56 | Báo mất thẻ | extend UC09 | FR08 |
 | UC57 | Xếp người thay | extend UC34; extend UC35 | FR29 |
 | UC58 | Ghi lượt miễn vé | Nhân viên xe | FR17 |
+| UC59 | Tìm địa điểm, gợi ý tuyến | Khách vãng lai | FR50 |
+| UC60 | Báo xe tới đón | Khách hàng | FR53 |
+| UC61 | Gửi phản ánh dịch vụ | Khách hàng | FR54 |
+| UC62 | Báo khẩn cấp (SOS) | Nhân viên xe | FR52 |
+| UC63 | Xử lý báo động SOS | Quản lý đơn vị, Quản lý Trung tâm | FR52 |
+| UC64 | Trả lời phản ánh dịch vụ | Quản lý đơn vị | FR56 |
+| UC65 | Ghi nhận nộp tiền ngân hàng | Quản lý đơn vị | FR55 |
+| UC66 | Xác minh việc từ khiếu nại | Trung tâm Khai thác | FR57 |
+| UC67 | Duyệt, thu hồi xác thực CCCD | Trung tâm Vé, khách hàng | FR39 |
+| UC68 | Nhận báo khách xuống, khách chờ | Nhân viên xe | FR51 |

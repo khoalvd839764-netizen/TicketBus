@@ -33,6 +33,31 @@ class RouteService:
         ]
         return {"items": items, "next_cursor": None}
 
+    def list_public_stops(self) -> dict[str, Any]:
+        """Trả danh sách trạm không trùng và chỉ số trạm theo từng tuyến."""
+        rows = self.repo.list_all_route_stops()
+        stops: list[dict[str, Any]] = []
+        stop_index: dict[str, int] = {}
+        routes: dict[str, list[int]] = {}
+        seen_in_route: dict[str, set[int]] = {}
+        for r in rows:
+            rid = str(r["route_id"])
+            if rid not in routes:
+                routes[rid] = []
+                seen_in_route[rid] = set()
+            if r["stop_id"] is None:
+                continue
+            sid = str(r["stop_id"])
+            idx = stop_index.get(sid)
+            if idx is None:
+                idx = len(stops)
+                stop_index[sid] = idx
+                stops.append({"name": r["name"], "lat": round(float(r["lat"]), 5), "lng": round(float(r["lng"]), 5)})
+            if idx not in seen_in_route[rid]:
+                seen_in_route[rid].add(idx)
+                routes[rid].append(idx)
+        return {"stops": stops, "routes": routes}
+
     def _exit_methods(self, row: dict[str, Any]) -> list[str]:
         """ERD RouteVersions: NONE = tắt hết, rỗng = theo FarePolicies; trừ cách đang tắt khẩn cấp."""
         if row["fare_mode"] == "FLAT":

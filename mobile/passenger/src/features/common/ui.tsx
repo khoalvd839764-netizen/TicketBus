@@ -1,44 +1,14 @@
 import React, { useEffect, useState } from "react";
 import { Keyboard, Pressable, ScrollView, StyleSheet, ToastAndroid, View, type StyleProp, type ViewStyle } from "react-native";
 import { SystemBars } from "react-native-edge-to-edge";
-import { useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { alerts, badges, colors, radii, space } from "@ticketbus/tokens";
-import { Backdrop, BottomBar, FROSTED, Icon, MessageView, Txt, useWaitedLong, Wiper, type BottomBarItem, type IconName } from "@ticketbus/ui-mobile";
+import { Backdrop, FROSTED, Icon, MessageView, Txt, useWaitedLong, WING_BAR_HEIGHT, WING_BAR_OVERHANG, Wiper, type IconName } from "@ticketbus/ui-mobile";
+
+/** Khoảng trống cần chừa ở đáy danh sách cuộn (chưa gồm safe area bottom). */
+export const TAB_BAR_SPACE = WING_BAR_HEIGHT + WING_BAR_OVERHANG;
 
 export const comingSoon = () => ToastAndroid.show("Chức năng này sẽ có ở bản sau", ToastAndroid.SHORT);
-
-const TABS: BottomBarItem[] = [
-  { key: "home", label: "Trang chủ", icon: "home" },
-  { key: "routes", label: "Tuyến", icon: "pin" },
-  { key: "qr", label: "Mã QR", icon: "qr", raised: true },
-  { key: "history", label: "Lịch sử", icon: "clock" },
-  { key: "account", label: "Tài khoản", icon: "user" },
-];
-
-const TAB_PATHS = { routes: "/routes", qr: "/qr", history: "/trips", account: "/account" } as const;
-
-/** Thanh dưới. Trang chủ luôn nằm đáy, nên nút Back từ tab nào cũng về Trang chủ. */
-export function TabBar({ active }: { active: "home" | "routes" | "history" | "account" }) {
-  const router = useRouter();
-  const insets = useSafeAreaInsets();
-  const select = (key: string) => {
-    if (key === active) return;
-    if (key === "home") {
-      if (router.canDismiss()) router.dismissAll();
-      else router.replace("/home");
-      return;
-    }
-    const path = TAB_PATHS[key as keyof typeof TAB_PATHS];
-    if (active === "home" || key === "qr") router.push(path);
-    else router.replace(path);
-  };
-  return (
-    <View style={styles.tabBar}>
-      <BottomBar items={TABS} activeKey={active} onSelect={select} bottomInset={insets.bottom} />
-    </View>
-  );
-}
 
 // Nền kính mờ và trạng thái rỗng dùng chung với App Nhân viên
 export { Backdrop, FROSTED, MessageView };
@@ -234,7 +204,6 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   grow: { flexGrow: 1 },
   screen: { flex: 1, backgroundColor: colors.xanhXeBuyt },
-  tabBar: { position: "absolute", left: 0, right: 0, bottom: 0 },
   header: { flexDirection: "row", alignItems: "center", paddingHorizontal: 14, paddingBottom: 12, minHeight: 64 },
   back: { width: 40, height: 44, alignItems: "center", justifyContent: "center" },
   title: { flex: 1 },

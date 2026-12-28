@@ -1,6 +1,6 @@
 # Mua và hủy vé kỳ (`pass-purchase`)
 
-Tính năng: F8 · Gói: P04, P07 · Trạng thái: đặc tả đã viết (2026-12-22).
+Tính năng: F8 · Gói: P04, P07 · Trạng thái: đã làm (đặc tả 2026-12-22).
 
 Nguồn chuẩn: [đặc tả mục 5](../00-dac-ta-tong-quan.md), [fare-calculation](fare-calculation.md), [05-database](../05-database/README.md).
 

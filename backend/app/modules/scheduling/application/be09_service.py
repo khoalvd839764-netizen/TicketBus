@@ -2,7 +2,10 @@ from __future__ import annotations
 
 import base64
 import calendar
+import csv
+import io
 import json
+import re
 import uuid
 from datetime import date, datetime, time, timedelta, timezone
 from typing import Any
@@ -11,6 +14,11 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from app.core.attachments import (
+    ENTITY_STAFF_ABSENCE,
+    get_entity_attachment,
+    list_attachments_map,
+)
 from app.core.audit import write_audit_log
 from app.core.config import get_settings
 from app.core.errors import ProblemException
@@ -24,19 +32,63 @@ from app.modules.scheduling.domain.be09_models import (
     CreatePayRateBody,
     CreateTimetableBody,
     GenerateShiftsBody,
+    ImportTimetablesCsvBody,
     MoveShiftTripsBody,
     ReplaceShiftBody,
     ReviewAbsenceBody,
     ReviewPayAdjustmentBody,
+    UpdateTimetableBody,
     VoidPayAdjustmentBody,
 )
 
 OPS_SETTING_KEYS = {
     "MAX_WORK_HOURS_DAY": (1, 24),
+    "MAX_WORK_HOURS_WEEK": (1, 168),
     "MIN_REST_HOURS": (0, 24),
+    "MAX_DRIVING_CONTINUOUS_HOURS": (1, 12),
     "LEAVE_NOTICE_HOURS": (0, 168),
     "TRIP_MATCH_MINUTES": (5, 180),
 }
+
+DEFAULT_OPS_SETTINGS = {
+    "MAX_WORK_HOURS_DAY": "10",
+    "MAX_WORK_HOURS_WEEK": "48",
+    "MIN_REST_HOURS": "12",
+    "MAX_DRIVING_CONTINUOUS_HOURS": "4",
+    "LEAVE_NOTICE_HOURS": "24",
+    "TRIP_MATCH_MINUTES": "30",
+}
+
+CONTINUOUS_DRIVING_BREAK_MINUTES = 15
+
+
+def _max_continuous_driving_seconds(
+    intervals: list[tuple[datetime, datetime]],
+    break_minutes: int = CONTINUOUS_DRIVING_BREAK_MINUTES,
+) -> float:
+    """Tổng thời lượng chuỗi lái liên tục dài nhất.
+    Hai chuyến có khoảng nghỉ giữa giờ đến chuyến trước và giờ đi chuyến sau dưới 15 phút tính là lái liên tục.
+    """
+    if not intervals:
+        return 0.0
+    ordered = sorted(intervals, key=lambda x: (x[0], x[1]))
+    break_sec = break_minutes * 60
+    cur_sum = (ordered[0][1] - ordered[0][0]).total_seconds()
+    cur_end = ordered[0][1]
+    best = cur_sum
+    for dep, arr in ordered[1:]:
+        dur = (arr - dep).total_seconds()
+        gap = (dep - cur_end).total_seconds()
+        if gap < break_sec:
+            cur_sum += dur
+            if arr > cur_end:
+                cur_end = arr
+        else:
+            cur_sum = dur
+            cur_end = arr
+        if cur_sum > best:
+            best = cur_sum
+    return best
 
 
 def _today_vn() -> date:
@@ -94,12 +146,7 @@ class Be09Service:
     # ---------- OpsSettings ----------
     def get_ops_settings(self) -> dict[str, str]:
         rows = self.db.execute(text("SELECT key, value FROM ops_settings ORDER BY key")).all()
-        out = {
-            "MAX_WORK_HOURS_DAY": "10",
-            "MIN_REST_HOURS": "10",
-            "LEAVE_NOTICE_HOURS": "24",
-            "TRIP_MATCH_MINUTES": "30",
-        }
+        out = dict(DEFAULT_OPS_SETTINGS)
         for k, v in rows:
             out[str(k)] = str(v)
         return out
@@ -262,22 +309,35 @@ class Be09Service:
             ]
         }
 
-    def create_timetable(self, scope: DataScope, body: CreateTimetableBody) -> dict[str, Any]:
-        if body.valid_from <= _today_vn():
-            raise ProblemException(
-                status=422,
-                code="EFFECTIVE_DATE_INVALID",
-                title="Ngày hiệu lực không hợp lệ",
-                detail="Ngày hiệu lực của lịch chạy mới phải sau hôm nay.",
-            )
-        route = self.db.execute(
-            text("SELECT id, ref, name FROM routes WHERE id = :id"), {"id": body.route_id}
-        ).mappings().first()
-        if not route:
-            raise not_found("Tuyến")
-        rules = dict(body.headway_rules or {})
-        raw_dur = body.duration_min if body.duration_min is not None else rules.get("duration_min")
-        if raw_dur is None:
+    def _timetable_in_use(self, timetable_id: uuid.UUID) -> bool:
+        used_sat = self.db.execute(
+            text(
+                """
+                SELECT 1 FROM shift_assignment_trips sat
+                JOIN planned_trips pt ON pt.id = sat.planned_trip_id
+                WHERE pt.timetable_id = :id
+                LIMIT 1
+                """
+            ),
+            {"id": timetable_id},
+        ).first()
+        if used_sat:
+            return True
+        used_trips = self.db.execute(
+            text(
+                """
+                SELECT 1 FROM trips t
+                JOIN planned_trips pt ON pt.id = t.planned_trip_id
+                WHERE pt.timetable_id = :id
+                LIMIT 1
+                """
+            ),
+            {"id": timetable_id},
+        ).first()
+        return bool(used_trips)
+
+    def _validate_duration_min(self, raw_dur: Any) -> int:
+        if raw_dur is None or str(raw_dur).strip() == "":
             raise ProblemException(
                 status=422,
                 code="VALIDATION_ERROR",
@@ -300,6 +360,92 @@ class Be09Service:
                 title="Thời gian chạy không hợp lệ",
                 detail="Thời gian chạy một chuyến phải từ 5 đến 300 phút.",
             )
+        return dur
+
+    def _lock_timetable_chain(self, route_id: uuid.UUID, direction: str, day_type: str) -> None:
+        lock_key = f"timetable:{route_id}:{direction}:{day_type}"
+        self.db.execute(text("SELECT pg_advisory_xact_lock(hashtext(:k))"), {"k": lock_key})
+
+    def _recompute_timetable_chain(
+        self,
+        route_id: uuid.UUID,
+        direction: str,
+        day_type: str,
+        *,
+        released_prev_end: date | None = None,
+        released_new_to: date | None = None,
+        reset_id: uuid.UUID | None = None,
+    ) -> dict[uuid.UUID, date | None]:
+        """Sắp lại valid_to cho cả chuỗi (tuyến, chiều, loại ngày) theo thứ tự valid_from tăng dần.
+
+        - Bản sau bắt đầu ngày nào thì bản trước kết thúc ngày hôm trước (không chồng khoảng ngày).
+        - Không đổi valid_from hay nội dung của phiên bản nào.
+        - Giữ nguyên khoảng trống có chủ ý (valid_to < valid_from kế tiếp - 1), trừ khi
+          released_prev_end khớp đúng valid_to của bản liền trước của bản vừa bị xóa/dời.
+        """
+        rows = self.db.execute(
+            text(
+                """
+                SELECT id, valid_from, valid_to
+                FROM timetables
+                WHERE route_id = :rid AND direction = :dir AND day_type = :dt
+                ORDER BY valid_from ASC, id ASC
+                FOR UPDATE
+                """
+            ),
+            {"rid": route_id, "dir": direction, "dt": day_type},
+        ).mappings().all()
+
+        chain: list[dict[str, Any]] = [
+            {"id": r["id"], "valid_from": r["valid_from"], "valid_to": r["valid_to"], "orig_vt": r["valid_to"]}
+            for r in rows
+        ]
+        if released_prev_end is not None:
+            for item in chain:
+                if item["id"] != reset_id and item["valid_to"] == released_prev_end:
+                    item["valid_to"] = released_new_to
+
+        result: dict[uuid.UUID, date | None] = {}
+        n = len(chain)
+        for i, item in enumerate(chain):
+            cur_vt: date | None = item["valid_to"]
+            orig_vt: date | None = item["orig_vt"]
+            is_reset = reset_id is not None and item["id"] == reset_id
+            if i == n - 1:
+                new_vt = None if (is_reset or cur_vt is None) else cur_vt
+            else:
+                next_vf: date = chain[i + 1]["valid_from"]
+                max_vt = next_vf - timedelta(days=1)
+                if is_reset or cur_vt is None or cur_vt > max_vt:
+                    new_vt = max_vt
+                else:
+                    new_vt = cur_vt
+            if new_vt != orig_vt:
+                self.db.execute(
+                    text("UPDATE timetables SET valid_to = :vt WHERE id = :id"),
+                    {"vt": new_vt, "id": item["id"]},
+                )
+            result[item["id"]] = new_vt
+        return result
+
+    def _create_timetable_internal(
+        self, scope: DataScope, body: CreateTimetableBody, *, commit: bool = True
+    ) -> dict[str, Any]:
+        if body.valid_from <= _today_vn():
+            raise ProblemException(
+                status=422,
+                code="EFFECTIVE_DATE_INVALID",
+                title="Ngày hiệu lực không hợp lệ",
+                detail="Ngày hiệu lực của lịch chạy mới phải sau hôm nay.",
+            )
+        route = self.db.execute(
+            text("SELECT id, ref, name FROM routes WHERE id = :id"), {"id": body.route_id}
+        ).mappings().first()
+        if not route:
+            raise not_found("Tuyến")
+        rules = dict(body.headway_rules or {})
+        raw_dur = body.duration_min if body.duration_min is not None else rules.get("duration_min")
+        dur = self._validate_duration_min(raw_dur)
         rules["duration_min"] = dur
         if body.departure_times:
             rules["departure_times"] = body.departure_times
@@ -308,9 +454,8 @@ class Be09Service:
             raise ProblemException(
                 status=422, code="VALIDATION_ERROR", title="Không sinh được chuyến", detail="Lịch chạy không có chuyến nào."
             )
-        # Khóa trong giao dịch theo bộ (tuyến, chiều, loại ngày, ngày hiệu lực) để hai yêu cầu đồng thời không tạo trùng
-        lock_key = f"timetable:{body.route_id}:{body.direction}:{body.day_type}:{body.valid_from.isoformat()}"
-        self.db.execute(text("SELECT pg_advisory_xact_lock(hashtext(:k))"), {"k": lock_key})
+        # Khóa theo cả chuỗi (tuyến, chiều, loại ngày) để thao tác đồng thời không tạo trùng hoặc chồng khoảng ngày
+        self._lock_timetable_chain(body.route_id, body.direction, body.day_type)
         exists_dup = self.db.execute(
             text(
                 """
@@ -333,30 +478,12 @@ class Be09Service:
                 title="Lịch chạy đã tồn tại",
                 detail="Đã có lịch chạy cùng tuyến, chiều, loại ngày và ngày hiệu lực này.",
             )
-        # Đóng bản cũ có hiệu lực trước valid_from
-        self.db.execute(
-            text(
-                """
-                UPDATE timetables
-                SET valid_to = :prev_to
-                WHERE route_id = :rid AND direction = :dir AND day_type = :dt
-                  AND valid_from < :vf AND (valid_to IS NULL OR valid_to >= :vf)
-                """
-            ),
-            {
-                "prev_to": body.valid_from - timedelta(days=1),
-                "rid": body.route_id,
-                "dir": body.direction,
-                "dt": body.day_type,
-                "vf": body.valid_from,
-            },
-        )
         tt_id = uuid.uuid4()
         self.db.execute(
             text(
                 """
-                INSERT INTO timetables (id, route_id, direction, day_type, mode, headway_rules, valid_from)
-                VALUES (:id, :rid, :dir, :dt, :mode, CAST(:rules AS jsonb), :vf)
+                INSERT INTO timetables (id, route_id, direction, day_type, mode, headway_rules, valid_from, valid_to)
+                VALUES (:id, :rid, :dir, :dt, :mode, CAST(:rules AS jsonb), :vf, NULL)
                 """
             ),
             {
@@ -369,6 +496,10 @@ class Be09Service:
                 "vf": body.valid_from,
             },
         )
+        chain_vt = self._recompute_timetable_chain(
+            body.route_id, body.direction, body.day_type, reset_id=tt_id
+        )
+        new_valid_to = chain_vt.get(tt_id)
         for dep in deps:
             arr = _add_minutes(dep, dur)
             self.db.execute(
@@ -414,12 +545,14 @@ class Be09Service:
                 "route_id": str(body.route_id),
                 "direction": body.direction,
                 "day_type": body.day_type,
+                "mode": body.mode,
                 "valid_from": body.valid_from.isoformat(),
                 "trips": len(deps),
                 "affected_shift_dates": affected_shift_dates,
             },
         )
-        self.db.commit()
+        if commit:
+            self.db.commit()
         return {
             "id": str(tt_id),
             "route_id": str(body.route_id),
@@ -430,9 +563,549 @@ class Be09Service:
             "mode": body.mode,
             "headway_rules": rules,
             "valid_from": body.valid_from.isoformat(),
-            "valid_to": None,
+            "valid_to": new_valid_to.isoformat() if new_valid_to else None,
             "trips_count": len(deps),
             "affected_shift_dates": affected_shift_dates,
+        }
+
+    def create_timetable(self, scope: DataScope, body: CreateTimetableBody) -> dict[str, Any]:
+        return self._create_timetable_internal(scope, body, commit=True)
+
+    def update_timetable(
+        self, scope: DataScope, timetable_id: uuid.UUID, body: UpdateTimetableBody
+    ) -> dict[str, Any]:
+        meta = self.db.execute(
+            text("SELECT route_id, direction, day_type FROM timetables WHERE id = :id"),
+            {"id": timetable_id},
+        ).mappings().first()
+        if not meta:
+            raise not_found("Lịch chạy")
+        self._lock_timetable_chain(meta["route_id"], meta["direction"], meta["day_type"])
+        tt = self.db.execute(
+            text(
+                """
+                SELECT t.*, r.ref AS route_ref, r.name AS route_name
+                FROM timetables t
+                JOIN routes r ON r.id = t.route_id
+                WHERE t.id = :id
+                FOR UPDATE OF t
+                """
+            ),
+            {"id": timetable_id},
+        ).mappings().first()
+        if not tt:
+            raise not_found("Lịch chạy")
+        old_vf: date = tt["valid_from"]
+        old_vt: date | None = tt["valid_to"]
+        if old_vf <= _today_vn():
+            raise ProblemException(
+                status=409,
+                code="TIMETABLE_ACTIVE",
+                title="Lịch chạy đã có hiệu lực",
+                detail="Lịch chạy đã có hiệu lực không thể sửa trực tiếp; hãy tạo phiên bản mới.",
+            )
+        if self._timetable_in_use(timetable_id):
+            raise ProblemException(
+                status=409,
+                code="TIMETABLE_IN_USE",
+                title="Lịch chạy đã sinh ca",
+                detail="Lịch chạy đã được dùng để sinh ca nên không thể sửa trực tiếp; hãy tạo phiên bản mới.",
+            )
+
+        new_mode = body.mode or tt["mode"]
+        new_vf = body.valid_from or old_vf
+        if new_vf <= _today_vn():
+            raise ProblemException(
+                status=422,
+                code="EFFECTIVE_DATE_INVALID",
+                title="Ngày hiệu lực không hợp lệ",
+                detail="Ngày hiệu lực của lịch chạy phải sau hôm nay.",
+            )
+
+        base_rules = dict(tt["headway_rules"] or {})
+        new_rules = dict(body.headway_rules) if body.headway_rules is not None else base_rules
+        raw_dur = (
+            body.duration_min
+            if body.duration_min is not None
+            else (new_rules.get("duration_min") if "duration_min" in new_rules else base_rules.get("duration_min"))
+        )
+        dur = self._validate_duration_min(raw_dur)
+        new_rules["duration_min"] = dur
+        dep_times = body.departure_times
+        if dep_times is not None:
+            new_rules["departure_times"] = dep_times
+        elif new_mode == "LIST" and "departure_times" not in new_rules and "departure_times" in base_rules:
+            new_rules["departure_times"] = base_rules["departure_times"]
+
+        deps = self._build_departure_times(new_mode, new_rules, dep_times)
+        if not deps:
+            raise ProblemException(
+                status=422, code="VALIDATION_ERROR", title="Không sinh được chuyến", detail="Lịch chạy không có chuyến nào."
+            )
+
+        if new_vf != old_vf:
+            dup = self.db.execute(
+                text(
+                    """
+                    SELECT 1 FROM timetables
+                    WHERE route_id = :rid AND direction = :dir AND day_type = :dt
+                      AND valid_from = :vf AND id <> :id
+                    LIMIT 1
+                    """
+                ),
+                {
+                    "rid": tt["route_id"],
+                    "dir": tt["direction"],
+                    "dt": tt["day_type"],
+                    "vf": new_vf,
+                    "id": timetable_id,
+                },
+            ).first()
+            if dup:
+                raise ProblemException(
+                    status=409,
+                    code="TIMETABLE_EXISTS",
+                    title="Lịch chạy đã tồn tại",
+                    detail="Đã có lịch chạy cùng tuyến, chiều, loại ngày và ngày hiệu lực này.",
+                )
+
+        before = {
+            "mode": tt["mode"],
+            "valid_from": old_vf.isoformat(),
+            "headway_rules": tt["headway_rules"],
+        }
+        self.db.execute(
+            text(
+                """
+                UPDATE timetables
+                SET mode = :mode, headway_rules = CAST(:rules AS jsonb), valid_from = :vf
+                WHERE id = :id
+                """
+            ),
+            {
+                "id": timetable_id,
+                "mode": new_mode,
+                "rules": json.dumps(new_rules, ensure_ascii=False),
+                "vf": new_vf,
+            },
+        )
+        if new_vf != old_vf:
+            chain_vt = self._recompute_timetable_chain(
+                tt["route_id"],
+                tt["direction"],
+                tt["day_type"],
+                released_prev_end=old_vf - timedelta(days=1),
+                released_new_to=old_vt,
+                reset_id=timetable_id,
+            )
+            new_vt = chain_vt.get(timetable_id)
+        else:
+            new_vt = old_vt
+        self.db.execute(text("DELETE FROM planned_trips WHERE timetable_id = :id"), {"id": timetable_id})
+        for dep in deps:
+            self.db.execute(
+                text(
+                    "INSERT INTO planned_trips (id, timetable_id, departure_time, arrival_time) "
+                    "VALUES (:id, :tid, :dep, :arr)"
+                ),
+                {"id": uuid.uuid4(), "tid": timetable_id, "dep": dep, "arr": _add_minutes(dep, dur)},
+            )
+        write_audit_log(
+            self.db,
+            actor_id=scope.user_id,
+            action="TIMETABLE_UPDATE",
+            entity="TIMETABLE",
+            entity_id=timetable_id,
+            before=before,
+            after={
+                "mode": new_mode,
+                "valid_from": new_vf.isoformat(),
+                "trips": len(deps),
+            },
+        )
+        self.db.commit()
+        return {
+            "id": str(timetable_id),
+            "route_id": str(tt["route_id"]),
+            "route_ref": tt["route_ref"],
+            "route_name": tt["route_name"],
+            "direction": tt["direction"],
+            "day_type": tt["day_type"],
+            "mode": new_mode,
+            "headway_rules": new_rules,
+            "valid_from": new_vf.isoformat(),
+            "valid_to": new_vt.isoformat() if new_vt else None,
+            "trips_count": len(deps),
+            "affected_shift_dates": [],
+        }
+
+    def delete_timetable(self, scope: DataScope, timetable_id: uuid.UUID) -> dict[str, Any]:
+        meta = self.db.execute(
+            text("SELECT route_id, direction, day_type FROM timetables WHERE id = :id"),
+            {"id": timetable_id},
+        ).mappings().first()
+        if not meta:
+            raise not_found("Lịch chạy")
+        self._lock_timetable_chain(meta["route_id"], meta["direction"], meta["day_type"])
+        tt = self.db.execute(
+            text("SELECT * FROM timetables WHERE id = :id FOR UPDATE"),
+            {"id": timetable_id},
+        ).mappings().first()
+        if not tt:
+            raise not_found("Lịch chạy")
+        old_vf: date = tt["valid_from"]
+        old_vt: date | None = tt["valid_to"]
+        if old_vf <= _today_vn():
+            raise ProblemException(
+                status=409,
+                code="TIMETABLE_ACTIVE",
+                title="Lịch chạy đã có hiệu lực",
+                detail="Chỉ được xóa lịch chạy chưa có hiệu lực; lịch đã hiệu lực phải tạo phiên bản mới.",
+            )
+        if self._timetable_in_use(timetable_id):
+            raise ProblemException(
+                status=409,
+                code="TIMETABLE_IN_USE",
+                title="Lịch chạy đã sinh ca",
+                detail="Lịch chạy đã được dùng để sinh ca nên không thể xóa.",
+            )
+        self.db.execute(text("DELETE FROM timetables WHERE id = :id"), {"id": timetable_id})
+        self._recompute_timetable_chain(
+            tt["route_id"],
+            tt["direction"],
+            tt["day_type"],
+            released_prev_end=old_vf - timedelta(days=1),
+            released_new_to=old_vt,
+        )
+        write_audit_log(
+            self.db,
+            actor_id=scope.user_id,
+            action="TIMETABLE_DELETE",
+            entity="TIMETABLE",
+            entity_id=timetable_id,
+            before={
+                "route_id": str(tt["route_id"]),
+                "direction": tt["direction"],
+                "day_type": tt["day_type"],
+                "mode": tt["mode"],
+                "valid_from": old_vf.isoformat(),
+            },
+        )
+        self.db.commit()
+        return {"deleted": True, "id": str(timetable_id)}
+
+    def import_timetables_csv(self, scope: DataScope, body: ImportTimetablesCsvBody) -> dict[str, Any]:
+        raw_text = body.csv_text.lstrip("\ufeff").strip()
+        if not raw_text:
+            raise ProblemException(
+                status=422,
+                code="VALIDATION_ERROR",
+                title="Tệp CSV rỗng",
+                detail="Vui lòng cung cấp nội dung CSV có dòng tiêu đề và ít nhất một dòng dữ liệu.",
+            )
+        reader = csv.DictReader(io.StringIO(raw_text))
+        if not reader.fieldnames:
+            raise ProblemException(
+                status=422,
+                code="VALIDATION_ERROR",
+                title="Thiếu dòng tiêu đề",
+                detail="Tệp CSV phải có dòng tiêu đề cột.",
+            )
+        norm_headers = {str(h).strip().lower() for h in reader.fieldnames if h}
+        has_route_col = "route_ref" in norm_headers or "route_id" in norm_headers
+        required_cols = {"direction", "day_type", "mode", "duration_min", "valid_from"}
+        missing = sorted(required_cols - norm_headers)
+        if not has_route_col:
+            missing.insert(0, "route_ref")
+        if missing:
+            raise ProblemException(
+                status=422,
+                code="VALIDATION_ERROR",
+                title="Thiếu cột bắt buộc",
+                detail=f"Tệp CSV thiếu cột: {', '.join(missing)}.",
+            )
+
+        routes_rows = self.db.execute(text("SELECT id, ref, name FROM routes")).mappings().all()
+        route_by_id = {str(r["id"]): r for r in routes_rows}
+        route_by_ref = {str(r["ref"]).strip().upper(): r for r in routes_rows}
+
+        raw_rows = list(reader)
+        if not raw_rows:
+            raise ProblemException(
+                status=422,
+                code="VALIDATION_ERROR",
+                title="Không có dòng dữ liệu",
+                detail="Tệp CSV chỉ có dòng tiêu đề, chưa có dữ liệu lịch chạy.",
+            )
+        if len(raw_rows) > 200:
+            raise ProblemException(
+                status=422,
+                code="VALIDATION_ERROR",
+                title="Vượt quá số dòng cho phép",
+                detail="Mỗi lần nhập CSV tối đa 200 dòng.",
+            )
+
+        today = _today_vn()
+        seen_keys: set[tuple[str, str, str, str]] = set()
+        preview_items: list[dict[str, Any]] = []
+        valid_bodies: list[CreateTimetableBody] = []
+
+        for idx, raw in enumerate(raw_rows, start=2):
+            row = {str(k).strip().lower(): (str(v).strip() if v is not None else "") for k, v in raw.items() if k}
+            if not any(row.values()):
+                continue
+            r_ref_in = row.get("route_ref", "")
+            r_id_in = row.get("route_id", "")
+            direction = row.get("direction", "").upper()
+            day_type = row.get("day_type", "").upper()
+            mode = row.get("mode", "").upper()
+            valid_from_s = row.get("valid_from", "")
+            dur_s = row.get("duration_min", "")
+
+            route = None
+            err_code: str | None = None
+            err_msg: str | None = None
+            trips_count = 0
+            first_time_out: str | None = None
+            last_time_out: str | None = None
+            parsed_dur: int | None = None
+            parsed_vf: date | None = None
+            tt_body: CreateTimetableBody | None = None
+
+            try:
+                if r_id_in:
+                    route = route_by_id.get(r_id_in)
+                elif r_ref_in:
+                    route = route_by_ref.get(r_ref_in.upper())
+                if not route:
+                    raise ProblemException(
+                        status=422,
+                        code="NOT_FOUND",
+                        title="Không tìm thấy tuyến",
+                        detail=f"Không tìm thấy tuyến '{r_ref_in or r_id_in}'.",
+                    )
+                if direction not in ("OUT", "BACK"):
+                    raise ProblemException(
+                        status=422,
+                        code="VALIDATION_ERROR",
+                        title="Chiều không hợp lệ",
+                        detail="Chiều (direction) phải là OUT hoặc BACK.",
+                    )
+                if day_type not in ("WEEKDAY", "SATURDAY", "SUNDAY_HOLIDAY"):
+                    raise ProblemException(
+                        status=422,
+                        code="VALIDATION_ERROR",
+                        title="Loại ngày không hợp lệ",
+                        detail="day_type phải là WEEKDAY, SATURDAY hoặc SUNDAY_HOLIDAY.",
+                    )
+                if mode not in ("HEADWAY", "LIST"):
+                    raise ProblemException(
+                        status=422,
+                        code="VALIDATION_ERROR",
+                        title="Chế độ không hợp lệ",
+                        detail="mode phải là HEADWAY hoặc LIST.",
+                    )
+                parsed_dur = self._validate_duration_min(dur_s)
+                try:
+                    parsed_vf = date.fromisoformat(valid_from_s)
+                except ValueError as exc:
+                    raise ProblemException(
+                        status=422,
+                        code="EFFECTIVE_DATE_INVALID",
+                        title="Ngày hiệu lực sai định dạng",
+                        detail="valid_from phải có dạng YYYY-MM-DD.",
+                    ) from exc
+                if parsed_vf <= today:
+                    raise ProblemException(
+                        status=422,
+                        code="EFFECTIVE_DATE_INVALID",
+                        title="Ngày hiệu lực không hợp lệ",
+                        detail="Ngày hiệu lực của lịch chạy mới phải sau hôm nay.",
+                    )
+
+                rules: dict[str, Any] = {"duration_min": parsed_dur}
+                dep_list: list[str] | None = None
+                if mode == "LIST":
+                    raw_deps = row.get("departure_times", "")
+                    tokens = [t.strip() for t in re.split(r"[\s,;|]+", raw_deps) if t.strip()]
+                    if not tokens:
+                        raise ProblemException(
+                            status=422,
+                            code="VALIDATION_ERROR",
+                            title="Thiếu giờ xuất bến",
+                            detail="Chế độ LIST bắt buộc có cột departure_times.",
+                        )
+                    dep_list = [t for t in tokens]
+                    rules["departure_times"] = dep_list
+                else:
+                    first_s = row.get("first_time", "")
+                    last_s = row.get("last_time", "")
+                    hw_s = row.get("headway_min", "")
+                    if not first_s or not last_s or not hw_s:
+                        raise ProblemException(
+                            status=422,
+                            code="VALIDATION_ERROR",
+                            title="Thiếu thông số tần suất",
+                            detail="Chế độ HEADWAY cần first_time, last_time và headway_min.",
+                        )
+                    try:
+                        hw_i = int(hw_s)
+                    except ValueError as exc:
+                        raise ProblemException(
+                            status=422,
+                            code="VALIDATION_ERROR",
+                            title="Tần suất không hợp lệ",
+                            detail="headway_min phải là số nguyên.",
+                        ) from exc
+                    rules["first_time"] = first_s
+                    rules["last_time"] = last_s
+                    rules["headway_min"] = hw_i
+                    peak_hw_s = row.get("peak_headway_min", "")
+                    peak_ranges_s = row.get("peak_ranges", "")
+                    if peak_hw_s:
+                        try:
+                            rules["peak_headway_min"] = int(peak_hw_s)
+                        except ValueError as exc:
+                            raise ProblemException(
+                                status=422,
+                                code="VALIDATION_ERROR",
+                                title="Tần suất cao điểm không hợp lệ",
+                                detail="peak_headway_min phải là số nguyên.",
+                            ) from exc
+                    if peak_ranges_s:
+                        parsed_pr: list[list[str]] = []
+                        for part in re.split(r"[;|]+", peak_ranges_s):
+                            p = part.strip()
+                            if not p:
+                                continue
+                            pair = [x.strip() for x in p.split("-")]
+                            if len(pair) != 2:
+                                raise ProblemException(
+                                    status=422,
+                                    code="VALIDATION_ERROR",
+                                    title="Khung giờ cao điểm sai định dạng",
+                                    detail=f"Khung cao điểm '{p}' phải có dạng HH:MM-HH:MM.",
+                                )
+                            parsed_pr.append(pair)
+                        rules["peak_ranges"] = parsed_pr
+                    else:
+                        rules["peak_ranges"] = []
+
+                deps = self._build_departure_times(mode, rules, dep_list)
+                if not deps:
+                    raise ProblemException(
+                        status=422,
+                        code="VALIDATION_ERROR",
+                        title="Không sinh được chuyến",
+                        detail="Dòng lịch chạy không sinh được chuyến nào.",
+                    )
+                trips_count = len(deps)
+                first_time_out = deps[0].strftime("%H:%M")
+                last_time_out = deps[-1].strftime("%H:%M")
+
+                key = (str(route["id"]), direction, day_type, parsed_vf.isoformat())
+                if key in seen_keys:
+                    raise ProblemException(
+                        status=409,
+                        code="TIMETABLE_EXISTS",
+                        title="Trùng dòng trong CSV",
+                        detail="Trùng tuyến, chiều, loại ngày và ngày hiệu lực với dòng trước đó trong tệp CSV.",
+                    )
+                exists_dup = self.db.execute(
+                    text(
+                        """
+                        SELECT 1 FROM timetables
+                        WHERE route_id = :rid AND direction = :dir AND day_type = :dt AND valid_from = :vf
+                        LIMIT 1
+                        """
+                    ),
+                    {"rid": route["id"], "dir": direction, "dt": day_type, "vf": parsed_vf},
+                ).first()
+                if exists_dup:
+                    raise ProblemException(
+                        status=409,
+                        code="TIMETABLE_EXISTS",
+                        title="Lịch chạy đã tồn tại",
+                        detail="Đã có lịch chạy cùng tuyến, chiều, loại ngày và ngày hiệu lực này.",
+                    )
+                seen_keys.add(key)
+                tt_body = CreateTimetableBody(
+                    route_id=route["id"],
+                    direction=direction,  # type: ignore[arg-type]
+                    day_type=day_type,  # type: ignore[arg-type]
+                    mode=mode,  # type: ignore[arg-type]
+                    headway_rules=rules,
+                    departure_times=[d.strftime("%H:%M") for d in deps] if mode == "LIST" else None,
+                    duration_min=parsed_dur,
+                    valid_from=parsed_vf,
+                )
+            except ProblemException as exc:
+                err_code = exc.code
+                err_msg = exc.detail
+
+            ok = err_code is None and tt_body is not None
+            if ok and tt_body is not None:
+                valid_bodies.append(tt_body)
+            preview_items.append(
+                {
+                    "row": idx,
+                    "route_ref": route["ref"] if route else (r_ref_in or r_id_in),
+                    "route_name": route["name"] if route else None,
+                    "direction": direction,
+                    "day_type": day_type,
+                    "mode": mode,
+                    "valid_from": valid_from_s,
+                    "duration_min": parsed_dur,
+                    "trips_count": trips_count,
+                    "first_time": first_time_out,
+                    "last_time": last_time_out,
+                    "ok": ok,
+                    "error_code": err_code,
+                    "error_message": err_msg,
+                }
+            )
+
+        error_count = sum(1 for item in preview_items if not item["ok"])
+        valid_count = sum(1 for item in preview_items if item["ok"])
+
+        if body.dry_run:
+            return {
+                "dry_run": True,
+                "total": len(preview_items),
+                "valid_count": valid_count,
+                "error_count": error_count,
+                "created_count": 0,
+                "affected_shift_dates": [],
+                "items": preview_items,
+            }
+
+        if error_count > 0:
+            raise ProblemException(
+                status=422,
+                code="CSV_IMPORT_INVALID",
+                title="Tệp CSV còn dòng lỗi",
+                detail=f"Tệp CSV có {error_count} dòng lỗi. Vui lòng xem lại và sửa trước khi nhập.",
+            )
+
+        # Khóa các chuỗi liên quan theo thứ tự cố định để tránh deadlock, rồi tạo theo valid_from tăng dần
+        chain_keys = sorted({(b.route_id, b.direction, b.day_type) for b in valid_bodies}, key=lambda k: (str(k[0]), k[1], k[2]))
+        for rid, direction, day_type in chain_keys:
+            self._lock_timetable_chain(rid, direction, day_type)
+        valid_bodies.sort(key=lambda b: b.valid_from)
+        affected_set: set[str] = set()
+        for tb in valid_bodies:
+            created = self._create_timetable_internal(scope, tb, commit=False)
+            for d in created.get("affected_shift_dates") or []:
+                affected_set.add(d)
+        self.db.commit()
+        return {
+            "dry_run": False,
+            "total": len(preview_items),
+            "valid_count": valid_count,
+            "error_count": 0,
+            "created_count": len(valid_bodies),
+            "affected_shift_dates": sorted(affected_set),
+            "items": preview_items,
         }
 
     def list_timetable_trips(self, timetable_id: uuid.UUID) -> dict[str, Any]:
@@ -568,6 +1241,30 @@ class Be09Service:
             )
 
     # ---------- Constraint Engine (Hard + Soft) ----------
+    def _trip_interval(self, work_date: date, dep_t: time, arr_t: time) -> tuple[datetime, datetime]:
+        dep = datetime.combine(work_date, dep_t, tzinfo=self.tz)
+        arr = datetime.combine(work_date, arr_t, tzinfo=self.tz)
+        if arr <= dep:
+            arr += timedelta(days=1)
+        return dep, arr
+
+    def _load_shift_trip_intervals(
+        self, assignment_id: uuid.UUID, work_date: date
+    ) -> list[tuple[datetime, datetime]]:
+        rows = self.db.execute(
+            text(
+                """
+                SELECT pt.departure_time, pt.arrival_time
+                FROM shift_assignment_trips sat
+                JOIN planned_trips pt ON pt.id = sat.planned_trip_id
+                WHERE sat.shift_assignment_id = :sa
+                ORDER BY pt.departure_time ASC
+                """
+            ),
+            {"sa": assignment_id},
+        ).mappings().all()
+        return [self._trip_interval(work_date, r["departure_time"], r["arrival_time"]) for r in rows]
+
     def validate_assignment_constraints(
         self,
         *,
@@ -579,6 +1276,8 @@ class Be09Service:
         work_date: date,
         start_at: datetime,
         end_at: datetime,
+        duty: str | None = None,
+        planned_trip_intervals: list[tuple[datetime, datetime]] | None = None,
         exclude_assignment_id: uuid.UUID | None = None,
         override_reason: str | None = None,
         overlap_code: str = "SHIFT_OVERLAP",
@@ -664,9 +1363,11 @@ class Be09Service:
                 detail="Nhân viên đã có ca làm trùng khung giờ này (kể cả ca vắt qua nửa đêm).",
             )
 
-        # 6. Soft constraints: MAX_WORK_HOURS_DAY & MIN_REST_HOURS
+        # 6. Soft constraints: MAX_WORK_HOURS_DAY, MAX_WORK_HOURS_WEEK, MIN_REST_HOURS, MAX_DRIVING_CONTINUOUS_HOURS
         max_hours = self._ops_int("MAX_WORK_HOURS_DAY", 10)
-        min_rest = self._ops_int("MIN_REST_HOURS", 10)
+        max_week_hours = self._ops_int("MAX_WORK_HOURS_WEEK", 48)
+        min_rest = self._ops_int("MIN_REST_HOURS", 12)
+        max_cont_hours = self._ops_int("MAX_DRIVING_CONTINUOUS_HOURS", 4)
         warnings: list[str] = []
 
         same_day = self.db.execute(
@@ -686,7 +1387,29 @@ class Be09Service:
         )
         if total_sec > max_hours * 3600:
             warnings.append(
-                f"Vượt số giờ làm tối đa trong ngày ({total_sec / 3600:.1f}h > {max_hours}h)."
+                f"Vượt số giờ làm tối đa trong ngày ({total_sec / 3600:.1f}/{max_hours} giờ)."
+            )
+
+        week_start = work_date - timedelta(days=work_date.weekday())
+        week_end = week_start + timedelta(days=6)
+        same_week = self.db.execute(
+            text(
+                f"""
+                SELECT start_at, end_at FROM shift_assignments
+                WHERE user_id = :u
+                  AND work_date BETWEEN :ws AND :we
+                  AND status NOT IN ('CANCELLED', 'NEEDS_REPLACEMENT')
+                  {ex_clause}
+                """
+            ),
+            {"u": user_id, "ws": week_start, "we": week_end, **ex_params},
+        ).mappings().all()
+        week_total_sec = (end_at - start_at).total_seconds() + sum(
+            (r["end_at"] - r["start_at"]).total_seconds() for r in same_week
+        )
+        if week_total_sec > max_week_hours * 3600:
+            warnings.append(
+                f"Vượt số giờ làm tối đa trong tuần ({week_total_sec / 3600:.1f}/{max_week_hours} giờ, thứ Hai–Chủ nhật)."
             )
 
         nearby = self.db.execute(
@@ -706,12 +1429,32 @@ class Be09Service:
                 **ex_params,
             },
         ).mappings().all()
+        min_gap_sec: float | None = None
         for r in nearby:
             gap_before = (start_at - r["end_at"]).total_seconds()
             gap_after = (r["start_at"] - end_at).total_seconds()
-            if 0 <= gap_before < min_rest * 3600 or 0 <= gap_after < min_rest * 3600:
-                warnings.append(f"Thời gian nghỉ giữa hai ca dưới {min_rest} giờ.")
-                break
+            if 0 <= gap_before < min_rest * 3600:
+                min_gap_sec = gap_before if min_gap_sec is None else min(min_gap_sec, gap_before)
+            if 0 <= gap_after < min_rest * 3600:
+                min_gap_sec = gap_after if min_gap_sec is None else min(min_gap_sec, gap_after)
+        if min_gap_sec is not None:
+            warnings.append(
+                f"Thời gian nghỉ giữa hai ca dưới {min_rest} giờ (hiện tại {min_gap_sec / 3600:.1f}/{min_rest} giờ)."
+            )
+
+        if duty == "DRIVER":
+            trip_ivs = (
+                planned_trip_intervals
+                if planned_trip_intervals is not None
+                else (self._load_shift_trip_intervals(exclude_assignment_id, work_date) if exclude_assignment_id else [])
+            )
+            if trip_ivs:
+                cont_sec = _max_continuous_driving_seconds(trip_ivs)
+                if cont_sec > max_cont_hours * 3600:
+                    warnings.append(
+                        f"Tài xế vượt giờ lái xe liên tục tối đa ({cont_sec / 3600:.1f}/{max_cont_hours} giờ, "
+                        f"nghỉ dưới {CONTINUOUS_DRIVING_BREAK_MINUTES} phút tính là liên tục)."
+                    )
 
         if warnings and not (override_reason and override_reason.strip()):
             raise ProblemException(
@@ -817,12 +1560,15 @@ class Be09Service:
             self._check_vehicle_badge(scope.company_id, pl, body.work_date)
 
         # B16: xếp chuyến không chồng giờ trên cùng xe, ưu tiên xen kẽ chiều OUT/BACK
-        # Nếu không đủ xe thì báo chuyến chưa xếp được
+        # Chia tự động không được tự vượt MAX_WORK_HOURS_DAY và (với tài xế) MAX_DRIVING_CONTINUOUS_HOURS
+        max_day_sec = self._ops_int("MAX_WORK_HOURS_DAY", 10) * 3600
+        max_cont_sec = self._ops_int("MAX_DRIVING_CONTINUOUS_HOURS", 4) * 3600
         vehicle_states: list[dict[str, Any]] = [
             {"plate": pl, "free_at": None, "last_dir": None, "trips": []}
             for pl in plates
         ]
         unassigned_trips: list[dict[str, Any]] = []
+        skipped_by_threshold = 0
         for pt_row in planned:
             pt = dict(pt_row)
             # So bằng ngày giờ đầy đủ: chuyến qua nửa đêm kết thúc vào hôm sau
@@ -845,10 +1591,34 @@ class Be09Service:
                     }
                 )
                 continue
+
+            safe_candidates: list[dict[str, Any]] = []
+            for vs in free_candidates:
+                new_ivs = [(x["starts_at"], x["ends_at"]) for x in vs["trips"]] + [(dep, arr)]
+                span_sec = (max(x[1] for x in new_ivs) - min(x[0] for x in new_ivs)).total_seconds()
+                if span_sec > max_day_sec:
+                    continue
+                if body.duty == "DRIVER" and _max_continuous_driving_seconds(new_ivs) > max_cont_sec:
+                    continue
+                safe_candidates.append(vs)
+
+            if not safe_candidates:
+                skipped_by_threshold += 1
+                unassigned_trips.append(
+                    {
+                        "planned_trip_id": str(pt["id"]),
+                        "departure_time": dep.strftime("%H:%M"),
+                        "arrival_time": arr.strftime("%H:%M"),
+                        "direction": direction,
+                        "reason": "THRESHOLD_EXCEEDED",
+                    }
+                )
+                continue
+
             # Ưu tiên xe có chiều gần nhất khác chiều chuyến hiện tại (xen kẽ đi/về)
-            alt_candidates = [vs for vs in free_candidates if vs["last_dir"] != direction]
+            alt_candidates = [vs for vs in safe_candidates if vs["last_dir"] != direction]
             chosen = min(
-                alt_candidates if alt_candidates else free_candidates,
+                alt_candidates if alt_candidates else safe_candidates,
                 key=lambda vs: (len(vs["trips"]), vs["free_at"] or datetime.min.replace(tzinfo=self.tz)),
             )
             chosen["trips"].append(pt)
@@ -962,7 +1732,13 @@ class Be09Service:
         )
         self.db.commit()
         if unassigned_trips:
-            warnings.append(f"Còn {len(unassigned_trips)} chuyến chưa xếp được do thiếu xe khả dụng.")
+            if skipped_by_threshold > 0:
+                warnings.append(
+                    f"Còn {len(unassigned_trips)} chuyến chưa xếp được (trong đó {skipped_by_threshold} chuyến "
+                    "để tránh vượt ngưỡng giờ làm mỗi ngày hoặc lái liên tục)."
+                )
+            else:
+                warnings.append(f"Còn {len(unassigned_trips)} chuyến chưa xếp được do thiếu xe khả dụng.")
         return {"idempotent": False, "warnings": warnings, "unassigned_trips": unassigned_trips, "items": created_items}
 
     def list_shift_trips(self, scope: DataScope, assignment_id: uuid.UUID) -> dict[str, Any]:
@@ -1121,6 +1897,40 @@ class Be09Service:
                 target_intervals.append((pt_id, dep, arr))
             moved_ids.append(str(pt_id))
 
+        # Kiểm tra ngưỡng mềm trước khi chuyển chuyến (nếu ca đích đã gán người hoặc là ca tài xế)
+        if target_intervals:
+            new_s_utc = min(x[1] for x in target_intervals).astimezone(timezone.utc)
+            new_e_utc = max(x[2] for x in target_intervals).astimezone(timezone.utc)
+            trip_ivs_only = [(d, a) for _, d, a in target_intervals]
+            if target["user_id"] is not None:
+                self.validate_assignment_constraints(
+                    company_id=target["company_id"],
+                    user_id=target["user_id"],
+                    role=target["role"],
+                    duty=target["duty"],
+                    route_id=target["route_id"],
+                    vehicle_plate=target["vehicle_plate"],
+                    work_date=target["work_date"],
+                    start_at=new_s_utc,
+                    end_at=new_e_utc,
+                    planned_trip_intervals=trip_ivs_only,
+                    exclude_assignment_id=target_shift_id,
+                    override_reason=body.override_reason,
+                )
+            elif target["duty"] == "DRIVER":
+                max_cont = self._ops_int("MAX_DRIVING_CONTINUOUS_HOURS", 4)
+                cont_sec = _max_continuous_driving_seconds(trip_ivs_only)
+                if cont_sec > max_cont * 3600 and not (body.override_reason and body.override_reason.strip()):
+                    raise ProblemException(
+                        status=422,
+                        code="SOFT_CONSTRAINT_WARNING",
+                        title="Cảnh báo ràng buộc mềm",
+                        detail=(
+                            f"Tài xế vượt giờ lái xe liên tục tối đa ({cont_sec / 3600:.1f}/{max_cont} giờ, "
+                            f"nghỉ dưới {CONTINUOUS_DRIVING_BREAK_MINUTES} phút tính là liên tục)."
+                        ),
+                    )
+
         # Cập nhật khung giờ start_at/end_at cho ca đích (và ca nguồn nếu còn chuyến)
         for sa_id in {target_shift_id, *touched_sources}:
             rem = self.db.execute(
@@ -1187,6 +1997,7 @@ class Be09Service:
             company_id=sa["company_id"],
             user_id=body.user_id,
             role=sa["role"],
+            duty=sa["duty"],
             route_id=sa["route_id"],
             vehicle_plate=plate,
             work_date=sa["work_date"],
@@ -1667,6 +2478,8 @@ class Be09Service:
             ),
             params,
         ).mappings().all()
+        page = rows[:safe_limit]
+        att_map = list_attachments_map(self.db, ENTITY_STAFF_ABSENCE, [r["id"] for r in page])
         items = [
             {
                 "id": str(r["id"]),
@@ -1684,13 +2497,31 @@ class Be09Service:
                 "created_at": r["created_at"].isoformat(),
                 "reviewed_at": r["reviewed_at"].isoformat() if r["reviewed_at"] else None,
                 "affected_shifts_count": int(r["affected_shifts_count"]),
+                "attachments": att_map[r["id"]],
             }
-            for r in rows[:safe_limit]
+            for r in page
         ]
         return {
             "items": items,
             "next_cursor": _encode_cursor(offset + safe_limit) if len(rows) > safe_limit else None,
         }
+
+    def get_absence_attachment(
+        self, scope: DataScope, absence_id: uuid.UUID, attachment_id: uuid.UUID
+    ) -> tuple[bytes, str]:
+        ab = self.db.execute(
+            text("SELECT company_id FROM staff_absences WHERE id = :id"),
+            {"id": absence_id},
+        ).mappings().first()
+        if not ab:
+            raise not_found("Đơn xin nghỉ")
+        assert_company_access(scope, ab["company_id"], "Đơn xin nghỉ")
+        return get_entity_attachment(
+            self.db,
+            entity_type=ENTITY_STAFF_ABSENCE,
+            entity_id=absence_id,
+            attachment_id=attachment_id,
+        )
 
     def review_absence(self, scope: DataScope, absence_id: uuid.UUID, body: ReviewAbsenceBody) -> dict[str, Any]:
         ab = self.db.execute(

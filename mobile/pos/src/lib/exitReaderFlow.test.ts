@@ -187,6 +187,39 @@ test("mất mạng, 401 và máy bị thu hồi: vẫn giữ lượt; 401 không
   }
   assert.equal(await store.pendingCount(), 4);
   assert.equal(exitErrorKind(new ApiError({ type: "", title: "", status: 403, detail: "", code: "DEVICE_NOT_ACTIVE" })), "revoked");
+  assert.equal(exitErrorKind(new ApiError({ type: "", title: "", status: 403, detail: "", code: "DEVICE_SUSPENDED" })), "suspended");
+  assert.equal(
+    exitErrorKind(
+      new ApiError({
+        type: "",
+        title: "",
+        status: 403,
+        detail: "Đầu đọc cửa ra đang bị tạm khóa, liên hệ IT đơn vị.",
+        code: "DEVICE_NOT_ACTIVE",
+        device_status: "SUSPENDED",
+      } as never),
+    ),
+    "suspended",
+  );
+  assert.equal(
+    exitErrorKind(
+      new ApiError({
+        type: "",
+        title: "",
+        status: 403,
+        detail: "Đầu đọc cửa ra đang bị tạm khóa, liên hệ IT đơn vị.",
+        code: "DEVICE_REVOKED",
+        device_status: "SUSPENDED",
+      } as never),
+    ),
+    "suspended",
+  );
+  const { d, log } = deps(store, { send: fail(403, "DEVICE_SUSPENDED") });
+  const out = await handleExitTap(d, input());
+  await out.background;
+  assert.equal(out.view.kind, "LATER");
+  assert.deepEqual(log, ["suspended"]);
+  assert.equal(await store.pendingCount(), 5);
 });
 
 test("không biết trạm thì không hứa hoàn và vẫn chống quẹt lặp offline (BUG-054)", async () => {

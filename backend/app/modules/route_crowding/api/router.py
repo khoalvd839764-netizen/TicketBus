@@ -23,6 +23,12 @@ def list_public_routes(db: Session = Depends(get_db)) -> dict[str, Any]:
     return RouteService(db).list_public_routes()
 
 
+@router.get("/stops")
+@public_endpoint
+def list_public_stops(db: Session = Depends(get_db)) -> dict[str, Any]:
+    return RouteService(db).list_public_stops()
+
+
 @router.get("/routes/{route_id}")
 @public_endpoint
 def get_public_route(route_id: uuid.UUID, db: Session = Depends(get_db)) -> dict[str, Any]:

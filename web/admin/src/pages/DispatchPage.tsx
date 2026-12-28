@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import type {
+  AdminAssignment,
   CompanyRouteItem,
   DispatchShiftItem,
   ReplacementStaff,
@@ -43,6 +44,20 @@ const DUTY_LABEL: Record<string, string> = {
   ATTENDANT: "Tiếp viên",
   CASHIER: "Thu ngân",
 };
+
+function mondayOfIso(dateIso: string): string {
+  const [y, m, d] = dateIso.split("-").map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  const wd = (dt.getUTCDay() + 6) % 7;
+  return new Date(Date.UTC(y, m - 1, d - wd)).toISOString().slice(0, 10);
+}
+
+function weeklyHoursOf(assignments: AdminAssignment[], userId: string): number {
+  const sec = assignments
+    .filter((a) => a.user_id === userId && a.status !== "CANCELLED" && a.status !== "NEEDS_REPLACEMENT")
+    .reduce((sum, a) => sum + Math.max(0, (Date.parse(a.end_at) - Date.parse(a.start_at)) / 1000), 0);
+  return Math.round((sec / 3600) * 10) / 10;
+}
 
 function statusTone(status: string): "tot" | "xau" | "cho" | "trung-tinh" {
   if (status === "OPEN") return "tot";
@@ -125,6 +140,29 @@ export function DispatchPage({
   const vehiclesRes = useResource<{ items: VehicleItem[] }>(
     useCallback(() => api.listVehicles({ company_id: companyId }), [api, companyId]),
   );
+  const opsRes = useResource<{ settings: Record<string, string> }>(
+    useCallback(() => api.getOpsSettings().catch(() => ({ settings: {} })), [api]),
+  );
+  const weekStart = useMemo(() => mondayOfIso(workDate), [workDate]);
+  const weekAssignmentsRes = useResource<AdminAssignment[]>(
+    useCallback(async () => {
+      const items: AdminAssignment[] = [];
+      let cursor: string | undefined;
+      try {
+        do {
+          const res = await api.listAdminAssignments({ week_start: weekStart, limit: 100, cursor });
+          items.push(...res.items);
+          cursor = res.next_cursor ?? undefined;
+        } while (cursor);
+      } catch {
+        return [];
+      }
+      return items;
+    }, [api, weekStart]),
+  );
+  const rawMaxWeek = Number(opsRes.data?.settings?.MAX_WORK_HOURS_WEEK);
+  const maxWeekHours = Number.isFinite(rawMaxWeek) && rawMaxWeek > 0 ? rawMaxWeek : 48;
+  const weekAssignments = useMemo(() => weekAssignmentsRes.data ?? [], [weekAssignmentsRes.data]);
 
   const items = useMemo(() => dispatchRes.data?.items ?? [], [dispatchRes.data]);
   const selected = useMemo(
@@ -268,7 +306,7 @@ export function DispatchPage({
         setReplacingItem(null);
         setOverrideReason("");
         setReplaceSoftWarning(null);
-        await dispatchRes.reload();
+        await Promise.all([dispatchRes.reload(), weekAssignmentsRes.reload()]);
       } catch (err) {
         const soft = softConstraintDetail(err);
         if (soft) {
@@ -733,6 +771,22 @@ export function DispatchPage({
                     {selected.pos_holder ? " · Giữ POS" : ""}
                   </dd>
                 </div>
+                {selected.user_id ? (
+                  <div>
+                    <dt>Giờ tuần này</dt>
+                    <dd>
+                      <span className="tb-num">
+                        {weeklyHoursOf(weekAssignments, selected.user_id)}/{maxWeekHours} giờ
+                      </span>
+                      {weeklyHoursOf(weekAssignments, selected.user_id) > maxWeekHours ? (
+                        <>
+                          {" "}
+                          <Badge tone="xau">Vượt giờ tuần</Badge>
+                        </>
+                      ) : null}
+                    </dd>
+                  </div>
+                ) : null}
                 {selected.route ? (
                   <div>
                     <dt>Chuyến (thực tế / kế hoạch)</dt>
@@ -881,11 +935,14 @@ export function DispatchPage({
                     setReplaceSoftWarning(null);
                   }}
                 >
-                  {replacements.map((u) => (
-                    <option key={u.id} value={u.id}>
-                      {u.full_name} {u.username ? `(${u.username})` : ""}
-                    </option>
-                  ))}
+                  {replacements.map((u) => {
+                    const wh = weeklyHoursOf(weekAssignments, u.id);
+                    return (
+                      <option key={u.id} value={u.id}>
+                        {u.full_name} {u.username ? `(${u.username}) ` : ""}— {wh}/{maxWeekHours} giờ
+                      </option>
+                    );
+                  })}
                 </select>
               </FormField>
               {replaceSoftWarning ? (

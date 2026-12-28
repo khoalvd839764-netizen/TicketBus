@@ -108,26 +108,20 @@ def test_company_manager_cannot_also_be_center_manager():
     assert validate_role_combination(both + both) == both
 
 
-def test_adding_the_second_center_scope_needs_another_admin():
+def test_adding_the_second_center_scope_takes_effect_immediately():
     with get_app_engine().begin() as conn:
-        a, b = _mk_user(conn, None, "ADMIN"), _mk_user(conn, None, "ADMIN")
+        a = _mk_user(conn, None, "ADMIN")
         mgr = _mk_user(conn, None, "MANAGER", "CENTER_OPS")
     sid = _mk_session(mgr, "admin")
     both = [{"role": "MANAGER", "scope": "CENTER_OPS"}, {"role": "MANAGER", "scope": "CENTER_CARE"}]
     with Session(get_app_engine()) as db:
         res = AdminExtraService(db).update_user(_admin(a), user_id=mgr, roles=both)
         db.commit()
-    assert res["status"] == "PENDING" and len(res["roles"]) == 2
+    assert res["status"] == "ACTIVE" and len(res["roles"]) == 2
     assert _sql("SELECT revoked_at IS NOT NULL FROM sessions WHERE id = :s", s=sid)[0][0]
-    with Session(get_app_engine()) as db:
-        with pytest.raises(ProblemException) as ex:
-            IdentityService(db).confirm_user(_admin(a), mgr)
-        assert ex.value.code == "SELF_APPROVAL_FORBIDDEN"
-    with Session(get_app_engine()) as db:
-        assert IdentityService(db).confirm_user(_admin(b), mgr)["status"] == "ACTIVE"
-        db.commit()
-    # Gỡ bớt phạm vi thì không cần xác nhận
+    assert _sql("SELECT count(*) FROM notifications WHERE user_id = :u AND kind = 'ROLE_CHANGED'", u=mgr)[0][0] >= 1
+    # Gỡ bớt phạm vi cũng có hiệu lực ngay
     with Session(get_app_engine()) as db:
         res = AdminExtraService(db).update_user(_admin(a), user_id=mgr, roles=both[:1])
         db.commit()
-    assert res["status"] == "ACTIVE"
+    assert res["status"] == "ACTIVE" and len(res["roles"]) == 1

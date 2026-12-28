@@ -9,7 +9,7 @@ Nguồn chuẩn: [../00-dac-ta-tong-quan.md – mục 4](../00-dac-ta-tong-quan.
 - App Quầy hiện trạng thái NFC (đang bật / tắt / có thẻ áp vào).
 - Màn hình quét: Xanh/Đỏ/Vàng ("Đã quẹt", đặc tả 8.10) + âm thanh, hiện trạng thái Online/Offline, nút bán vé lẻ (in biên lai) / lượt thủ công.
 - Màn tìm đường và dải "khách xuống" trên POS **chưa có khung Figma**: đã dựng theo component sẵn có (2026-12-24).
-- Bản đồ dùng Leaflet, tile MapTiler, dự phòng tile OSM. Demo hiện có: `demo/index.html`, `demo/all-routes.html`, `demo/metro.html`.
+- Bản đồ (chỉ App Hành khách) dùng Leaflet, tile MapTiler, dự phòng tile OSM. Demo hiện có: `demo/index.html`, `demo/all-routes.html`, `demo/metro.html`.
 
 ## Prototype 17 màn (bản cũ, không dùng nữa)
 - File: [TicketBus – Prototype](https://www.figma.com/design/kYGnn2kX0vdW4LL6y3Ww3p) (team Figma "Khoa Project"). Trang `Prototype` có đủ 17 màn; trang `Components` chứa component dùng chung.
@@ -29,17 +29,21 @@ Nguồn chuẩn: [../00-dac-ta-tong-quan.md – mục 4](../00-dac-ta-tong-quan.
 ## Giao diện hiện hành
 - **Bản chụp trong repo để đối chiếu khi code: [figma/](figma/README.md)**, 267 khung kèm số đo, xếp theo gói. Danh sách khung hiện hành ở đó; số khung ghi ở các dòng dưới là lúc vẽ lần đầu (246).
 - File: [TicketBus – UI/UX Template](https://www.figma.com/design/XssakBYje1HdOi2Yp0UaGt) (team "Khoa Project"): `01 · Soát vé POS` (mã A1–F4), `04 · Hành khách` (35 khung, mã G1–N7), `05 · Đầu đọc cửa ra` (mã P1–Q5), `08 · Nhân viên` (42 khung, mã R1–R15, S1–S6, T1–T12, TA1–TA9), `06 · Quầy` (mã U1–X3; đăng nhập U5, U6; V4 chọn lý do là màn đầu khi phục vụ khách), `07 · Web Admin` (111 khung, mã AA1–AF11, đăng nhập AG1–AG11 (bỏ AD8, AD11, AD12, AE4); AF là menu của IT đơn vị; tạo, sửa tài khoản và vai trò ở AA5, AA6, AF4, AF5); `99 · Bản cũ` giữ bản phác POS đầu.
+- Trang Figma `10 · Màn hiện hành (ảnh chụp 27/12/2026)`: 15 ảnh chụp app thật để đối chiếu, người dùng chọn ảnh thay vì vẽ lại; không sửa từng lớp được. Khung ở trang 01–08 chưa cập nhật theo app.
 - Góp ý theo mã khung. Một màn trong đặc tả gồm nhiều khung (trạng thái), nên 246 khung ứng với 28 màn (POS 28, Hành khách 35, đầu đọc 10, Nhân viên 42, Quầy 20, Web Admin 111).
 - Đã áp nhận diện theo logo cho mọi trang (2026-12-22). Bảng màu, chữ, quy tắc: trang `02 · Foundations` và biến màu Figma, collection `TicketBus`.
 - **Giao diện hiện hành: hướng "Kính trước"** (người dùng chọn 2026-12-22), đã áp cho mọi khung. Bản phác cũ đã xóa, xem lại bằng Version history của Figma, bản "Trước khi xóa bản phác cũ".
   - Ý tưởng: mỗi màn là đầu xe buýt trong logo. Thân xanh, một mặt kính viền đồng chứa điều quan trọng nhất, phần nhiều chữ nằm trên tấm ngà.
   - Quy tắc màu, chữ, bo góc: trang `02 · Foundations`. Component: trang `03 · Components`.
   - Trang `09 · Hướng thiết kế` giữ 2 hướng đã so sánh; hướng B "Đường tuyến" không dùng.
-- **Phân biệt vai trò trên Web Admin (2026-12-22; cập nhật màu IT, Quản lý đơn vị và Vé và khách hàng 2026-12-27):** Admin nền menu `#06281C`, Quản lý Trung tâm (Khai thác và người giữ cả hai phạm vi) nền `#075B3C`, Quản lý Trung tâm chỉ giữ phạm vi Vé và khách hàng bảng màu tím mận (menu và tấm tối `#46283F`, mục chọn và thẻ vai trò `#5F3A57`, nút chính/link/focus `#6B3F62`, nền trang `#F6F1F4`, thẻ/bảng/ô nhập `#FFFDF7`, chữ `#2A1D27`, chữ phụ `#5E4C59`, viền ô nhập `#8A7384`, vàng đồng `#E9B44C` chỉ dùng trong menu và tấm tối), IT đơn vị bảng màu xưởng kỹ thuật (menu và tấm tối `#10303F`, mục chọn và thẻ vai trò `#1B4557`, hành động `#1D5B75`, nền trang `#EEF3F5`, thẻ/bảng `#FBFDFD`, vàng đồng `#E9B44C` chỉ dùng trong menu và tấm tối), Quản lý đơn vị bảng màu sân bến sáng (menu `#E4EEE7`, nền trang `#F1F5F0`, thẻ/bảng/ô nhập `#FFFDF7`, hành động và ca đang chạy `#075B3C`, ca chờ `#D3E5DA` viền `#4F8468`, ca xong `#E3E8E3`, vạch giờ `#A65F00`); dưới logo luôn có nhãn vai trò và phạm vi (Trung tâm: Khai thác, Vé và khách hàng, hoặc cả hai với menu chia hai nhóm). Không dùng Xanh/Đỏ/Vàng kết quả quét làm màu phân biệt vai trò.
+- **Màu Web Admin (người dùng chốt 2026-12-29: một theme, một điểm nhấn):** mọi vai trò dùng chung menu `#06281C`, nút và link `#075B3C`, nền trang `#F3F6F4`, thẻ trắng. Phân biệt vai trò chỉ bằng **thẻ vai trò** tô đặc, có icon: Admin `#E9B44C`, Khai thác (và người giữ cả hai phạm vi) `#6FD0A0`, Vé và khách hàng `#DCCBFA`, Quản lý đơn vị `#FFFDF7`, IT đơn vị `#5AB4E0`. Màu này còn ở icon thẻ xác nhận phiên và vạch dưới menu khi thu gọn, không dùng chỗ khác. Thay các bảng màu riêng theo vai trò trước đây; Figma trang `07` chưa cập nhật.
+  - Năm màu nhấn khác nhau cả khi mù màu. Nhãn trạng thái luôn có hình đi cùng màu (`Badge.tsx`): xanh ✓, vàng đồng hồ, đỏ !; nhãn chỉ gọi tên loại thì dùng `plain`.
+  - Dưới logo luôn có nhãn vai trò và phạm vi (Trung tâm: Khai thác, Vé và khách hàng, hoặc cả hai với menu chia hai nhóm). Không dùng Xanh/Đỏ/Vàng kết quả quét làm màu phân biệt vai trò.
   - Mục chỉ được xem nằm trong nhóm "Chỉ xem" ở cuối menu; trên màn có component `Dải chỉ xem` ghi ai là người sửa được.
   - Trang `07 · Web Admin` chia 4 khu theo vai trò; mỗi hàng là một mục menu, màn bên trong mục đó nằm cùng hàng. Không vẽ, không liệt kê màn mà vai trò không dùng (người dùng yêu cầu).
 - **Màn chờ (người dùng duyệt 2026-12-24, chưa vẽ trên Figma; bản mẫu [loading.html](../../demo/loading.html)):** ý "xe nổ máy", dùng logo và trống đồng nguyên bản, không xoay, không vẽ lại. Mới áp cho App Hành khách; app nhân viên chỉ nên dùng cần gạt nước.
-  - Mở app: đèn bật, ánh sáng dâng lên kính khoảng 0,7 giây, bảng trên nóc chạy tới khi sẵn sàng. Dữ liệu tải song song, tải xong thì vào ngay sau khi sáng đủ.
+  - Mở app khi đã đăng nhập (đổi 2026-12-28, người dùng duyệt mẫu [mo-app-dang-nhap.html](../../demo/mo-app-dang-nhap.html)): đèn bật, ánh sáng dâng lên kính, đôi cánh chim Lạc bung ra rồi hạ xuống thành thanh cánh chim, khoảng 1,5 giây. Chờ lâu thì hai đèn chớp theo nhịp trống như Web Admin.
+  - Chưa đăng nhập: màn mở app chỉ là nền xanh; màn đăng nhập chạy logo động như Web Admin rồi bung cánh, mỗi lần mở app một lần. Tấm nhập số lên từ giây thứ nhất, không bắt khách chờ hết hoạt ảnh. Dữ liệu tải song song, tải xong thì vào ngay sau khi sáng đủ.
   - Trang chủ: hiện đủ khung và nút bấm được ngay, để trống chỗ số dư (không hiện 0đ), ánh đèn lướt qua mặt kính thẻ số dư.
   - Chờ trong màn: cần gạt nước; quá 5 giây thì báo vẫn đang chờ. Máy bật giảm chuyển động thì đứng yên.
 - **App Nhân viên theo vai trò (2026-12-22):** trang `08 · Nhân viên` chia khu Nhân viên xe (nền xanh, tuyến, xe, lương theo chuyến), Thu ngân (nền sáng, quầy, bàn giao, lương theo giờ), Kiêm hai vai trò (đổi kiểu theo vai trò của từng ca). Đây là app duy nhất có nhiều vai trò.
@@ -62,11 +66,12 @@ Người dùng yêu cầu 2026-12-26; mã ở `web/admin/src/motion.css`. Máy b
 ## App Hành khách: Trang chủ và phần thêm ngoài khung
 Người dùng chốt 2026-12-24, chưa vẽ trên Figma. Thanh dưới giữ 5 tab.
 - **Trang chủ thay khung H1** (chọn "hướng A", tham khảo Moovit, SimplyGo): nền sáng; đầu trang xanh có lời chào, chuông, "Hôm nay bạn đi đâu?" và ô tìm đường; thẻ số dư giữ mặt kính trống đồng (người dùng yêu cầu); 4 nút tròn (Mã lên xe, Mua vé, Tra tuyến, Xem giá); vé kỳ, đối tượng ưu tiên, "Tuyến của bạn", "Chuyến gần đây", "Các tuyến xe buýt". Thẻ NFC và Vé cho con vào từ Tài khoản. Trạng thái H3, J1, J2 giữ nội dung cũ.
+- **Thanh cánh chim** (người dùng duyệt 2026-12-28, bản mẫu [thanh-canh-chim.html](../../demo/thanh-canh-chim.html), mã `packages/ui-mobile/src/WingBar.tsx`): kính tối, hai cánh chim Lạc dựng cao cạnh nút QR rồi buông ra mép, nút QR nằm trong chữ V. Không làm giống logo VinFast. Phần nhìn thấy cao 82dp cộng vùng vuốt, người dùng yêu cầu không chiếm chỗ hơn thanh cũ. Chỉ App Hành khách; App Nhân viên và khách chưa đăng nhập giữ thanh đặc.
 - Rộng từ 600dp chia hai cột; danh sách tuyến trải cả hai cột. Máy cao dưới 740dp thì thẻ số dư thấp lại.
-- **Kính mờ cho cả App Hành khách** (người dùng yêu cầu 2026-12-24; App Nhân viên đã áp, xem mục dưới; POS, Quầy chưa áp): nền `Backdrop` gồm trống đồng hơi mờ và vài quầng sáng, tấm trắng bán trong suốt (`FROSTED`). Màn đã có trống riêng (Trang chủ, mã QR, đăng nhập) thì nền không thêm trống. Ô nhập, mã QR, thanh dưới giữ nền đặc. Không làm mờ theo thời gian thực (nặng trên Android): ảnh làm mờ một lần lúc nạp, file trống giữ nguyên. Màn bản đồ tuyến giữ nền trắng.
+- **Kính mờ cho cả App Hành khách** (người dùng yêu cầu 2026-12-24; App Nhân viên đã áp, xem mục dưới; POS, Quầy chưa áp): nền `Backdrop` gồm trống đồng hơi mờ và vài quầng sáng, tấm trắng bán trong suốt (`FROSTED`). Màn đã có trống riêng (Trang chủ, mã QR, đăng nhập) thì nền không thêm trống. Ô nhập, mã QR giữ nền đặc; thanh dưới xem mục Thanh cánh chim. Không làm mờ theo thời gian thực (nặng trên Android): ảnh làm mờ một lần lúc nạp, file trống giữ nguyên. Màn bản đồ tuyến giữ nền trắng.
 - Đối tượng ưu tiên (thay N5): [concession-application](../04-functions/concession-application.md).
   - Chuyển tab: miếng kính trượt theo tab, nội dung trượt và hiện dần 260ms, chỉ đổi vị trí và độ mờ (native driver); máy bật giảm chuyển động thì đứng yên.
-- Tài khoản (N1): thẻ "Hoạt động" (trạng thái, ngày kích hoạt tài khoản, điện thoại đang dùng, thông báo chưa đọc) và "Thông tin cá nhân" phía trên menu.
+- Tài khoản (N1): menu ở trên, bên dưới là thẻ "Hoạt động" (trạng thái, ngày kích hoạt tài khoản, điện thoại đang dùng, thông báo chưa đọc) và "Thông tin cá nhân" (đổi thứ tự 2026-12-28).
 
 ## App Nhân viên: đồng bộ cách thiết kế với App Hành khách
 Người dùng yêu cầu 2026-12-24, **người dùng đã duyệt 2026-12-24**; khác khung R/S/T/TA trên Figma, chưa vẽ lại.
@@ -89,6 +94,18 @@ Người dùng yêu cầu 2026-12-24, **người dùng đã duyệt 2026-12-24**
 - Lương: không tìm được nguồn đủ tin cậy; làm theo thẻ số dư của App Hành khách (một số lớn, từng ca bên dưới, luôn kèm câu tạm tính).
 - Số ngày phép còn lại (Busable có) không làm: đặc tả đã loại.
 
+## POS, App Nhân viên, App Quầy: màn ngang và kính bóng (2026-12-29)
+Người dùng yêu cầu khi thử trên máy tính bảng; chưa vẽ trên Figma.
+- **POS và App Nhân viên xoay được trên máy tính bảng** (cạnh ngắn từ 600dp), điện thoại vẫn khóa dọc (`mobile/plugins/with-tablet-rotation.js`). Màn ngang chia hai cột: khối nhấn bên trái, nội dung và nút bên phải. POS màn quét: camera bên trái, thông tin và nút bên phải, SOS ở cuối tách xa nút hay bấm.
+- **POS, thời gian hiện kết quả:** Xanh 1,2 giây, Vàng 2,5 giây, Đỏ 5 giây (chạm là đóng), vì lượt từ chối biến mất trước khi nhân viên kịp đọc lý do hay bấm "Bán vé lẻ".
+- **POS không chọn sẵn lý do ở lượt miễn vé**; mở ca sớm hơn 60 phút, ca đã qua hoặc chưa tải xong dữ liệu thì hỏi lại; chạm một trạm trên sơ đồ để nhảy thẳng tới; giữ màn sáng khi đang có chuyến. Bỏ chữ "in vé", "in phiếu" vì chưa nối máy in.
+- **Thanh điều hướng tráng gương** (`packages/ui-mobile/src/GlassNav.tsx`): vẽ bằng SVG, không làm mờ thời gian thực, không dùng hình cánh chim của App Hành khách.
+  - App Nhân viên: kính trong, hết bề ngang và sát đáy, mép trên cong nhẹ, nội dung cuộn chìm dần vào thanh; thu ngân dùng tông sáng. Người dùng loại bản viên kính nổi vì nội dung lọt ra dưới và hai bên khi lướt.
+  - App Quầy: tấm kính bên trái. Đổi mục thì thanh và tấm nền đứng yên, miếng kính trượt, chỉ nội dung hiện dần 180ms; chưa mở ca thì bấm mục khác báo "Mở ca trước đã".
+- **Chuyển tab** (App Nhân viên, App Hành khách): các tab nằm trong `src/app/(tabs)`, được giữ sẵn; nền và thanh dưới đứng yên; màn cũ tan hết rồi màn mới mới hiện, 220ms (`packages/ui-mobile/src/tabTransition.ts`). Quay lại tab thì tải ngầm, giữ nội dung cũ. Màn mở sâu để ngoài nhóm.
+- **Đăng nhập App Nhân viên, App Quầy:** logo động như App Hành khách (một lần mỗi lần mở app), biểu mẫu là thẻ kính vừa nội dung, có hiện/ẩn mật khẩu, bàn phím không che ô và nút.
+- App Quầy có nút Đăng xuất ở mọi màn; trước đó thu ngân đăng nhập nhầm ở màn Mở ca thì không thoát được.
+
 ## SOS (chưa vẽ trên Figma)
 Người dùng yêu cầu 2026-12-24; hành vi ở [sos-incident](../04-functions/sos-incident.md).
 - POS: nút đỏ "SOS, giữ 2 giây" ở màn quét và bắt đầu chuyến, có vạch chạy khi đang giữ. Màn SOS nền đỏ khi chưa gửi được.
@@ -104,19 +121,23 @@ Người dùng yêu cầu 2026-12-24.
 - Ý tưởng: đầu xe buýt, kính trước chứa trọn mặt trống đồng Ngọc Lũ 16 vành. Trống chìm xanh trên kính, chỉ sáng màu đồng trong hình bản đồ Việt Nam, để bản đồ và trống là một khối. Không dùng mảng trắng đè lên trống (người dùng thấy không hòa hợp).
 - **Không cách điệu trống đồng** (người dùng yêu cầu: họa tiết văn hóa dân tộc phải đúng). Dùng nguyên mặt trống trong `trong-dong.jpg`; chỗ quá nhỏ thì bỏ hẳn trống, không vẽ giản lược. Các bản trống vẽ phẳng đã bị người dùng loại. Đối chiếu: [Bảo tàng Lịch sử và Văn hóa, ĐHQGHN](https://ma.ussh.vnu.edu.vn/vi/nghien-cuu/trong-dong/trong-dong-ngoc-lu-27.html).
 - Khi chỉnh phải giữ đủ các đảo: Hoàng Sa, Trường Sa, Phú Quốc, Côn Đảo, Phú Quý, Lý Sơn, đảo vịnh Bắc Bộ.
-- Chọn bản: `logo-chinh.png` từ 96px; `logo-nho.svg` dưới 96px và biểu tượng app; `logo-mot-mau.svg` cho máy in nhiệt (hai bản này không có trống). Mặt trống rời: `trong-dong.jpg`, `trong-dong-nen-trong-suot.png`.
+- Chọn bản: `logo-chinh.png` từ 96px; `logo-nho.svg` dưới 96px; `logo-mot-mau.svg` cho máy in nhiệt (hai bản này không có trống). Mặt trống rời: `trong-dong.jpg`, `trong-dong-nen-trong-suot.png`.
 - Nguồn họa tiết: vành hình học dựng theo tư liệu, số chim và hươu theo tư liệu bảo tàng; dáng người, hươu, chim lấy từ ảnh người dùng gửi, chưa rõ nguồn và bản quyền ảnh, cần xác nhận trước khi dùng thương mại.
 - **Nền đặt logo:** không đặt trên xanh `#075B3C` vì trùng màu thân xe. Trên menu xanh thì lót ô ngà; màn đăng nhập và bìa dùng nền `#06281C`.
 - Màu: `#075B3C`, `#06281C`, `#E9B44C`, `#FFF9EC`, `#13241B`. Chữ TicketBus: Barlow Bold.
-- **Logo động trên Web Admin (người dùng duyệt 2026-12-27):** ngoại lệ của quy tắc "không xoay" ở màn chờ, chỉ dùng cho màn đăng nhập. Trống vẫn là ảnh gốc, chỉ được xoay đúng một vòng; bản đồ và đảo đứng yên.
+- **Logo động trên Web Admin (người dùng duyệt 2026-12-27):** ngoại lệ của quy tắc "không xoay" ở màn chờ, chỉ dùng cho màn đăng nhập (từ 2026-12-28 gồm cả App Hành khách, ảnh tách lớp ở `packages/ui-mobile/assets/logo-lop/`; đổi logo thì phải tách lại từ `web/admin/src/components/logoPaths.ts`). Trống vẫn là ảnh gốc, chỉ được xoay đúng một vòng; bản đồ và đảo đứng yên.
   - Mở trang: xe vào bến, trống xoay, bản đồ sáng từ Bắc vào Nam, nháy đèn pha hai cái. Mỗi lần tải trang chạy một lần.
   - Chờ đăng nhập: đèn chớp theo nhịp trống, vành sáng lan từ ngôi sao; dừng khi con trỏ vào thẻ đăng nhập. Không chớp quá 3 lần mỗi giây.
   - Menu: logo nhỏ chỉ động khi rê chuột. Máy bật giảm chuyển động thì tất cả đứng yên.
+- **Icon app và favicon (người dùng chọn 2026-12-29, hướng 3 trong [icon-app.html](../../demo/icon-app.html)):** cận cảnh kính trước viền đồng, không phải logo thu nhỏ nên được dùng nền `#075B3C`. Không có trống đồng.
+  - Màu kính và hình phân biệt app: Hành khách kính ngà, bản đồ đủ đảo; Soát vé kính `#06281C`, khung quét; Quầy kính `#E9B44C`, tấm vé; Nhân viên kính `#D3E5DA`, người đội mũ. Favicon Web Admin để kính trống cho rõ ở 16px.
+  - Bản gốc SVG ở [logo/icon-app/](logo/icon-app/). Sửa thì xuất lại bằng `rsvg-convert -w 1024 -h 1024` vào `mobile/<app>/assets/icon*.png` rồi build lại app. Phần chính phải nằm trong vòng tròn an toàn 66/108 của Android.
 
 ## Tài nguyên đã xuất từ Figma (2026-12-22)
 | Thứ | Ở đâu | Ghi chú |
 |---|---|---|
 | Logo | [logo/](logo/) | thêm `logo-chinh-512.png`, `logo-chinh-192.png` cho app và web; bản 1800px giữ để in |
+| Icon app, favicon | [logo/icon-app/](logo/icon-app/) | không lấy từ Figma; quy tắc ở mục Logo |
 | 37 icon | [icon/](icon/) | SVG 24×24, nét 1,9; màu theo `currentColor` |
 | Trống đồng chìm xanh | [hinh/trong-dong-chim-xanh.png](hinh/trong-dong-chim-xanh.png) | nền của mặt kính |
 | Bản đồ tuyến | [hinh/ban-do-tuyen.svg](hinh/ban-do-tuyen.svg) | minh họa, phải ghi "© OpenStreetMap contributors" |

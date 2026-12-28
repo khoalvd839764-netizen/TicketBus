@@ -40,20 +40,13 @@ export default function CloseShiftRoute() {
     return (
       <Shell
         title="Đã kết ca"
-        footer={
-          <>
-            <Button
-              variant="onDark"
-              label="In lại phiếu"
-              onPress={() => Dialog.alert("Chưa nối máy in", "Đưa phiếu trên màn hình này cho Thu ngân quét.")}
-            />
-            <Button variant="accent" label="Đăng xuất" loading={busy} onPress={() => void run(signOut)} />
-          </>
+        aside={
+          <Txt weight="bold" size={17} color={colors.vangDong} style={styles.hand}>
+            Mang {formatVnd(summary.cash_to_hand_in)} và phiếu đến Thu ngân cùng đơn vị.
+          </Txt>
         }
+        footer={<Button variant="accent" label="Đăng xuất" loading={busy} onPress={() => void run(signOut)} />}
       >
-        <Txt weight="bold" size={17} color={colors.vangDong} style={styles.hand}>
-          Mang {formatVnd(summary.cash_to_hand_in)} và phiếu đến Thu ngân cùng đơn vị.
-        </Txt>
         <View style={styles.slip}>
           <Txt weight="bold" size={18} align="center">
             PHIẾU KẾT CA
@@ -84,8 +77,12 @@ export default function CloseShiftRoute() {
 
   if (waiting) {
     return (
-      <Shell title="Kết ca" onBack={() => router.back()} footer={<Button label="Kết ca" disabled />}>
-        <BigCount count={queue.pending} progress={most ? 1 - queue.pending / most : 0} />
+      <Shell
+        title="Kết ca"
+        onBack={() => router.back()}
+        aside={<BigCount count={queue.pending} progress={most ? 1 - queue.pending / most : 0} />}
+        footer={<Button label="Kết ca" disabled />}
+      >
         <Txt color={colors.trangNga} align="center" style={styles.sending}>
           Đang gửi. Nếu mạng yếu, đưa máy lại gần Wi-Fi của bến.
         </Txt>
@@ -94,7 +91,7 @@ export default function CloseShiftRoute() {
   }
 
   const full = log?.complete;
-  const close = () =>
+  const doClose = () =>
     run(async () => {
       setError(null);
       try {
@@ -107,28 +104,35 @@ export default function CloseShiftRoute() {
         );
       }
     });
+  const confirmClose = () =>
+    Dialog.alert("Kết ca?", "Kết ca rồi không mở lại được.", [
+      { text: "Hủy", style: "cancel" },
+      { text: "Kết ca", style: "destructive", onPress: () => void doClose() },
+    ]);
 
   return (
     <Shell
       title="Kết ca"
       onBack={() => router.back()}
+      aside={
+        <GlassPanel style={styles.cash}>
+          <Txt size={15} color={colors.trangNga} align="center">
+            Tiền mặt phải nộp
+          </Txt>
+          {full ? (
+            <Txt weight="number" size={64} color={colors.vangDong} align="center" maxFontSizeMultiplier={1.1}>
+              {formatVnd(log.cash)}
+            </Txt>
+          ) : (
+            <Txt weight="semibold" color={colors.vangDong} align="center">
+              Số chính thức hiện sau khi kết ca
+            </Txt>
+          )}
+        </GlassPanel>
+      }
       footerOnSheet
-      footer={<Button label="Kết ca và in phiếu" loading={busy} onPress={() => void close()} />}
+      footer={<Button label="Kết ca" loading={busy} onPress={confirmClose} />}
     >
-      <GlassPanel style={styles.cash}>
-        <Txt size={15} color={colors.trangNga} align="center">
-          Tiền mặt phải nộp
-        </Txt>
-        {full ? (
-          <Txt weight="number" size={64} color={colors.vangDong} align="center" maxFontSizeMultiplier={1.1}>
-            {formatVnd(log.cash)}
-          </Txt>
-        ) : (
-          <Txt weight="semibold" color={colors.vangDong} align="center">
-            Số chính thức hiện sau khi kết ca
-          </Txt>
-        )}
-      </GlassPanel>
       <Sheet style={styles.table}>
         {error ? <Alert tone="chan" title="Chưa kết được ca" message={error} /> : null}
         {full ? (

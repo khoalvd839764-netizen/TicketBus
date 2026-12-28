@@ -62,6 +62,7 @@ function enrollmentResult(state: MockState, enrollmentId: string): PosLoginResul
     fail(403, "DEVICE_REJECTED", "Máy này không được duyệt, liên hệ IT đơn vị.", { reason: device.decision_note ?? undefined });
   }
   if (device.status === "REVOKED") fail(403, "DEVICE_REVOKED", "Máy đã bị thu hồi.");
+  if (device.status === "SUSPENDED") fail(403, "DEVICE_SUSPENDED", "Máy đang bị tạm khóa, liên hệ IT đơn vị.");
   if (now() >= enrollment.expires_at) fail(410, "ENROLLMENT_EXPIRED", "Yêu cầu chờ quá 24 giờ, đăng nhập lại.");
   if (device.status === "ACTIVE") {
     if (user.status !== "ACTIVE") fail(403, "ACCOUNT_NOT_ACTIVE", "Tài khoản đang bị khóa.");
@@ -117,6 +118,7 @@ function login({ state, body }: Ctx): unknown {
   }
   const isIt = user.roles.some((r) => r.role === "IT");
   if (known?.status === "REVOKED") fail(403, "DEVICE_REVOKED", "Máy đã bị thu hồi.");
+  if (known?.status === "SUSPENDED") fail(403, "DEVICE_SUSPENDED", "Máy đang bị tạm khóa, liên hệ IT đơn vị.");
   if (known?.status === "REJECTED") {
     fail(403, "DEVICE_REJECTED", "Máy này không được duyệt, liên hệ IT đơn vị.", { reason: known.decision_note ?? undefined });
   }
@@ -457,8 +459,17 @@ export const posEndpoints: Endpoint[] = [
     handle: ({ state, body }) => {
       const key = checkProof(state, body);
       const device = state.devices.find((d) => d.id === state.deviceKeys.get(key));
-      if (device?.status !== "REVOKED") fail(403, "DEVICE_PROOF_INVALID", "Chỉ máy đã bị thu hồi mới gửi bù được.");
-      return { sync_token: `mock-sync|${device.id}`, expires_in: 300, revoked_at: iso() };
+      if (!device || (device.status !== "REVOKED" && device.status !== "SUSPENDED")) {
+        fail(403, "DEVICE_PROOF_INVALID", "Chỉ máy đã bị thu hồi hoặc đang tạm khóa mới gửi bù được.");
+      }
+      const cutoff = device.status === "REVOKED" ? (device.revoked_at ?? iso()) : (device.suspended_at ?? iso());
+      return {
+        sync_token: `mock-sync|${device.id}`,
+        expires_in: 300,
+        revoked_at: cutoff,
+        suspended_at: device.suspended_at ?? null,
+        device_status: device.status,
+      };
     },
   },
   {

@@ -1,3 +1,5 @@
+import type { RecordAttachment } from "./qaAttachment";
+
 // --- BE08: Duyệt thay đổi, nhật ký, khiếu nại, tắt khẩn cấp xác nhận xuống ---
 
 export type ChangeKind = "FARE" | "POLICY" | "ROUTE" | "REFUND" | "COMPANY" | "PAYEE";
@@ -231,6 +233,7 @@ export interface AdminComplaintDetail {
   created_at: string;
   closed_at: string | null;
   scans: AdminComplaintScan[];
+  attachments?: RecordAttachment[];
   total_refundable: number;
   same_day_scans: Array<{
     scan_log_id: string;

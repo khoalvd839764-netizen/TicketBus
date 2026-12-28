@@ -57,7 +57,7 @@ export function SosButton() {
 const WIDTH = 112;
 
 const styles = StyleSheet.create({
-  button: { width: WIDTH, minHeight: 36, borderRadius: 18, overflow: "hidden", backgroundColor: colors.tuChoi, justifyContent: "center" },
+  button: { width: WIDTH, minHeight: 44, borderRadius: 22, overflow: "hidden", backgroundColor: colors.tuChoi, justifyContent: "center" },
   fill: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(0,0,0,0.35)" },
   label: { alignItems: "center", paddingHorizontal: 6 },
 });

@@ -6,7 +6,7 @@ const incidentCompany = new Map<string, string>();
 const MANAGERS = ["MANAGER:COMPANY", "MANAGER:CENTER_OPS", "MANAGER:CENTER_CARE"];
 const VIEWERS = [...MANAGERS, "ADMIN"];
 
-// Seed 1 SOS đang mở của SAMCO để bảng Cần xử lý và màn SOS có sẵn dữ liệu.
+// Seed 1 SOS đang mở của SaigonBus để bảng Cần xử lý và màn SOS có sẵn dữ liệu.
 mockIncidents.set("sos-seed-samco-1", {
   id: "sos-seed-samco-1",
   kind: "BREAKDOWN",
@@ -25,7 +25,7 @@ mockIncidents.set("sos-seed-samco-1", {
   resolution_note: null,
   escalated: false,
   resolved_by_name: null,
-  company_name: "Công ty TNHH MTV Xe khách Sài Gòn (SAMCO)",
+  company_name: "CTCP Xe khách Sài Gòn (SaigonBus)",
 });
 incidentCompany.set("sos-seed-samco-1", "comp-samco");
 

@@ -173,3 +173,21 @@
 - Bổ sung: máy demo Xiaomi Pad 7 không có NFC; App Quầy demo bằng giả lập (`02-requirements`).
 - Bổ sung: đọc thẻ NFC thật chuyển thành ý tưởng test sau (`01-overview` Phạm vi); demo dùng giả lập.
 - Bổ sung: sửa dòng Điểm nhấn ở `01-overview` theo mô hình Ghi nhận khi offline.
+
+## 2026-12-27: Logo động trên Web Admin (P12, P10)
+- Đã gắn vào màn đăng nhập và menu; quy tắc ở [ui-ux](../../docs/07-ui-ux/README.md) mục Logo. Chưa commit.
+- [logo-web.html](../../demo/logo-web.html) là bản thử đầu, không có đèn nháy và nhịp trống; bản đúng nằm trong Web Admin.
+- `trong-dong-logo.webp` là trống gốc cắt tròn, cân màu theo logo. Tâm (256, 228), bán kính 149 trên khung 512; đổi logo thì phải so khớp lại.
+- Đã thử: Chromium, bản giả lập, khổ máy tính và điện thoại; web 44 test pass. Chưa thử Safari, Firefox.
+
+## 2026-12-29: Icon bốn app và favicon Web Admin (P12, P07–P10, P13)
+- Đã gắn hướng 3 người dùng chọn; quy tắc và cách xuất lại ở [ui-ux](../../docs/07-ui-ux/README.md) mục Logo. Chưa commit.
+- Đã xem trên máy ảo Android (khung tròn), cả bốn app phân biệt được; favicon tải được trên web chạy bằng Vite; typecheck, lint đạt, web 49 test pass. Chưa xem trên máy tính bảng Xiaomi và kiểu icon đơn sắc của Android 13+.
+- APK release trong `mobile/*/android` đã build lại với icon mới, vẫn trỏ `http://127.0.0.1:8080`, chỉ arm64 và x86_64. APK ở `downloads/` vẫn là bản cũ, icon mới chỉ có khi build lại bằng `scripts/apk.sh`.
+- Tên dưới icon rút còn Hành khách, Soát vé, Quầy vé, Nhân viên (người dùng chọn), vì tên cũ bị cắt còn "TicketBus Hà…".
+
+## 2026-12-29: Web Admin một theme, một điểm nhấn (P12, P10) · xong
+- Quy tắc ở [ui-ux](../../docs/07-ui-ux/README.md) mục "Màu Web Admin", số đo ở [tuong-phan-wcag](../../docs/07-ui-ux/tuong-phan-wcag.md). Chưa commit. Bảng màu theo vai trò trong các `context/plan-*.md` cũ không còn dùng.
+- Lý do bỏ màu riêng từng vai trò: người dùng thấy nhiều màu. Bộ cũ còn làm menu IT và menu Vé và khách hàng gần như trùng nhau với người mù màu đỏ.
+- Đã thử trên bản giả lập, đủ năm vai trò, mỗi mục menu một trang: chữ trên nền một màu đều đạt AA. Chưa đo tab con, hộp thoại; chữ trên nền chuyển sắc chỉ xem bằng mắt. Web 49 test, typecheck, lint, build đạt.
+- `tests/static.test.mjs` cho phép thêm tiền tố `--web-` khi khai màu riêng trong `index.css`.

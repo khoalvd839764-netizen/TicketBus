@@ -35,7 +35,7 @@ test("index.css không định nghĩa biến bí danh của token", () => {
 });
 
 test("không gõ thẳng mã màu trong src", () => {
-  const stripRolePalettes = (css) => css.replace(/^\s*--(it|dv|vk)-[\w-]+\s*:\s*#[0-9a-fA-F]{6};$/gm, "");
+  const stripRolePalettes = (css) => css.replace(/^\s*--(web|it|dv|vk)-[\w-]+\s*:\s*#[0-9a-fA-F]{6};$/gm, "");
   const hits = files(src).filter((f) => {
     const rel = path.relative(src, f);
     const content = rel === "index.css" ? stripRolePalettes(read(f)) : read(f);

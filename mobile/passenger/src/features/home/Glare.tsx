@@ -1,5 +1,6 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Animated, Easing, StyleSheet, View } from "react-native";
+import { useFocusEffect } from "expo-router";
 import { colors } from "@ticketbus/tokens";
 import { useReduceMotion } from "@ticketbus/ui-mobile";
 
@@ -9,10 +10,18 @@ const BAND = 70;
 export function Glare({ radius }: { radius: number }) {
   const reduce = useReduceMotion();
   const [width, setWidth] = useState(0);
+  const [focused, setFocused] = useState(true);
   const pass = useRef(new Animated.Value(0)).current;
 
+  useFocusEffect(
+    useCallback(() => {
+      setFocused(true);
+      return () => setFocused(false);
+    }, []),
+  );
+
   useEffect(() => {
-    if (reduce !== false || !width) return undefined;
+    if (reduce !== false || !width || !focused) return undefined;
     const loop = Animated.loop(
       Animated.sequence([
         Animated.timing(pass, { toValue: 1, duration: 1300, easing: Easing.inOut(Easing.cubic), useNativeDriver: true }),
@@ -21,7 +30,7 @@ export function Glare({ radius }: { radius: number }) {
     );
     loop.start();
     return () => loop.stop();
-  }, [reduce, width, pass]);
+  }, [reduce, width, focused, pass]);
 
   const translateX = pass.interpolate({ inputRange: [0, 1], outputRange: [-BAND * 2, width + BAND] });
   return (

@@ -1,5 +1,16 @@
 import type { CircuitBreaker } from "./circuitBreaker";
 
+export interface OsNetworkState {
+  isConnected?: boolean | null;
+  isInternetReachable?: boolean | null;
+  type?: string | null;
+}
+
+/** OS báo không có kết nối mạng (Wi-Fi/4G tắt hoặc type = NONE). */
+export function isOsOffline(state: OsNetworkState): boolean {
+  return state.isConnected === false || state.type === "NONE";
+}
+
 /** Một lượt health check; trả true nếu đủ nhanh. */
 export async function checkHealth(breaker: CircuitBreaker, health: () => Promise<unknown>): Promise<boolean> {
   const t0 = Date.now();

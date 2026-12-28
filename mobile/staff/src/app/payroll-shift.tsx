@@ -1,5 +1,5 @@
-import React, { useCallback } from "react";
-import { StyleSheet } from "react-native";
+import React, { useCallback, useState } from "react";
+import { RefreshControl, StyleSheet, View } from "react-native";
 import { useLocalSearchParams } from "expo-router";
 import { colors } from "@ticketbus/tokens";
 import { Alert, GlassPanel, StatusBadge, Txt } from "@ticketbus/ui-mobile";
@@ -9,6 +9,7 @@ import { useLoad } from "../features/common/useLoad";
 import { useStaffApi } from "../lib/staffApi";
 import {
   counterMarks,
+  excludedHandoverRows,
   formatHours,
   PAYROLL_DISCLAIMER,
   payrollAmountText,
@@ -29,7 +30,16 @@ export default function PayrollShiftScreen() {
     const [pay, trips] = await Promise.all([api.getStaffPayroll(month), api.listStaffTrips(month)]);
     return { line: pay.items.find((x) => x.assignment_id === id) ?? null, trips };
   }, [api, id, month]);
-  const { data, error, loading } = useLoad(load);
+  const { data, error, loading, reload } = useLoad(load);
+  const [refreshing, setRefreshing] = useState(false);
+  const onRefresh = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      await reload();
+    } finally {
+      setRefreshing(false);
+    }
+  }, [reload]);
   const line = data?.line;
 
   const rows: Array<{ key: string; label: string; badge: { label: string; tone: BadgeKind } | null }> = !line
@@ -41,9 +51,13 @@ export default function PayrollShiftScreen() {
         ]
       : tripRows(data!.trips.items, data!.trips.planned_not_run, id).map((t) => ({
           key: t.key,
-          label: `${t.time}, chiều ${t.direction === "OUT" ? "đi" : "về"}`,
+          label: `${t.time}, chiều ${t.direction === "OUT" ? "đi" : "về"}${t.note ? ` · ${t.note}` : ""}`,
           badge: t.badge,
         }));
+  const excludedRows =
+    line && line.role !== "CASHIER"
+      ? excludedHandoverRows(data?.trips.excluded_handover_trips, id)
+      : [];
 
   return (
     <StaffShell
@@ -53,7 +67,7 @@ export default function PayrollShiftScreen() {
       showTabs={false}
       drum={false}
     >
-      <StaffScroll>
+      <StaffScroll refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void onRefresh()} />}>
         {line ? (
           <GlassPanel drum style={styles.hero} radius={48}>
             <Txt weight="number" size={44} color={colors.vangDong} numberOfLines={1} adjustsFontSizeToFit>
@@ -77,7 +91,19 @@ export default function PayrollShiftScreen() {
                 <Txt size={16} color={colors.muc} style={{ flex: 1 }}>
                   {r.label}
                 </Txt>
-                {r.badge ? <StatusBadge tone={r.badge.tone} label={r.badge.label} /> : null}
+                {r.badge ? <View style={{ alignSelf: "center" }}><StatusBadge tone={r.badge.tone} label={r.badge.label} /></View> : null}
+              </ListRow>
+            ))}
+          </Card>
+        ) : null}
+        {excludedRows.length > 0 ? (
+          <Card title="Không tính công (đổi người giữa chừng)">
+            {excludedRows.map((t) => (
+              <ListRow key={t.key}>
+                <Txt size={15} color={colors.chuPhu} style={{ flex: 1 }}>
+                  {t.time}, chiều {t.direction === "OUT" ? "đi" : "về"} · {t.note}
+                </Txt>
+                {t.badge ? <View style={{ alignSelf: "center" }}><StatusBadge tone={t.badge.tone} label={t.badge.label} /></View> : null}
               </ListRow>
             ))}
           </Card>

@@ -60,6 +60,7 @@ export function CompanyDashboard({ onNavigate }: { onNavigate?: (path: string) =
   } = useAttention();
   const today = todayIsoLocal();
   const [showAllAttention, setShowAllAttention] = useState(false);
+  const [showEmptyRoutes, setShowEmptyRoutes] = useState(false);
   const [seenBusyId, setSeenBusyId] = useState<string | null>(null);
 
   const dashRes = useResource<Dashboard>(useCallback(() => api.getDashboard(), [api]));
@@ -88,7 +89,10 @@ export function CompanyDashboard({ onNavigate }: { onNavigate?: (path: string) =
   const hiddenCount = Math.max(0, attentionItems.length - MAX_ATTENTION_PREVIEW);
 
   const updatedAt = attention?.as_of ?? dash?.as_of ?? null;
-  const breakdownRows: BreakdownRow[] = (dash?.breakdown ?? []).map((b) => ({ ...b, id: b.key }));
+  const allBreakdownRows: BreakdownRow[] = (dash?.breakdown ?? []).map((b) => ({ ...b, id: b.key }));
+  const nonEmptyBreakdownRows = allBreakdownRows.filter((b) => b.rides > 0 || (b.revenue ?? 0) > 0);
+  const emptyRouteCount = allBreakdownRows.length - nonEmptyBreakdownRows.length;
+  const breakdownRows = showEmptyRoutes ? allBreakdownRows : nonEmptyBreakdownRows;
 
   const routeCols: Column<BreakdownRow>[] = [
     {
@@ -335,9 +339,25 @@ export function CompanyDashboard({ onNavigate }: { onNavigate?: (path: string) =
           </div>
 
           {/* 4. Theo tuyến */}
-          <h2 className="tb-block-title">Theo tuyến</h2>
-          {breakdownRows.length === 0 ? (
+          <div className="tb-dv-section-head" style={{ marginBottom: 10 }}>
+            <h2 className="tb-block-title" style={{ margin: 0 }}>Theo tuyến</h2>
+            {emptyRouteCount > 0 ? (
+              <Button
+                variant="secondary"
+                size="table"
+                aria-expanded={showEmptyRoutes}
+                onClick={() => setShowEmptyRoutes((v) => !v)}
+              >
+                {showEmptyRoutes
+                  ? `Ẩn ${emptyRouteCount} tuyến không có số liệu`
+                  : `Hiện cả ${emptyRouteCount} tuyến không có số liệu`}
+              </Button>
+            ) : null}
+          </div>
+          {allBreakdownRows.length === 0 ? (
             <StateView kind="empty" title="Chưa có dữ liệu theo tuyến trong ngày." />
+          ) : breakdownRows.length === 0 ? (
+            <StateView kind="empty" title="Chưa có tuyến nào phát sinh số liệu hôm nay." />
           ) : (
             <DataTable
               className="tb-table--r58"

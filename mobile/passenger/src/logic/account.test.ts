@@ -1,7 +1,21 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { PassengerPass } from "@ticketbus/api-client";
-import { concessionBenefit, concessionExpiryNotice, ekycAlert, ekycIntro, ekycStatusLabel, concessionTerm, currentPass, dateLabel, daysLeft, passSummary } from "./account";
+import {
+  concessionBenefit,
+  concessionExpiryNotice,
+  concessionTerm,
+  currentPass,
+  dateLabel,
+  daysLeft,
+  displayNameError,
+  ekycAlert,
+  ekycIntro,
+  ekycStatusLabel,
+  isNameLockedByEkyc,
+  passSummary,
+  validateDisplayName,
+} from "./account";
 
 const NOW = Date.parse("2026-12-24T23:30:00+07:00");
 const rules = { student_percent: 50, elderly_min_age: 60, elderly_fare: 0 };
@@ -59,4 +73,18 @@ test("bị thu hồi thì Trang chủ nhắc kèm lý do, màn xác minh mở s�
   }
   assert.equal(ekycAlert({ ekyc_verified: false }), null);
   assert.equal(ekycIntro({ ekyc_verified: false }).open, true);
+});
+
+test("sửa họ tên: kiểm hợp lệ, khóa khi đã eKYC, giải thích NAME_LOCKED_BY_EKYC", () => {
+  assert.equal(isNameLockedByEkyc({ ekyc_verified: false }), false);
+  assert.equal(isNameLockedByEkyc({ ekyc_verified: false, ekyc_status: "PENDING_REVIEW" }), false);
+  assert.equal(isNameLockedByEkyc({ ekyc_verified: false, ekyc_status: "REVOKED" }), false);
+  assert.equal(isNameLockedByEkyc({ ekyc_verified: true }), true);
+  assert.equal(isNameLockedByEkyc({ ekyc_verified: false, ekyc_status: "APPROVED" }), true);
+  assert.equal(validateDisplayName("   "), "Vui lòng nhập họ tên.");
+  assert.equal(validateDisplayName("A"), "Họ tên phải có ít nhất 2 ký tự.");
+  assert.equal(validateDisplayName("A".repeat(101)), "Họ tên tối đa 100 ký tự.");
+  assert.equal(validateDisplayName("Nguyễn Văn A"), null);
+  assert.match(displayNameError("NAME_LOCKED_BY_EKYC", "fallback"), /định danh CCCD/);
+  assert.equal(displayNameError("VALIDATION_ERROR", "Lỗi khác"), "Lỗi khác");
 });

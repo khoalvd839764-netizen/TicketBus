@@ -1,6 +1,6 @@
 # QR động ký trên thiết bị (`dynamic-qr`)
 
-Tính năng: F3 · Gói: P03, P07 (POS kiểm: P08) · Trạng thái: đặc tả đã viết (2026-12-20).
+Tính năng: F3 · Gói: P03, P07 (POS kiểm: P08) · Trạng thái: đã làm (đặc tả 2026-12-20).
 
 Cơ chế khóa và chữ ký: [đặc tả 8.1](../00-dac-ta-tong-quan.md), [security](../08-security/README.md). Vì sao QR phải ký dù POS offline chỉ ghi nhận: [online-offline.md – Ghi nhận khi offline](../00-architecture/online-offline.md).
 

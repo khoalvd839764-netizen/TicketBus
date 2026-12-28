@@ -56,6 +56,7 @@ class CounterLookupRequest(BaseModel):
     phone: str | None = None
     otp_challenge_id: uuid.UUID | None = None
     complaint_id: uuid.UUID | None = None
+    qr: str | None = Field(default=None, max_length=2048)
 
 
 class CounterTopupSuggestionsRequest(BaseModel):

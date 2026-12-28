@@ -1,6 +1,6 @@
-# Kế hoạch Docker
+# Docker
 
-Trạng thái: các dịch vụ dưới đây đã có (2026-12-22); còn lại xem mục "Chia theo gói". Mô hình triển khai: [README](README.md). Làm dần theo gói, xem mục "Chia theo gói".
+Trạng thái: đã làm đủ. Mô hình triển khai: [README](README.md).
 
 ## Cái gì chạy trong Docker
 | Trong Docker | Ngoài Docker |
@@ -28,7 +28,7 @@ Trạng thái: các dịch vụ dưới đây đã có (2026-12-22); còn lại 
 | File | Dùng để |
 |---|---|
 | `docker-compose.yml` | Bản chuẩn, dùng cho demo |
-| `docker-compose.dev.yml` | Chồng lên khi code: mở cổng `db`; sau này thêm backend tự nạp lại khi sửa, không chạy `web` |
+| `docker-compose.dev.yml` | Chồng lên khi code: mở cổng `db`; backend tự nạp lại khi sửa, không chạy `web` |
 | `.env.example` | Chỉ tên biến, có commit |
 | `.env` | Giá trị thật, không commit; `tb.sh init` sinh mật khẩu và khóa ngẫu nhiên |
 | `backend/Dockerfile`, `web/admin/Dockerfile`, `gateway/nginx.conf` | Từng dịch vụ |
@@ -52,6 +52,8 @@ Build hai image `backend` và `web` từ gốc repo, vì `web` cần `packages/`
 | `bash scripts/tb.sh psql [migrate, app, report]` | Mở database bằng một trong ba tài khoản |
 | `bash scripts/tb.sh test [db, backend]` | Chạy test database rồi test backend (hoặc một trong hai), mỗi loại trên một `db_test` mới, rồi tắt |
 | `bash scripts/tb.sh backup` · `restore <file>` | Sao lưu database và ảnh (`uploads`) vào `backups/` (không commit), khôi phục; phải gõ `KHOIPHUC` |
+| `bash scripts/tb.sh load-demo` | Tự sao lưu rồi nạp dữ liệu mẫu vận hành 30 ngày gần nhất (`db/seed/seed_demo_30days.py`, gồm cả ca hôm nay + 3 ngày tới và ảnh nhỏ minh họa trong `uploads`); chỉ chạy khi `APP_ENV` là `dev`/`demo`, từ chối khi `TB_AWS=1`, dùng `SEED_STAFF_PASSWORD` trong `.env` (không in ra màn hình), chạy lại không tạo trùng |
+| `bash scripts/tb.sh reset-admin-phone <username> <số mới>` | Khi Admin duy nhất mất điện thoại: đổi số nhận OTP, đăng xuất mọi phiên, quên mọi trình duyệt đã nhớ; hỏi lại trước khi làm, chỉ áp dụng cho tài khoản Admin |
 | `bash scripts/tb.sh reset` | **Xóa hết dữ liệu**, nạp lại từ đầu; phải gõ `XOA` để xác nhận, tự sao lưu trước |
 
 ## Build APK cài độc lập (không cần Metro)

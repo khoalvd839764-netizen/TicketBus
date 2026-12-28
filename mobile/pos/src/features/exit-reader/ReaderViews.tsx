@@ -4,6 +4,7 @@ import { Image, Linking, Pressable, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { colors } from "@ticketbus/tokens";
 import { Button, GlassPanel, Icon, Txt, type IconName } from "@ticketbus/ui-mobile";
+import { useLayout } from "../common/layout";
 import type { AimCode } from "../../lib/aim";
 import { exitReaderFormatVnd } from "../../lib/exitReader";
 import type { ExitView } from "../../lib/exitReaderFlow";
@@ -18,11 +19,15 @@ const AIM = { top: 16, bottom: 16, left: 16, right: 16 } as const;
 
 function Screen({ color, children, style }: { color: string; children: React.ReactNode; style?: object }) {
   const insets = useSafeAreaInsets();
+  const { wide } = useLayout();
   return (
     <View
-      style={[styles.screen, { backgroundColor: color, paddingTop: Math.max(insets.top, 20), paddingBottom: Math.max(insets.bottom, 20) }, style]}
+      style={[
+        styles.screen,
+        { backgroundColor: color, paddingTop: Math.max(insets.top, 20), paddingBottom: Math.max(insets.bottom, 20) },
+      ]}
     >
-      {children}
+      <View style={[styles.flex, wide && styles.wideInner, style]}>{children}</View>
     </View>
   );
 }
@@ -265,6 +270,7 @@ export function Stopped({ title, message, onRetry }: { title: string; message: s
 
 const styles = StyleSheet.create({
   screen: { flex: 1, paddingHorizontal: 22 },
+  wideInner: { width: "100%", maxWidth: 720, alignSelf: "center" },
   flex: { flex: 1 },
   shrink: { flexShrink: 1 },
   topRow: { flexDirection: "row", alignItems: "center", gap: 12 },

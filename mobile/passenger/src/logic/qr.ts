@@ -2,21 +2,42 @@ import {
   base64ToBytesQr,
   buildQrBodyToSign,
   bytesToBase64Qr,
+  createRandom,
   derSignatureToRs64,
   encodeDynamicQr,
+  type RandomBytes,
 } from "@ticketbus/api-client";
 
 export interface QrSigner {
   sign(alias: string, payload: string): Promise<{ signatureBase64: string }>;
 }
 
-/** Sinh nonce 8 byte ngẫu nhiên (không cần native module). */
-function randomNonce8(): Uint8Array {
+/**
+ * Nguồn byte dự phòng khi Hermes không có `crypto.getRandomValues`.
+ * Hạt giống lấy từ chữ ký ECDSA của Android Keystore (mỗi lần ký dùng số ngẫu nhiên phần cứng),
+ * băm SHA-256 qua `createRandom` của `@ticketbus/api-client` (cùng cách `mobile/pos` và `mobile/counter`).
+ */
+let seeded: RandomBytes | null = null;
+
+function hasNativeCryptoRandom(): boolean {
+  const cryptoObj = (globalThis as { crypto?: { getRandomValues?: (arr: Uint8Array) => Uint8Array } }).crypto;
+  return typeof cryptoObj?.getRandomValues === "function";
+}
+
+export function addQrEntropy(entropy: string): void {
+  const prev = seeded ? bytesToBase64Qr(seeded(16)) : "";
+  seeded = createRandom(`${prev}|${entropy}|${Date.now()}|${Math.random()}|${Math.random()}`);
+}
+
+/** Sinh nonce 8 byte: ưu tiên `crypto.getRandomValues`, nếu không có thì dùng PRNG đã nạp entropy từ Keystore. */
+export function randomNonce8(): Uint8Array {
   const out = new Uint8Array(8);
-  for (let i = 0; i < out.length; i += 1) {
-    out[i] = Math.floor(Math.random() * 256);
+  const cryptoObj = (globalThis as { crypto?: { getRandomValues?: (arr: Uint8Array) => Uint8Array } }).crypto;
+  if (typeof cryptoObj?.getRandomValues === "function") {
+    return cryptoObj.getRandomValues(out);
   }
-  return out;
+  if (!seeded) addQrEntropy("chua-co-chu-ky");
+  return (seeded as RandomBytes)(8);
 }
 
 /**
@@ -28,15 +49,24 @@ export async function generateSignedQr(
   keyAlias: string,
   certificateBase64: string,
   atMs: number,
-  nonceBytes: Uint8Array = randomNonce8(),
+  nonceBytes?: Uint8Array,
 ): Promise<string> {
+  let nonce = nonceBytes;
+  if (!nonce) {
+    if (!hasNativeCryptoRandom() && !seeded) {
+      const seedSig = await signer.sign(keyAlias, `tb-qr-seed:${atMs}`);
+      addQrEntropy(seedSig.signatureBase64);
+    }
+    nonce = randomNonce8();
+  }
   const certBytes = base64ToBytesQr(certificateBase64);
   const tsSec = Math.floor(atMs / 1000);
-  const bodyBytes = buildQrBodyToSign(certBytes, tsSec, nonceBytes);
+  const bodyBytes = buildQrBodyToSign(certBytes, tsSec, nonce);
   const bodyB64 = bytesToBase64Qr(bodyBytes);
   const sig = await signer.sign(keyAlias, bodyB64);
+  addQrEntropy(sig.signatureBase64);
   const rs64 = derSignatureToRs64(base64ToBytesQr(sig.signatureBase64));
-  return encodeDynamicQr(certBytes, tsSec, nonceBytes, rs64);
+  return encodeDynamicQr(certBytes, tsSec, nonce, rs64);
 }
 
 /** Số giây còn lại của mã; 0 nghĩa là phải đổi (kể cả khi đồng hồ bị chỉnh lùi). */

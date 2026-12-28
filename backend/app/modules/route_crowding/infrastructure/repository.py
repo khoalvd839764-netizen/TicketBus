@@ -147,3 +147,25 @@ class RouteRepository:
             .all()
         )
         return [dict(r) for r in rows]
+
+    def list_all_route_stops(self) -> list[dict[str, Any]]:
+        """Lấy trạm đang hiệu lực của mọi tuyến, cả hai chiều, trong một truy vấn."""
+        rows = (
+            self.db.execute(
+                text(
+                    """
+                    SELECT r.id AS route_id, s.id AS stop_id, s.name, s.lat, s.lng
+                    FROM routes r
+                    LEFT JOIN route_stops rs
+                      ON rs.route_id = r.id
+                     AND rs.valid_from <= CURRENT_DATE
+                     AND (rs.valid_to IS NULL OR rs.valid_to >= CURRENT_DATE)
+                    LEFT JOIN stops s ON s.id = rs.stop_id
+                    ORDER BY r.ref ASC, rs.direction ASC, rs.seq ASC
+                    """
+                )
+            )
+            .mappings()
+            .all()
+        )
+        return [dict(r) for r in rows]

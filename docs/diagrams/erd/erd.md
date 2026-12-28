@@ -46,6 +46,9 @@ erDiagram
     Complaints ||--o{ ComplaintScans : "gồm"
     ScanLogs ||--o{ ComplaintScans : "bị khiếu nại"
     Users ||--o{ Sessions : "đăng nhập"
+    Users ||--o{ TrustedBrowsers : "nhớ trình duyệt"
+    Users ||--o{ LoginAttempts : "đăng nhập sai"
+    Users ||--o{ RecordAttachments : "gửi ảnh"
     Devices |o--o{ Sessions : "trên máy"
     Users |o--o{ OtpChallenges : "xác nhận"
     Users ||--o{ Notifications : "nhận"
@@ -124,6 +127,38 @@ erDiagram
         timestamptz expires_at
         timestamptz revoked_at
         uuid revoked_by FK
+        inet ip_address "lấy sau nginx"
+    }
+    TrustedBrowsers {
+        uuid id PK
+        uuid user_id FK
+        bytes token_hash UK "HMAC-SHA256 của token 256 bit trong cookie"
+        string device_label "vd Chrome trên Windows"
+        inet ip_address "lấy sau nginx"
+        timestamptz created_at
+        timestamptz last_used_at
+        timestamptz expires_at "hạn 30 ngày, không tự gia hạn"
+        timestamptz revoked_at
+        string revoked_reason
+    }
+    LoginAttempts {
+        uuid id PK
+        uuid user_id FK "chỉ khi khớp tài khoản có thật"
+        string client "pos | counter | staff | admin"
+        string reason "mã lỗi, không lưu mật khẩu"
+        inet ip_address
+        string device_label
+        timestamptz created_at
+    }
+    RecordAttachments {
+        uuid id PK
+        string entity_type "SUPPORT_TICKET | SUPPORT_TICKET_MESSAGE | COMPLAINT | STAFF_ABSENCE"
+        uuid entity_id "mã bản ghi theo entity_type, không có khóa ngoại"
+        string storage_key "tệp trên đĩa, chỉ tải qua API có kiểm quyền"
+        string content_type "image/jpeg | image/png | image/webp"
+        int byte_size
+        uuid uploaded_by FK
+        timestamptz created_at
     }
     OtpChallenges {
         uuid id PK
@@ -244,7 +279,7 @@ erDiagram
     }
     ServiceFeedback {
         uuid id PK
-        int number UK
+        bigint number UK
         uuid user_id FK "khách gửi"
         uuid company_id FK "đơn vị khai thác tuyến vào ngày xảy ra"
         uuid route_id FK
@@ -311,8 +346,6 @@ erDiagram
     }
     TripOccupancy {
         uuid trip_id PK, FK
-        uuid route_id FK
-        string direction "OUT | BACK"
         int boarded "số lượt lên"
         int exited "số lượt xác nhận xuống"
         timestamptz updated_at
@@ -375,7 +408,7 @@ erDiagram
         string bank_bin "mã ngân hàng NAPAS"
         string account_number
         string account_name
-        uuid change_request_id FK "yêu cầu đã được duyệt"
+        uuid change_request_id FK, UK "yêu cầu đã được duyệt"
         timestamptz created_at
     }
     ChangeRequests {
@@ -466,21 +499,21 @@ erDiagram
         string cccd_front_image_url "tên tệp, chỉ tải qua API"
         string cccd_back_image_url
         string cccd_selfie_image_url
-        string status "PENDING (chờ Admin thứ hai) | ACTIVE | LOCKED | DELETED (ẩn danh)"
+        string status "PENDING (chờ kích hoạt nhân viên hoặc dữ liệu cũ chờ Admin thứ hai) | ACTIVE | LOCKED | DELETED (ẩn danh)"
         uuid created_by FK
         uuid approved_by FK "khác created_by"
         timestamptz created_at
     }
     UserRoles {
-        uuid user_id PK, FK
-        string role PK "PASSENGER | CREW | CASHIER | MANAGER | IT | ADMIN"
-        string scope "COMPANY | CENTER_OPS | CENTER_CARE, chỉ MANAGER; duy nhất theo (user_id, role, scope)"
+        uuid user_id FK
+        string role "PASSENGER | CREW | CASHIER | MANAGER | IT | ADMIN"
+        string scope "COMPANY | CENTER_OPS | CENTER_CARE, chỉ MANAGER; bảng không có khóa chính, duy nhất theo (user_id, role, scope)"
     }
     Devices {
         uuid id PK
         string kind "PASSENGER_PHONE | POS | EXIT_READER | COUNTER | STAFF_PHONE"
         string name "vd POS-014"
-        string status "PENDING | ACTIVE | REJECTED | REVOKED; máy khách và App Nhân viên: ACTIVE ngay"
+        string status "PENDING | ACTIVE | SUSPENDED | REJECTED | REVOKED; máy khách và App Nhân viên: ACTIVE ngay"
         uuid approved_by FK "IT đơn vị; Quản lý đơn vị khi khẩn cấp"
         timestamptz approved_at
         string decision_note "bắt buộc khi từ chối hoặc duyệt khẩn cấp"
@@ -506,8 +539,11 @@ erDiagram
         bool approved_in_emergency "true khi Quản lý đơn vị duyệt khẩn cấp"
         timestamptz status_reported_at "lúc POS báo tình trạng"
         string app_version
-        int battery_pct
+        smallint battery_pct
         int pending_count "lượt chưa đồng bộ"
+        timestamptz suspended_at "lúc IT tạm khóa; mở khóa thì rỗng"
+        bigint blacklist_version "bản danh sách chặn máy đang giữ"
+        bigint clock_offset_ms "giờ server trừ giờ máy"
     }
     DeviceChallenges {
         uuid id PK
@@ -738,7 +774,7 @@ erDiagram
         timestamptz resolved_at
     }
     OpsSettings {
-        string key PK "MAX_WORK_HOURS_DAY | MIN_REST_HOURS | LEAVE_NOTICE_HOURS | TRIP_MATCH_MINUTES"
+        string key PK "MAX_WORK_HOURS_DAY | MAX_WORK_HOURS_WEEK | MIN_REST_HOURS | MAX_DRIVING_CONTINUOUS_HOURS | LEAVE_NOTICE_HOURS | TRIP_MATCH_MINUTES"
         string value
     }
     Trips {

@@ -69,6 +69,8 @@ export function buildMapHtml(opts: {
   tour?: MapTourLeg[];
   /** Nguồn ảnh nền theo thứ tự thử; nguồn đầu không tải được thì chuyển sang nguồn kế. */
   tiles?: string[];
+  /** Khoảng đệm phía trên khi fitBounds (ví dụ tránh ô tìm nổi). */
+  padTop?: number;
 }): string {
   const safeMarkers = opts.markers.map((m) => ({
     ...m,
@@ -82,6 +84,7 @@ export function buildMapHtml(opts: {
     polylines: opts.polylines ?? [],
     pickEnabled: !!opts.pickEnabled,
     tiles: opts.tiles?.length ? opts.tiles : [OSM_TILES],
+    padTop: opts.padTop,
     tour: (opts.tour ?? []).map((l) => ({ ...l, label: escapeHtml(l.label) })),
   });
   const safeCss = opts.leafletCss.replace(/<\/style/gi, "<\\/style");
@@ -190,7 +193,14 @@ try {
     if (m.name) mk.bindTooltip(escapeText(m.name));
     mk.on("click", () => notify({ type: "select_route", routeId: m.id }));
   });
-  if (bounds.length > 1) map.fitBounds(bounds, { padding: [44, 60], animate: false }); // đang phóng dở thì Leaflet bỏ qua lệnh sau
+  if (bounds.length > 1) {
+    map.fitBounds(
+      bounds,
+      DATA.padTop
+        ? { paddingTopLeft: [44, DATA.padTop], paddingBottomRight: [44, 60], animate: false }
+        : { padding: [44, 60], animate: false },
+    ); // đang phóng dở thì Leaflet bỏ qua lệnh sau
+  }
 ${opts.tour?.length ? TOUR_JS : ""}} catch(e) {
   renderFallback();
 }

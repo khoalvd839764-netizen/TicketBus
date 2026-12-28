@@ -234,6 +234,8 @@ export function deviceStatusMeta(
       return { label: "Chờ duyệt", tone: "cho" };
     case "ACTIVE":
       return { label: "Đang dùng", tone: "tot" };
+    case "SUSPENDED":
+      return { label: "Tạm khóa", tone: "cho" };
     case "REJECTED":
       return { label: "Từ chối", tone: "xau" };
     case "REVOKED":

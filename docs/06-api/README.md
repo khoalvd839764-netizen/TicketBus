@@ -1,6 +1,6 @@
 # API
 
-Trạng thái: quy ước đã chốt (2026-12-20); danh sách endpoint mốc 1 ở [moc-1.md](moc-1.md).
+Trạng thái: quy ước đã chốt (2026-12-20); đủ mọi endpoint ở [moc-1](moc-1.md), [moc-2-3](moc-2-3.md), [moc-4](moc-4.md), đã đối chiếu với code (2026-12-29).
 
 Nguồn chuẩn kiến trúc: [../00-dac-ta-tong-quan.md – mục 6](../00-dac-ta-tong-quan.md).
 
@@ -15,8 +15,7 @@ Nguồn chuẩn kiến trúc: [../00-dac-ta-tong-quan.md – mục 6](../00-dac-
 - Số điện thoại khách mặc định trả dạng che; endpoint xem đủ số là endpoint riêng, có nhật ký.
 - Phân trang dạng cursor (`?cursor=&limit=`), trả `next_cursor`.
 
-## Cần trả lời
-- TODO: danh sách endpoint theo 6 module, request/response.
+## Ghi chú
 - FastAPI tự sinh OpenAPI; file này ghi quy ước và các endpoint quan trọng, không chép lại toàn bộ schema.
 
 ## File con

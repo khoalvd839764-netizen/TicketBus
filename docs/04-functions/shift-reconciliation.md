@@ -1,6 +1,6 @@
 # Ca làm việc và đối soát ca (`shift-reconciliation`)
 
-Tính năng: F5 · Gói: P05, P08, P10 (ca quầy: P09) · Trạng thái: đặc tả đã viết (2026-12-20); bàn giao tiền cho Thu ngân (2026-12-22).
+Tính năng: F5 · Gói: P05, P08, P10 (ca quầy: P09) · Trạng thái: đã làm (đặc tả 2026-12-20); bàn giao tiền cho Thu ngân (2026-12-22).
 
 Quy tắc ca (một vai trò, một tuyến, một xe; nộp tiền cho Thu ngân cùng đơn vị; chỉ kết ca khi đồng bộ hết): [đặc tả mục 3](../00-dac-ta-tong-quan.md).
 

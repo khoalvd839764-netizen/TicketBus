@@ -58,6 +58,12 @@ const REASONS: Record<Outcome["code"], [string, string]> = {
 
 export const reasonOf = (code: Outcome["code"]) => REASONS[code] ?? [code, ""];
 
+export function resultDurationMs(color: Outcome["color"]): number {
+  if (color === "RED") return 5000;
+  if (color === "YELLOW") return 2500;
+  return 1200;
+}
+
 export function exitHint(methods: string[]): string {
   const parts = [methods.includes("APP") ? "bấm nút trên app" : "", methods.includes("READER") ? "quẹt ở cửa sau" : ""].filter(Boolean);
   return parts.length ? `Khi xuống: ${parts.join(" hoặc ")} để được hoàn` : "";

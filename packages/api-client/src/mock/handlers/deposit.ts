@@ -4,7 +4,7 @@ import { created, fail, notFound, type Endpoint } from "../core";
 const COMPANY = ["MANAGER:COMPANY"];
 const deposits: BankDeposit[] = [];
 let waiting: DepositableShift[] = [
-  { shift_id: "dep-shift-1", role: "CASHIER", slip_code: "CQ-0001", staff_name: "Thu ngân SAMCO", opened_at: new Date(Date.now() - 86400_000).toISOString(), amount: 450_000 },
+  { shift_id: "dep-shift-1", role: "CASHIER", slip_code: "CQ-0001", staff_name: "Thu ngân SaigonBus", opened_at: new Date(Date.now() - 86400_000).toISOString(), amount: 450_000 },
 ];
 
 export const depositEndpoints: Endpoint[] = [

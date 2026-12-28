@@ -167,7 +167,11 @@ export function PassengerLookupPage({ onNavigate }: { onNavigate: (path: string)
       ) : null}
 
       {results === null ? (
-        <StateView kind="empty" title="Chọn lý do và nhập thông tin để tìm khách" />
+        <StateView
+          kind="empty"
+          title="Chọn lý do và nhập thông tin để tìm khách"
+          message="Mọi lần tra cứu đều được ghi nhật ký kiểm toán."
+        />
       ) : results.length === 0 ? (
         <StateView kind="empty" title="Không tìm thấy khách hàng phù hợp" />
       ) : !detail ? (

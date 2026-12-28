@@ -58,12 +58,15 @@ export function viewOf(res: ExitReaderTapResponse, stopName: string | null): Exi
   };
 }
 
-export type ExitErrorKind = "auth" | "revoked" | "network" | "other";
+export type ExitErrorKind = "auth" | "revoked" | "suspended" | "network" | "other";
 
 /** 401 không phải mất mạng: phải ký đăng nhập lại. */
 export function exitErrorKind(err: unknown): ExitErrorKind {
   if (!(err instanceof ApiError)) return "other";
   const { status, code } = err.problem;
+  if (code === "DEVICE_SUSPENDED" || (err.problem as { device_status?: string }).device_status === "SUSPENDED") {
+    return "suspended";
+  }
   if (code === "DEVICE_REVOKED" || code === "DEVICE_NOT_ACTIVE") return "revoked";
   if (status === 401) return "auth";
   return status === 0 || status >= 500 ? "network" : "other";
@@ -79,7 +82,7 @@ export interface TapDeps {
   onSuccess: () => void;
   /** Gọi một lần cho mỗi lượt: quá mốc, lỗi mạng hoặc 5xx. */
   onFailure: () => void;
-  onAuthError: (kind: "auth" | "revoked") => void;
+  onAuthError: (kind: "auth" | "revoked" | "suspended") => void;
 }
 
 export interface TapInput {
@@ -108,7 +111,7 @@ export async function handleExitTap(deps: TapDeps, input: TapInput): Promise<{ v
     },
     (err: unknown) => {
       const kind = exitErrorKind(err);
-      if (kind === "auth" || kind === "revoked") deps.onAuthError(kind);
+      if (kind === "auth" || kind === "revoked" || kind === "suspended") deps.onAuthError(kind);
       else if (kind === "network" && !late) deps.onFailure();
       return null;
     },

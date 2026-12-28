@@ -60,6 +60,11 @@ def generate_refresh_token() -> str:
     return secrets.token_urlsafe(36)
 
 
+def generate_trusted_browser_token() -> str:
+    """Token ngẫu nhiên 256 bit cho cookie nhớ trình duyệt Web Admin."""
+    return secrets.token_urlsafe(32)
+
+
 def mask_phone(phone: str | None) -> str:
     if not phone:
         return ""
@@ -275,6 +280,14 @@ def resolve_current_scope(request: Request, db: Session = Depends(get_db)) -> Da
             {"did": row["device_id"]},
         ).scalar_one_or_none()
         if dev_status != "ACTIVE":
+            if dev_status == "SUSPENDED":
+                raise ProblemException(
+                    status=403,
+                    code="DEVICE_REVOKED",
+                    title="Thiết bị đang tạm khóa",
+                    detail="Thiết bị đang bị tạm khóa, liên hệ IT đơn vị.",
+                    extensions={"device_status": "SUSPENDED"},
+                )
             raise ProblemException(
                 status=403,
                 code="DEVICE_REVOKED",
@@ -300,6 +313,14 @@ def resolve_current_scope(request: Request, db: Session = Depends(get_db)) -> Da
             .first()
         )
         if not dev or dev["status"] != "ACTIVE" or dev["kind"] != "COUNTER":
+            if dev and dev["status"] == "SUSPENDED":
+                raise ProblemException(
+                    status=403,
+                    code="DEVICE_REVOKED",
+                    title="Máy quầy đang tạm khóa",
+                    detail="Máy quầy đang bị tạm khóa, liên hệ IT đơn vị.",
+                    extensions={"device_status": "SUSPENDED"},
+                )
             raise ProblemException(
                 status=403,
                 code="DEVICE_REVOKED",
@@ -407,7 +428,12 @@ def require_exit_reader_scope() -> Callable[..., ExitReaderScope]:
                 status=403,
                 code="DEVICE_REVOKED",
                 title="Đầu đọc không hoạt động",
-                detail="Đầu đọc cửa ra chưa được duyệt hoặc đã bị thu hồi.",
+                detail=(
+                    "Đầu đọc cửa ra đang bị tạm khóa, liên hệ IT đơn vị."
+                    if row and row["status"] == "SUSPENDED"
+                    else "Đầu đọc cửa ra chưa được duyệt hoặc đã bị thu hồi."
+                ),
+                extensions={"device_status": row["status"]} if row else None,
             )
         return ExitReaderScope(
             device_id=row["id"],
@@ -451,12 +477,12 @@ def require_pos_sync_scope() -> Callable[..., DataScope]:
                 .mappings()
                 .first()
             )
-            if not row or row["status"] != "REVOKED":
+            if not row or row["status"] not in ("REVOKED", "SUSPENDED"):
                 raise ProblemException(
                     status=403,
                     code="DEVICE_REVOKED",
                     title="Thiết bị không hợp lệ",
-                    detail="Token đồng bộ chỉ dành cho máy đã bị thu hồi.",
+                    detail="Token đồng bộ chỉ dành cho máy đã bị thu hồi hoặc đang tạm khóa.",
                 )
             return DataScope(
                 user_id=uuid.UUID(int=0),

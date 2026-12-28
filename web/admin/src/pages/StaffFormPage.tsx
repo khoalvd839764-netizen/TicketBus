@@ -46,7 +46,7 @@ function EditStaff({ userId, onNavigate }: { userId: string; onNavigate: (path: 
   return <StateView kind="loading" />;
 }
 
-type Dialog = "lock" | "unlock" | "phone" | "roles" | "reset" | null;
+type Dialog = "lock" | "unlock" | "phone" | "roles" | "reset" | "resendActivation" | null;
 
 function StaffForm({
   user,
@@ -314,14 +314,25 @@ function StaffForm({
                 >
                   Đề nghị đổi số
                 </Button>
-                <Button
-                  size="lg"
-                  variant="secondary"
-                  disabled={busy}
-                  onClick={() => setDialog("reset")}
-                >
-                  Gửi link đặt lại mật khẩu
-                </Button>
+                {user.status === "PENDING" ? (
+                  <Button
+                    size="lg"
+                    variant="secondary"
+                    disabled={busy}
+                    onClick={() => setDialog("resendActivation")}
+                  >
+                    Gửi lại kích hoạt
+                  </Button>
+                ) : user.status !== "DELETED" ? (
+                  <Button
+                    size="lg"
+                    variant="secondary"
+                    disabled={busy}
+                    onClick={() => setDialog("reset")}
+                  >
+                    Gửi link đặt lại mật khẩu
+                  </Button>
+                ) : null}
               </div>
             ) : null}
             <div className="tb-action-group tb-action-group--end">
@@ -373,6 +384,21 @@ function StaffForm({
                 () => api.unlockAdminUser(user.id, { reason }),
                 "Đã mở khóa tài khoản nhân viên.",
                 "Không mở khóa được tài khoản.",
+              )
+            }
+          />
+          <ConfirmModal
+            open={dialog === "resendActivation"}
+            title="Gửi lại liên kết kích hoạt?"
+            description={`Mã kích hoạt đặt mật khẩu sẽ gửi tới số ${ensureMaskedPhone(user.phone)}. Giới hạn gửi lại mỗi 60 giây.`}
+            confirmLabel="Gửi lại kích hoạt"
+            busy={busy}
+            onCancel={() => setDialog(null)}
+            onConfirm={() =>
+              void act(
+                () => api.resendStaffActivation(user.id),
+                "Đã gửi lại kích hoạt tới số điện thoại nhân viên.",
+                "Không gửi lại được kích hoạt.",
               )
             }
           />

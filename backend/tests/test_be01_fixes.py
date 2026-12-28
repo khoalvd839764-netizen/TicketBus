@@ -150,9 +150,9 @@ def test_current_date_follows_business_timezone(monkeypatch) -> None:
         database.reset_engines()
 
 
-# ---------- 2. PATCH không được leo quyền ----------
+# ---------- 2. PATCH có hiệu lực ngay, không tự hạ quyền, luôn còn >= 1 Admin ----------
 @pytest.mark.parametrize("new_role", [{"role": "ADMIN", "scope": None}, {"role": "MANAGER", "scope": "CENTER_OPS"}])
-def test_patch_promotion_needs_second_admin(client, new_role) -> None:
+def test_patch_promotion_takes_effect_immediately_and_revokes_sessions(client, new_role) -> None:
     company = _create_company(f"P-{uuid.uuid4().hex[:6]}")
     a1, a1_tok = _admin(client)
     _, a2_tok = _admin(client)
@@ -161,24 +161,21 @@ def test_patch_promotion_needs_second_admin(client, new_role) -> None:
     res = client.patch(f"/api/v1/admin/users/{target}", headers=_h(a1_tok), json={"roles": [new_role]})
     assert res.status_code == 200, res.text
     body = res.json()
-    assert body["status"] == "PENDING"
+    assert body["status"] == "ACTIVE"
     assert body["company_id"] is None
-    assert body["created_by"] == str(a1)
-    assert _one("SELECT approved_by FROM users WHERE id = :i", i=target) is None
+    # Đổi vai trò cấp quản lý vẫn thu hồi phiên đang mở
     assert client.get("/api/v1/admin/me", headers=_h(target_tok)).status_code == 401
 
-    # PENDING không được sửa tiếp để lách
+    # Dữ liệu cũ đang PENDING không được sửa tiếp, nhưng Admin bất kỳ (kể cả người tạo) xác nhận hoặc từ chối được
+    _sql("UPDATE users SET status = 'PENDING', created_by = :a1, approved_by = NULL WHERE id = :i", a1=a1, i=target)
     again = client.patch(
         f"/api/v1/admin/users/{target}", headers=_h(a2_tok), json={"roles": [{"role": "IT", "scope": None}]}
     )
     assert again.status_code == 409, again.text
-
     self_ok = client.post(f"/api/v1/admin/users/{target}/confirm", headers=_h(a1_tok))
-    assert self_ok.status_code == 403
-    assert self_ok.json()["code"] == "SELF_APPROVAL_FORBIDDEN"
-    other = client.post(f"/api/v1/admin/users/{target}/confirm", headers=_h(a2_tok))
-    assert other.status_code == 200, other.text
-    assert other.json()["status"] == "ACTIVE"
+    assert self_ok.status_code == 200, self_ok.text
+    assert self_ok.json()["status"] == "ACTIVE"
+    assert _one("SELECT approved_by FROM users WHERE id = :i", i=target) is None
 
 
 def test_patch_company_rules_and_min_admins(client) -> None:
@@ -190,22 +187,34 @@ def test_patch_company_rules_and_min_admins(client) -> None:
         assert res.status_code == 400, res.text
         assert res.json()["code"] == "COMPANY_REQUIRED"
 
+    # Với 2 Admin (a1, a2): không ai tự đổi vai trò hay tự khóa chính mình -> không thể còn 0 Admin ACTIVE
+    me = client.get("/api/v1/admin/me", headers=_h(a1_tok)).json()["session"]["user_id"]
     locked = [r[0] for r in _sql(
-        "UPDATE users SET status = 'LOCKED' WHERE status = 'ACTIVE' AND id <> :a2 AND id IN"
+        "UPDATE users SET status = 'LOCKED' WHERE status = 'ACTIVE' AND id <> :a2 AND id <> :me AND id IN"
         " (SELECT user_id FROM user_roles WHERE role = 'ADMIN') AND id NOT IN"
-        " (SELECT user_id FROM sessions WHERE revoked_at IS NULL) RETURNING id", a2=a2)]
+        " (SELECT user_id FROM sessions WHERE revoked_at IS NULL) RETURNING id", a2=a2, me=me)]
     try:
+        self_patch = client.patch(
+            f"/api/v1/admin/users/{me}", headers=_h(a1_tok), json={"roles": [{"role": "MANAGER", "scope": "CENTER_OPS"}]}
+        )
+        assert self_patch.status_code == 403 and self_patch.json()["code"] == "SELF_ACTION_FORBIDDEN"
+        self_lock = client.post(
+            f"/api/v1/admin/users/{me}/lock", headers=_h(a1_tok), json={"reason": "tự khóa"}
+        )
+        assert self_lock.status_code == 403 and self_lock.json()["code"] == "SELF_ACTION_FORBIDDEN"
+        # Còn 2 Admin thì a1 hạ quyền a2 được (còn lại 1 Admin ACTIVE)
         others = [r[0] for r in _sql(
             "SELECT u.id FROM users u JOIN user_roles ur ON ur.user_id = u.id WHERE ur.role = 'ADMIN'"
-            " AND u.status = 'ACTIVE' AND u.id <> :a2", a2=a2)]
-        me = client.get("/api/v1/admin/me", headers=_h(a1_tok)).json()["session"]["user_id"]
-        _sql("UPDATE users SET status = 'LOCKED' WHERE id = ANY(:ids)", ids=[o for o in others if str(o) != me])
-        locked += [o for o in others if str(o) != me]
-        res = client.patch(
-            f"/api/v1/admin/users/{a2}", headers=_h(a1_tok), json={"roles": [{"role": "MANAGER", "scope": "CENTER_OPS"}]}
-        )
-        assert res.status_code == 409, res.text
-        assert res.json()["code"] == "MIN_ACTIVE_ADMINS"
+            " AND u.status = 'ACTIVE' AND u.id <> :a2 AND u.id <> :me", a2=a2, me=me)]
+        if not others:
+            demote = client.patch(
+                f"/api/v1/admin/users/{a2}", headers=_h(a1_tok), json={"roles": [{"role": "MANAGER", "scope": "CENTER_OPS"}]}
+            )
+            assert demote.status_code == 200, demote.text
+            assert demote.json()["status"] == "ACTIVE"
+            _sql("INSERT INTO user_roles (user_id, role, scope) VALUES (:u, 'ADMIN', NULL) ON CONFLICT DO NOTHING", u=a2)
+            _sql("DELETE FROM user_roles WHERE user_id = :u AND role = 'MANAGER'", u=a2)
+            _sql("UPDATE users SET status = 'ACTIVE' WHERE id = :u", u=a2)
     finally:
         _sql("UPDATE users SET status = 'ACTIVE' WHERE id = ANY(:ids)", ids=locked)
 

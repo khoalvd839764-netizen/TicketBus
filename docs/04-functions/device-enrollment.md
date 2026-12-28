@@ -1,11 +1,14 @@
 # Ghi nhận và duyệt máy nghiệp vụ (`device-enrollment`)
 
-Tính năng: F1, F5 · Gói: P03, P08, P10 (máy quầy: P09) · Trạng thái: đặc tả đã viết (2026-12-22), máy mới phải được duyệt.
+Tính năng: F1, F5 · Gói: P03, P08, P10 (máy quầy: P09) · Trạng thái: đã làm (đặc tả 2026-12-22), máy mới phải được duyệt.
 
 Áp dụng cho `POS`, `EXIT_READER`, `COUNTER`. Điện thoại khách đăng ký theo [dynamic-qr](dynamic-qr.md). Quyết định và rủi ro chấp nhận: [đặc tả 8.19](../00-dac-ta-tong-quan.md).
 
 ## Trạng thái máy
-`PENDING` (chờ duyệt) → `ACTIVE` (dùng được) → `REVOKED` (đã thu hồi). Không duyệt thì `REJECTED`. Yêu cầu chờ quá 24 giờ thì tự hết hiệu lực (mặc định, chỉnh được), lần đăng nhập sau tạo yêu cầu mới.
+`PENDING` (chờ duyệt) → `ACTIVE` (dùng được) ⇄ `SUSPENDED` (tạm khóa) → `REVOKED` (đã thu hồi). Không duyệt thì `REJECTED`. Yêu cầu chờ quá 24 giờ thì tự hết hiệu lực (mặc định, chỉnh được), lần đăng nhập sau tạo yêu cầu mới.
+
+- **Tạm khóa / mở khóa (`SUSPENDED`):** chỉ IT đơn vị thao tác, bắt buộc ghi lý do và ghi audit log. Khi tạm khóa: thu hồi mọi phiên đang mở của máy, chặn đăng nhập và quét mới; riêng lượt offline ghi **trước** lúc tạm khóa vẫn được gửi bù qua token `SYNC_ONLY` như máy bị thu hồi (không mất dữ liệu). Mở khóa chuyển thẳng về `ACTIVE`, giữ nguyên khóa công khai, khóa HMAC, biển số và chuỗi sự kiện — không phải đăng ký lại.
+- **Lịch sử vòng đời thiết bị:** mọi thay đổi trạng thái (chuẩn bị, chờ duyệt, duyệt, duyệt khẩn cấp, từ chối, tạm khóa, mở khóa, thu hồi) và đổi xe gắn đầu đọc cửa ra đọc từ `audit_logs`.
 
 ## Máy mới
 **Cách 1, chuẩn bị trước (quy trình chuẩn khi nhận máy và chuẩn bị máy dự phòng, vì ca đầu chạy từ 4h30–5h sáng trước giờ IT trực):** IT đơn vị đăng nhập App Soát vé hoặc App Quầy trên máy đó một lần, đặt tên → máy `ACTIVE` ngay, app tự đăng xuất IT. IT không mở ca được.
@@ -49,5 +52,6 @@ Tính năng: F1, F5 · Gói: P03, P08, P10 (máy quầy: P09) · Trạng thái: 
 
 ## Tình trạng máy (2026-12-24)
 - Lần liên lạc cuối (mọi máy), phiên bản app, pin, số lượt chưa đồng bộ (POS tự báo mỗi phút khi có mạng). Không có số tiền.
+- Máy POS báo thêm (tùy chọn) `blacklist_version` và `device_time_ms` (server tính `clock_offset_ms = server_ms - device_time_ms`; nếu chưa báo thì lấy độ lệch lúc mở ca gần nhất). Lệch quá 5 phút (`|clock_offset_ms| > 300000`) thì Web Admin cảnh báo.
 - Máy POS, máy quầy đang dùng mà quá 24 giờ không liên lạc thì Web Admin cảnh báo.
-- Pin để trống tới khi app POS có thư viện đọc pin.
+- Máy POS đọc phần trăm pin qua `expo-battery` và gửi kèm mỗi phút; lỗi đọc pin không làm mất báo cáo tình trạng máy. Chế độ đầu đọc cửa ra hiện chưa có API báo tình trạng máy nên chưa gửi pin.

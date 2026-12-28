@@ -2,6 +2,7 @@ import {
   ApiError,
   type StaffAbsencePreview,
   type StaffAppAbsenceItem,
+  type StaffExcludedHandoverTrip,
   type StaffPayrollResponse,
   type StaffPlannedNotRun,
   type StaffShiftItem,
@@ -230,6 +231,8 @@ export interface TripRow {
   isPlanned: boolean;
   direction: "OUT" | "BACK";
   running: boolean;
+  handoverMidTrip?: boolean;
+  note?: string;
   badge: { label: string; tone: BadgeKind } | null;
 }
 
@@ -267,6 +270,8 @@ export function tripRows(
       isPlanned: false,
       direction: t.direction,
       running: !t.ended_at,
+      handoverMidTrip: Boolean(t.handover_mid_trip),
+      note: t.handover_mid_trip ? "Đổi người giữa chừng · Tính công ca xuất bến" : undefined,
       badge: tripBadge(t),
     })),
     ...notRun.filter(mine).map((p) => ({
@@ -284,6 +289,32 @@ export function tripRows(
     })),
   ];
   return rows.sort((a, b) => `${a.workDate} ${a.time}`.localeCompare(`${b.workDate} ${b.time}`));
+}
+
+/** Chuyến đổi người giữa chừng nhưng xuất bến trước giờ ca nên không tính công cho ca này (BUG-076). */
+export function excludedHandoverRows(
+  excluded: StaffExcludedHandoverTrip[] | undefined,
+  assignmentId?: string,
+): TripRow[] {
+  if (!excluded?.length) return [];
+  return excluded
+    .filter((t) => !assignmentId || t.assignment_id === assignmentId)
+    .map((t) => ({
+      key: `excl-${t.assignment_id}-${t.trip_id}`,
+      assignmentId: t.assignment_id,
+      workDate: t.work_date,
+      time: vnTime(t.started_at),
+      endTime: t.ended_at ? vnTime(t.ended_at) : null,
+      routeRef: t.route_ref ?? null,
+      vehiclePlate: t.vehicle_plate ?? null,
+      isPlanned: false,
+      direction: t.direction,
+      running: false,
+      handoverMidTrip: true,
+      note: "Xuất bến trước giờ ca (đã tính công cho ca xuất bến)",
+      badge: { label: "Không tính công", tone: "trungTinh" as const },
+    }))
+    .sort((a, b) => `${a.workDate} ${a.time}`.localeCompare(`${b.workDate} ${b.time}`));
 }
 
 // ---------- Lương (chỉ trình bày số server trả, app không tự tính) ----------
@@ -357,6 +388,7 @@ export function payrollDetail(x: PayrollLine, mixedRoles: boolean): { text: stri
         ? `${x.trips_count} trên ${x.planned_trips_count} chuyến`
         : `${x.trips_count} chuyến`;
   if (mixedRoles) text = `${x.role === "CASHIER" ? "Thu ngân" : capitalize(dutyLabel(x.duty))}, ${text}`;
+  if ((x.handover_trips_count ?? 0) > 0) text = `${text}, ${x.handover_trips_count} chuyến đổi người`;
   if (x.rate === 0) text = `${text}, chưa có đơn giá`;
   return x.sync_pending ? { text: `${text}, đang chờ đồng bộ`, pending: true } : { text, pending: false };
 }

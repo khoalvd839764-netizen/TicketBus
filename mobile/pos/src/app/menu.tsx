@@ -4,13 +4,14 @@ import { useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { colors } from "@ticketbus/tokens";
 import { Button, Icon, Txt, type IconName } from "@ticketbus/ui-mobile";
-import { Background, TextLink } from "../features/common/ui";
+import { useLayout } from "../features/common/layout";
+import { Background } from "../features/common/ui";
 import { usePosApi } from "../lib/api";
 import { formatTime } from "../lib/format";
 
 function Item({ icon, label, onPress }: { icon: IconName; label: string; onPress: () => void }) {
   return (
-    <Pressable style={styles.item} onPress={onPress} accessibilityRole="button">
+    <Pressable style={styles.item} onPress={onPress} accessibilityRole="button" accessibilityLabel={label}>
       <View style={styles.iconBox}>
         <Icon name={icon} size={22} color={colors.vangDong} />
       </View>
@@ -26,6 +27,7 @@ function Item({ icon, label, onPress }: { icon: IconName; label: string; onPress
 export default function MenuRoute() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { tablet } = useLayout();
   const { session, shift, queue, setEndAsk, signOut } = usePosApi();
   if (!session || !shift) return null;
   const a = shift.assignment;
@@ -48,7 +50,7 @@ export default function MenuRoute() {
 
   return (
     <View style={styles.screen}>
-      <View style={styles.drawer}>
+      <View style={[styles.drawer, tablet && styles.drawerTablet]}>
         <Background />
         <ScrollView contentContainerStyle={[styles.body, { paddingTop: insets.top + 10 }]}>
           <Txt weight="bold" size={24} color={colors.trangNga}>
@@ -61,15 +63,20 @@ export default function MenuRoute() {
             <Item icon="cal" label="Lịch trình chuyến" onPress={() => router.replace("/schedule")} />
             <Item icon="pin" label="Sơ đồ lộ trình" onPress={() => router.replace("/stops")} />
             <Item icon="swap" label={`Đồng bộ (${queue.pending} chờ gửi)`} onPress={() => router.replace("/sync")} />
+            <Item icon="out" label="Đăng xuất" onPress={confirmSignOut} />
           </View>
-          <TextLink label="Đăng xuất" onPress={confirmSignOut} />
         </ScrollView>
         <View style={[styles.footer, { paddingBottom: insets.bottom + 16 }]}>
           <Button variant="onDark" label="Kết thúc chuyến" onPress={() => ask("trip")} />
           <Button variant="accent" label="Kết ca" onPress={() => ask("close")} />
         </View>
       </View>
-      <Pressable style={styles.dim} onPress={() => router.back()} accessibilityLabel="Đóng menu" />
+      <Pressable
+        style={[styles.dim, tablet && styles.flex]}
+        onPress={() => router.back()}
+        accessibilityRole="button"
+        accessibilityLabel="Đóng menu"
+      />
     </View>
   );
 }
@@ -77,6 +84,7 @@ export default function MenuRoute() {
 const styles = StyleSheet.create({
   screen: { flex: 1, flexDirection: "row" },
   drawer: { flex: 1 },
+  drawerTablet: { flex: 0, width: 420 },
   dim: { width: 56, backgroundColor: "rgba(6,40,28,0.75)" },
   flex: { flex: 1 },
   body: { flexGrow: 1, paddingHorizontal: 20, gap: 4 },

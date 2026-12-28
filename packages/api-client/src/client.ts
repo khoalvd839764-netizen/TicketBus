@@ -57,6 +57,7 @@ import type {
   ReviewFlagDetail,
   RouteDetail,
   RouteSummary,
+  PublicStops,
   ServiceQualityReport,
   SettledShift,
   ShiftAssignment,
@@ -205,6 +206,21 @@ import type {
   StaffPayrollResponse,
   StaffTicketItem,
 } from "./types";
+import type { DeleteTimetableResult, TimetableCsvImportResult, UpdateTimetablePayload } from "./types/qaSchedule"; // [A]
+import type { DeviceLifecycleEvent } from "./types/qaDevice"; // [B]
+import type {} from "./types/qaAttachment"; // [C]
+import type {
+  ChangePasswordClient,
+  ChangePasswordRequest,
+  ChangePasswordResponse,
+  ResendActivationResponse,
+  UpdatePassengerMeRequest,
+} from "./types/qaAccount"; // [D]
+import type {
+  ChangeNoticeItem,
+  FareGroupVersionsResponse,
+  RouteVersionsResponse,
+} from "./types/qaReport"; // [E]
 import { createMockServer, type MockControl, type MockScenario, type MockServer } from "./mock/mockFetch";
 
 const DEFAULT_TIMEOUT_MS = 15000;
@@ -463,6 +479,7 @@ export function createApiClient(config: ApiClientConfig) {
       otpCode?: string,
       challengeId?: string,
       deviceLabel?: string,
+      rememberBrowser?: boolean,
     ): Promise<TokenResponse | AdminOtpRequired> {
       const res = await request<TokenResponse | AdminOtpRequired>(`/api/v1/${client}/auth/login`, {
         method: "POST",
@@ -472,12 +489,23 @@ export function createApiClient(config: ApiClientConfig) {
           otp_code: otpCode,
           challenge_id: challengeId,
           device_label: deviceLabel,
+          ...(client === "admin" && rememberBrowser !== undefined ? { remember_browser: rememberBrowser } : {}),
         }),
       });
       if (!("otp_required" in res)) {
         saveTokens(res);
       }
       return res;
+    },
+
+    getTrustedBrowsersCount(): Promise<{ count: number }> {
+      return request<{ count: number }>("/api/v1/admin/auth/trusted-browsers");
+    },
+
+    forgetTrustedBrowsers(): Promise<{ status: string; revoked_count: number }> {
+      return request<{ status: string; revoked_count: number }>("/api/v1/admin/auth/trusted-browsers", {
+        method: "DELETE",
+      });
     },
 
     refreshToken(client: ClientKind, refreshToken: string): Promise<TokenResponse> {
@@ -518,6 +546,10 @@ export function createApiClient(config: ApiClientConfig) {
     // ---------- App Hành khách (FE02) ----------
     listPublicRoutes(): Promise<Page<RouteSummary>> {
       return request<Page<RouteSummary>>("/api/v1/passenger/public/routes");
+    },
+
+    listPublicStops(): Promise<PublicStops> {
+      return request<PublicStops>("/api/v1/passenger/public/stops");
     },
 
     getPublicRoute(routeId: string): Promise<RouteDetail> {
@@ -672,6 +704,23 @@ export function createApiClient(config: ApiClientConfig) {
 
     confirmAdminUser(userId: string): Promise<AdminUser> {
       return request<AdminUser>(`/api/v1/admin/users/${userId}/confirm`, { method: "POST" });
+    },
+
+    rejectAdminUser(userId: string, body: ReasonRequest): Promise<AdminUser> {
+      return post<AdminUser>(`/api/v1/admin/users/${userId}/reject`, body);
+    },
+
+    requestSelfAdminPhoneChangeOtp(body: { new_phone: string }): Promise<OtpChallenge> {
+      return post<OtpChallenge>("/api/v1/admin/me/phone-change/otp", body);
+    },
+
+    confirmSelfAdminPhoneChange(body: {
+      new_phone: string;
+      challenge_id: string;
+      code: string;
+      reason?: string;
+    }): Promise<AdminUser> {
+      return post<AdminUser>("/api/v1/admin/me/phone-change", body);
     },
 
     lockAdminUser(userId: string, body: ReasonRequest): Promise<AdminUser> {
@@ -1001,6 +1050,8 @@ export function createApiClient(config: ApiClientConfig) {
     },
 
     listAdminEkycProfiles(query?: { status?: string }): Promise<{
+      /** Tổng số hồ sơ khớp bộ lọc; items chỉ gồm 100 hồ sơ đầu. */
+      total?: number;
       items: Array<{
         user_id: string;
         full_name: string | null;
@@ -1049,6 +1100,10 @@ export function createApiClient(config: ApiClientConfig) {
 
     listAdminConcessionApplications(query?: { status?: string; cursor?: string; limit?: number }): Promise<Page<ConcessionApplication>> {
       return request<Page<ConcessionApplication>>(`/api/v1/admin/concession-applications${buildQuery(query)}`);
+    },
+
+    getAdminConcessionApplication(id: string): Promise<ConcessionApplication> {
+      return request<ConcessionApplication>(`/api/v1/admin/concession-applications/${id}`);
     },
 
     reviewAdminConcessionApplication(id: string, body: ReviewConcessionApplicationRequest): Promise<ConcessionApplication> {
@@ -1433,8 +1488,11 @@ export function createApiClient(config: ApiClientConfig) {
       return post<SupportTicketItem>(`/api/v1/admin/support-tickets/${id}/actions`, body);
     },
 
-    postAdminSupportMessage(id: string, body: string): Promise<SupportTicketItem> {
-      return post<SupportTicketItem>(`/api/v1/admin/support-tickets/${id}/messages`, { body });
+    postAdminSupportMessage(id: string, body: string, imagesBase64?: string[]): Promise<SupportTicketItem> {
+      return post<SupportTicketItem>(`/api/v1/admin/support-tickets/${id}/messages`, {
+        body,
+        ...(imagesBase64 && imagesBase64.length > 0 ? { images_base64: imagesBase64 } : {}),
+      });
     },
 
     listUnitAuditLogs(query?: UnitAuditQuery): Promise<Page<UnitAuditLog>> {
@@ -1590,6 +1648,7 @@ export function createApiClient(config: ApiClientConfig) {
       phone?: string;
       otp_challenge_id?: string;
       complaint_id?: string;
+      qr?: string;
     }): Promise<CounterCustomerLookupResponse> {
       return post<CounterCustomerLookupResponse>("/api/v1/counter/customers/lookup", body);
     },
@@ -1813,6 +1872,7 @@ export function createApiClient(config: ApiClientConfig) {
       to_date: string;
       kind: "ANNUAL" | "SICK" | "PERSONAL";
       reason: string;
+      images_base64?: string[];
     }): Promise<StaffAppAbsenceItem> {
       return post<StaffAppAbsenceItem>("/api/v1/staff/absences", body);
     },
@@ -1829,12 +1889,16 @@ export function createApiClient(config: ApiClientConfig) {
       kind: StaffTicketItem["kind"];
       description: string;
       device_id?: string;
+      images_base64?: string[];
     }): Promise<StaffTicketItem> {
       return post<StaffTicketItem>("/api/v1/staff/support-tickets", body);
     },
 
-    addStaffTicketNote(ticketId: string, note: string): Promise<StaffTicketItem> {
-      return post<StaffTicketItem>(`/api/v1/staff/support-tickets/${ticketId}/notes`, { note });
+    addStaffTicketNote(ticketId: string, note: string, imagesBase64?: string[]): Promise<StaffTicketItem> {
+      return post<StaffTicketItem>(`/api/v1/staff/support-tickets/${ticketId}/notes`, {
+        note,
+        ...(imagesBase64?.length ? { images_base64: imagesBase64 } : {}),
+      });
     },
 
     reopenStaffSupportTicket(ticketId: string, reason?: string): Promise<StaffTicketItem> {
@@ -1917,5 +1981,125 @@ export function createApiClient(config: ApiClientConfig) {
     resolveIncident(id: string, note: string, falseAlarm = false): Promise<Incident> {
       return post<Incident>(`/api/v1/admin/incidents/${encodeURIComponent(id)}/resolve`, { note, false_alarm: falseAlarm });
     },
+
+    updateTimetable(id: string, body: UpdateTimetablePayload): Promise<TimetableItem> {
+      return request<TimetableItem>(`/api/v1/admin/timetables/${encodeURIComponent(id)}`, {
+        method: "PATCH",
+        body: JSON.stringify(body),
+      });
+    },
+
+    deleteTimetable(id: string): Promise<DeleteTimetableResult> {
+      return request<DeleteTimetableResult>(`/api/v1/admin/timetables/${encodeURIComponent(id)}`, {
+        method: "DELETE",
+      });
+    },
+
+    importTimetablesCsv(csvText: string, dryRun = true): Promise<TimetableCsvImportResult> {
+      return post<TimetableCsvImportResult>("/api/v1/admin/timetables/import-csv", { csv_text: csvText, dry_run: dryRun });
+    },
+
+    // [A] hết
+
+    getAdminDevice(deviceId: string): Promise<AdminDevice> {
+      return request<AdminDevice>(`/api/v1/admin/devices/${encodeURIComponent(deviceId)}`);
+    },
+
+    listAdminDeviceHistory(deviceId: string, query?: PageQuery): Promise<Page<DeviceLifecycleEvent>> {
+      return request<Page<DeviceLifecycleEvent>>(
+        `/api/v1/admin/devices/${encodeURIComponent(deviceId)}/history${buildQuery(query)}`,
+      );
+    },
+
+    suspendAdminDevice(deviceId: string, body: ReasonRequest): Promise<AdminDevice> {
+      return post<AdminDevice>(`/api/v1/admin/devices/${encodeURIComponent(deviceId)}/suspend`, body);
+    },
+
+    unsuspendAdminDevice(deviceId: string, body: ReasonRequest): Promise<AdminDevice> {
+      return post<AdminDevice>(`/api/v1/admin/devices/${encodeURIComponent(deviceId)}/unsuspend`, body);
+    },
+
+    // [B] hết
+
+    getAdminSupportAttachment(ticketId: string, attachmentId: string): Promise<Blob> {
+      return request<Blob>(
+        `/api/v1/admin/support-tickets/${encodeURIComponent(ticketId)}/attachments/${encodeURIComponent(attachmentId)}`,
+        undefined,
+        { parse: "blob" },
+      );
+    },
+
+    getAdminComplaintAttachment(complaintId: string, attachmentId: string): Promise<Blob> {
+      return request<Blob>(
+        `/api/v1/admin/complaints/${encodeURIComponent(complaintId)}/attachments/${encodeURIComponent(attachmentId)}`,
+        undefined,
+        { parse: "blob" },
+      );
+    },
+
+    getAdminAbsenceAttachment(absenceId: string, attachmentId: string): Promise<Blob> {
+      return request<Blob>(
+        `/api/v1/admin/absences/${encodeURIComponent(absenceId)}/attachments/${encodeURIComponent(attachmentId)}`,
+        undefined,
+        { parse: "blob" },
+      );
+    },
+
+    getStaffTicketAttachment(ticketId: string, attachmentId: string): Promise<Blob> {
+      return request<Blob>(
+        `/api/v1/staff/support-tickets/${encodeURIComponent(ticketId)}/attachments/${encodeURIComponent(attachmentId)}`,
+        undefined,
+        { parse: "blob" },
+      );
+    },
+
+    getStaffAbsenceAttachment(absenceId: string, attachmentId: string): Promise<Blob> {
+      return request<Blob>(
+        `/api/v1/staff/absences/${encodeURIComponent(absenceId)}/attachments/${encodeURIComponent(attachmentId)}`,
+        undefined,
+        { parse: "blob" },
+      );
+    },
+
+    getPassengerComplaintAttachment(complaintId: string, attachmentId: string): Promise<Blob> {
+      return request<Blob>(
+        `/api/v1/passenger/complaints/${encodeURIComponent(complaintId)}/attachments/${encodeURIComponent(attachmentId)}`,
+        undefined,
+        { parse: "blob" },
+      );
+    },
+
+    // [C] hết
+
+    resendStaffActivation(userId: string): Promise<ResendActivationResponse> {
+      return post<ResendActivationResponse>(`/api/v1/admin/users/${encodeURIComponent(userId)}/resend-activation`);
+    },
+
+    updatePassengerMe(body: UpdatePassengerMeRequest): Promise<PassengerProfile> {
+      return request<PassengerProfile>("/api/v1/passenger/me", {
+        method: "PATCH",
+        body: JSON.stringify(body),
+      });
+    },
+
+    changePassword(client: ChangePasswordClient, body: ChangePasswordRequest): Promise<ChangePasswordResponse> {
+      return post<ChangePasswordResponse>(`/api/v1/${client}/auth/change-password`, body);
+    },
+
+    // [D] hết
+
+    listFareGroupVersions(fareGroupId: string): Promise<FareGroupVersionsResponse> {
+      return request<FareGroupVersionsResponse>(`/api/v1/admin/fare-groups/${fareGroupId}/versions`);
+    },
+
+    listRouteVersions(routeId: string): Promise<RouteVersionsResponse> {
+      return request<RouteVersionsResponse>(`/api/v1/admin/routes/${routeId}/versions`);
+    },
+
+    listChangeNotices(query?: { kind?: string; cursor?: string; limit?: number }): Promise<Page<ChangeNoticeItem>> {
+      return request<Page<ChangeNoticeItem>>(`/api/v1/admin/change-notices${buildQuery(query)}`);
+    },
+
+    // [E] hết
   };
 }

@@ -18,6 +18,7 @@ from app.core.rbac import assert_company_access, not_found
 from app.core.security import DataScope
 from app.core.storage import FileStorage
 from app.modules.identity.application.be13_service import _decode_document
+from app.modules.identity.infrastructure.repository import revoke_trusted_browsers
 
 _LICENSE_CATEGORY = "company_licenses"
 
@@ -1043,6 +1044,19 @@ class Be10Service:
             )
             self.try_auto_activate_company(cid)
         elif action == "terminate":
+            affected_user_ids = list(
+                self.db.execute(
+                    text(
+                        """
+                        SELECT DISTINCT u.id FROM users u
+                        JOIN user_roles ur ON ur.user_id = u.id
+                        WHERE u.company_id = :c
+                          AND ur.role IN ('MANAGER', 'IT', 'CREW', 'CASHIER')
+                        """
+                    ),
+                    {"c": cid},
+                ).scalars()
+            )
             self.db.execute(
                 text("UPDATE transport_companies SET status = 'TERMINATED', status_reason = :r WHERE id = :id"),
                 {"id": cid, "r": str(after.get("reason") or "Chấm dứt hợp đồng")},
@@ -1074,6 +1088,8 @@ class Be10Service:
                 ),
                 {"c": cid},
             )
+            for uid in affected_user_ids:
+                revoke_trusted_browsers(self.db, uid, "COMPANY_TERMINATED")
 
 
 def run_company_jobs() -> None:

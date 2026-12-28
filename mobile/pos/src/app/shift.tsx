@@ -9,6 +9,7 @@ import { DrumMessage, Sheet, Shell, TextLink, useLock } from "../features/common
 import { errorCode, formatPosError, usePosApi } from "../lib/api";
 import { plannedTrips } from "../features/trip/schedule";
 import { formatTime } from "../lib/format";
+import { getShiftTiming } from "../lib/shiftTiming";
 
 function DataRow({ label, value }: { label: string; value: "Xong" | string }) {
   const done = value === "Xong";
@@ -79,19 +80,20 @@ export default function ShiftRoute() {
       <View style={styles.flex}>
         <Shell
           title={empty ? "Chưa có ca" : "Ca của bạn hôm nay"}
+          aside={
+            empty ? (
+              <DrumMessage title="Bạn chưa được phân ca hôm nay" message="Liên hệ Quản lý đơn vị để được phân ca, rồi bấm Tải lại." />
+            ) : (
+              <DrumMessage title={error ? "Không tải được ca" : "Đang tải ca hôm nay"} message={error ?? "Chờ trong giây lát."} />
+            )
+          }
           footer={
             <>
               <Button variant="onDark" label="Đăng xuất" onPress={confirmSignOut} />
               <Button variant="accent" label="Tải lại" loading={loading} onPress={() => void reload()} />
             </>
           }
-        >
-          {empty ? (
-            <DrumMessage title="Bạn chưa được phân ca hôm nay" message="Liên hệ Quản lý đơn vị để được phân ca, rồi bấm Tải lại." />
-          ) : (
-            <DrumMessage title={error ? "Không tải được ca" : "Đang tải ca hôm nay"} message={error ?? "Chờ trong giây lát."} />
-          )}
-        </Shell>
+        />
         <DevTools scope="shift" />
       </View>
     );
@@ -100,8 +102,10 @@ export default function ShiftRoute() {
   const data = ref.data?.assignmentId === current.id ? ref.data : null;
   const state = (ok: boolean, missing = "Chưa có") => (ok ? "Xong" : ref.status === "loading" ? "Đang tải" : missing);
   const hasSchedule = !!data && plannedTrips(mode, current, data).length > 0;
+  const refReady = !!data && hasSchedule && !!data.policy && !!data.blacklist;
+  const timing = getShiftTiming(current.start_at, current.end_at, Date.now(), refReady);
   const count = current.planned_trip_count;
-  const open = () =>
+  const doOpen = () =>
     run(async () => {
       setError(null);
       try {
@@ -111,34 +115,49 @@ export default function ShiftRoute() {
         else Dialog.alert("Chưa mở được ca", formatPosError(err));
       }
     });
+  const open = () => {
+    if (!timing.reasons.length) return void doOpen();
+    Dialog.alert("Xác nhận mở ca", timing.reasons.join("\n"), [
+      { text: "Hủy", style: "cancel" },
+      { text: "Vẫn mở ca", onPress: () => void doOpen() },
+    ]);
+  };
   const next = items && items.length > 1 ? items[(chosen + 1) % items.length] : null;
+
+  const panel = (
+    <GlassPanel drum style={styles.panel}>
+      <Txt size={15} color={colors.trangNga}>
+        Tuyến
+      </Txt>
+      <Txt weight="number" size={76} color={colors.vangDong} maxFontSizeMultiplier={1.1}>
+        {current.route.ref}
+      </Txt>
+      <Txt weight="bold" size={17} color={colors.trangNga}>
+        Xe {current.vehicle_plate}
+      </Txt>
+      <Txt size={15} color={colors.trangNga}>
+        {formatTime(current.start_at)} đến {formatTime(current.end_at)}
+        {count ? `, ${count} chuyến` : ""}
+      </Txt>
+      {timing.statusText ? (
+        <Txt weight="semibold" size={14} color={colors.vangDong}>
+          {timing.statusText}
+        </Txt>
+      ) : null}
+      <Txt size={13} color={colors.trangNga}>
+        {current.fare_mode === "STOP_COUNT" ? "Tính giá theo số trạm" : "Đồng giá cả tuyến"}
+      </Txt>
+      {current.fare_mode === "STOP_COUNT" ? (
+        <Txt size={13} color={current.has_exit_reader ? colors.trangNga : colors.vangDong}>
+          {current.has_exit_reader ? "Xe có đầu đọc cửa ra" : "Xe chưa có đầu đọc cửa ra, thẻ NFC không được hoàn chênh"}
+        </Txt>
+      ) : null}
+    </GlassPanel>
+  );
 
   return (
     <View style={styles.flex}>
-      <Shell title="Ca của bạn hôm nay" footerOnSheet footer={<Button label="Mở ca" loading={opening} onPress={() => void open()} />}>
-        <GlassPanel drum style={styles.panel}>
-          <Txt size={15} color={colors.trangNga}>
-            Tuyến
-          </Txt>
-          <Txt weight="number" size={76} color={colors.vangDong} maxFontSizeMultiplier={1.1}>
-            {current.route.ref}
-          </Txt>
-          <Txt weight="bold" size={17} color={colors.trangNga}>
-            Xe {current.vehicle_plate}
-          </Txt>
-          <Txt size={15} color={colors.trangNga}>
-            {formatTime(current.start_at)} đến {formatTime(current.end_at)}
-            {count ? `, ${count} chuyến` : ""}
-          </Txt>
-          <Txt size={13} color={colors.trangNga}>
-            {current.fare_mode === "STOP_COUNT" ? "Tính giá theo số trạm" : "Đồng giá cả tuyến"}
-          </Txt>
-          {current.fare_mode === "STOP_COUNT" ? (
-            <Txt size={13} color={current.has_exit_reader ? colors.trangNga : colors.vangDong}>
-              {current.has_exit_reader ? "Xe có đầu đọc cửa ra" : "Xe chưa có đầu đọc cửa ra, thẻ NFC không được hoàn chênh"}
-            </Txt>
-          ) : null}
-        </GlassPanel>
+      <Shell title="Ca của bạn hôm nay" aside={panel} footerOnSheet footer={<Button label="Mở ca" loading={opening} onPress={open} />}>
         <Sheet style={styles.sheet}>
           <SessionCard
             userName={session.full_name ?? session.phone_masked}
@@ -146,7 +165,12 @@ export default function ShiftRoute() {
             deviceName={device ? `Máy ${device.name}` : null}
           />
           {next ? (
-            <Pressable onPress={() => setChosen((chosen + 1) % items!.length)} accessibilityRole="button" style={styles.other}>
+            <Pressable
+              onPress={() => setChosen((chosen + 1) % items!.length)}
+              accessibilityRole="button"
+              accessibilityLabel={`Xem ca ${formatTime(next.start_at)}, tuyến ${next.route.ref}`}
+              style={styles.other}
+            >
               <Txt weight="semibold" size={14} color={colors.xanhXeBuyt}>
                 Hôm nay còn ca {formatTime(next.start_at)}, tuyến {next.route.ref}. Chạm để xem.
               </Txt>
@@ -180,5 +204,13 @@ const styles = StyleSheet.create({
   panel: { marginHorizontal: 14, paddingHorizontal: 30, paddingVertical: 24, gap: 3, minHeight: 270, justifyContent: "flex-end" },
   sheet: { marginTop: 14 },
   row: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: 45, borderBottomWidth: 1.5, borderBottomColor: colors.duongKe },
-  other: { minHeight: 40, justifyContent: "center" },
+  other: {
+    minHeight: 48,
+    justifyContent: "center",
+    borderRadius: 16,
+    borderWidth: 1.5,
+    borderColor: colors.xanhXeBuyt,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+  },
 });

@@ -1,19 +1,23 @@
 {
   "expo": {
-    "name": "TicketBus Nhân viên",
+    "name": "Nhân viên",
     "slug": "ticketbus-staff",
-    "version": "0.2.2",
+    "version": "0.2.3",
     "scheme": "ticketbus-staff",
-    "orientation": "portrait",
+    "orientation": "default",
     "userInterfaceStyle": "light",
+    "icon": "./assets/icon.png",
     "android": {
       "package": "vn.ticketbus.staff",
       "adaptiveIcon": {
-        "backgroundColor": "#06281C"
+        "foregroundImage": "./assets/icon-foreground.png",
+        "monochromeImage": "./assets/icon-monochrome.png",
+        "backgroundColor": "#075B3C"
       }
     },
     "plugins": [
       "../plugins/with-lan-http.js",
+      "../plugins/with-tablet-rotation.js",
       "expo-router",
       "expo-font",
       [
@@ -23,6 +27,18 @@
             "parentTheme": "Light",
             "enforceNavigationBarContrast": false
           }
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "microphonePermission": false
+        }
+      ],
+      [
+        "react-native-vision-camera",
+        {
+          "cameraPermissionText": "Dùng camera để chụp ảnh gửi kèm đơn xin nghỉ, yêu cầu hỗ trợ."
         }
       ]
     ]

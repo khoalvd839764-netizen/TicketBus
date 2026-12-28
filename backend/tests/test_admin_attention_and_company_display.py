@@ -184,12 +184,13 @@ def test_attention_counts_pending_users_and_phone_changes_match_identity_rules()
     after_a = client.get("/api/v1/admin/dashboard/attention", headers=h_a).json()
     after_b = client.get("/api/v1/admin/dashboard/attention", headers=h_b).json()
 
-    # mgr_pending_id là tài khoản cấp quản lý PENDING do Admin A tạo -> B thấy +2 (pending_center + mgr_pending)
-    assert after_a["pending_users"] - before_a["pending_users"] == 0
+    # Dữ liệu cũ PENDING và đổi số: mọi Admin (kể cả người tạo/đề nghị) đều thấy
+    # mgr_pending_id là tài khoản cấp quản lý PENDING -> cả A và B thấy +2 (pending_center + mgr_pending)
+    assert after_a["pending_users"] - before_a["pending_users"] == 2
     assert after_b["pending_users"] - before_b["pending_users"] == 2
 
-    # B thấy +2 đề nghị đổi số: mgr_id + chính admin_b_id (cả hai do Admin A lập)
-    assert after_a["pending_phone_changes"] - before_a["pending_phone_changes"] == 0
+    # Cả A và B thấy +2 đề nghị đổi số do Admin A lập (mgr_id + admin_b_id); loại stale IT và PENDING
+    assert after_a["pending_phone_changes"] - before_a["pending_phone_changes"] == 2
     assert after_b["pending_phone_changes"] - before_b["pending_phone_changes"] == 2
 
 

@@ -86,7 +86,7 @@ Chi tiết: [company-onboarding](../04-functions/company-onboarding.md).
 | **Quyền** | Người nộp, người nhận tiền và người xử lý lệch là ba người khác nhau |
 | | Người duyệt khác người soạn; không thao tác trên tài khoản của mình |
 | | Đơn vị vận tải chỉ thấy dữ liệu của mình; mỗi tuyến một thời điểm thuộc một đơn vị |
-| | Mỗi đơn vị có ít nhất 2 Quản lý đơn vị; tạo Admin cần Admin thứ hai xác nhận |
+| | Mỗi đơn vị có ít nhất 2 Quản lý đơn vị; luôn còn ít nhất 1 Admin đang hoạt động (một Admin tạo Admin/trao phạm vi Trung tâm có hiệu lực ngay) |
 | | Thu ngân tra cứu khách phải có lý do và được ghi nhật ký |
 | **Hiệu năng** | Soát vé dưới 1 giây mỗi khách |
 | **Mất mạng** | POS giữ tối đa 50.000 lượt chưa gửi |

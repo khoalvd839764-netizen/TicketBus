@@ -197,7 +197,7 @@ test("C5 tu xu ly lech bi chan, quan ly thu hai xu ly duoc", async () => {
   await assert.rejects(() => m1.resolveAdminShift(id, body), code("SELF_RESOLVE_FORBIDDEN"));
   const seen = (await m2.listAdminShifts({ status: "DISCREPANCY" })).items.find((s: any) => s.id === id);
   assert.equal(seen.can_resolve, true);
-  assert.equal((await m2.resolveAdminShift(id, body)).resolved_by_name, "Quản lý SAMCO 2");
+  assert.equal((await m2.resolveAdminShift(id, body)).resolved_by_name, "Quản lý SaigonBus 2");
 });
 
 test("C5 nap duoi muc toi thieu va lenh nap dieu khien duoc", async () => {

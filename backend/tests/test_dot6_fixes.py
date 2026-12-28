@@ -77,7 +77,7 @@ def _route(*, fare: int = 7000, stops: int = 0, bands=()) -> dict:
 
 def _shift(client: TestClient, route: dict) -> dict:
     cid = H._create_company(f"D6-{uuid.uuid4().hex[:8]}")
-    plate = f"51B-{uuid.uuid4().int % 1000:03d}.{uuid.uuid4().int % 100:02d}"
+    plate = f"51B-{uuid.uuid4().hex[:6].upper()}"
     ctx = B._open_crew_pos_shift(client, company_id=cid, route_id=route["id"], plate=plate)
     ctx.update(plate=plate, seq=0, prev=None)
     return ctx

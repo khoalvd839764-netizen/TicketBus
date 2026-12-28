@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import unicodedata
 import uuid
 from datetime import date, datetime, time, timedelta, timezone
 from typing import Any
@@ -27,6 +28,14 @@ from app.modules.identity.application.service import (
 )
 from app.modules.identity.domain.models import UserEntity, UserRoleEntity
 from app.modules.identity.infrastructure.repository import IdentityRepository
+
+
+ACTIVATION_COOLDOWN_SECONDS = 60
+ACTIVATION_HOURLY_LIMIT = 5
+
+
+def _normalize_display_name(value: str) -> str:
+    return " ".join(unicodedata.normalize("NFC", value).split()).casefold()
 
 
 def _encode_offset_cursor(offset: int) -> str:
@@ -62,7 +71,8 @@ _UNIT_AUDIT_BASE_WHERE = """
         'USER_CREATE', 'USER_UPDATE', 'USER_LOCK', 'USER_UNLOCK', 'USER_PASSWORD_RESET_LINK',
         'USER_PHONE_CHANGE_REQUEST', 'USER_PHONE_CHANGE_CONFIRM', 'USER_PHONE_CHANGE_REJECT',
         'USER_OFFBOARD', 'USER_JOIN_COMPANY', 'SESSION_REVOKE_REMOTE',
-        'DEVICE_APPROVE', 'DEVICE_APPROVE_EMERGENCY', 'DEVICE_REJECT', 'DEVICE_REVOKE')
+        'DEVICE_APPROVE', 'DEVICE_APPROVE_EMERGENCY', 'DEVICE_REJECT',
+        'DEVICE_SUSPEND', 'DEVICE_UNSUSPEND', 'DEVICE_REVOKE', 'DEVICE_ASSIGN_VEHICLE')
     AND (
         d.company_id = :cid
         OR (a.entity <> 'devices' AND actor.company_id = :cid)
@@ -180,6 +190,50 @@ class AdminExtraService:
             "ekyc_verified": user.ekyc_verified,
             **self._passenger_account(user),
         }
+
+    def update_passenger_me(self, scope: DataScope, full_name: str) -> dict[str, Any]:
+        clean = " ".join(unicodedata.normalize("NFC", full_name).strip().split())
+        if len(clean) < 2 or len(clean) > 100:
+            raise ProblemException(
+                status=422,
+                code="VALIDATION_ERROR",
+                title="Họ tên không hợp lệ",
+                detail="Họ tên hiển thị phải từ 2 đến 100 ký tự.",
+            )
+        row = (
+            self.db.execute(
+                text(
+                    "SELECT id, full_name, ekyc_verified, ekyc_status "
+                    "FROM users WHERE id = :uid FOR UPDATE"
+                ),
+                {"uid": scope.user_id},
+            )
+            .mappings()
+            .first()
+        )
+        if not row:
+            raise not_found("Tài khoản")
+        verified = bool(row["ekyc_verified"]) or row["ekyc_status"] in ("AUTO_APPROVED", "APPROVED")
+        current_name = (row["full_name"] or "").strip()
+        if verified and current_name and _normalize_display_name(clean) != _normalize_display_name(current_name):
+            raise ProblemException(
+                status=409,
+                code="NAME_LOCKED_BY_EKYC",
+                title="Không thể đổi tên khác CCCD",
+                detail="Hồ sơ đã định danh CCCD nên không thể đổi sang tên khác với tên trên giấy tờ.",
+            )
+        if not (verified and current_name):
+            self.repo.update_user_fields(scope.user_id, {"full_name": clean})
+            write_audit_log(
+                self.db,
+                actor_id=scope.user_id,
+                action="PASSENGER_UPDATE_PROFILE",
+                entity="users",
+                entity_id=scope.user_id,
+                before={"full_name": row["full_name"]},
+                after={"full_name": clean},
+            )
+        return self.get_passenger_me(scope)
 
     def _passenger_account(self, user: UserEntity) -> dict[str, Any]:
         row = (
@@ -446,14 +500,16 @@ class AdminExtraService:
         roles: list[dict[str, Any]] | None = None,
     ) -> dict[str, Any]:
         forbid_self_action(scope.user_id, user_id, "sửa vai trò")
+        is_it = scope.has_role("IT") and not scope.has_role("ADMIN")
+        if not is_it and roles is not None:
+            self.repo.lock_active_admin_guard()
         user = self.repo.get_user_by_id(scope, user_id)
         if not user:
             raise not_found("Tài khoản")
 
-        is_it = scope.has_role("IT") and not scope.has_role("ADMIN")
         if is_it:
             assert_unit_staff(scope, user)  # kể cả khi chỉ đổi tên
-        # Đang chờ Admin thứ hai thì không sửa gì, kẻo người xác nhận duyệt thứ khác bản đã đề nghị
+        # Đang chờ xác nhận (dữ liệu cũ) thì không sửa gì, kẻo người xác nhận duyệt thứ khác bản đã đề nghị
         if user.status != "ACTIVE" and (user.status != "LOCKED" or roles is not None and not is_it):
             raise ProblemException(
                 status=409,
@@ -469,6 +525,7 @@ class AdminExtraService:
         }
         fields: dict[str, Any] = {}
         revoke_sessions = False
+        roles_changed = False
         if full_name is not None:
             fields["full_name"] = full_name.strip()
 
@@ -505,9 +562,8 @@ class AdminExtraService:
                     )
                 if ("ADMIN", None) in old and ("ADMIN", None) not in new:
                     ensure_min_active_admins(self.repo.count_active_admins() - 1)
-                # Thêm quyền toàn hệ thống: chờ Admin KHÁC xác nhận, như khi tạo mới
+                # Thêm quyền toàn hệ thống: hiệu lực ngay, thu hồi phiên đang mở của tài khoản đó
                 if (new - old) & central:
-                    fields.update(status="PENDING", created_by=scope.user_id, approved_by=None)
                     revoke_sessions = True
             removed_staff_roles = ({r.role for r in user.roles} - role_names) & {"CREW", "CASHIER"}
             if removed_staff_roles:
@@ -523,11 +579,16 @@ class AdminExtraService:
                         detail="Nhân viên đang mở ca với vai trò này. Kết ca trước rồi mới bỏ vai trò.",
                     )
                 revoke_sessions = True
+            old_role_set = {(r.role, r.scope) for r in user.roles if r.role != "PASSENGER"}
+            new_role_set = {(g.role, g.scope) for g in grants if g.role != "PASSENGER"}
             self.db.execute(
                 text("DELETE FROM user_roles WHERE user_id = :uid AND role <> 'PASSENGER'"),
                 {"uid": user.id},
             )
             self.repo.add_roles(user.id, [UserRoleEntity(role=g.role, scope=g.scope) for g in grants])
+            if old_role_set != new_role_set:
+                roles_changed = True
+                self.repo.revoke_all_trusted_browsers(user.id, "ROLE_CHANGE")
 
         self.repo.update_user_fields(user.id, fields)
         if revoke_sessions:
@@ -548,48 +609,96 @@ class AdminExtraService:
                 "roles": [{"role": r.role, "scope": r.scope} for r in updated.roles],
             },
         )
+        if roles_changed and not is_it:
+            self.identity_svc.create_notification(
+                user_id=user.id,
+                kind="ROLE_CHANGED",
+                title="Vai trò hoặc phạm vi tài khoản đã được cập nhật",
+                body="Quyền truy cập của bạn đã thay đổi và có hiệu lực ngay. Mọi phiên đăng nhập và trình duyệt đã nhớ đã bị thu hồi.",
+                data={"roles": [{"role": r.role, "scope": r.scope} for r in updated.roles]},
+            )
         return self._enrich_user(updated, include_week_hours=not is_it)
 
     def login_history(
         self, scope: DataScope, user_id: uuid.UUID, *, cursor: str | None = None, limit: int = 20
     ) -> dict[str, Any]:
-        """Lịch sử đăng nhập của nhân viên xe, thu ngân cùng đơn vị. Không gồm App Hành khách (việc cá nhân)."""
+        """Lịch sử đăng nhập (cả thành công, thất bại, kèm IP) của nhân viên xe, thu ngân cùng đơn vị.
+
+        Không gồm App Hành khách (việc cá nhân). Không bao giờ lưu/trả mật khẩu hay tên đăng nhập lạ.
+        """
         user = self.repo.get_user_by_id(scope, user_id)
         if not user:
             raise not_found("Tài khoản")
         assert_unit_staff(scope, user)
         offset = _decode_offset_cursor(cursor)
+        now = datetime.now(timezone.utc)
         rows = (
             self.db.execute(
                 text(
                     """
-                    SELECT s.created_at, s.last_seen_at, s.expires_at, s.revoked_at, s.client,
-                           COALESCE(d.name, s.device_label) AS device_label
-                    FROM sessions s
-                    LEFT JOIN devices d ON d.id = s.device_id
-                    WHERE s.user_id = :uid AND s.client IN ('pos', 'counter', 'staff', 'admin')
-                      -- Phiên từ trước lần cho nghỉ gần nhất thuộc đơn vị cũ
-                      AND s.created_at > COALESCE(
-                          (SELECT max(a.at) FROM audit_logs a
-                           WHERE a.action = 'USER_OFFBOARD' AND a.entity_id = :uid), '-infinity')
-                    ORDER BY s.created_at DESC, s.id
+                    WITH cutoff AS (
+                        SELECT COALESCE(
+                            (SELECT max(a.at) FROM audit_logs a
+                             WHERE a.action = 'USER_OFFBOARD' AND a.entity_id = :uid),
+                            '-infinity'::timestamptz
+                        ) AS since_at
+                    ),
+                    combined AS (
+                        SELECT s.id AS sort_id,
+                               s.created_at AS at,
+                               s.last_seen_at AS last_seen_at,
+                               s.client AS client,
+                               COALESCE(d.name, s.device_label) AS device_label,
+                               host(s.ip_address) AS ip_address,
+                               TRUE AS success,
+                               NULL::text AS failure_reason,
+                               (s.revoked_at IS NULL AND s.expires_at > :now) AS active
+                        FROM sessions s
+                        CROSS JOIN cutoff c
+                        LEFT JOIN devices d ON d.id = s.device_id
+                        WHERE s.user_id = :uid
+                          AND s.client IN ('pos', 'counter', 'staff', 'admin')
+                          AND s.created_at > c.since_at
+
+                        UNION ALL
+
+                        SELECT la.id AS sort_id,
+                               la.created_at AS at,
+                               la.created_at AS last_seen_at,
+                               la.client AS client,
+                               la.device_label AS device_label,
+                               host(la.ip_address) AS ip_address,
+                               FALSE AS success,
+                               la.reason AS failure_reason,
+                               FALSE AS active
+                        FROM login_attempts la
+                        CROSS JOIN cutoff c
+                        WHERE la.user_id = :uid
+                          AND la.client IN ('pos', 'counter', 'staff', 'admin')
+                          AND la.created_at > c.since_at
+                    )
+                    SELECT at, last_seen_at, client, device_label, ip_address, success, failure_reason, active
+                    FROM combined
+                    ORDER BY at DESC, sort_id DESC
                     LIMIT :lim OFFSET :off
                     """
                 ),
-                {"uid": user.id, "lim": limit + 1, "off": offset},
+                {"uid": user.id, "now": now, "lim": limit + 1, "off": offset},
             )
             .mappings()
             .all()
         )
-        now = datetime.now(timezone.utc)
         return {
             "items": [
                 {
-                    "at": r["created_at"].isoformat(),
+                    "at": r["at"].isoformat(),
                     "last_seen_at": r["last_seen_at"].isoformat(),
                     "client": r["client"],
                     "device_label": r["device_label"],
-                    "active": r["revoked_at"] is None and r["expires_at"] > now,
+                    "ip_address": r["ip_address"],
+                    "success": bool(r["success"]),
+                    "failure_reason": r["failure_reason"],
+                    "active": bool(r["active"]),
                 }
                 for r in rows[:limit]
             ],
@@ -648,12 +757,62 @@ class AdminExtraService:
             "next_cursor": _encode_offset_cursor(offset + limit) if len(rows) > limit else None,
         }
 
+    def _check_activation_rate_limit(self, user_id: uuid.UUID) -> None:
+        now = datetime.now(timezone.utc)
+        rows = (
+            self.db.execute(
+                text(
+                    """
+                    SELECT at FROM audit_logs
+                    WHERE entity = 'users'
+                      AND entity_id = :uid
+                      AND action = 'USER_PASSWORD_RESET_LINK'
+                      AND at >= :since
+                    ORDER BY at DESC
+                    """
+                ),
+                {"uid": user_id, "since": now - timedelta(hours=1)},
+            )
+            .scalars()
+            .all()
+        )
+        if rows:
+            elapsed = (now - rows[0]).total_seconds()
+            if elapsed < ACTIVATION_COOLDOWN_SECONDS:
+                retry_after = max(1, int(ACTIVATION_COOLDOWN_SECONDS - elapsed))
+                raise ProblemException(
+                    status=429,
+                    code="RATE_LIMITED",
+                    title="Gửi quá nhanh",
+                    detail=f"Vui lòng chờ {retry_after} giây trước khi gửi lại.",
+                    extensions={"retry_after": retry_after},
+                )
+        if len(rows) >= ACTIVATION_HOURLY_LIMIT:
+            oldest = rows[-1]
+            retry_after = max(1, int(3600 - (now - oldest).total_seconds()))
+            raise ProblemException(
+                status=429,
+                code="RATE_LIMITED",
+                title="Quá số lần gửi trong giờ",
+                detail=f"Chỉ được gửi tối đa {ACTIVATION_HOURLY_LIMIT} lần trong 1 giờ.",
+                extensions={"retry_after": retry_after},
+            )
+
     def send_password_reset_link(self, scope: DataScope, user_id: uuid.UUID) -> dict[str, Any]:
         user = self.repo.get_user_by_id(scope, user_id)
         if not user:
             raise not_found("Tài khoản")
-        if scope.has_role("IT") and not scope.has_role("ADMIN"):
+        is_it = scope.has_role("IT") and not scope.has_role("ADMIN")
+        if is_it:
             assert_unit_staff(scope, user)
+        if user.status == "DELETED" or (not is_it and user.status == "PENDING"):
+            raise ProblemException(
+                status=409,
+                code="USER_NOT_ACTIVE",
+                title="Tài khoản không ở trạng thái phù hợp",
+                detail="Không thể gửi liên kết đặt lại mật khẩu cho tài khoản này.",
+            )
+        self._check_activation_rate_limit(user.id)
         self.identity_svc._create_otp(phone=user.phone, purpose="RESET_PASSWORD", user_id=user.id)
         write_audit_log(
             self.db,
@@ -663,6 +822,35 @@ class AdminExtraService:
             entity_id=user.id,
         )
         return {"status": "sent"}
+
+    def resend_staff_activation(self, scope: DataScope, user_id: uuid.UUID) -> dict[str, Any]:
+        user = self.repo.get_user_by_id(scope, user_id)
+        if not user:
+            raise not_found("Tài khoản")
+        assert_unit_staff(scope, user)
+        if user.status != "PENDING":
+            raise ProblemException(
+                status=409,
+                code="USER_NOT_PENDING",
+                title="Không ở trạng thái chờ kích hoạt",
+                detail="Chỉ gửi lại kích hoạt cho tài khoản nhân viên đang chờ kích hoạt (PENDING).",
+            )
+        self._check_activation_rate_limit(user.id)
+        otp = self.identity_svc._create_otp(phone=user.phone, purpose="RESET_PASSWORD", user_id=user.id)
+        write_audit_log(
+            self.db,
+            actor_id=scope.user_id,
+            action="USER_PASSWORD_RESET_LINK",
+            entity="users",
+            entity_id=user.id,
+            reason="Gửi lại kích hoạt tài khoản chờ kích hoạt",
+            after={"kind": "RESEND_ACTIVATION"},
+        )
+        return {
+            "status": "sent",
+            "expires_in": int(otp["expires_in"]),
+            "resend_after": ACTIVATION_COOLDOWN_SECONDS,
+        }
 
     def reject_phone_change(self, scope: DataScope, user_id: uuid.UUID, reason: str) -> dict[str, Any]:
         user, _ = self.identity_svc._phone_change_target(scope, user_id, answering=True)

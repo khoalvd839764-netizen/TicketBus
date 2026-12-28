@@ -10,6 +10,14 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from app.core.attachments import (
+    ENTITY_STAFF_ABSENCE,
+    ENTITY_SUPPORT_TICKET,
+    get_entity_attachment,
+    get_ticket_attachment,
+    list_attachments_map,
+    save_attachments,
+)
 from app.core.audit import write_audit_log
 from app.core.config import get_settings
 from app.core.errors import ProblemException
@@ -470,6 +478,7 @@ class StaffAppService:
         items: list[dict[str, Any]] = []
         not_run: list[dict[str, Any]] = []
         pending_ids: list[str] = []
+        excluded_handover: list[dict[str, Any]] = []
         for sa in assignments:
             if sa["role"] != "CREW" or not sa["vehicle_plate"]:
                 continue
@@ -494,6 +503,40 @@ class StaffAppService:
                 .mappings()
                 .all()
             )
+            # Chuyến xuất bến trước giờ vào ca nhưng kết thúc sau giờ vào ca: chỉ tính cho ca xuất bến
+            carried_over = (
+                self.db.execute(
+                    text(
+                        """
+                        SELECT DISTINCT t.id, t.direction, t.started_at, t.ended_at
+                        FROM trips t
+                        JOIN shifts sh ON sh.id = t.shift_id
+                        WHERE sh.vehicle_plate = :plate
+                          AND t.started_at < :start_at
+                          AND t.ended_at IS NOT NULL
+                          AND t.ended_at > :start_at
+                        ORDER BY t.started_at ASC
+                        """
+                    ),
+                    {"plate": sa["vehicle_plate"], "start_at": sa["start_at"]},
+                )
+                .mappings()
+                .all()
+            )
+            for ct in carried_over:
+                excluded_handover.append(
+                    {
+                        "trip_id": str(ct["id"]),
+                        "assignment_id": str(sa["id"]),
+                        "work_date": sa["work_date"].isoformat(),
+                        "route_ref": sa["route_ref"],
+                        "vehicle_plate": sa["vehicle_plate"],
+                        "direction": ct["direction"],
+                        "started_at": ct["started_at"].isoformat(),
+                        "ended_at": ct["ended_at"].isoformat() if ct["ended_at"] else None,
+                        "reason": "STARTED_BEFORE_SHIFT",
+                    }
+                )
             planned = self._planned_for_assignment(dict(sa))
             matches = match_trips(planned, [dict(t) for t in trips], match_min)
             used = set()
@@ -507,6 +550,7 @@ class StaffAppService:
                     punctuality = "LATE" if late > LATE_AFTER_MINUTES else "ON_TIME"
                 elif planned:
                     punctuality = "UNSCHEDULED"
+                handover_mid_trip = bool(t["ended_at"] is not None and t["ended_at"] > sa["end_at"])
                 items.append(
                     {
                         "trip_id": str(t["id"]),
@@ -521,6 +565,10 @@ class StaffAppService:
                         "planned_departure": p["departure_time"].strftime("%H:%M") if p else None,
                         "punctuality": punctuality,
                         "late_minutes": late if punctuality == "LATE" else None,
+                        "handover_mid_trip": handover_mid_trip,
+                        "credit_rule": "DEPARTURE_SHIFT",
+                        "shift_start_at": sa["start_at"].isoformat(),
+                        "shift_end_at": sa["end_at"].isoformat(),
                     }
                 )
             for p in planned:
@@ -541,7 +589,13 @@ class StaffAppService:
                         "status": state,
                     }
                 )
-        return {"month": month, "items": items, "planned_not_run": not_run, "sync_pending_assignments": pending_ids}
+        return {
+            "month": month,
+            "items": items,
+            "planned_not_run": not_run,
+            "sync_pending_assignments": pending_ids,
+            "excluded_handover_trips": excluded_handover,
+        }
 
     def get_payroll(self, scope: DataScope, month: str) -> dict[str, Any]:
         from app.modules.scheduling.application.payroll import compute_monthly_payroll
@@ -561,6 +615,29 @@ class StaffAppService:
                 "end_at": ln["end_at"],
             }
             pending = ln["unit"] == "TRIP" and self._sync_pending(sa_stub)
+            handover_trips_count = 0
+            if ln["role"] == "CREW" and ln["vehicle_plate"]:
+                handover_trips_count = int(
+                    self.db.execute(
+                        text(
+                            """
+                            SELECT COUNT(DISTINCT t.id)
+                            FROM trips t
+                            JOIN shifts sh ON sh.id = t.shift_id
+                            WHERE sh.vehicle_plate = :plate
+                              AND t.started_at >= :start_at
+                              AND t.started_at < :end_at
+                              AND t.ended_at IS NOT NULL
+                              AND t.ended_at > :end_at
+                            """
+                        ),
+                        {
+                            "plate": ln["vehicle_plate"],
+                            "start_at": ln["start_at"],
+                            "end_at": ln["end_at"],
+                        },
+                    ).scalar_one()
+                )
             lines.append(
                 {
                     "assignment_id": ln["assignment_id"],
@@ -575,6 +652,7 @@ class StaffAppService:
                     "amount": ln["amount"],
                     "sync_pending": pending,
                     "planned_trips_count": len(self._planned_for_assignment(sa_stub)),
+                    "handover_trips_count": handover_trips_count,
                     "route_ref": ln["route_ref"],
                     "counter_location": ln["counter_location"],
                     "start_at": ln["start_at"].isoformat(),
@@ -609,7 +687,7 @@ class StaffAppService:
             "items": lines,
         }
 
-    def _absence_item(self, r: dict[str, Any]) -> dict[str, Any]:
+    def _absence_item(self, r: dict[str, Any], attachments: list[dict[str, Any]] | None = None) -> dict[str, Any]:
         affected = [
             self._shift_item(x)
             for x in self._assignment_rows(r["user_id"], r["from_date"], r["to_date"])
@@ -627,6 +705,7 @@ class StaffAppService:
             "created_at": r["created_at"].isoformat(),
             "reviewed_at": r["reviewed_at"].isoformat() if r["reviewed_at"] else None,
             "affected_shifts": affected,
+            "attachments": attachments if attachments is not None else [],
         }
 
     def _absence_rows(self, user_id: uuid.UUID, absence_id: uuid.UUID | None = None) -> list[dict[str, Any]]:
@@ -651,7 +730,9 @@ class StaffAppService:
 
     def list_absences(self, scope: DataScope) -> dict[str, Any]:
         self._expire_stale_absences(scope.user_id)
-        return {"items": [self._absence_item(r) for r in self._absence_rows(scope.user_id)]}
+        rows = self._absence_rows(scope.user_id)
+        att_map = list_attachments_map(self.db, ENTITY_STAFF_ABSENCE, [r["id"] for r in rows])
+        return {"items": [self._absence_item(r, att_map[r["id"]]) for r in rows]}
 
     def _evaluate_absence(self, scope: DataScope, from_date: date, to_date: date, kind: str) -> dict[str, Any]:
         """Xét đơn nghỉ mà không ghi gì; dùng chung cho xem trước và gửi đơn."""
@@ -756,6 +837,14 @@ class StaffAppService:
                 "urgent": urgent,
             },
         )
+        if body.images_base64:
+            save_attachments(
+                self.db,
+                entity_type=ENTITY_STAFF_ABSENCE,
+                entity_id=aid,
+                uploaded_by=scope.user_id,
+                images_base64=body.images_base64,
+            )
         # B14: thông báo cho Quản lý đơn vị vận tải khi có đơn xin nghỉ mới
         if scope.company_id:
             mgr_rows = self.db.execute(
@@ -785,7 +874,25 @@ class StaffAppService:
                         "data": json.dumps({"absence_id": str(aid), "urgent": urgent, "audience": "ADMIN"}),
                     },
                 )
-        return self._absence_item(self._absence_rows(scope.user_id, aid)[0])
+        row = self._absence_rows(scope.user_id, aid)[0]
+        att_map = list_attachments_map(self.db, ENTITY_STAFF_ABSENCE, [aid])
+        return self._absence_item(row, att_map[aid])
+
+    def get_absence_attachment(
+        self, scope: DataScope, absence_id: uuid.UUID, attachment_id: uuid.UUID
+    ) -> tuple[bytes, str]:
+        owner = self.db.execute(
+            text("SELECT user_id FROM staff_absences WHERE id = :id"),
+            {"id": absence_id},
+        ).scalar_one_or_none()
+        if owner is None or owner != scope.user_id:
+            raise not_found("Đơn xin nghỉ")
+        return get_entity_attachment(
+            self.db,
+            entity_type=ENTITY_STAFF_ABSENCE,
+            entity_id=absence_id,
+            attachment_id=attachment_id,
+        )
 
     def withdraw_absence(self, scope: DataScope, absence_id: uuid.UUID) -> dict[str, Any]:
         row = (
@@ -839,11 +946,14 @@ class StaffAppService:
             .mappings()
             .all()
         )
-        messages = list_messages(self.db, [r["id"] for r in rows])
+        ticket_ids = [r["id"] for r in rows]
+        messages = list_messages(self.db, ticket_ids)
+        attachments = list_attachments_map(self.db, ENTITY_SUPPORT_TICKET, ticket_ids)
         return [
             {
                 "id": str(r["id"]),
                 "messages": messages[r["id"]],
+                "attachments": attachments[r["id"]],
                 "kind": r["kind"],
                 "description": r["description"],
                 "during_shift": bool(r["during_shift"]),
@@ -896,6 +1006,14 @@ class StaffAppService:
                 "during": self._has_open_shift(scope.user_id),
             },
         )
+        if body.images_base64:
+            save_attachments(
+                self.db,
+                entity_type=ENTITY_SUPPORT_TICKET,
+                entity_id=tid,
+                uploaded_by=scope.user_id,
+                images_base64=body.images_base64,
+            )
         write_audit_log(
             self.db,
             actor_id=scope.user_id,
@@ -949,8 +1067,26 @@ class StaffAppService:
                 title="Yêu cầu đã xong",
                 detail="Yêu cầu đã xử lý xong; hãy mở lại hoặc gửi yêu cầu mới.",
             )
-        add_message(self.db, ticket=row, author_id=scope.user_id, from_it=False, body=body.note)
+        add_message(
+            self.db,
+            ticket=row,
+            author_id=scope.user_id,
+            from_it=False,
+            body=body.note,
+            images_base64=body.images_base64,
+        )
         return self._ticket_items(scope.user_id, ticket_id)[0]
+
+    def get_ticket_attachment(
+        self, scope: DataScope, ticket_id: uuid.UUID, attachment_id: uuid.UUID
+    ) -> tuple[bytes, str]:
+        owner = self.db.execute(
+            text("SELECT user_id FROM support_tickets WHERE id = :id"),
+            {"id": ticket_id},
+        ).scalar_one_or_none()
+        if owner is None or owner != scope.user_id:
+            raise not_found("Yêu cầu hỗ trợ")
+        return get_ticket_attachment(self.db, ticket_id=ticket_id, attachment_id=attachment_id)
 
     def reopen_support_ticket(
         self, scope: DataScope, ticket_id: uuid.UUID, body: ReopenStaffTicketRequest

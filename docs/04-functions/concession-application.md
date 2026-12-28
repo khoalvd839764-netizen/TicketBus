@@ -1,6 +1,6 @@
 # Hồ sơ và ưu đãi đối tượng (`concession-application`)
 
-Tính năng: F9 · Gói: P03, P07, P09, P10 · Trạng thái: đặc tả đã viết (2026-12-20).
+Tính năng: F9 · Gói: P03, P07, P09, P10 · Trạng thái: đã làm (đặc tả 2026-12-20).
 
 Quy tắc đối tượng (người cao tuổi, HSSV, hạn 30/9, không in ảnh): [đặc tả mục 5](../00-dac-ta-tong-quan.md). Xác minh khi lên xe (CCCD, trẻ em): [age-verification](age-verification.md); không cần hồ sơ.
 
@@ -12,7 +12,7 @@ Quy tắc đối tượng (người cao tuổi, HSSV, hạn 30/9, không in ản
 
 ## HSSV (2 người kiểm soát)
 1. **Nộp:** App Hành khách (chụp thẻ SV / giấy xác nhận, kèm ảnh CCCD nếu có) hoặc quầy chụp hộ → `CardApplications` trạng thái `SUBMITTED`, kèm trường, năm học.
-2. **Duyệt:** Quản lý Trung tâm (Vé và khách hàng) xem ảnh giấy tờ trên Web Admin → `APPROVED` hoặc `REJECTED` (bắt buộc ghi lý do). Người duyệt khác người tiếp nhận.
+2. **Duyệt:** Quản lý Trung tâm (Vé và khách hàng) xem ảnh giấy tờ trên Web Admin → `APPROVED` hoặc `REJECTED` (bắt buộc ghi lý do). Người duyệt khác người tiếp nhận. API danh sách và chi tiết trả thêm `full_name` và `phone_masked` (số điện thoại đã che) chỉ cho `MANAGER:CENTER_CARE` để đối chiếu tên trên thẻ; không trả dữ liệu cá nhân này cho vai trò khác.
 3. **Áp ưu đãi:** duyệt xong thì tài khoản có ưu đãi HSSV đến 30/9 năm học đó, áp cho mọi thẻ và QR của tài khoản; không cần ra quầy.
 4. **Thông báo trong app:** duyệt/từ chối; 14 ngày trước 30/9 nhắc nộp lại hồ sơ.
 5. **Hết hạn:** từ 1/10 tính giá thường; hồ sơ năm mới đi lại từ bước 1.

@@ -1,5 +1,5 @@
-import React, { useCallback, useState } from "react";
-import type { ChangeRequestItem } from "@ticketbus/api-client";
+import React, { useCallback, useMemo, useState } from "react";
+import type { ChangeRequestItem, RouteSummary } from "@ticketbus/api-client";
 import {
   AlertBanner,
   Badge,
@@ -44,6 +44,12 @@ export function ChangeRequestDetailPage({ requestId, onNavigate }: ChangeRequest
   const res = useResource<ChangeRequestItem>(
     useCallback(() => api.getChangeRequest(requestId), [api, requestId]),
   );
+  const routesRes = useResource<{ items: RouteSummary[] }>(useCallback(() => api.listPublicRoutes(), [api]));
+  const routeLookup = useMemo(() => {
+    const map = new Map<string, { ref: string; name?: string | null }>();
+    for (const r of routesRes.data?.items ?? []) map.set(r.id, { ref: r.ref, name: r.name });
+    return map;
+  }, [routesRes.data]);
 
   if (res.loading && !res.data) return <StateView kind="loading" />;
   if (res.error || !res.data) {
@@ -80,7 +86,7 @@ export function ChangeRequestDetailPage({ requestId, onNavigate }: ChangeRequest
       try {
         await api.approveChangeRequest(item.id);
         setConfirmOpen(false);
-        setMsg({ tone: "ok", text: `Đã duyệt: ${summarizeChangeTitle(item)}.` });
+        setMsg({ tone: "ok", text: `Đã duyệt: ${summarizeChangeTitle(item, routeLookup)}.` });
         await res.reload();
       } catch (err) {
         setConfirmOpen(false);
@@ -98,7 +104,7 @@ export function ChangeRequestDetailPage({ requestId, onNavigate }: ChangeRequest
     await run(async () => {
       try {
         await api.rejectChangeRequest(item.id, rejectReason.trim());
-        setMsg({ tone: "ok", text: `Đã từ chối: ${summarizeChangeTitle(item)}.` });
+        setMsg({ tone: "ok", text: `Đã từ chối: ${summarizeChangeTitle(item, routeLookup)}.` });
         await res.reload();
       } catch (err) {
         setMsg({ tone: "error", text: errorText(err, "Không thể từ chối yêu cầu.") });
@@ -110,7 +116,7 @@ export function ChangeRequestDetailPage({ requestId, onNavigate }: ChangeRequest
     <section className="tb-page" aria-labelledby="aa3-title">
       <PageHeader
         id="aa3-title"
-        title={summarizeChangeTitle(item)}
+        title={summarizeChangeTitle(item, routeLookup)}
         subtitle={`${item.created_by_name || item.created_by} gửi ${item.created_at ? formatDayTime(item.created_at) : ""}, hiệu lực ${effLabel}`}
       >
         {overdue ? <Badge tone="xau">Quá hạn</Badge> : null}

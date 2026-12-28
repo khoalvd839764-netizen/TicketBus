@@ -32,11 +32,12 @@ interface Week {
   staff: AdminUser[];
   assignments: AdminAssignment[];
   vehicles: VehicleItem[];
+  maxWeekHours: number;
 }
 
 function weeklyHoursOf(assignments: AdminAssignment[], userId: string): number {
   const sec = assignments
-    .filter((a) => a.user_id === userId && a.status !== "CANCELLED")
+    .filter((a) => a.user_id === userId && a.status !== "CANCELLED" && a.status !== "NEEDS_REPLACEMENT")
     .reduce((sum, a) => sum + Math.max(0, (Date.parse(a.end_at) - Date.parse(a.start_at)) / 1000), 0);
   return Math.round((sec / 3600) * 10) / 10;
 }
@@ -109,12 +110,15 @@ function WeekBoard({
         } while (cursor);
         return items;
       };
-      const [staff, assignments, vehiclesRes] = await Promise.all([
+      const [staff, assignments, vehiclesRes, opsRes] = await Promise.all([
         all((cursor) => api.listAdminUsers({ status: "ACTIVE", limit: 100, cursor })),
         all((cursor) => api.listAdminAssignments({ week_start: weekStart, limit: 100, cursor })),
         api.listVehicles().catch(() => ({ items: [] as VehicleItem[] })),
+        api.getOpsSettings().catch(() => ({ settings: {} as Record<string, string> })),
       ]);
-      return { staff, assignments, vehicles: vehiclesRes.items };
+      const rawMax = Number(opsRes.settings?.MAX_WORK_HOURS_WEEK);
+      const maxWeekHours = Number.isFinite(rawMax) && rawMax > 0 ? rawMax : 48;
+      return { staff, assignments, vehicles: vehiclesRes.items, maxWeekHours };
     }, [api, weekStart]),
   );
 
@@ -162,6 +166,7 @@ function WeekBoard({
   }, [api, assign]);
 
   const data = res.data;
+  const maxWeekHours = data?.maxWeekHours ?? 48;
   const today = todayIsoLocal();
   const days = DAY_LABELS.map((label, i) => ({ label, date: addDaysIso(weekStart, i) }));
   const active = data?.assignments.filter((a) => a.status !== "CANCELLED") ?? [];
@@ -289,13 +294,24 @@ function WeekBoard({
               </tr>
             </thead>
             <tbody>
-              {data.staff.map((u) => (
+              {data.staff.map((u) => {
+                const weekHours = weeklyHoursOf(data.assignments, u.id);
+                const overWeek = weekHours > maxWeekHours;
+                return (
                 <tr key={u.id}>
                   <th scope="row">
                     {u.full_name || u.username}
                     <span>
-                      {staffLabel(u, data.assignments)} · {weeklyHoursOf(data.assignments, u.id)}h/tuần
+                      {staffLabel(u, data.assignments)} ·{" "}
+                      <span className="tb-num">
+                        {weekHours}/{maxWeekHours} giờ
+                      </span>
                     </span>
+                    {overWeek ? (
+                      <div style={{ marginTop: 4 }}>
+                        <Badge tone="xau">Vượt ngưỡng giờ tuần</Badge>
+                      </div>
+                    ) : null}
                   </th>
                   {days.map((d) => {
                     const items = assignmentsOn(data.assignments, u.id, d.date);
@@ -349,7 +365,8 @@ function WeekBoard({
                     );
                   })}
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
         </div>
@@ -361,6 +378,13 @@ function WeekBoard({
           busy={busy}
           onClose={() => setAssign(null)}
         >
+          <p className="tb-muted" style={{ marginTop: 0, marginBottom: 12 }}>
+            Tổng giờ tuần này của nhân viên:{" "}
+            <strong className="tb-num">
+              {weeklyHoursOf(data.assignments, assign.user.id)}/{maxWeekHours} giờ
+            </strong>
+            {weeklyHoursOf(data.assignments, assign.user.id) > maxWeekHours ? " (vượt ngưỡng giờ tuần)" : ""}
+          </p>
           <form onSubmit={create}>
             <FormField id="assign-role" label="Vai trò của ca">
               <select
@@ -457,7 +481,7 @@ function WeekBoard({
                       .filter((s) => s.id !== assign.user.id && s.roles.some((r) => r.role === "CREW"))
                       .map((s) => (
                         <option key={s.id} value={s.id}>
-                          {s.full_name || s.username} ({weeklyHoursOf(data.assignments, s.id)}h/tuần)
+                          {s.full_name || s.username} ({weeklyHoursOf(data.assignments, s.id)}/{maxWeekHours} giờ)
                         </option>
                       ))}
                   </select>

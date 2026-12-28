@@ -105,3 +105,23 @@ export function ekycIntro(p: EkycState): { title: string; message: string; open:
     return { title: "Đã xác thực", message: "Thông tin thay đổi hoặc đổi CCCD thì gửi lại, có thể phải chờ duyệt lại.", open: false };
   return { title: "Chưa xác thực", message: "Quét QR trên CCCD để tự điền, chụp ảnh rồi gửi.", open: true };
 }
+
+/** Đã định danh CCCD thì khóa sửa họ tên hiển thị (BUG-056). */
+export function isNameLockedByEkyc(p: Pick<PassengerProfile, "ekyc_verified" | "ekyc_status">): boolean {
+  return Boolean(p.ekyc_verified || p.ekyc_status === "APPROVED" || p.ekyc_status === "AUTO_APPROVED");
+}
+
+export function validateDisplayName(raw: string): string | null {
+  const name = raw.trim();
+  if (!name) return "Vui lòng nhập họ tên.";
+  if (name.length < 2) return "Họ tên phải có ít nhất 2 ký tự.";
+  if (name.length > 100) return "Họ tên tối đa 100 ký tự.";
+  return null;
+}
+
+export function displayNameError(code: string | undefined, fallback: string): string {
+  if (code === "NAME_LOCKED_BY_EKYC") {
+    return "Hồ sơ đã định danh CCCD nên không thể đổi sang tên khác với tên trên giấy tờ.";
+  }
+  return fallback;
+}

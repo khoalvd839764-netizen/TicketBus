@@ -9,6 +9,12 @@ from typing import Any
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from app.core.attachments import (
+    ENTITY_SUPPORT_TICKET,
+    get_ticket_attachment,
+    list_attachments_map,
+    save_attachments,
+)
 from app.core.audit import audit_reference, write_audit_log
 from app.core.errors import ProblemException
 from app.core.rbac import assert_company_access, not_found
@@ -119,9 +125,20 @@ class SupportTicketService:
             ),
             params,
         ).mappings().all()
-        messages = list_messages(self.db, [r["id"] for r in rows[:safe_limit]])
+        ticket_ids = [r["id"] for r in rows[:safe_limit]]
+        messages = list_messages(self.db, ticket_ids)
+        attachments = list_attachments_map(self.db, ENTITY_SUPPORT_TICKET, ticket_ids)
+        created = self._created_ids(ticket_ids, scope.user_id)
         return {
-            "items": [{**self._serialize(dict(r)), "messages": messages[r["id"]]} for r in rows[:safe_limit]],
+            "items": [
+                {
+                    **self._serialize(dict(r)),
+                    "messages": messages[r["id"]],
+                    "attachments": attachments[r["id"]],
+                    "can_message": self._can_message(scope, r, created),
+                }
+                for r in rows[:safe_limit]
+            ],
             "next_cursor": _encode_cursor(offset + safe_limit) if len(rows) > safe_limit else None,
         }
 
@@ -149,7 +166,9 @@ class SupportTicketService:
             assert_company_access(scope, row["company_id"], "Yêu cầu hỗ trợ")
         row_dict = dict(row)
         result = self._serialize(row_dict)
+        result["can_message"] = self._can_message(scope, row, self._created_ids([row["id"]], scope.user_id))
         result["messages"] = list_messages(self.db, [row["id"]])[row["id"]]
+        result["attachments"] = list_attachments_map(self.db, ENTITY_SUPPORT_TICKET, [row["id"]])[row["id"]]
         if scope.has_role("IT"):
             result["requester"] = (
                 None if self._is_external_requester(row_dict) else self._requester(scope, row["user_id"])
@@ -283,8 +302,15 @@ class SupportTicketService:
         self.db.commit()
         return self.get_ticket(scope, ticket_id)
 
-    def post_message(self, scope: DataScope, ticket_id: uuid.UUID, body: str) -> dict[str, Any]:
-        """IT hỏi lại; Quản lý đơn vị trả lời yêu cầu do chính mình gửi (kể cả gửi hộ)."""
+    def post_message(
+        self,
+        scope: DataScope,
+        ticket_id: uuid.UUID,
+        body: str,
+        *,
+        images_base64: list[str] | None = None,
+    ) -> dict[str, Any]:
+        """IT hỏi lại; Quản lý đơn vị trả lời yêu cầu mình gửi (kể cả gửi hộ) hoặc yêu cầu đang chờ quản lý."""
         row = self.db.execute(
             text("SELECT * FROM support_tickets WHERE id = :id FOR UPDATE"), {"id": ticket_id}
         ).mappings().first()
@@ -296,27 +322,66 @@ class SupportTicketService:
         else:
             assert_company_access(scope, row["company_id"], "Yêu cầu hỗ trợ")
         from_it = scope.has_role("IT")
-        if not from_it and row["user_id"] != scope.user_id and not self._created_by(ticket_id, scope.user_id):
+        if not self._is_party(scope, row, self._created_ids([ticket_id], scope.user_id)):
             raise ProblemException(
                 status=403,
                 code="FORBIDDEN",
                 title="Không có quyền",
-                detail="Chỉ IT đơn vị và người gửi trao đổi trong yêu cầu.",
+                detail="Chỉ IT đơn vị và người gửi trao đổi trong yêu cầu; Quản lý đơn vị nhắn được khi yêu cầu đang chờ quản lý.",
             )
-        add_message(self.db, ticket=row, author_id=scope.user_id, from_it=from_it, body=body)
+        add_message(
+            self.db,
+            ticket=row,
+            author_id=scope.user_id,
+            from_it=from_it,
+            body=body,
+            images_base64=images_base64,
+        )
         self.db.commit()
         return self.get_ticket(scope, ticket_id)
 
-    def _created_by(self, ticket_id: uuid.UUID, user_id: uuid.UUID) -> bool:
-        return bool(
+    def get_attachment(self, scope: DataScope, ticket_id: uuid.UUID, attachment_id: uuid.UUID) -> tuple[bytes, str]:
+        row = self.db.execute(
+            text("SELECT id, company_id, review_flag_id FROM support_tickets WHERE id = :id"),
+            {"id": ticket_id},
+        ).mappings().first()
+        if not row:
+            raise not_found("Yêu cầu hỗ trợ")
+        if scope.has_role("MANAGER", "CENTER_CARE") and not scope.has_role("IT") and not scope.has_role("ADMIN"):
+            if row["review_flag_id"] is None:
+                raise not_found("Yêu cầu hỗ trợ")
+        else:
+            assert_company_access(scope, row["company_id"], "Yêu cầu hỗ trợ")
+        return get_ticket_attachment(self.db, ticket_id=ticket_id, attachment_id=attachment_id)
+
+    def _created_ids(self, ticket_ids: list[uuid.UUID], user_id: uuid.UUID) -> set[uuid.UUID]:
+        """Các yêu cầu do người này tạo, kể cả gửi hộ."""
+        if not ticket_ids:
+            return set()
+        return set(
             self.db.execute(
                 text(
-                    "SELECT 1 FROM audit_logs WHERE action = 'SUPPORT_TICKET_CREATE' AND entity_id = :t"
-                    " AND actor_id = :u"
+                    "SELECT entity_id FROM audit_logs WHERE action = 'SUPPORT_TICKET_CREATE'"
+                    " AND entity_id = ANY(:ids) AND actor_id = :u"
                 ),
-                {"t": ticket_id, "u": user_id},
-            ).first()
+                {"ids": ticket_ids, "u": user_id},
+            ).scalars()
         )
+
+    @staticmethod
+    def _is_party(scope: DataScope, row: Any, created_ids: set[uuid.UUID]) -> bool:
+        """Người trong cuộc: IT, người gửi, người gửi hộ; Quản lý đơn vị khi IT đang chờ mình."""
+        return (
+            scope.has_role("IT")
+            or row["user_id"] == scope.user_id
+            or row["id"] in created_ids
+            or (row["status"] == "WAITING_MANAGER" and scope.has_role("MANAGER", "COMPANY"))
+        )
+
+    def _can_message(self, scope: DataScope, row: Any, created_ids: set[uuid.UUID]) -> bool:
+        """Để giao diện chỉ hiện ô nhắn cho người gửi được; Admin chỉ xem."""
+        may_post = scope.has_role("IT") or scope.has_role("MANAGER", "COMPANY") or scope.has_role("MANAGER", "CENTER_CARE")
+        return may_post and row["status"] != "RESOLVED" and self._is_party(scope, row, created_ids)
 
     def create_ticket(
         self,

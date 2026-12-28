@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { IncidentKind } from "@ticketbus/api-client";
 import { colors, radii } from "@ticketbus/tokens";
 import { Button, Txt } from "@ticketbus/ui-mobile";
+import { useLayout } from "../features/common/layout";
 import { usePosApi } from "../lib/api";
 import { formatTime } from "../lib/format";
 import type { SosState } from "../lib/sos";
@@ -40,6 +41,7 @@ function status(sos: SosState): { title: string; note: string; bg: string } {
 export default function SosRoute() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { tablet } = useLayout();
   const { sos, chooseSos, clearSos } = usePosApi();
 
   const leave = () => (router.canGoBack() ? router.back() : router.replace("/"));
@@ -59,7 +61,13 @@ export default function SosRoute() {
 
   return (
     <View style={styles.screen}>
-      <ScrollView contentContainerStyle={[styles.body, { paddingTop: insets.top + 12, paddingBottom: insets.bottom + 16 }]}>
+      <ScrollView
+        contentContainerStyle={[
+          styles.body,
+          tablet && styles.bodyTablet,
+          { paddingTop: insets.top + 12, paddingBottom: insets.bottom + 16 },
+        ]}
+      >
         <View style={[styles.status, { backgroundColor: view.bg }]} accessibilityLiveRegion="polite">
           <Txt weight="bold" size={26} color={colors.trangNga} align="center">
             {view.title}
@@ -129,6 +137,7 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.xanhDongCo },
   empty: { alignItems: "center", justifyContent: "center", gap: 16, padding: 24 },
   body: { paddingHorizontal: 16, gap: 14 },
+  bodyTablet: { width: "100%", maxWidth: 720, alignSelf: "center" },
   status: { borderRadius: radii.button, padding: 20, gap: 6 },
   row: { flexDirection: "row", gap: 10 },
   phone: { flex: 1, minHeight: 92, borderRadius: radii.button, backgroundColor: colors.trangNga, alignItems: "center", justifyContent: "center" },

@@ -22,6 +22,7 @@ const FIELD_LABELS: Record<string, string> = {
   allocations: "Phân bổ",
   amount: "Số tiền",
   approved_in_emergency: "Duyệt khẩn cấp",
+  auth_method: "Cách xác thực",
   assignment_ids: "Ca được phân",
   award_type: "Hình thức giao",
   badge_expires_on: "Hạn phù hiệu",
@@ -95,9 +96,11 @@ const FIELD_LABELS: Record<string, string> = {
   ref: "Số tuyến",
   refund_amount: "Tiền hoàn",
   refunded_30d: "Đã hoàn trong 30 ngày",
+  remember_browser: "Nhớ trình duyệt",
   reopened_discrepancy: "Mở lại ca lệch",
   resolution: "Kết luận",
   revoked_sessions: "Số phiên bị đăng xuất",
+  revoked_trusted_browsers: "Số trình duyệt đã nhớ bị thu hồi",
   role: "Vai trò",
   roles: "Vai trò",
   route_id: "Tuyến",
@@ -114,6 +117,7 @@ const FIELD_LABELS: Record<string, string> = {
   to_company_id: "Đơn vị nhận tuyến",
   to_stops: "Đến trạm",
   trips: "Số chuyến",
+  trusted_browser_id: "Mã trình duyệt đã nhớ",
   unit: "Đơn vị tính",
   user_id: "Người liên quan",
   valid_from: "Hiệu lực từ",
@@ -169,6 +173,8 @@ const VALUE_LABELS: Record<string, string> = {
   CENTER_CARE: "Vé và khách hàng",
   CENTER_OPS: "Khai thác",
   COMPANY: "Đơn vị",
+  password_otp: "Mật khẩu + mã OTP",
+  password_trusted_browser: "Mật khẩu + trình duyệt đã nhớ",
 };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

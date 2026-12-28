@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { Sidebar, Splash } from "./components";
 import { CommandPalette } from "./components/CommandPalette";
+import { TrustedBrowsersModal } from "./components/TrustedBrowsersModal";
 import { AttentionProvider, useAttention } from "./features/attention/AttentionContext";
 import { AuthProvider, useAuth } from "./features/auth/AuthContext";
 import { centerScopes, getRoleMeta } from "./features/auth/roles";
@@ -37,6 +38,7 @@ import { TimetablesPage } from "./pages/TimetablesPage";
 import { VehiclesPage } from "./pages/VehiclesPage";
 import { DeviceApprovePage } from "./pages/DeviceApprovePage";
 import { DeviceBatchApprovePage } from "./pages/DeviceBatchApprovePage";
+import { DeviceDetailPage } from "./pages/DeviceDetailPage";
 import { DeviceRevokePage } from "./pages/DeviceRevokePage";
 import { DevicesPage } from "./pages/DevicesPage";
 import { EmergencyLockUserPage } from "./pages/EmergencyLockUserPage";
@@ -81,6 +83,7 @@ const PAGES: Record<PageName, (id: string, go: Navigate, search: string) => Reac
   "it-staff-form": (id, go) => <StaffFormPage userId={id || null} onNavigate={go} />,
   "it-offboard": (id, go) => <StaffOffboardPage userId={id} onNavigate={go} />,
   "it-devices": (_, go) => <DevicesPage mode="it" onNavigate={go} />,
+  "it-device-detail": (id, go) => <DeviceDetailPage deviceId={id} mode="it" onNavigate={go} />,
   "it-vehicles": () => <VehiclesPage readOnly />,
   "it-devices-pending": (_, go) => <DeviceBatchApprovePage onNavigate={go} />,
   "it-device-approve": (id, go) => <DeviceApprovePage deviceId={id} mode="it" onNavigate={go} />,
@@ -102,6 +105,7 @@ const PAGES: Record<PageName, (id: string, go: Navigate, search: string) => Reac
   "company-staff-detail": (id, go) => <CompanyStaffDetailPage userId={id} onNavigate={go} />,
   "company-staff-lock": (id, go) => <EmergencyLockUserPage userId={id} onNavigate={go} />,
   "company-devices": (_, go) => <DevicesPage mode="company" onNavigate={go} />,
+  "company-device-detail": (id, go) => <DeviceDetailPage deviceId={id} mode="company" onNavigate={go} />,
   "company-device-approve": (id, go) => (
     <DeviceApprovePage deviceId={id} mode="company" onNavigate={go} />
   ),
@@ -133,6 +137,7 @@ const PAGES: Record<PageName, (id: string, go: Navigate, search: string) => Reac
   "center-reports": (_, go, search) => <ReportsPage mode="center" search={search} onNavigate={go} />,
   "center-staff": (_, go) => <StaffListPage mode="center" onNavigate={go} />,
   "center-devices": (_, go) => <DevicesPage mode="center" onNavigate={go} />,
+  "center-device-detail": (id, go) => <DeviceDetailPage deviceId={id} mode="center" onNavigate={go} />,
   "center-companies": (_, go) => <CompaniesPage onNavigate={go} />,
   "center-company-detail": (id, go) => <CompanyDetailCenterPage companyId={id} onNavigate={go} />,
 };
@@ -158,6 +163,7 @@ function RouterView() {
   const { pathname, search } = loc;
   const [showWelcome, setShowWelcome] = useState(false);
   const [cmdOpen, setCmdOpen] = useState(false);
+  const [securityOpen, setSecurityOpen] = useState(false);
 
   const navigate = useCallback((next: string, replace = false) => {
     const url = new URL(next, window.location.origin);
@@ -396,6 +402,7 @@ function RouterView() {
         currentPath={pathname}
         onNavigate={navigate}
         onOpenSearch={() => setCmdOpen(true)}
+        onOpenSecurity={() => setSecurityOpen(true)}
         onLogout={() => {
           void logout().then(() => navigate("/login"));
         }}
@@ -436,6 +443,7 @@ function RouterView() {
         onSelect={navigate}
         onClose={() => setCmdOpen(false)}
       />
+      <TrustedBrowsersModal open={securityOpen} onClose={() => setSecurityOpen(false)} />
       {primaryRole === "MANAGER_COMPANY" || primaryRole === "MANAGER_CENTER" ? (
         <IncidentAlerts center={primaryRole === "MANAGER_CENTER"} onNavigate={navigate} hideDock={pathname.endsWith("/sos")} />
       ) : null}

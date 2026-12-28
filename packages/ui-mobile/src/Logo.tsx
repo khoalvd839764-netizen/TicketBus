@@ -13,3 +13,16 @@ export function Logo({ size = 230, onLoadEnd }: { size?: number; onLoadEnd?: () 
     />
   );
 }
+
+/** Bóng tối chỉ phủ thân xe, cùng khung với Logo để không che tối phần xung quanh. */
+export function LogoShade({ size = 230, opacity = 0.72 }: { size?: number; opacity?: number }) {
+  return (
+    <Image
+      source={require("../assets/logo-lop/than-toi.png")}
+      style={{ position: "absolute", left: 0, top: 0, width: size, height: size, opacity }}
+      resizeMode="contain"
+      accessible={false}
+      importantForAccessibility="no"
+    />
+  );
+}

@@ -31,9 +31,9 @@ function SessionGuard() {
 }
 
 function OpeningGate() {
-  const { hydrated } = usePassengerApi();
+  const { hydrated, session } = usePassengerApi();
   const hideSplash = useCallback(() => void SplashScreen.hideAsync(), []);
-  return <Opening ready={hydrated} onShown={hideSplash} />;
+  return <Opening ready={hydrated} signedIn={Boolean(session)} onShown={hideSplash} />;
 }
 
 function UpdateGate() {

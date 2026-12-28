@@ -7,7 +7,7 @@ const rows: StaffServiceFeedback[] = [
     number: 1,
     kind: "LOST_ITEM",
     route: { id: "route-150", ref: "150", name: "Bến xe Chợ Lớn – Ngã ba Tân Vạn" },
-    company_name: "SAMCO",
+    company_name: "SaigonBus",
     vehicle_plate: null,
     occurred_at: new Date(Date.now() - 3 * 3600_000).toISOString(),
     description: "Để quên túi vải trên xe.",
@@ -24,7 +24,7 @@ export function listOpenMockFeedback(companyId?: string | null): StaffServiceFee
   return rows.filter((r) => {
     if (r.status !== "OPEN") return false;
     if (!companyId) return true;
-    const isSamco = r.company_name.toUpperCase().includes("SAMCO");
+    const isSamco = r.company_name.toUpperCase().includes("SAIGONBUS");
     return companyId === "comp-samco" ? isSamco : !isSamco;
   });
 }

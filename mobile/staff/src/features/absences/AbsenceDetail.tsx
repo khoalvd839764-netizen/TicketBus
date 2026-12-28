@@ -3,7 +3,9 @@ import { ScrollView, StyleSheet, View } from "react-native";
 import type { StaffAppAbsenceItem } from "@ticketbus/api-client";
 import { colors } from "@ticketbus/tokens";
 import { Alert, Button, Txt } from "@ticketbus/ui-mobile";
+import { AttachmentViewer } from "../common/AttachmentViewer";
 import { InfoRow, Note } from "../common/parts";
+import { useStaffApi } from "../../lib/staffApi";
 import { ABSENCE_KIND_LABELS, affectedSummary, canWithdrawAbsence, placeLabel } from "../../lib/staffLogic";
 import { dayMonth, vnTime } from "../../lib/vnTime";
 
@@ -23,6 +25,7 @@ export function AbsenceDetail({
   onWithdraw: () => void;
   onNew: () => void;
 }) {
+  const { api } = useStaffApi();
   const shifts = item.affected_shifts;
   const stillMine = item.status === "REJECTED" || item.status === "EXPIRED";
   return (
@@ -53,6 +56,10 @@ export function AbsenceDetail({
           <Txt weight="medium" size={17} color={colors.muc}>
             {item.status === "REJECTED" ? item.reject_reason : item.reason}
           </Txt>
+          <AttachmentViewer
+            attachments={item.attachments ?? []}
+            loadBlob={(attId) => api.getStaffAbsenceAttachment(item.id, attId)}
+          />
         </View>
         {item.status === "PENDING" ? <Note text="Chưa được duyệt thì bạn vẫn phải đi làm ca này." /> : null}
         {item.status === "EXPIRED" ? <Note text="Đơn hết hạn vì đến giờ ca mà chưa được trả lời. Ca vẫn là của bạn." /> : null}

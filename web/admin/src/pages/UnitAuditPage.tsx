@@ -1,6 +1,6 @@
 import React, { useCallback, useState } from "react";
 import type { UnitAuditLog, UnitAuditQuery } from "@ticketbus/api-client";
-import { FilterSelect, ListState, PageHeader } from "../components";
+import { FilterSelect, ListState, PageHeader, ShortRef } from "../components";
 import { auditActionLabel } from "../features/auditLabels";
 import { useAuth } from "../features/auth/AuthContext";
 import { formatDateTime } from "../features/format";
@@ -107,7 +107,9 @@ export function UnitAuditPage() {
                       {roleDiff ? <div>{roleDiff}</div> : null}
                       {l.reason ? <div>{l.reason}</div> : null}
                       {l.reference ? (
-                        <div className="tb-muted">Làm từ yêu cầu hỗ trợ {l.reference.slice(0, 8)}</div>
+                        <div className="tb-muted">
+                          <ShortRef value={l.reference} prefix="Làm từ yêu cầu hỗ trợ" />
+                        </div>
                       ) : null}
                       {!roleDiff && !l.reason && !l.reference ? "—" : null}
                     </td>

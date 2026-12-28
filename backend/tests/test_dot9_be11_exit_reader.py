@@ -15,7 +15,7 @@ from tests.device_auth_helpers import exit_reader_signed_auth, generate_device_k
 def _seed_reader_env():
     engine = get_app_engine()
     suffix = uuid.uuid4().hex[:6]
-    plate = f"51B-{uuid.uuid4().int % 900 + 100}.{uuid.uuid4().int % 90 + 10}"
+    plate = f"51B-{uuid.uuid4().hex[:6].upper()}"
     with engine.begin() as conn:
         comp_id = conn.execute(
             text("SELECT id FROM transport_companies WHERE status = 'ACTIVE' ORDER BY id LIMIT 1")

@@ -4,7 +4,7 @@ import type {
   CompanyChangeAction,
 } from "@ticketbus/api-client";
 import { passName, policyName, policyText } from "./policies";
-import { formatShortDate, formatVnDate, todayIsoLocal } from "./format";
+import { formatShortDate, formatVnDate, isUuid, todayIsoLocal } from "./format";
 import { reenabledMethods, routeFieldLabel, routeFieldText } from "./routes/routeChange";
 
 export interface ComparisonRow {
@@ -131,62 +131,133 @@ export function approveButtonLabel(
     : "Duyệt (áp dụng ngay)";
 }
 
-export function summarizeChangeTitle(r: ChangeRequestItem): string {
+export type RouteLookup =
+  | Record<string, { ref: string; name?: string | null }>
+  | Map<string, { ref: string; name?: string | null }>;
+
+function lookupRoute(
+  routeId: string,
+  routeLookup?: RouteLookup,
+): { ref: string; name?: string | null } | null {
+  if (!routeLookup || !routeId) return null;
+  if (routeLookup instanceof Map) return routeLookup.get(routeId) ?? null;
+  return routeLookup[routeId] ?? null;
+}
+
+function summarizeRouteChanges(after: Record<string, unknown> | null): string {
+  if (!after) return "";
+  const keys = Object.keys(after).filter((k) => k !== "subsidized" && k !== "ref");
+  if (keys.length === 0) return "";
+  return keys.map((k) => routeFieldLabel(k)).join(", ");
+}
+
+export function summarizeChangeTitle(r: ChangeRequestItem, routeLookup?: RouteLookup): string {
   if (r.kind === "PAYEE") return "Đổi tài khoản nhận tiền";
   if (r.kind === "REFUND") {
     const amt = Number((r.after as { refund_amount?: number } | null)?.refund_amount ?? 0);
     return `Hoàn tiền khiếu nại ${amt > 0 ? `${amt.toLocaleString("vi-VN")}đ` : ""}`.trim();
   }
   if (r.kind === "FARE") {
-    const name = String(
+    if (r.target_key.startsWith("pass_price:")) {
+      const parts = r.target_key.split(":");
+      const kind = String((r.after as { kind?: string } | null)?.kind ?? parts[1] ?? "").trim();
+      const scope = parts[2] ?? "";
+      const kindText = passName(kind);
+      if (scope === "ALL") {
+        return `Giá vé ${kindText}, mọi tuyến`;
+      }
+      const route = scope ? lookupRoute(scope, routeLookup) : null;
+      if (route) {
+        return `Giá vé ${kindText}, tuyến ${route.ref}`;
+      }
+      const fgName = String(
+        (r.after as { fare_group_name?: string; name?: string } | null)?.fare_group_name ??
+          (r.before as { fare_group_name?: string; name?: string } | null)?.fare_group_name ??
+          (r.after as { name?: string } | null)?.name ??
+          (r.before as { name?: string } | null)?.name ??
+          "",
+      ).trim();
+      if (fgName) return `Giá vé ${kindText}, ${fgName}`;
+      return `Giá vé ${kindText}`;
+    }
+    if (r.target_key === "time_bands") {
+      return "Đổi khung giờ tính giá";
+    }
+    if (r.target_key.startsWith("fare_stop_bands:")) {
+      const name = String(
+        (r.after as { name?: string } | null)?.name ??
+          (r.before as { name?: string } | null)?.name ??
+          "",
+      ).trim();
+      return name ? `Đổi giá theo trạm: ${name}` : "Đổi giá theo trạm";
+    }
+    const rawName = String(
       (r.after as { name?: string } | null)?.name ??
         (r.before as { name?: string } | null)?.name ??
-        r.target_key,
-    );
+        "",
+    ).trim();
+    const fallback = isUuid(r.target_key.replace(/^fare_group:/, "")) ? "nhóm giá" : r.target_key;
+    const name = rawName || fallback;
     return r.target_key.startsWith("fare_group:new:")
       ? `Thêm nhóm giá: ${name}`
       : `Đổi giá: ${name}`;
   }
   if (r.kind === "POLICY") {
+    if (r.target_key === "policies:batch") return "Cập nhật nhiều chính sách";
     const key = String(
       (r.after as { key?: string } | null)?.key ?? r.target_key.replace(/^policy:/, ""),
     );
     return `Chính sách: ${policyName(key)}`;
   }
   if (r.kind === "ROUTE") {
-    const ref = String(
-      (r.after as { ref?: string } | null)?.ref ??
-        (r.before as { ref?: string } | null)?.ref ??
-        r.target_key,
-    );
-    return `Thay đổi tuyến ${ref}`;
+    const afterObj = (r.after ?? null) as Record<string, unknown> | null;
+    const beforeObj = (r.before ?? null) as Record<string, unknown> | null;
+    const routeId = r.target_key.startsWith("route:") ? r.target_key.slice("route:".length) : "";
+    const looked = routeId ? lookupRoute(routeId, routeLookup) : null;
+    const ref = String(afterObj?.ref ?? beforeObj?.ref ?? looked?.ref ?? "").trim();
+    const changeDesc = summarizeRouteChanges(afterObj);
+    if (ref) {
+      return changeDesc ? `Tuyến ${ref}: ${changeDesc}` : `Thay đổi tuyến ${ref}`;
+    }
+    const name = String(afterObj?.name ?? beforeObj?.name ?? looked?.name ?? "").trim();
+    if (name) {
+      return changeDesc ? `Tuyến ${name}: ${changeDesc}` : `Thay đổi tuyến ${name}`;
+    }
+    if (changeDesc) return `Tuyến: ${changeDesc}`;
+    if (r.reason?.trim()) return r.reason.trim();
+    return "Thay đổi tuyến";
   }
   if (r.kind === "COMPANY") {
     const action = companyChangeKind(r);
     const a = (r.after ?? {}) as Record<string, unknown>;
     const cc = r.company_change;
     if (action === "NEW_COMPANY") {
-      const name = String(cc?.company?.name ?? a.name ?? a.business_code ?? r.target_key).trim();
-      return `Hồ sơ đơn vị mới: ${name}`;
+      const name = String(cc?.company?.name ?? a.name ?? a.business_code ?? "").trim();
+      return name ? `Hồ sơ đơn vị mới: ${name}` : "Hồ sơ đơn vị mới";
     }
     if (action === "ADD_CONTRACT") {
-      const name = String(cc?.company?.name ?? a.contract_no ?? r.target_key).trim();
-      return `Thêm hợp đồng: ${name}`;
+      const name = String(cc?.company?.name ?? a.contract_no ?? "").trim();
+      return name ? `Thêm hợp đồng: ${name}` : "Thêm hợp đồng";
     }
     if (action === "ROUTE_TRANSFER") {
-      const ref = cc?.route?.ref;
-      return ref ? `Chuyển tuyến ${ref}` : `Chuyển giao tuyến: ${r.target_key.replace(/^route_transfer:/, "")}`;
+      const routeId = r.target_key.replace(/^route_transfer:/, "");
+      const ref = cc?.route?.ref ?? lookupRoute(routeId, routeLookup)?.ref;
+      if (ref) return `Chuyển tuyến ${ref}`;
+      return isUuid(routeId) ? "Chuyển giao tuyến" : `Chuyển giao tuyến: ${routeId}`;
     }
     if (action === "REOPEN") {
-      const name = String(cc?.company?.name ?? r.target_key.split(":")[1] ?? r.target_key).trim();
-      return `Mở lại đơn vị: ${name}`;
+      const raw = r.target_key.split(":")[1] ?? "";
+      const name = String(cc?.company?.name ?? (isUuid(raw) ? "" : raw)).trim();
+      return name ? `Mở lại đơn vị: ${name}` : "Mở lại đơn vị";
     }
     if (action === "TERMINATE") {
-      const name = String(cc?.company?.name ?? r.target_key.split(":")[1] ?? r.target_key).trim();
-      return `Chấm dứt đơn vị: ${name}`;
+      const raw = r.target_key.split(":")[1] ?? "";
+      const name = String(cc?.company?.name ?? (isUuid(raw) ? "" : raw)).trim();
+      return name ? `Chấm dứt đơn vị: ${name}` : "Chấm dứt đơn vị";
     }
   }
-  return r.reason || r.target_key;
+  if (r.reason?.trim()) return r.reason.trim();
+  return isUuid(r.target_key) ? "Yêu cầu thay đổi" : r.target_key;
 }
 
 export function confirmApproveDescription(item: ChangeRequestItem): string {

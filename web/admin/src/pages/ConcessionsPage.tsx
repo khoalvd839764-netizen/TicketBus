@@ -82,7 +82,21 @@ export function ConcessionsPage() {
   }
 
   const cols: Column<ConcessionApplication>[] = [
-    { key: "user", header: "Khách", width: 160, render: (r) => <strong>{r.user_id.slice(0, 8)}</strong> },
+    {
+      key: "user",
+      header: "Khách",
+      width: 180,
+      render: (r) => (
+        <div>
+          <strong>{r.full_name || r.user_id.slice(0, 8)}</strong>
+          {r.phone_masked ? (
+            <div className="tb-muted" style={{ fontSize: 12 }}>
+              {r.phone_masked}
+            </div>
+          ) : null}
+        </div>
+      ),
+    },
     { key: "school", header: "Trường", width: 180, render: (r) => r.school },
     { key: "year", header: "Năm học", width: 110, render: (r) => r.school_year },
     { key: "at", header: "Gửi lúc", width: 130, render: (r) => formatDayTime(r.created_at) },
@@ -142,7 +156,7 @@ export function ConcessionsPage() {
               {docUrl ? (
                 <img src={docUrl} alt="Ảnh thẻ sinh viên" style={{ maxWidth: "100%", maxHeight: 320, objectFit: "contain" }} />
               ) : docErr ? (
-                <span style={{ padding: 16, textAlign: "center" }}>{docErr}</span>
+                <span style={{ padding: 16, textAlign: "center" }}>Không mở được ảnh giấy tờ của hồ sơ này. Từ chối kèm lý do để khách gửi lại ảnh.</span>
               ) : (
                 <span style={{ padding: 16, textAlign: "center" }}>
                   {activeItem.has_document ? "Đang tải ảnh giấy tờ..." : "Hồ sơ không có ảnh đính kèm."}
@@ -162,6 +176,16 @@ export function ConcessionsPage() {
             ) : null}
 
             <div style={{ display: "grid", gap: 10, marginBottom: 20 }}>
+              <div style={{ display: "flex", justifyContent: "space-between" }}>
+                <span className="tb-muted">Khách hàng</span>
+                <strong>{activeItem.full_name || activeItem.user_id.slice(0, 8)}</strong>
+              </div>
+              {activeItem.phone_masked ? (
+                <div style={{ display: "flex", justifyContent: "space-between" }}>
+                  <span className="tb-muted">Số điện thoại</span>
+                  <strong className="tb-num">{activeItem.phone_masked}</strong>
+                </div>
+              ) : null}
               <div style={{ display: "flex", justifyContent: "space-between" }}>
                 <span className="tb-muted">Trường khách khai</span>
                 <strong>{activeItem.school}</strong>

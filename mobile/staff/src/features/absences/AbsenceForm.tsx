@@ -6,6 +6,7 @@ import { Alert, Button, TextInput, Txt } from "@ticketbus/ui-mobile";
 import { useStaffApi } from "../../lib/staffApi";
 import { ABSENCE_KIND_CHIPS, absenceNotice, formatStaffError, rangeError, withReference } from "../../lib/staffLogic";
 import { vnDate } from "../../lib/vnTime";
+import { AttachmentPicker, discardLocalAttachment, type LocalAttachment } from "../common/AttachmentPicker";
 import { DateField } from "./DateField";
 
 type AbsenceKind = keyof typeof ABSENCE_KIND_CHIPS;
@@ -18,6 +19,7 @@ export function AbsenceForm({ onSent }: { onSent: (item: StaffAppAbsenceItem) =>
   const [fromDate, setFromDate] = useState(today);
   const [toDate, setToDate] = useState(today);
   const [reason, setReason] = useState("");
+  const [images, setImages] = useState<LocalAttachment[]>([]);
   const [attachmentNote, setAttachmentNote] = useState("");
   const [preview, setPreview] = useState<StaffAbsencePreview | null>(null);
   const [previewError, setPreviewError] = useState<string | null>(null);
@@ -61,7 +63,15 @@ export function AbsenceForm({ onSent }: { onSent: (item: StaffAppAbsenceItem) =>
     setBusy(true);
     setError(null);
     try {
-      onSent(await api.createStaffAbsence({ from_date: fromDate, to_date: toDate, kind, reason: full.value }));
+      const sent = await api.createStaffAbsence({
+        from_date: fromDate,
+        to_date: toDate,
+        kind,
+        reason: full.value,
+        ...(images.length ? { images_base64: images.map((x) => x.base64) } : {}),
+      });
+      images.forEach(discardLocalAttachment);
+      onSent(sent);
     } catch (err) {
       setError(formatStaffError(err));
     } finally {
@@ -112,6 +122,7 @@ export function AbsenceForm({ onSent }: { onSent: (item: StaffAppAbsenceItem) =>
             onChangeText={setAttachmentNote}
           />
         ) : null}
+        <AttachmentPicker items={images} onChange={setImages} />
         <TextInput label="Lý do" value={reason} onChangeText={setReason} multiline maxLength={500} />
         {previewError ? <Alert tone="chan" title="Chưa kiểm tra được ca" message={previewError} /> : null}
         {notice ? <Alert tone={notice.tone} title={notice.title} message={notice.message} /> : null}

@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import { Keyboard, ScrollView, StyleSheet, View } from "react-native";
 import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
 import { alerts, colors } from "@ticketbus/tokens";
@@ -7,10 +7,12 @@ import { CounterShell } from "../features/common/CounterShell";
 import { NfcPanel } from "../features/common/NfcPanel";
 import { NumPad } from "../features/common/NumPad";
 import { OtpInput } from "../features/common/OtpInput";
+import { QrScanner } from "../features/common/QrScanner";
 import { CheckLine, TipRow } from "../features/common/parts";
 import { useCounterApi, type ActiveOtp } from "../lib/counterApi";
 import {
   appendPhoneKey,
+  createQrScanGate,
   errorCode,
   formatCounterError,
   isUuid,
@@ -34,6 +36,8 @@ export default function LookupScreen() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
+  const qrGateRef = useRef(createQrScanGate());
+  const busyRef = useRef(false);
 
   if (!shift) return <Redirect href="/open-shift" />;
   if (!selectedReason) return <Redirect href="/home" />;
@@ -49,7 +53,9 @@ export default function LookupScreen() {
     else setError(formatCounterError(err));
   };
 
-  const doLookup = async (params: { card_uid?: string; phone?: string; complaint_id?: string; otp?: string }) => {
+  const doLookup = async (params: { card_uid?: string; phone?: string; complaint_id?: string; otp?: string; qr?: string }) => {
+    if (busyRef.current) return;
+    busyRef.current = true;
     setBusy(true);
     setError(null);
     setInfo(null);
@@ -60,6 +66,7 @@ export default function LookupScreen() {
         phone: params.phone,
         complaint_id: params.complaint_id,
         otp_challenge_id: params.otp,
+        qr: params.qr,
       });
       setActiveCustomer(res);
       setActiveCardUid(params.card_uid ?? null);
@@ -71,8 +78,15 @@ export default function LookupScreen() {
     } catch (err) {
       fail(err);
     } finally {
+      busyRef.current = false;
       setBusy(false);
     }
+  };
+
+  const handleQrScanned = (raw: string) => {
+    if (!online || busyRef.current) return;
+    if (!qrGateRef.current(raw, Date.now(), busyRef.current)) return;
+    void doLookup({ qr: raw });
   };
 
   const sendOtp = async (phone: string) => {
@@ -216,9 +230,10 @@ export default function LookupScreen() {
           <NfcPanel
             title="Chạm thẻ NFC của khách"
             hint="Thẻ áp mặt sau máy"
-            disabled={!online}
+            disabled={!online || busy}
             onCard={(uid) => void doLookup({ card_uid: uid })}
           />
+          <QrScanner disabled={!online || busy} onQr={handleQrScanned} />
           {__DEV__ ? (
             <View style={{ gap: 8 }}>
               <TextInput label="Mã thẻ NFC (chỉ bản dev)" value={devUid} onChangeText={setDevUid} autoCapitalize="characters" />

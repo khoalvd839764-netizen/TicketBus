@@ -5,6 +5,7 @@ import type { Direction } from "@ticketbus/api-client";
 import { colors } from "@ticketbus/tokens";
 import { Button, GlassPanel, Icon, StatusBadge, Txt } from "@ticketbus/ui-mobile";
 import { DevTools } from "../features/common/DevTools";
+import { useLayout } from "../features/common/layout";
 import { Shell, TextLink, useLock } from "../features/common/ui";
 import { SosButton } from "../features/common/SosButton";
 import { lateMinutes, plannedTrips } from "../features/trip/schedule";
@@ -43,7 +44,7 @@ function DirectionCard({
       </View>
       <View style={styles.ends}>
         {ends.map((name, i) => (
-          <Txt key={i} size={15} color={colors.trangNga} style={[styles.flex, i === 1 && styles.right]} numberOfLines={2}>
+          <Txt key={i} size={15} color={colors.trangNga} style={[styles.flex, i === 1 && styles.right]} numberOfLines={3}>
             {name}
           </Txt>
         ))}
@@ -65,6 +66,7 @@ function DirectionCard({
 export default function TripStartRoute() {
   const router = useRouter();
   const { mode, session, shift, log, ref, startTrip, setEndAsk } = usePosApi();
+  const { wide } = useLayout();
   const [chosen, setChosen] = useState<Direction | null>(null);
   const [busy, run] = useLock();
 
@@ -90,10 +92,36 @@ export default function TripStartRoute() {
       }
     });
 
+  const lateBadge = late ? <StatusBadge tone="cho" label={`Đang trễ ${late} phút`} /> : null;
+  const aside = wide ? (
+    <GlassPanel drum style={styles.board}>
+      <Txt size={15} color={colors.trangNga}>
+        Tuyến {shift.assignment.route.ref}, xe {shift.assignment.vehicle_plate}
+      </Txt>
+      <Txt weight="number" size={nextPlan ? 76 : 34} color={colors.vangDong} maxFontSizeMultiplier={1.1}>
+        {nextPlan ? formatTime(nextPlan.at) : "Chưa có lịch chạy"}
+      </Txt>
+      {nextPlan ? (
+        <Txt weight="bold" size={17} color={colors.trangNga}>
+          Chuyến kế, {directionName(nextPlan.direction)}
+        </Txt>
+      ) : null}
+      {lateBadge}
+    </GlassPanel>
+  ) : (
+    <View style={styles.next}>
+      <Txt weight="semibold" size={18} color={colors.trangNga}>
+        {nextPlan ? `Chuyến kế: ${formatTime(nextPlan.at)}, ${directionName(nextPlan.direction)}` : "Chưa có lịch chạy"}
+      </Txt>
+      {lateBadge}
+    </View>
+  );
+
   return (
     <View style={styles.flex}>
       <Shell
         title="Bắt đầu chuyến"
+        aside={aside}
         right={
           <View style={styles.headerActions}>
             <SosButton />
@@ -114,15 +142,14 @@ export default function TripStartRoute() {
           </>
         }
       >
-        <View style={styles.next}>
-          <Txt weight="semibold" color={colors.trangNga}>
-            {nextPlan ? `Chuyến kế: ${formatTime(nextPlan.at)}, ${directionName(nextPlan.direction)}` : "Chưa có lịch chạy"}
-          </Txt>
-          {late ? <StatusBadge tone="cho" label={`Đang trễ ${late} phút`} /> : null}
-        </View>
         <View style={styles.cards}>
           <DirectionCard direction="OUT" selected={direction === "OUT"} ends={ends("OUT")} onPress={() => setChosen("OUT")} />
           <DirectionCard direction="BACK" selected={direction === "BACK"} ends={ends("BACK")} onPress={() => setChosen("BACK")} />
+          {nextPlan && nextPlan.direction !== direction ? (
+            <Txt weight="semibold" size={14} color={colors.vangDong} align="center" style={styles.mismatch}>
+              Lịch chuyến này là {directionName(nextPlan.direction)}.
+            </Txt>
+          ) : null}
         </View>
       </Shell>
       <DevTools scope="shift" />
@@ -134,8 +161,10 @@ const styles = StyleSheet.create({
   headerActions: { flexDirection: "row", alignItems: "center", gap: 14 },
   flex: { flex: 1 },
   right: { textAlign: "right" },
+  board: { marginHorizontal: 14, paddingHorizontal: 30, paddingVertical: 28, gap: 6, minHeight: 300, justifyContent: "flex-end", alignItems: "flex-start" },
   next: { paddingHorizontal: 22, gap: 10, paddingBottom: 18 },
   cards: { paddingHorizontal: 14, gap: 16, paddingBottom: 8 },
+  mismatch: { paddingHorizontal: 8 },
   card: { paddingHorizontal: 30, paddingVertical: 24, gap: 14 },
   cardOff: { borderRadius: 52, borderWidth: 1.5, borderColor: "rgba(255,253,247,0.3)", backgroundColor: "rgba(6,40,28,0.35)" },
   titleRow: { flexDirection: "row", alignItems: "center", gap: 8 },

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import logging
 from collections.abc import Callable
 
@@ -18,14 +19,20 @@ class AdvisoryLockScheduler:
         self.lock_id = lock_id
         self._jobs: list[tuple[str, int, Callable[[], None]]] = []
 
+    def lock_key(self, name: str) -> int:
+        """Sinh khóa 64-bit có dấu ổn định giữa các tiến trình cho từng việc riêng."""
+        digest = hashlib.blake2b(f"{self.lock_id}:{name}".encode("utf-8"), digest_size=8).digest()
+        return int.from_bytes(digest, byteorder="big", signed=True)
+
     def register(self, name: str, interval_seconds: int, fn: Callable[[], None]) -> None:
         self._jobs.append((name, interval_seconds, fn))
 
     def _run_with_lock(self, name: str, fn: Callable[[], None]) -> None:
         engine = get_app_engine()
+        key = self.lock_key(name)
         with engine.connect() as conn:
             locked = conn.execute(
-                text("SELECT pg_try_advisory_lock(:id)"), {"id": self.lock_id}
+                text("SELECT pg_try_advisory_lock(:id)"), {"id": key}
             ).scalar()
             if not locked:
                 return
@@ -34,7 +41,7 @@ class AdvisoryLockScheduler:
             except Exception:
                 logger.exception("Lỗi khi chạy tác vụ định kỳ: %s", name)
             finally:
-                conn.execute(text("SELECT pg_advisory_unlock(:id)"), {"id": self.lock_id})
+                conn.execute(text("SELECT pg_advisory_unlock(:id)"), {"id": key})
 
     async def _loop(self, name: str, interval_seconds: int, fn: Callable[[], None]) -> None:
         # Chạy ngay lúc khởi động để bắt kịp thời gian server tắt, rồi mới định kỳ

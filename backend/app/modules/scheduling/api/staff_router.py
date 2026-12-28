@@ -4,7 +4,7 @@ import uuid
 from datetime import date
 from typing import Any, Literal
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Response
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
@@ -92,6 +92,24 @@ def staff_withdraw_absence(
     return StaffAppService(db).withdraw_absence(scope, absence_id)
 
 
+@router.get("/absences/{absence_id}/attachments/{attachment_id}")
+def staff_get_absence_attachment(
+    absence_id: uuid.UUID,
+    attachment_id: uuid.UUID,
+    scope: DataScope = Depends(require_roles("CREW", "CASHIER")),
+    db: Session = Depends(get_db),
+) -> Response:
+    data, media = StaffAppService(db).get_absence_attachment(scope, absence_id, attachment_id)
+    return Response(
+        content=data,
+        media_type=media,
+        headers={
+            "Cache-Control": "private, no-store",
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
+
+
 @router.get("/support-tickets")
 def staff_list_support_tickets(
     scope: DataScope = Depends(require_roles("CREW", "CASHIER")),
@@ -127,3 +145,21 @@ def staff_reopen_support_ticket(
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     return StaffAppService(db).reopen_support_ticket(scope, ticket_id, body)
+
+
+@router.get("/support-tickets/{ticket_id}/attachments/{attachment_id}")
+def staff_get_ticket_attachment(
+    ticket_id: uuid.UUID,
+    attachment_id: uuid.UUID,
+    scope: DataScope = Depends(require_roles("CREW", "CASHIER")),
+    db: Session = Depends(get_db),
+) -> Response:
+    data, media = StaffAppService(db).get_ticket_attachment(scope, ticket_id, attachment_id)
+    return Response(
+        content=data,
+        media_type=media,
+        headers={
+            "Cache-Control": "private, no-store",
+            "X-Content-Type-Options": "nosniff",
+        },
+    )

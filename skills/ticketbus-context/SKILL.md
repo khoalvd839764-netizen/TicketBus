@@ -10,7 +10,7 @@ Trước khi làm, đọc `context/INDEX.md` và đặc tả đã chốt: `docs/
 ## Tóm tắt nhanh
 - Đồ án môn Phân tích Thiết kế Hệ thống; trả lời và viết tài liệu bằng tiếng Việt.
 - Kiến trúc: N-Tier Client–Server (3-Tier + nginx gateway), backend Modular Monolith + Clean Architecture, client Online-First + Offline Fallback (POS offline chỉ ghi nhận: kiểm chữ ký QR, blacklist, anti-passback; server tính giá khi đồng bộ, thiếu thì ghi nợ; thẻ NFC chỉ là mã định danh), Docker Compose.
-- Stack: Python FastAPI (backend); 4 app Android React Native/Expo (`mobile/passenger`, `mobile/pos` – Soát vé, `mobile/counter` – Quầy, `mobile/staff` – Nhân viên); 1 web React + Vite (`web/admin` có Leaflet); PostgreSQL; SQLite trên App Soát vé.
+- Stack: Python FastAPI (backend); 4 app Android React Native/Expo (`mobile/passenger`, `mobile/pos` – Soát vé, `mobile/counter` – Quầy, `mobile/staff` – Nhân viên); 1 web React + Vite (`web/admin`); PostgreSQL; SQLite trên App Soát vé.
 - 6 vai trò, chủ hệ thống là Trung tâm Quản lý Giao thông công cộng, Quản lý chia theo đơn vị vận tải (đặc tả mục 3, 8.17, 8.22). Đơn vị vận tải do Trung tâm lập hồ sơ, Admin duyệt, không tự đăng ký (đặc tả 8.26).
 - 6 module backend và chiều gọi giữa chúng: `docs/00-architecture/README.md`. Phạm vi code là toàn hệ thống (đặc tả 8.9).
 - Thực thể chính và quan hệ: `docs/05-database/mo-hinh-cot-loi.md`; không có bảng Tickets. Quyền: `docs/03-rbac/README.md`.

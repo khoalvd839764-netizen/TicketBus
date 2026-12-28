@@ -16,22 +16,11 @@ import { useAsyncAction } from "../features/auth/useAsyncAction";
 import { errorText } from "../features/errors";
 import { formatDayTime, formatNumber } from "../features/format";
 import { PAGE_SIZE, usePagedList } from "../features/list/usePagedList";
+import { reviewFlagLabel } from "../features/views";
 
 export interface ReviewFlagsPageProps {
   onNavigate: (path: string) => void;
 }
-
-const FLAG_KIND: Record<ReviewFlag["kind"], string> = {
-  CARD_TWO_BUSES: "Một thẻ trên hai xe cùng lúc",
-  QR_TWO_BUSES: "Một mã QR trên hai xe cùng lúc",
-  CCCD_TWO_BUSES: "Một CCCD trên hai xe cùng lúc",
-  CHILD_TWO_BUSES: "Một mã trẻ em trên hai xe cùng lúc",
-  CHILD_OVER_LIMIT: "Lượt trẻ em vượt giới hạn",
-  MANUAL_HIGH: "Lượt thủ công cao bất thường",
-  CHAIN_GAP: "Thiếu lượt trong chuỗi ghi",
-  EXIT_NOT_ON_ROUTE: "Xác nhận xuống ở trạm xe chưa ghé",
-  MOCK_LOCATION: "Vị trí giả lập khi xuống xe",
-};
 
 const TABS: Array<{ value: ReviewFlag["status"]; label: string }> = [
   { value: "OPEN", label: "Chờ xem" },
@@ -51,7 +40,7 @@ export function ReviewFlagsPage({ onNavigate }: ReviewFlagsPageProps) {
   );
 
   const cols: Column<ReviewFlag>[] = [
-    { key: "kind", header: "Dấu hiệu", width: 308, render: (r) => <strong>{FLAG_KIND[r.kind] ?? r.kind}</strong> },
+    { key: "kind", header: "Dấu hiệu", width: 308, render: (r) => <strong>{reviewFlagLabel(r.kind)}</strong> },
     { key: "where", header: "Ở đâu", width: 300, render: (r) => r.target_label },
     { key: "cnt", header: "Số lượt", width: 86, align: "right", render: (r) => <span className="tb-fig tb-fig--lg">{formatNumber(r.scan_count)}</span> },
     { key: "at", header: "Lúc", width: 162, render: (r) => formatDayTime(r.occurred_at) },
@@ -124,7 +113,7 @@ function DismissModal({
   return (
     <Modal
       title="Bỏ qua lượt nghi vấn"
-      description={`${FLAG_KIND[flag.kind] ?? flag.kind}: ${flag.target_label}`}
+      description={`${reviewFlagLabel(flag.kind)}: ${flag.target_label}`}
       busy={busy}
       onClose={onClose}
     >

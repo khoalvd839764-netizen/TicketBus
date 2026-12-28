@@ -80,8 +80,7 @@ export default function TopupOrderRoute() {
   if (!session) return null;
 
   const goHome = () => {
-    if (router.canDismiss()) router.dismissAll();
-    else router.replace("/home");
+    router.dismissTo("/home");
   };
 
   if (!order) {

@@ -54,6 +54,7 @@ class CreateComplaintBody(BaseModel):
     scan_ids: list[uuid.UUID] = Field(..., min_length=1, max_length=20)
     reason: ComplaintReason
     description: str | None = Field(default=None, max_length=1000)
+    images_base64: list[str] | None = Field(default=None, max_length=5)
 
 
 class ResolveComplaintBody(BaseModel):

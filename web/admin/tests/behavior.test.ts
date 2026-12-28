@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { AdminMe } from "@ticketbus/api-client";
 import { createAdminApi, type TokenStore } from "../src/features/auth/api";
-import { derivePrimaryRole, getRoleMeta, type CenterScope, type PrimaryRole } from "../src/features/auth/roles";
+import { derivePrimaryRole, deviceStatusMeta, getRoleMeta, type CenterScope, type PrimaryRole } from "../src/features/auth/roles";
 import { canAccessPath, resolveRoute } from "../src/features/auth/routing";
+import { formatClockOffset, isClockSkewWarning } from "../src/features/devices/devices";
 import { INITIAL_SESSION, sessionReducer } from "../src/features/auth/session";
 import { createSingleFlight } from "../src/features/auth/singleFlight";
 import { errorText, friendlyErrorMessage, softConstraintDetail } from "../src/features/errors";
@@ -17,15 +18,21 @@ import {
   addDaysIso,
   datesBetween,
   daysUntil,
+  duplicateRouteRefs,
   ensureMaskedPhone,
   formatCountdown,
+  formatDurationMinutes,
+  formatDurationSeconds,
   formatPairing,
   formatRecent,
+  formatRouteLabel,
   getMondayOfWeek,
   formatBigMoney,
   formatWaited,
   formatWeekdayDate,
+  isUuid,
   parseMoneyInput,
+  shortRef,
 } from "../src/features/format";
 import {
   createPagedList,
@@ -36,12 +43,16 @@ import {
 } from "../src/features/list/pagedList";
 import { viewResource } from "../src/features/list/resourceState";
 import {
+  blockedItemLabel,
   diffHeadline,
   fillHours,
   mergeMissing,
   reportHeading,
+  reviewFlagLabel,
   unresolvedFirst,
 } from "../src/features/views";
+import { groupShiftsByDay, toggleDayShifts } from "../src/features/bankDeposits";
+import { paginate } from "../src/components/Pagination";
 import { assignmentsOn, buildAssignment, cellText, partnerOf } from "../src/features/schedule/week";
 import { toCsv } from "../src/features/csv";
 import { companyConditions, canReceiveRoute, transferError } from "../src/features/companies";
@@ -149,7 +160,7 @@ test("chọn vai trò chính theo quyền của phiên", () => {
   assert.equal(derivePrimaryRole([{ role: "MANAGER", scope: "COMPANY" }]), "MANAGER_COMPANY");
   assert.equal(derivePrimaryRole([{ role: "CREW", scope: null }]), null);
   for (const opt of MANAGER_ROLE_OPTIONS) assert.equal(choiceFromRoles(opt.grants), opt.key);
-  assert.equal(managerRole("CENTER_OPS").needsSecondAdmin, true);
+  assert.equal(managerRole("CENTER_OPS").needsCompany, false);
   assert.equal(managerRole("IT").needsCompany, true);
   assert.deepEqual(
     staffGrants(true, true).map((r) => r.role),
@@ -356,7 +367,7 @@ function adminApi() {
   return { api, tokens, invalid, signIn };
 }
 
-test("một client dùng suốt: OTP xong đăng nhập được, admin2 xác nhận được tài khoản admin1 tạo", async () => {
+test("một client dùng suốt: OTP xong đăng nhập được, một Admin tạo tài khoản Trung tâm có hiệu lực ngay", async () => {
   const { api, tokens, signIn } = adminApi();
   await signIn("admin1");
   const created = await api.createAdminUser(
@@ -366,14 +377,14 @@ test("một client dùng suốt: OTP xong đăng nhập được, admin2 xác nh
       roles: managerRole("CENTER_BOTH").grants,
     }),
   );
-  assert.equal(created.status, "PENDING");
+  assert.equal(created.status, "ACTIVE");
   await assert.rejects(api.confirmAdminUser(created.id), (e) =>
-    /do chính mình/.test(errorText(e, "")),
+    /không còn chờ xác nhận/.test(errorText(e, "")),
   );
   await api.logout("admin");
   tokens.current = null;
   await signIn("admin2");
-  assert.equal((await api.confirmAdminUser(created.id)).status, "ACTIVE");
+  assert.equal((await api.getAdminUser(created.id)).status, "ACTIVE");
 });
 
 test("hết phiên gọi callback mới nhất qua ref, nhiều lời gọi chỉ refresh một lần", async () => {
@@ -1134,4 +1145,142 @@ test("E1-E5 tach Trung tam: 3 tai khoan, mau tim man, URL nguoi kia bi cam va gi
     assert.equal(resolveRoute("MANAGER_CENTER", legacy, mOps.defaultPath, opsSet).kind, "page");
     assert.equal(resolveRoute("MANAGER_CENTER", legacy, mCare.defaultPath, careSet).kind, "page");
   }
+});
+
+test("nhom B web: trang thai SUSPENDED, canh bao lech gio > 5 phut, route chi tiet thiet bi va ma loi moi", () => {
+  assert.deepEqual(deviceStatusMeta("SUSPENDED"), { label: "Tạm khóa", tone: "cho" });
+  assert.equal(isClockSkewWarning(null), false);
+  assert.equal(isClockSkewWarning(300_000), false);
+  assert.equal(isClockSkewWarning(300_001), true);
+  assert.equal(isClockSkewWarning(-300_001), true);
+  assert.equal(formatClockOffset(null), "Chưa có dữ liệu");
+  assert.equal(formatClockOffset(500), "Khớp giờ máy chủ");
+  assert.equal(formatClockOffset(360_000), "Lệch 6 phút (máy chậm hơn máy chủ)");
+  assert.equal(formatClockOffset(-95_000), "Lệch 1 phút 35 giây (máy nhanh hơn máy chủ)");
+
+  assert.deepEqual(resolveRoute("IT", "/it/devices/dev-01", "/it/support"), {
+    kind: "page",
+    page: "it-device-detail",
+    id: "dev-01",
+  });
+  assert.deepEqual(resolveRoute("MANAGER_COMPANY", "/company/devices/dev-01", "/company/dashboard"), {
+    kind: "page",
+    page: "company-device-detail",
+    id: "dev-01",
+  });
+  assert.deepEqual(resolveRoute("MANAGER_CENTER", "/center/devices/dev-01", "/center/dashboard"), {
+    kind: "page",
+    page: "center-device-detail",
+    id: "dev-01",
+  });
+
+  for (const code of [
+    "DEVICE_SUSPENDED",
+    "DEVICE_NOT_ACTIVE",
+    "DEVICE_NOT_SUSPENDED",
+    "VEHICLE_HAS_EXIT_READER",
+    "VEHICLE_INACTIVE",
+    "INVALID_DEVICE_KIND",
+  ]) {
+    assert.notEqual(friendlyErrorMessage(code, "__fallback__"), "__fallback__", code);
+  }
+});
+
+test("thoi luong dai, ma rut gon va nhan tuyen trung so", () => {
+  assert.equal(formatDurationMinutes(0), "0 phút");
+  assert.equal(formatDurationMinutes(45), "45 phút");
+  assert.equal(formatDurationMinutes(60), "1 giờ");
+  assert.equal(formatDurationMinutes(135), "2 giờ 15 phút");
+  assert.equal(formatDurationMinutes(1440), "1 ngày");
+  assert.equal(formatDurationMinutes(25313), "17 ngày 13 giờ");
+  assert.equal(formatDurationSeconds(40), "40 giây");
+  assert.equal(formatDurationSeconds(25313 * 60), "17 ngày 13 giờ");
+
+  assert.equal(formatClockOffset(25313 * 60 * 1000), "Lệch 17 ngày 13 giờ (máy chậm hơn máy chủ)");
+
+  const uuid = "7281b5dd-1234-4567-89ab-cdef01234567";
+  assert.equal(isUuid(uuid), true);
+  assert.equal(isUuid("pass_price:WEEK:ALL"), false);
+  assert.equal(shortRef(uuid), "7281b5dd…");
+  assert.equal(shortRef("ABC-123"), "ABC-123");
+
+  const dupes = duplicateRouteRefs([
+    { ref: "03" },
+    { ref: "03" },
+    { ref: "150" },
+  ]);
+  assert.equal(dupes.has("03"), true);
+  assert.equal(dupes.has("150"), false);
+  assert.equal(formatRouteLabel({ ref: "03", name: "Bến Thành - Thạnh Lộc" }, dupes), "Tuyến 03 — Bến Thành - Thạnh Lộc");
+  assert.equal(formatRouteLabel({ ref: "150", name: "Chợ Lớn - Ngã 3 Tân Vạn" }, dupes), "Tuyến 150");
+});
+
+test("khong lo ma ky thuat: co nghi van, tre em bi chan, tieu de yeu cau thay doi", () => {
+  assert.equal(reviewFlagLabel("STOP_MISMATCH"), "Lệch số trạm chỉnh tay so với GPS");
+  assert.equal(reviewFlagLabel("MOCK_LOCATION"), "Vị trí giả lập khi xuống xe");
+
+  assert.equal(blockedItemLabel({ target_type: "CHILD_PASS", label: "a8f1c0e0" }), "Mã QR trẻ em a8f1c0e0");
+  assert.equal(blockedItemLabel({ target_type: "CHILD_PASS", label: "Mã QR trẻ em a8f1c0e0" }), "Mã QR trẻ em a8f1c0e0");
+  assert.equal(blockedItemLabel({ target_type: "CARD", label: "Thẻ 1234" }), "Thẻ 1234");
+
+  const passReq = {
+    id: "cr-pass",
+    kind: "FARE",
+    target_key: "pass_price:WEEK:ALL",
+    status: "PENDING",
+    before: { price: 50000 },
+    after: { price: 60000, kind: "WEEK" },
+    reason: "",
+    effective_from: "2026-12-30",
+    created_by: "u1",
+    created_at: "2026-12-28T01:00:00Z",
+  } as ChangeRequestItem;
+  assert.equal(summarizeChangeTitle(passReq), "Giá vé tuần, mọi tuyến");
+
+  const routeId = "7281b5dd-1234-4567-89ab-cdef01234567";
+  const routeReq = {
+    id: "cr-route",
+    kind: "ROUTE",
+    target_key: `route:${routeId}`,
+    status: "PENDING",
+    before: { fare_mode: "FLAT" },
+    after: { fare_mode: "STOP_COUNT" },
+    reason: "",
+    effective_from: "2026-12-30",
+    created_by: "u1",
+    created_at: "2026-12-28T01:00:00Z",
+  } as ChangeRequestItem;
+  assert.equal(
+    summarizeChangeTitle(routeReq, new Map([[routeId, { ref: "150", name: "Chợ Lớn - Tân Vạn" }]])),
+    "Tuyến 150: Cách tính giá",
+  );
+  assert.equal(summarizeChangeTitle(routeReq), "Tuyến: Cách tính giá");
+});
+
+test("phan trang client va gop ca nop ngan hang theo ngay", () => {
+  const empty = paginate([], 1, 10);
+  assert.deepEqual(empty, { pageItems: [], totalPages: 1, currentPage: 1, from: 0, to: 0 });
+
+  const p2 = paginate([1, 2, 3, 4, 5], 2, 2);
+  assert.deepEqual(p2, { pageItems: [3, 4], totalPages: 3, currentPage: 2, from: 3, to: 4 });
+
+  const clamped = paginate([1, 2, 3], 99, 2);
+  assert.deepEqual(clamped, { pageItems: [3], totalPages: 2, currentPage: 2, from: 3, to: 3 });
+
+  const groups = groupShiftsByDay([
+    { shift_id: "s1", staff_name: "An", role: "CREW", opened_at: "2026-12-26T20:00:00Z", closed_at: null, amount: 100000 },
+    { shift_id: "s2", staff_name: "Bình", role: "CASHIER", opened_at: "2026-12-27T01:00:00Z", closed_at: null, amount: 250000 },
+    { shift_id: "s3", staff_name: "Chi", role: "CREW", opened_at: "2026-12-26T02:00:00Z", closed_at: null, amount: 50000 },
+  ]);
+  // 2026-12-26T20:00Z là 2026-12-27T03:00 giờ Việt Nam
+  assert.equal(groups.length, 2);
+  assert.equal(groups[0].day, "2026-12-27");
+  assert.equal(groups[0].totalAmount, 350000);
+  assert.equal(groups[1].day, "2026-12-26");
+  assert.equal(groups[1].totalAmount, 50000);
+
+  const pickedAll = toggleDayShifts(["s3"], groups[0], true);
+  assert.deepEqual(pickedAll.sort(), ["s1", "s2", "s3"]);
+  const clearedDay = toggleDayShifts(pickedAll, groups[0], false);
+  assert.deepEqual(clearedDay, ["s3"]);
 });

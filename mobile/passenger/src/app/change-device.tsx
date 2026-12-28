@@ -22,7 +22,7 @@ export default function ChangeDeviceRoute() {
 
   const leave = () => {
     if (router.canGoBack()) router.back();
-    else router.replace("/home");
+    else router.dismissTo("/home");
   };
 
   // Đang nhập mã thì Back quay về câu hỏi, không thoát luôn

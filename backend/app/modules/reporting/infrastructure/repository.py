@@ -787,7 +787,7 @@ class ScopedReportRepository:
             .one()
         )
 
-        # Khớp quy tắc confirm_user: tài khoản cấp quản lý đang PENDING và không do chính Admin này tạo
+        # Dữ liệu cũ đang PENDING: mọi Admin (kể cả người tạo) đều xử lý được
         pending_users = int(
             self.db.execute(
                 text(
@@ -798,18 +798,12 @@ class ScopedReportRepository:
                           SELECT 1 FROM user_roles ur
                           WHERE ur.user_id = u.id AND ur.role IN ('MANAGER', 'IT', 'ADMIN')
                       )
-                      AND (u.created_by IS NULL OR u.created_by <> :uid)
                     """
                 ),
-                params,
             ).scalar_one()
         )
 
-        # Khớp quy tắc confirm_phone_change cho Admin:
-        # - tài khoản cấp quản lý, status <> 'PENDING'
-        # - pending_phone IS NOT NULL
-        # - người đề nghị phải có vai trò ADMIN (loại PHONE_CHANGE_STALE) và khác Admin đang đăng nhập
-        # - Admin được trả lời đề nghị đổi số của chính mình nếu do Admin khác lập
+        # Dữ liệu cũ đang chờ đổi số (loại đề nghị do IT lập cho nhân viên cũ): mọi Admin đều xử lý được
         pending_phone_changes = int(
             self.db.execute(
                 text(
@@ -822,14 +816,12 @@ class ScopedReportRepository:
                           WHERE ur.user_id = u.id AND ur.role IN ('MANAGER', 'IT', 'ADMIN')
                       )
                       AND u.pending_phone_by IS NOT NULL
-                      AND u.pending_phone_by <> :uid
                       AND EXISTS (
                           SELECT 1 FROM user_roles ur2
                           WHERE ur2.user_id = u.pending_phone_by AND ur2.role = 'ADMIN'
                       )
                     """
                 ),
-                params,
             ).scalar_one()
         )
 
@@ -1257,6 +1249,82 @@ class ScopedReportRepository:
             },
             "items": items,
         }
+
+    def query_debt_aging(self, *, as_of_date: str) -> list[dict[str, object]]:
+        """Phân tích tuổi nợ gộp theo các mốc 0–7, 8–30, 31–90, >90 ngày (không trả PII)."""
+        params: dict[str, object] = {"as_of": as_of_date, "tz": self.tz}
+        cond = self._company_clause("s", params)
+        rows = (
+            self.db.execute(
+                text(
+                    f"""
+                    WITH debts AS (
+                        SELECT wt.wallet_id, wt.shift_id, wt.created_at, -wt.amount AS debt,
+                               SUM(-wt.amount) OVER (
+                                   PARTITION BY wt.wallet_id ORDER BY wt.created_at, wt.id
+                               ) AS cum
+                        FROM wallet_transactions wt
+                        WHERE wt.type = 'DEBT'
+                    ),
+                    repaid AS (
+                        SELECT wallet_id, SUM(-amount) AS paid
+                        FROM wallet_transactions
+                        WHERE type = 'DEBT_REPAY'
+                        GROUP BY wallet_id
+                    ),
+                    alloc AS (
+                        SELECT
+                            d.wallet_id,
+                            d.debt - LEAST(d.debt, GREATEST(0, COALESCE(p.paid, 0) - (d.cum - d.debt))) AS unpaid,
+                            GREATEST(0, (CAST(:as_of AS date) - (d.created_at AT TIME ZONE :tz)::date)) AS age_days
+                        FROM debts d
+                        JOIN shifts s ON s.id = d.shift_id
+                        LEFT JOIN repaid p ON p.wallet_id = d.wallet_id
+                        WHERE {cond}
+                    ),
+                    bucketed AS (
+                        SELECT
+                            wallet_id,
+                            unpaid,
+                            CASE
+                                WHEN age_days <= 7 THEN '0_7'
+                                WHEN age_days <= 30 THEN '8_30'
+                                WHEN age_days <= 90 THEN '31_90'
+                                ELSE 'OVER_90'
+                            END AS bucket
+                        FROM alloc
+                        WHERE unpaid > 0
+                    )
+                    SELECT
+                        bucket,
+                        COUNT(DISTINCT wallet_id) AS accounts,
+                        COALESCE(SUM(unpaid), 0) AS outstanding
+                    FROM bucketed
+                    GROUP BY bucket
+                    """
+                ),
+                params,
+            )
+            .mappings()
+            .all()
+        )
+        return [dict(r) for r in rows]
+
+    def query_complaints_ride_count(self, *, from_date: date, to_date: date) -> int:
+        """Đếm tổng lượt lên xe hợp lệ trong kỳ để tính tỷ lệ khiếu nại."""
+        count = self.db.execute(
+            text(
+                """
+                SELECT COUNT(*)
+                FROM scan_logs
+                WHERE tap = 'ON'
+                  AND pos_result = 'GREEN'
+                  AND (scanned_at AT TIME ZONE :tz)::date BETWEEN :d1 AND :d2
+                """
+            ),
+            {"d1": from_date, "d2": to_date, "tz": self.tz},
+        ).scalar()
+        return int(count or 0)
 
     def query_complaints_report(self, *, from_date: date, to_date: date) -> list[dict[str, Any]]:
         """Thống kê khiếu nại và số tiền hoàn theo lý do (không trả thông tin cá nhân)."""

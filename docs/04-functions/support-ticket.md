@@ -1,6 +1,6 @@
 # Yêu cầu hỗ trợ kỹ thuật (`support-ticket`)
 
-Tính năng: F5 (mở rộng) · Gói: P10, P13 · Trạng thái: đặc tả đã viết (2026-12-22).
+Tính năng: F5 (mở rộng) · Gói: P10, P13 · Trạng thái: đã làm (đặc tả 2026-12-22).
 
 Quyết định: [đặc tả 8.22](../00-dac-ta-tong-quan.md). Quyền: [03-rbac](../03-rbac/README.md). Chỉ dành cho lỗi kỹ thuật; khách bị trừ tiền sai đi theo [complaint](complaint.md).
 
@@ -14,7 +14,8 @@ Quyết định: [đặc tả 8.22](../00-dac-ta-tong-quan.md). Quyền: [03-rba
 2. IT đơn vị nhận → `IN_PROGRESS`, làm ngay trong yêu cầu: gửi link đặt lại mật khẩu, mở khóa tài khoản, duyệt hoặc thu hồi máy.
    - Chỉ khi yêu cầu `IN_PROGRESS`; quyền của từng thao tác giống hệt ở màn Nhân viên và Thiết bị.
    - Máy liên quan: máy ghi trên yêu cầu, máy người gửi đăng ký hoặc từng đăng nhập, cùng đơn vị. Máy khác làm ở màn Thiết bị.
-   - Cần hỏi thêm thì IT nhắn ngay trong yêu cầu; người gửi trả lời trên App Nhân viên hoặc Web Admin. Trao đổi chỉ thêm, dừng khi yêu cầu đã xong.
+   - Cần hỏi thêm thì IT nhắn ngay trong yêu cầu; người gửi trả lời trên App Nhân viên hoặc Web Admin. Quản lý đơn vị chỉ nhắn được trong yêu cầu mình gửi (kể cả gửi hộ) hoặc yêu cầu đang chờ quản lý. Trao đổi chỉ thêm, dừng khi yêu cầu đã xong.
+   - Đính kèm ảnh (tùy chọn `images_base64`): áp dụng khi tạo yêu cầu (App Nhân viên) hoặc gửi tin nhắn/ghi chú trao đổi (Web Admin, App Nhân viên). Có thể chụp hoặc chọn từ thư viện, tự thu nhỏ cạnh dài 1600 px JPEG trước khi gửi (trên trình duyệt thiếu `createImageBitmap` thì gửi ảnh gốc nếu trong giới hạn). Chỉ nhận JPEG/PNG/WebP kiểm bằng magic bytes, tối đa 5 ảnh/mục và 5 MB/ảnh; ảnh lưu qua `FileStorage` (bảng `record_attachments`), tải qua `GET /api/v1/admin/support-tickets/{id}/attachments/{att_id}` hoặc `GET /api/v1/staff/support-tickets/{id}/attachments/{att_id}` với kiểm quyền đúng người gửi/đơn vị.
 3. Xong → `RESOLVED`, bắt buộc ghi cách xử lý; người gửi nhận thông báo và mở lại được trong 24 giờ.
 
 ## Quy tắc

@@ -1,6 +1,6 @@
 # Duyệt thay đổi quan trọng (`change-approval`)
 
-Tính năng: F8 (mở rộng) · Gói: P10 · Trạng thái: đặc tả đã viết (2026-12-22).
+Tính năng: F8 (mở rộng) · Gói: P10 · Trạng thái: đã làm (đặc tả 2026-12-22).
 
 Vì sao có luồng này: [đặc tả 8.17](../00-dac-ta-tong-quan.md). Ai được làm gì: [03-rbac](../03-rbac/README.md).
 

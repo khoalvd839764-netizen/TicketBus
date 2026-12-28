@@ -1,6 +1,6 @@
 # Đơn vị vận tải: tham gia, tạm ngừng, chấm dứt (`company-onboarding`)
 
-Tính năng: F5 (mở rộng) · Gói: P03, P06, P10 · Trạng thái: đặc tả đã viết (2026-12-22).
+Tính năng: F5 (mở rộng) · Gói: P03, P06, P10 · Trạng thái: đã làm (đặc tả 2026-12-22).
 
 Quyết định: [đặc tả 8.26](../00-dac-ta-tong-quan.md). Quyền: [03-rbac](../03-rbac/README.md). Căn cứ pháp lý và nguồn: [tham-khao](../tham-khao.md) mục "Đơn vị vận tải xe buýt".
 

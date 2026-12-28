@@ -56,8 +56,8 @@ Nguồn chuẩn về vai trò và lý do: [../00-dac-ta-tong-quan.md – mục 3
 | Soạn thay đổi bảng giá, chính sách, tuyến, tài khoản nhận tiền | | | | | | ✓ | | |
 | Tắt khẩn cấp cách xác nhận xuống | | | | | | ✓ | | |
 | Duyệt thay đổi, hoàn tiền vượt ngưỡng | | | | | | | | ✓ |
-| Tài khoản `MANAGER`, `IT`, `ADMIN` (tạo `ADMIN`, thêm phạm vi Trung tâm cần Admin thứ hai xác nhận) | | | | | | | | ✓ |
-| Đổi số điện thoại của `MANAGER`, `IT`, `ADMIN` (hai người, xem "Quy tắc") | | | | | | | | ✓ |
+| Tài khoản `MANAGER`, `IT`, `ADMIN` (một Admin làm có hiệu lực ngay; tạo `ADMIN`, thêm phạm vi Trung tâm không cần Admin thứ hai) | | | | | | | | ✓ |
+| Đổi số điện thoại của `MANAGER`, `IT`, `ADMIN` (một Admin làm có hiệu lực ngay; tự đổi số mình cần OTP tới số mới) | | | | | | | | ✓ |
 | Xem và đăng xuất từ xa phiên `CREW`, `CASHIER` | | | | ✓ | | | | |
 | Xem và đăng xuất từ xa phiên `MANAGER`, `IT`, `ADMIN` | | | | | | | | ✓ |
 | Báo cáo doanh thu, đúng lịch, mất mạng, đối soát tiền, xác nhận xuống chỉ bằng điện thoại; chất lượng phục vụ (chỉ có số) | | | | | đơn vị mình (trừ chất lượng phục vụ, xuống chỉ bằng điện thoại) | ✓ | | ✓ |
@@ -69,7 +69,7 @@ Nguồn chuẩn về vai trò và lý do: [../00-dac-ta-tong-quan.md – mục 3
 - Kiểm tra quyền **bắt buộc ở server** (vai trò, phạm vi, `company_id` lấy từ phiên); app chỉ ẩn chức năng. Mọi truy vấn của `CREW`, `CASHIER`, `IT`, `MANAGER` đơn vị phải lọc theo `company_id`, trừ tra cứu thẻ và khách ở quầy (ví dùng chung toàn hệ thống).
 - **Kiêm vai trò:** chỉ `CREW` + `CASHIER`; server chặn tổ hợp nhân viên khác khi gán vai trò. Nhân viên đi xe buýt với tư cách khách thì dùng phần `PASSENGER` của cùng tài khoản, trên App Hành khách.
 - **Mỗi ca gắn đúng một vai trò**; không mở hai ca cùng lúc. App Soát vé chỉ mở ca `CREW` trên máy POS đã đăng ký, App Quầy chỉ mở ca `CASHIER` trên máy quầy đã đăng ký. Server kiểm quyền từng API nghiệp vụ theo vai trò của ca đang mở.
-- **Không tự kiểm soát mình:** người nộp tiền, người nhận tiền và người xử lý lệch của một ca là ba người khác nhau; người đóng ca cưỡng bức cũng không được xử lý lệch của ca đó; người duyệt hồ sơ khác người tiếp nhận; người duyệt thay đổi khác người soạn; người xác nhận tài khoản Admin, Quản lý Trung tâm khác người tạo hoặc người thêm phạm vi. Hệ thống lưu cả người đề xuất và người duyệt.
+- **Không tự kiểm soát mình:** người nộp tiền, người nhận tiền và người xử lý lệch của một ca là ba người khác nhau; người đóng ca cưỡng bức cũng không được xử lý lệch của ca đó; người duyệt hồ sơ khác người tiếp nhận; người duyệt thay đổi khác người soạn; khoản lương riêng do hai Quản lý đơn vị kiểm soát. Hệ thống lưu cả người đề xuất và người duyệt. (Riêng tạo tài khoản `ADMIN`, trao phạm vi Trung tâm và đổi số cấp quản lý đã bỏ bước Admin thứ hai từ 2026-12-28.)
 - **Không thao tác trên tài khoản của mình** (chốt 2026-12-22): server từ chối khi người thực hiện bằng vai trò nhân viên cũng là chủ hoặc người quản lý hộ của ví, thẻ, hồ sơ, khiếu nại, hoặc là người chạy ca đó. Việc cá nhân thì dùng App Hành khách.
 - **Mỗi đơn vị vận tải có ít nhất 2 Quản lý đơn vị** (chốt 2026-12-22): người nhận tiền ca thay quầy không được xử lý lệch của ca đó, quản lý kia xử lý. Khóa khẩn cấp làm còn dưới 2 người thì vẫn khóa được, Admin được nhắc bổ sung; ca lệch chờ tới khi có người.
 - **Nhân viên chuyển đơn vị** (chốt 2026-12-22): IT đơn vị cũ cho nghỉ việc, IT đơn vị mới thêm lại theo số điện thoại với vai trò mới. Ví và thẻ cá nhân giữ nguyên.
@@ -87,9 +87,9 @@ Nguồn chuẩn về vai trò và lý do: [../00-dac-ta-tong-quan.md – mục 3
 - **Dữ liệu không sửa, không xóa:** lượt đã đi, sổ cái, nhật ký. Sai thì ghi bút toán điều chỉnh có mã tham chiếu và lý do.
 - **Độ đông** cho khách chưa đăng nhập là số ước tính theo tuyến, chuyến, không gắn với cá nhân.
 - Đổi bảng giá, chính sách, tuyến: Quản lý Trung tâm phạm vi Khai thác soạn, Admin duyệt ([change-approval](../04-functions/change-approval.md)).
-- **Đổi số của Quản lý, IT đơn vị, Admin** (chốt 2026-12-24): một Admin đề nghị, người thứ hai xác nhận. Không ai đề nghị đổi số của chính mình, người đề nghị không tự xác nhận. Người xác nhận là một Admin khác; riêng số của một Admin thì **chính chủ** đang đăng nhập được cũng xác nhận (hoặc từ chối) được, nên chỉ cần 2 Admin. Chủ tài khoản mất máy khi hệ thống chỉ có 2 Admin thì cần thêm Admin thứ ba hoặc người quản trị máy chủ xử lý. Số đã có người dùng thì từ chối. Xác nhận xong thì tài khoản bị đăng xuất mọi phiên. Mọi bước ghi nhật ký.
-- **Hai phạm vi Trung tâm** (chốt 2026-12-24): tách hẳn Khai thác và Vé và khách hàng, **không** có vai trò hay tài khoản cha toàn quyền.
-  - Một người giữ được cả hai (web gộp menu). Admin thêm phạm vi nào, kể cả phạm vi thứ hai, cũng phải qua Admin thứ hai xác nhận; trong lúc chờ, tài khoản chưa đăng nhập được. Gỡ bớt thì có hiệu lực ngay.
+- **Đổi số của Quản lý, IT đơn vị, Admin** (chốt lại 2026-12-28): một Admin đổi số của người khác có hiệu lực ngay, không cần OTP và không chờ Admin thứ hai; vẫn ghi nhật ký và gửi thông báo cho người bị đổi số. Admin đổi số của chính mình phải xác minh OTP gửi tới **số mới** (để không gõ nhầm tự khóa mình ra ngoài). Số đã có người dùng thì từ chối. Đổi số xong thì tài khoản bị thu hồi mọi phiên và trình duyệt đã nhớ. Trường hợp Admin duy nhất mất điện thoại: chạy `bash scripts/tb.sh reset-admin-phone <username> <số mới>` trên máy chủ. Dữ liệu cũ đang chờ xác nhận: một Admin bất kỳ (kể cả người đề nghị) xác nhận hoặc từ chối được. Đổi số của `CREW`, `CASHIER` vẫn do IT đề nghị và Quản lý đơn vị xác nhận như cũ.
+- **Hai phạm vi Trung tâm** (chốt 2026-12-24; bỏ bước Admin thứ hai 2026-12-28): tách hẳn Khai thác và Vé và khách hàng, **không** có vai trò hay tài khoản cha toàn quyền.
+  - Một người giữ được cả hai (web gộp menu). Admin thêm hoặc gỡ phạm vi Trung tâm đều có hiệu lực ngay (đổi phạm vi thì thu hồi phiên và trình duyệt đã nhớ, ghi nhật ký và báo cho người bị ảnh hưởng).
   - Quản lý đơn vị không kiêm phạm vi Trung tâm.
   - Người chỉ giữ Khai thác (lập hợp đồng đơn vị) không kết luận lượt nghi vấn.
   - Yêu cầu duyệt: Khai thác thấy loại giá, chính sách, tuyến, đơn vị, tài khoản nhận tiền; Vé và khách hàng thấy loại hoàn tiền.
@@ -98,7 +98,7 @@ Nguồn chuẩn về vai trò và lý do: [../00-dac-ta-tong-quan.md – mục 3
   - Báo cáo (cả xuất Excel): Khai thác xem doanh thu/lượt, đúng lịch, mất mạng, đối soát tiền, xác nhận xuống chỉ bằng điện thoại và chất lượng phục vụ (chỉ số đếm theo đơn vị, tuyến; không thấy mã, nội dung hay người gửi phản ánh); Vé và khách hàng xem nợ/thất thu, thu hộ tại quầy, khiếu nại và hoàn tiền. Người giữ cả hai được hợp quyền; Admin xem toàn bộ.
   - Tổng quan và việc cần xử lý (`dashboard`, `center-attention`) lọc theo phạm vi: chỉ Khai thác nhận `debt`, `open_review_flags` là `null`; chỉ Vé và khách hàng nhận doanh thu, `discrepancy_shifts` là `null`.
 - **IT đơn vị:** chỉ gán được `CREW`, `CASHIER`, không tự cấp quyền quản lý; không thấy số tiền, lương, lượt khách; không thấy giờ làm tuần của nhân viên (căn cứ tính lương); không đặt, không thấy mật khẩu. Đổi số điện thoại của nhân viên phải có Quản lý đơn vị xác nhận, vì link đặt lại mật khẩu gửi tới số đó.
-- Luôn có ít nhất 2 tài khoản `ADMIN` đang hoạt động; không tự khóa hay tự đổi vai trò của mình.
+- Luôn có ít nhất 1 tài khoản `ADMIN` đang hoạt động (kiểm cả khi hai yêu cầu đồng thời); không tự khóa hay tự đổi vai trò của mình. Dữ liệu cũ đang `PENDING` do chờ Admin thứ hai: một Admin bất kỳ (kể cả người tạo) xác nhận hoặc từ chối được.
 
 ## File con
 
