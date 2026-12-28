@@ -5,7 +5,7 @@ import type {
   TimetableCsvImportResult,
   TimetableItem,
 } from "@ticketbus/api-client";
-import { AlertBanner, Badge, Button, FormField, Modal, PageHeader, StateView, Tabs } from "../components";
+import { AlertBanner, Badge, Button, FormField, Modal, PageHeader, paginate, Pagination, StateView, Tabs } from "../components";
 import { useAuth } from "../features/auth/AuthContext";
 import { useAsyncAction } from "../features/auth/useAsyncAction";
 import { errorText } from "../features/errors";
@@ -118,6 +118,8 @@ export function TimetablesPage() {
   const { api } = useAuth();
   const { busy, run } = useAsyncAction();
   const [dayType, setDayType] = useState<DayType>("WEEKDAY");
+  const [search, setSearch] = useState("");
+  const [page, setPage] = useState(1);
   const [showNew, setShowNew] = useState(false);
   const [editingTt, setEditingTt] = useState<TimetableItem | null>(null);
 
@@ -166,6 +168,29 @@ export function TimetablesPage() {
   const effectiveRouteId = routeId || routesRes.data?.items[0]?.id || "";
   const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Ho_Chi_Minh" });
   const items = (ttRes.data?.items ?? []).filter((t) => !t.valid_to || t.valid_to >= today);
+
+  const routeGroups = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    const map = new Map<string, { route_id: string; route_ref: string; route_name: string; rows: TimetableItem[] }>();
+    for (const t of items) {
+      if (q && !t.route_ref.toLowerCase().includes(q) && !t.route_name.toLowerCase().includes(q)) {
+        continue;
+      }
+      let g = map.get(t.route_id);
+      if (!g) {
+        g = { route_id: t.route_id, route_ref: t.route_ref, route_name: t.route_name, rows: [] };
+        map.set(t.route_id, g);
+      }
+      g.rows.push(t);
+    }
+    const groups = Array.from(map.values());
+    for (const g of groups) {
+      g.rows.sort((a, b) => (a.direction === b.direction ? a.valid_from.localeCompare(b.valid_from) : a.direction === "OUT" ? -1 : 1));
+    }
+    return groups;
+  }, [items, search]);
+
+  const ttPage = paginate(routeGroups, page, 15);
 
   const currentForSelection = useMemo(
     () =>
@@ -475,8 +500,21 @@ export function TimetablesPage() {
         </div>
       </PageHeader>
 
-      <div style={{ marginBottom: 16 }}>
-        <Tabs items={DAY_TABS} value={dayType} onChange={(v) => { setDayType(v); setMsg(null); }} label="Loại ngày lịch chạy" />
+      <div style={{ display: "flex", gap: 12, alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", marginBottom: 16 }}>
+        <Tabs items={DAY_TABS} value={dayType} onChange={(v) => { setDayType(v); setPage(1); setMsg(null); }} label="Loại ngày lịch chạy" />
+        <label style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 240, maxWidth: 360, flex: "1 1 240px" }}>
+          <span className="tb-sr-only">Tìm tuyến theo số hoặc tên</span>
+          <input
+            type="search"
+            className="tb-input"
+            placeholder="Tìm số tuyến hoặc tên tuyến..."
+            value={search}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              setPage(1);
+            }}
+          />
+        </label>
       </div>
 
       {msg ? (
@@ -667,67 +705,83 @@ export function TimetablesPage() {
         <StateView kind="error" message={errorText(ttRes.error, "Không tải được lịch chạy.")} />
       ) : items.length === 0 ? (
         <StateView kind="empty" message="Chưa có lịch chạy cho loại ngày này." />
+      ) : routeGroups.length === 0 ? (
+        <StateView kind="empty" message="Không tìm thấy tuyến phù hợp." />
       ) : (
-        <div className="tb-table-wrap">
-          <table className="tb-table">
-            <thead>
-              <tr>
-                <th>Tuyến</th>
-                <th>Chiều</th>
-                <th>Chế độ</th>
-                <th>Thời lượng</th>
-                <th>Số chuyến</th>
-                <th>Hiệu lực từ</th>
-                <th>Trạng thái</th>
-                <th style={{ textAlign: "right" }}>Thao tác</th>
-              </tr>
-            </thead>
-            <tbody>
-              {items.map((t) => {
-                const dur = Number((t.headway_rules as { duration_min?: number } | null)?.duration_min ?? 0);
-                const isFuture = t.valid_from > today;
-                return (
-                  <tr key={t.id}>
-                    <td>
-                      <strong>Tuyến {t.route_ref}</strong> — {t.route_name}
-                    </td>
-                    <td>
-                      <Badge tone="trung-tinh">{t.direction === "OUT" ? "Chiều đi" : "Chiều về"}</Badge>
-                    </td>
-                    <td>{modeLabel(t.mode)}</td>
-                    <td className="tb-num">{dur > 0 ? `${dur} phút` : "—"}</td>
-                    <td className="tb-num">{t.trips_count}</td>
-                    <td className="tb-num">{formatVnDate(t.valid_from)}</td>
-                    <td>
-                      {isFuture ? (
-                        <Badge tone="cho">Sắp hiệu lực</Badge>
-                      ) : (
-                        <Badge tone="tot">Đang hiệu lực</Badge>
-                      )}
-                    </td>
-                    <td style={{ textAlign: "right" }}>
-                      <div style={{ display: "inline-flex", gap: 6 }}>
-                        <Button size="table" variant="secondary" onClick={() => void openTrips(t)}>
-                          Xem chuyến
-                        </Button>
-                        {isFuture ? (
-                          <>
-                            <Button size="table" variant="secondary" onClick={() => startEdit(t)}>
-                              Sửa
-                            </Button>
-                            <Button size="table" variant="danger" onClick={() => setDeletingTt(t)}>
-                              Xóa
-                            </Button>
-                          </>
+        <>
+          <div className="tb-table-wrap">
+            <table className="tb-table">
+              <thead>
+                <tr>
+                  <th>Tuyến</th>
+                  <th>Chiều</th>
+                  <th>Chế độ</th>
+                  <th>Thời lượng</th>
+                  <th>Số chuyến</th>
+                  <th>Hiệu lực từ</th>
+                  <th>Trạng thái</th>
+                  <th style={{ textAlign: "right" }}>Thao tác</th>
+                </tr>
+              </thead>
+              <tbody>
+                {ttPage.pageItems.map((group) =>
+                  group.rows.map((t, idx) => {
+                    const dur = Number((t.headway_rules as { duration_min?: number } | null)?.duration_min ?? 0);
+                    const isFuture = t.valid_from > today;
+                    return (
+                      <tr key={t.id}>
+                        {idx === 0 ? (
+                          <td rowSpan={group.rows.length} style={{ verticalAlign: "top" }}>
+                            <strong>Tuyến {group.route_ref}</strong>
+                            <div className="tb-muted" style={{ fontSize: 13 }}>{group.route_name}</div>
+                          </td>
                         ) : null}
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+                        <td>
+                          <Badge tone="trung-tinh">{t.direction === "OUT" ? "Chiều đi" : "Chiều về"}</Badge>
+                        </td>
+                        <td>{modeLabel(t.mode)}</td>
+                        <td className="tb-num">{dur > 0 ? `${dur} phút` : "—"}</td>
+                        <td className="tb-num">{t.trips_count}</td>
+                        <td className="tb-num">{formatVnDate(t.valid_from)}</td>
+                        <td>
+                          {isFuture ? (
+                            <Badge tone="cho">Sắp hiệu lực</Badge>
+                          ) : (
+                            <Badge tone="tot">Đang hiệu lực</Badge>
+                          )}
+                        </td>
+                        <td style={{ textAlign: "right" }}>
+                          <div style={{ display: "inline-flex", gap: 6 }}>
+                            <Button size="table" variant="secondary" onClick={() => void openTrips(t)}>
+                              Xem chuyến
+                            </Button>
+                            {isFuture ? (
+                              <>
+                                <Button size="table" variant="secondary" onClick={() => startEdit(t)}>
+                                  Sửa
+                                </Button>
+                                <Button size="table" variant="danger" onClick={() => setDeletingTt(t)}>
+                                  Xóa
+                                </Button>
+                              </>
+                            ) : null}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  }),
+                )}
+              </tbody>
+            </table>
+          </div>
+          <Pagination
+            page={ttPage.currentPage}
+            totalItems={routeGroups.length}
+            pageSize={15}
+            onPageChange={setPage}
+            label="Phân trang lịch chạy theo tuyến"
+          />
+        </>
       )}
 
       {confirmOpen ? (

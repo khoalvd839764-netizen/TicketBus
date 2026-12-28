@@ -5,17 +5,17 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { ActiveTrip, PassengerHome } from "@ticketbus/api-client";
 import { colors } from "@ticketbus/tokens";
 import { useWaitedLong } from "@ticketbus/ui-mobile";
-import { Banner, ErrorView, TabBar } from "../features/common/ui";
-import { HomeScreen, type HomeAction, type HomeData } from "../features/home/HomeScreen";
-import { formatMoney } from "../features/home/money";
-import { concessionBenefit, concessionName, concessionTerm, currentPass, ekycAlert, passSummary } from "../logic/account";
-import { describeTrip } from "../logic/history";
-import { pickParams } from "../logic/exit";
-import { dayLabel, dayTimeLabel, timeOf } from "../logic/time";
-import { formatApiError, usePassengerApi } from "../lib/api";
-import { saveParams } from "../lib/exitStore";
-import { withCache } from "../lib/fileStore";
-import { loadHomeCache, saveHomeCache } from "../lib/storage";
+import { Banner, ErrorView } from "../../features/common/ui";
+import { HomeScreen, type HomeAction, type HomeData } from "../../features/home/HomeScreen";
+import { formatMoney } from "../../features/home/money";
+import { concessionBenefit, concessionName, concessionTerm, currentPass, ekycAlert, passSummary } from "../../logic/account";
+import { describeTrip } from "../../logic/history";
+import { pickParams } from "../../logic/exit";
+import { dayLabel, dayTimeLabel, timeOf } from "../../logic/time";
+import { formatApiError, usePassengerApi } from "../../lib/api";
+import { saveParams } from "../../lib/exitStore";
+import { withCache } from "../../lib/fileStore";
+import { loadHomeCache, saveHomeCache } from "../../lib/storage";
 
 /** Phần cần gọi thêm cho cảnh báo J1, J2; thiếu thì bỏ câu đó, không đoán. */
 interface Extra {
@@ -178,7 +178,6 @@ export default function HomeRoute() {
     return (
       <View style={[styles.fallback, { paddingTop: insets.top }]}>
         <ErrorView message={error?.message ?? ""} isOffline={error?.isOffline ?? false} onRetry={() => void load()} onDark />
-        <TabBar active="home" />
       </View>
     );
   }

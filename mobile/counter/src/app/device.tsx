@@ -6,7 +6,7 @@ import { colors } from "@ticketbus/tokens";
 import { Alert, Button, Txt } from "@ticketbus/ui-mobile";
 import { CounterAuthShell } from "../features/common/CounterAuthShell";
 import { useCounterApi } from "../lib/counterApi";
-import { formatPairingCode } from "../lib/counterLogic";
+import { formatDeviceName, formatPairingCode } from "../lib/counterLogic";
 
 /** U6 (sai đơn vị), U7 (chờ duyệt kèm mã, tự hỏi lại), U8 (không được duyệt). */
 export default function CounterDeviceScreen() {
@@ -53,7 +53,7 @@ export default function CounterDeviceScreen() {
 
   if (deviceState?.kind === "COMPANY_MISMATCH") {
     return (
-      <CounterAuthShell deviceLabel={`Máy ${deviceState.deviceCompanyName ?? "quầy"}`}>
+      <CounterAuthShell deviceLabel={formatDeviceName(deviceState.deviceCompanyName)}>
         <View style={{ gap: 8 }}>
           <Txt weight="bold" size={30} color={colors.muc}>
             {deviceState.deviceCompanyName ? `Máy này của ${deviceState.deviceCompanyName}` : "Sai đơn vị vận tải"}

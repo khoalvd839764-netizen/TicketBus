@@ -21,6 +21,20 @@ export function formatDate(value: string | number): string {
   return d ? `${two(d.getUTCDate())}/${two(d.getUTCMonth() + 1)}/${d.getUTCFullYear()}` : "";
 }
 
+/** Chỉ hiện giờ nếu cùng ngày (giờ VN) với `now`; khác ngày thì kèm dd/mm. */
+export function formatTimeOrDate(value: string | number, now: number = Date.now()): string {
+  const d = vn(value);
+  const n = vn(now);
+  if (!d) return "--:--";
+  const time = `${two(d.getUTCHours())}:${two(d.getUTCMinutes())}`;
+  if (!n) return time;
+  const sameDay =
+    d.getUTCFullYear() === n.getUTCFullYear() &&
+    d.getUTCMonth() === n.getUTCMonth() &&
+    d.getUTCDate() === n.getUTCDate();
+  return sameDay ? time : `${time} ${two(d.getUTCDate())}/${two(d.getUTCMonth() + 1)}`;
+}
+
 export function ageFromBirthYear(
   birthYear: number,
   now: number = Date.now(),

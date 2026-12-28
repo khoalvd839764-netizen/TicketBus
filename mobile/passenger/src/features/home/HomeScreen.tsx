@@ -2,8 +2,8 @@ import React from "react";
 import { Pressable, RefreshControl, ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { badges, colors, radii } from "@ticketbus/tokens";
-import { BOTTOM_BAR_HEIGHT, BOTTOM_BAR_OVERHANG, Button, GlassPanel, Icon, RouteBadge, Txt, type IconName } from "@ticketbus/ui-mobile";
-import { Backdrop, FROSTED, TabBar } from "../common/ui";
+import { Button, GlassPanel, Icon, RouteBadge, Txt, type IconName } from "@ticketbus/ui-mobile";
+import { Backdrop, FROSTED, TAB_BAR_SPACE } from "../common/ui";
 import { Glare } from "./Glare";
 import { formatMoney } from "./money";
 
@@ -70,7 +70,7 @@ export function HomeScreen({
   const walletHeight = height < 740 ? 230 : 300;
   const wide = width >= WIDE_WIDTH;
   const { dayCap, pass, alert, activeTrip, priority, recentTrips, unread, browseRoutes } = data;
-  const barSpace = BOTTOM_BAR_HEIGHT + BOTTOM_BAR_OVERHANG + insets.bottom + 12;
+  const barSpace = TAB_BAR_SPACE + insets.bottom + 12;
   const used = dayCap ? Math.min(1, dayCap.spent / dayCap.limit) : 0;
 
   return (
@@ -315,7 +315,6 @@ export function HomeScreen({
 
       {/* Giữ nền xanh sau thanh trạng thái khi cuộn, để chữ trắng của hệ thống vẫn đọc được */}
       <View pointerEvents="none" style={[styles.statusStrip, { height: insets.top }]} />
-      <TabBar active="home" />
     </View>
   );
 }

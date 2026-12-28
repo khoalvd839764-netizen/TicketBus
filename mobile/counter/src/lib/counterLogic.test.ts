@@ -6,6 +6,8 @@ import {
   createQrScanGate,
   DEVICE_SUSPENDED_MESSAGE,
   formatCounterError,
+  formatDeviceLabel,
+  formatDeviceName,
   IdempotencyTracker,
   isAmbiguousNetworkError,
   isCounterDeviceSuspended,
@@ -113,4 +115,26 @@ test("QR dong tai quay: chan quet trung, dich ma loi QR va DEVICE_SUSPENDED", ()
   assert.equal(isCounterDeviceSuspended(suspendedExt), true);
   assert.equal(formatCounterError(suspendedExt), DEVICE_SUSPENDED_MESSAGE);
   assert.equal(isCounterDeviceSuspended(mkErr(403, "DEVICE_REVOKED")), false);
+});
+
+test("SHIFT_ALREADY_OPEN huong dan cach xu ly va formatDeviceName khong lap chu May", () => {
+  const alreadyOpen = new ApiError({
+    type: "about:blank",
+    title: "Conflict",
+    status: 409,
+    detail: "",
+    code: "SHIFT_ALREADY_OPEN",
+  });
+  assert.equal(
+    formatCounterError(alreadyOpen),
+    "Bạn còn một ca chưa kết ở máy khác. Kết ca trên máy đó, hoặc nhờ Quản lý đơn vị đóng ca.",
+  );
+  assert.equal(formatDeviceName("Máy quầy"), "Máy quầy");
+  assert.equal(formatDeviceName("quầy 1"), "Máy quầy 1");
+  assert.equal(formatDeviceName(null), "Máy quầy");
+  assert.equal(
+    formatDeviceLabel({ name: "Máy quầy", company_name: "Xe buýt ABC" }),
+    "Máy quầy, Xe buýt ABC",
+  );
+  assert.equal(formatDeviceLabel(null), "Máy quầy chưa gắn đơn vị");
 });

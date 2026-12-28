@@ -1,5 +1,5 @@
 import React, { useCallback, useState } from "react";
-import { RefreshControl, StyleSheet } from "react-native";
+import { RefreshControl, StyleSheet, View } from "react-native";
 import { useLocalSearchParams } from "expo-router";
 import { colors } from "@ticketbus/tokens";
 import { Alert, GlassPanel, StatusBadge, Txt } from "@ticketbus/ui-mobile";
@@ -91,7 +91,7 @@ export default function PayrollShiftScreen() {
                 <Txt size={16} color={colors.muc} style={{ flex: 1 }}>
                   {r.label}
                 </Txt>
-                {r.badge ? <StatusBadge tone={r.badge.tone} label={r.badge.label} /> : null}
+                {r.badge ? <View style={{ alignSelf: "center" }}><StatusBadge tone={r.badge.tone} label={r.badge.label} /></View> : null}
               </ListRow>
             ))}
           </Card>
@@ -103,7 +103,7 @@ export default function PayrollShiftScreen() {
                 <Txt size={15} color={colors.chuPhu} style={{ flex: 1 }}>
                   {t.time}, chiều {t.direction === "OUT" ? "đi" : "về"} · {t.note}
                 </Txt>
-                {t.badge ? <StatusBadge tone={t.badge.tone} label={t.badge.label} /> : null}
+                {t.badge ? <View style={{ alignSelf: "center" }}><StatusBadge tone={t.badge.tone} label={t.badge.label} /></View> : null}
               </ListRow>
             ))}
           </Card>

@@ -1,12 +1,19 @@
 import React, { useCallback, useState } from "react";
-import { ScrollView, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { Redirect, useFocusEffect, useRouter } from "expo-router";
 import { colors } from "@ticketbus/tokens";
 import { Alert, Button, GlassPanel, SessionCard, Txt } from "@ticketbus/ui-mobile";
 import { CounterShell } from "../features/common/CounterShell";
 import { NumPad } from "../features/common/NumPad";
 import { useCounterApi } from "../lib/counterApi";
-import { appendKeypad, formatCounterError, formatTimeVn, formatVnd, parseVndInput } from "../lib/counterLogic";
+import {
+  appendKeypad,
+  formatCounterError,
+  formatDeviceName,
+  formatTimeVn,
+  formatVnd,
+  parseVndInput,
+} from "../lib/counterLogic";
 
 /** U1: mở ca quầy, nhập tiền mặt đầu ca. */
 export default function OpenShiftScreen() {
@@ -50,25 +57,21 @@ export default function OpenShiftScreen() {
           ? `Ca của bạn hôm nay: ${assignment.counter_location ?? "quầy"}, ${formatTimeVn(assignment.start_at)} đến ${formatTimeVn(assignment.end_at)}`
           : "Nhập tiền mặt đầu ca"
       }
-      footer={
-        <View style={{ flex: 1 }}>
-          <Button
-            label={openingCash > 0 ? `Mở ca với ${formatVnd(openingCash)}` : "Mở ca"}
-            loading={busy}
-            disabled={!online || busy}
-            onPress={() => void open()}
-          />
-        </View>
-      }
     >
       {error ? <Alert tone="chan" title="Không mở được ca" message={error} /> : null}
-      <ScrollView contentContainerStyle={styles.columns}>
+      <View style={styles.columns}>
         <View style={styles.left}>
           <GlassPanel style={styles.hero}>
             <Txt size={15} color={colors.trangNga}>
               Tiền mặt đầu ca
             </Txt>
-            <Txt weight="number" size={52} color={colors.vangDong}>
+            <Txt
+              weight="number"
+              size={52}
+              color={colors.vangDong}
+              numberOfLines={1}
+              adjustsFontSizeToFit
+            >
               {formatVnd(openingCash)}
             </Txt>
             <Txt size={14} color={colors.trangNga}>
@@ -78,13 +81,14 @@ export default function OpenShiftScreen() {
           <SessionCard
             userName={session?.full_name || session?.username || "Thu ngân"}
             unitLine={device?.company_name ? `Thu ngân, ${device.company_name}` : "Thu ngân"}
-            deviceName={[device?.name ? `Máy ${device.name}` : "Máy quầy", assignment?.counter_location]
+            deviceName={[formatDeviceName(device?.name), assignment?.counter_location]
               .filter(Boolean)
               .join(", ")}
           />
         </View>
-        <View style={{ flex: 1 }}>
+        <View style={styles.right}>
           <NumPad
+            expand
             disabled={busy}
             onPreset={(v) => {
               setCashRaw(v);
@@ -95,14 +99,21 @@ export default function OpenShiftScreen() {
               setError(null);
             }}
           />
+          <Button
+            label={openingCash > 0 ? `Mở ca với ${formatVnd(openingCash)}` : "Mở ca"}
+            loading={busy}
+            disabled={!online || busy}
+            onPress={() => void open()}
+          />
         </View>
-      </ScrollView>
+      </View>
     </CounterShell>
   );
 }
 
 const styles = StyleSheet.create({
-  columns: { flexDirection: "row", gap: 24 },
-  left: { flex: 1.2, gap: 16 },
-  hero: { minHeight: 260, justifyContent: "center", gap: 14, paddingHorizontal: 28 },
+  columns: { flex: 1, flexDirection: "row", alignItems: "stretch", gap: 22 },
+  left: { flex: 1.05, gap: 16, justifyContent: "space-between" },
+  right: { flex: 1, gap: 14, justifyContent: "space-between" },
+  hero: { flex: 1, minHeight: 220, justifyContent: "center", gap: 14, paddingHorizontal: 28 },
 });

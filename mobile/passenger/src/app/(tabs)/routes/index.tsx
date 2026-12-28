@@ -3,18 +3,18 @@ import { Linking, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { useRouter } from "expo-router";
 import * as Location from "expo-location";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import type { RouteCrowding, RouteSummary } from "@ticketbus/api-client";
+import type { PublicStops, RouteCrowding, RouteSummary } from "@ticketbus/api-client";
 import { colors } from "@ticketbus/tokens";
-import { BOTTOM_BAR_HEIGHT, BOTTOM_BAR_OVERHANG, BottomBar, Button, RouteBadge, StatusBadge, TextInput, Txt } from "@ticketbus/ui-mobile";
-import { TabBar } from "../../features/common/ui";
-import { formatMoney } from "../../features/home/money";
-import { RoutesMap, type MapMarker, type MapPolyline } from "../../features/routes/RoutesMap";
-import { formatApiError, usePassengerApi } from "../../lib/api";
-import { withCache } from "../../lib/fileStore";
-import { formatDistance } from "../../logic/journey";
-import { askIfNeeded } from "../../logic/permission";
-import { nearestStopOf, sortRoutesByNearest, type NamedStop } from "../../logic/routes";
-import { dayTimeLabel } from "../../logic/time";
+import { BOTTOM_BAR_HEIGHT, BOTTOM_BAR_OVERHANG, Button, RouteBadge, StatusBadge, TextInput, Txt } from "@ticketbus/ui-mobile";
+import { MessageView, TAB_BAR_SPACE } from "../../../features/common/ui";
+import { formatMoney } from "../../../features/home/money";
+import { RoutesMap, type MapMarker, type MapPolyline } from "../../../features/routes/RoutesMap";
+import { formatApiError, usePassengerApi } from "../../../lib/api";
+import { withCache, withDailyCache } from "../../../lib/fileStore";
+import { formatDistance } from "../../../logic/journey";
+import { askIfNeeded } from "../../../logic/permission";
+import { filterRoutes, matchedStopOf, nearestStopOf, sortRoutesByNearest, type NamedStop } from "../../../logic/routes";
+import { dayTimeLabel } from "../../../logic/time";
 
 const CROWD_TONE = { LOW: "tot", MEDIUM: "cho", HIGH: "xau", UNKNOWN: "trungTinh" } as const;
 
@@ -27,6 +27,7 @@ export default function RoutesListRoute() {
   const [crowdingMap, setCrowdingMap] = useState<Record<string, RouteCrowding>>({});
   const [routeCenters, setRouteCenters] = useState<Record<string, { lat: number; lng: number }>>({});
   const [routeStops, setRouteStops] = useState<Record<string, NamedStop[]>>({});
+  const [publicStops, setPublicStops] = useState<PublicStops | null>(null);
   const [routeShapes, setRouteShapes] = useState<Record<string, Array<[number, number]>>>({});
   const [userLoc, setUserLoc] = useState<{ lat: number; lng: number } | null>(null);
   const [locating, setLocating] = useState(false);
@@ -40,6 +41,10 @@ export default function RoutesListRoute() {
 
   const load = useCallback(() => {
     setError(null);
+    withDailyCache("stops", () => api.listPublicStops()).then(
+      (res) => setPublicStops(res.data),
+      () => {},
+    );
     withCache("routes", () => api.listPublicRoutes()).then(
       (res) => {
         setRoutes(res.data.items);
@@ -118,22 +123,35 @@ export default function RoutesListRoute() {
     }
   }, []);
 
+  const stopsByRoute = useMemo(() => {
+    const out: Record<string, NamedStop[]> = { ...routeStops };
+    if (publicStops) {
+      for (const [rid, indices] of Object.entries(publicStops.routes)) {
+        const list = indices.flatMap((i) => {
+          const s = publicStops.stops[i];
+          return s ? [s] : [];
+        });
+        if (list.length > 0) out[rid] = list;
+      }
+    }
+    return out;
+  }, [publicStops, routeStops]);
+
   const nearestByRoute = useMemo(() => {
     if (!userLoc) return {};
     const out: Record<string, { stop: NamedStop; distanceM: number }> = {};
     for (const r of routes) {
-      const stops = routeStops[r.id];
+      const stops = stopsByRoute[r.id];
       const best = stops?.length ? nearestStopOf(stops, userLoc) : null;
       if (best) out[r.id] = best;
     }
     return out;
-  }, [routes, routeStops, userLoc]);
+  }, [routes, stopsByRoute, userLoc]);
 
   const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    const list = routes.filter((r) => !q || r.ref.toLowerCase().includes(q) || r.name.toLowerCase().includes(q));
-    return userLoc ? sortRoutesByNearest(list, nearestByRoute) : list;
-  }, [routes, query, userLoc, nearestByRoute]);
+    if (query.trim()) return filterRoutes(routes, query, null, stopsByRoute);
+    return userLoc ? sortRoutesByNearest(routes, nearestByRoute) : routes;
+  }, [routes, query, userLoc, nearestByRoute, stopsByRoute]);
 
   const markers: MapMarker[] = useMemo(
     () =>
@@ -153,6 +171,8 @@ export default function RoutesListRoute() {
     [filtered, routeShapes],
   );
 
+  const searchTop = Math.max(insets.top + 8, 18);
+
   return (
     <View style={styles.screen}>
       <View style={styles.mapBox}>
@@ -160,20 +180,20 @@ export default function RoutesListRoute() {
           markers={markers}
           polylines={polylines}
           userLocation={userLoc}
+          padTop={searchTop + 120}
           onSelectRoute={(routeId) => router.push(`/routes/${routeId}`)}
         />
-        <View style={[styles.searchFloat, { top: Math.max(insets.top + 8, 18) }]}>
+        <View style={[styles.searchFloat, { top: searchTop }]}>
           <TextInput value={query} onChangeText={setQuery} placeholder="Tìm số tuyến hoặc tên trạm" />
           <Button label="Tìm đường đi" compact onPress={() => router.push("/routes/journey")} />
         </View>
       </View>
 
       <View style={styles.sheet}>
-        <View style={styles.handle} />
         <ScrollView
           contentContainerStyle={{
             paddingHorizontal: 22,
-            paddingBottom: BOTTOM_BAR_HEIGHT + BOTTOM_BAR_OVERHANG + insets.bottom + 16,
+            paddingBottom: (session ? TAB_BAR_SPACE : BOTTOM_BAR_HEIGHT + BOTTOM_BAR_OVERHANG) + insets.bottom + 16,
           }}
         >
           <View style={styles.headRow}>
@@ -205,16 +225,29 @@ export default function RoutesListRoute() {
               <Button label="Thử lại" variant="outline" onPress={load} />
             </View>
           ) : null}
+          {!error && routes.length > 0 && filtered.length === 0 ? (
+            <MessageView
+              icon="search"
+              title="Không tìm thấy tuyến"
+              message="Thử gõ số tuyến hoặc tên trạm khác."
+            />
+          ) : null}
           {filtered.map((r) => {
             const crowd = crowdingMap[r.id];
             const nearest = nearestByRoute[r.id];
+            const matchedStop = matchedStopOf(r, stopsByRoute[r.id], query);
             return (
               <Pressable key={r.id} style={styles.item} onPress={() => router.push(`/routes/${r.id}`)} accessibilityRole="button">
                 <RouteBadge refCode={r.ref} />
                 <View style={styles.flex}>
                   <Txt weight="bold" size={15}>{r.name}</Txt>
-                  {nearest ? (
+                  {matchedStop ? (
                     <Txt size={12} color={colors.xanhXeBuyt}>
+                      Có trạm: {matchedStop.name}
+                    </Txt>
+                  ) : null}
+                  {nearest ? (
+                    <Txt numberOfLines={2} size={12} color={colors.xanhXeBuyt}>
                       Trạm gần nhất: {nearest.stop.name} · {formatDistance(Math.round(nearest.distanceM))}
                     </Txt>
                   ) : null}
@@ -223,7 +256,7 @@ export default function RoutesListRoute() {
                     {formatMoney(r.listed_fare)}
                   </Txt>
                 </View>
-                {crowd ? (
+                {crowd && crowd.level !== "UNKNOWN" ? (
                   <StatusBadge tone={CROWD_TONE[crowd.level]} label={crowd.label} />
                 ) : null}
               </Pressable>
@@ -231,22 +264,6 @@ export default function RoutesListRoute() {
           })}
         </ScrollView>
       </View>
-
-      {session ? (
-        <TabBar active="routes" />
-      ) : (
-        <View style={styles.bar}>
-          <BottomBar
-            items={[
-              { key: "routes", label: "Tuyến", icon: "pin" },
-              { key: "login", label: "Đăng nhập", icon: "user" },
-            ]}
-            activeKey="routes"
-            onSelect={(key) => key === "login" && router.replace("/")}
-            bottomInset={insets.bottom}
-          />
-        </View>
-      )}
     </View>
   );
 }
@@ -259,6 +276,7 @@ const styles = StyleSheet.create({
     left: 16,
     right: 16,
     zIndex: 10,
+    gap: 8,
   },
   sheet: {
     flex: 1,
@@ -266,15 +284,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.trangNga,
     borderTopLeftRadius: 32,
     borderTopRightRadius: 32,
-    paddingTop: 12,
-  },
-  handle: {
-    width: 44,
-    height: 5,
-    borderRadius: 3,
-    backgroundColor: colors.duongKe,
-    alignSelf: "center",
-    marginBottom: 12,
+    paddingTop: 18,
   },
   flex: { flex: 1 },
   headRow: { flexDirection: "row", alignItems: "center", gap: 10 },
@@ -287,5 +297,4 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: colors.duongKe,
   },
-  bar: { position: "absolute", left: 0, right: 0, bottom: 0 },
 });

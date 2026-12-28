@@ -112,6 +112,19 @@ def add_message(
                 "data": json.dumps(notif_data),
             },
         )
+    elif author_id != ticket["user_id"] and ticket["status"] == "WAITING_MANAGER":
+        db.execute(
+            text(
+                "INSERT INTO notifications (id, user_id, kind, title, body, data)"
+                " VALUES (:id, :u, 'SUPPORT_QUESTION', 'Quản lý đơn vị trả lời yêu cầu', :body, CAST(:data AS jsonb))"
+            ),
+            {
+                "id": uuid.uuid4(),
+                "u": ticket["user_id"],
+                "body": clean,
+                "data": json.dumps({"ticket_id": str(ticket["id"]), "audience": "STAFF"}),
+            },
+        )
     write_audit_log(
         db,
         actor_id=author_id,

@@ -14,7 +14,7 @@ import type {
   TimetableItem,
   VehicleItem,
 } from "../../types/dot8";
-import { created, fail, iso, notFound, Reply, requireValidPhone, str, vnAt, vnDay, type Endpoint } from "../core";
+import { created, fail, iso, notFound, Reply, requireValidPhone, str, vnAt, vnDay, type Auth, type Endpoint } from "../core";
 import { appendUnitAudit, maskPhone, type MockState, type MockUser } from "../state";
 import { saveMockAttachments } from "./qaAttachment";
 
@@ -479,13 +479,19 @@ export function getMockPendingPayAdjustments(companyId: string | null): PayAdjus
   return mockPayAdjustments.filter((a) => a.status === "PENDING" && a.company_id === companyId);
 }
 
-function serializeSupportTicket(state: MockState, t: SupportTicketItem, includeItDetails: boolean): SupportTicketItem {
+/** Cùng quy tắc với server: IT, người gửi; Quản lý đơn vị khi yêu cầu đang chờ quản lý. */
+function isTicketParty(t: SupportTicketItem, auth: Auth): boolean {
+  return auth.has("IT") || t.user_id === auth.user.id || (t.status === "WAITING_MANAGER" && auth.has("MANAGER:COMPANY"));
+}
+
+function serializeSupportTicket(state: MockState, t: SupportTicketItem, includeItDetails: boolean, auth?: Auth): SupportTicketItem {
   const user = state.users.find((u) => u.id === t.user_id);
   const linkedDevice = t.device_id ? state.devices.find((d) => d.id === t.device_id) : null;
   const base: SupportTicketItem = {
     ...t,
     user_name: user?.full_name ?? t.user_name,
     device_name: linkedDevice?.name ?? t.device_name,
+    ...(auth ? { can_message: t.status !== "RESOLVED" && isTicketParty(t, auth) } : {}),
     pending_phone:
       t.status === "WAITING_MANAGER" && user?.pending_phone
         ? maskPhone(user.pending_phone.phone)
@@ -703,12 +709,146 @@ const mockCompaniesBe10: CompanyDetailBe10[] = [
   },
 ];
 
+const OPS_SETTING_RANGES: Record<string, [number, number]> = {
+  MAX_WORK_HOURS_DAY: [1, 24],
+  MAX_WORK_HOURS_WEEK: [1, 168],
+  MIN_REST_HOURS: [0, 24],
+  MAX_DRIVING_CONTINUOUS_HOURS: [1, 12],
+  LEAVE_NOTICE_HOURS: [0, 168],
+  TRIP_MATCH_MINUTES: [5, 180],
+};
+
 let mockOpsSettings: Record<string, string> = {
   MAX_WORK_HOURS_DAY: "10",
-  MIN_REST_HOURS: "10",
+  MAX_WORK_HOURS_WEEK: "48",
+  MIN_REST_HOURS: "12",
+  MAX_DRIVING_CONTINUOUS_HOURS: "4",
   LEAVE_NOTICE_HOURS: "24",
   TRIP_MATCH_MINUTES: "30",
 };
+
+const CONTINUOUS_DRIVING_BREAK_MINUTES = 15;
+
+export function getMockOpsSettings(): Record<string, string> {
+  return { ...mockOpsSettings };
+}
+
+function mockOpsInt(key: string, fallback: number): number {
+  const n = Number(mockOpsSettings[key]);
+  return Number.isInteger(n) ? n : fallback;
+}
+
+function vnDateOfMs(ms: number): string {
+  return new Date(ms + 7 * 3600_000).toISOString().slice(0, 10);
+}
+
+function weekBoundsIso(dateIso: string): [string, string] {
+  const [y, m, d] = dateIso.split("-").map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  const wd = (dt.getUTCDay() + 6) % 7; // Thứ Hai = 0, Chủ nhật = 6
+  const mon = new Date(Date.UTC(y, m - 1, d - wd));
+  const sun = new Date(Date.UTC(y, m - 1, d - wd + 6));
+  return [mon.toISOString().slice(0, 10), sun.toISOString().slice(0, 10)];
+}
+
+function maxContinuousDrivingHours(trips: Array<{ startMs: number; endMs: number }>): number {
+  if (trips.length === 0) return 0;
+  const ordered = [...trips].sort((a, b) => a.startMs - b.startMs || a.endMs - b.endMs);
+  const breakMs = CONTINUOUS_DRIVING_BREAK_MINUTES * 60_000;
+  let curSum = ordered[0].endMs - ordered[0].startMs;
+  let curEnd = ordered[0].endMs;
+  let best = curSum;
+  for (let i = 1; i < ordered.length; i += 1) {
+    const t = ordered[i];
+    const dur = t.endMs - t.startMs;
+    if (t.startMs - curEnd < breakMs) {
+      curSum += dur;
+      if (t.endMs > curEnd) curEnd = t.endMs;
+    } else {
+      curSum = dur;
+      curEnd = t.endMs;
+    }
+    if (curSum > best) best = curSum;
+  }
+  return best / 3600_000;
+}
+
+function plannedTripIntervals(workDate: string, trips: ShiftPlannedTripItem[]): Array<{ startMs: number; endMs: number }> {
+  return trips.map((t) => {
+    const startMs = Date.parse(`${workDate}T${t.departure_time}:00+07:00`);
+    let endMs = Date.parse(`${workDate}T${t.arrival_time}:00+07:00`);
+    if (endMs <= startMs) endMs += 86400_000;
+    return { startMs, endMs };
+  });
+}
+
+export function checkMockShiftSoftConstraints(opts: {
+  startMs: number;
+  endMs: number;
+  duty?: string | null;
+  otherShifts: Array<{ start_at: string; end_at: string; work_date?: string }>;
+  plannedTrips?: Array<{ startMs: number; endMs: number }>;
+  overrideReason?: string | null;
+}): string[] {
+  const maxDay = mockOpsInt("MAX_WORK_HOURS_DAY", 10);
+  const maxWeek = mockOpsInt("MAX_WORK_HOURS_WEEK", 48);
+  const minRest = mockOpsInt("MIN_REST_HOURS", 12);
+  const maxCont = mockOpsInt("MAX_DRIVING_CONTINUOUS_HOURS", 4);
+  const workDate = vnDateOfMs(opts.startMs);
+  const [weekStart, weekEnd] = weekBoundsIso(workDate);
+  const warnings: string[] = [];
+
+  const sameDayHours =
+    (opts.endMs - opts.startMs) / 3600_000 +
+    opts.otherShifts
+      .filter((s) => (s.work_date ?? vnDateOfMs(Date.parse(s.start_at))) === workDate)
+      .reduce((acc, s) => acc + (Date.parse(s.end_at) - Date.parse(s.start_at)) / 3600_000, 0);
+  if (sameDayHours > maxDay) {
+    warnings.push(`Vượt số giờ làm tối đa trong ngày (${sameDayHours.toFixed(1)}/${maxDay} giờ).`);
+  }
+
+  const sameWeekHours =
+    (opts.endMs - opts.startMs) / 3600_000 +
+    opts.otherShifts
+      .filter((s) => {
+        const wd = s.work_date ?? vnDateOfMs(Date.parse(s.start_at));
+        return wd >= weekStart && wd <= weekEnd;
+      })
+      .reduce((acc, s) => acc + (Date.parse(s.end_at) - Date.parse(s.start_at)) / 3600_000, 0);
+  if (sameWeekHours > maxWeek) {
+    warnings.push(`Vượt số giờ làm tối đa trong tuần (${sameWeekHours.toFixed(1)}/${maxWeek} giờ, thứ Hai–Chủ nhật).`);
+  }
+
+  const minRestMs = minRest * 3600_000;
+  let minGapMs: number | null = null;
+  for (const s of opts.otherShifts) {
+    const gapBefore = opts.startMs - Date.parse(s.end_at);
+    const gapAfter = Date.parse(s.start_at) - opts.endMs;
+    if (gapBefore >= 0 && gapBefore < minRestMs) {
+      minGapMs = minGapMs === null ? gapBefore : Math.min(minGapMs, gapBefore);
+    }
+    if (gapAfter >= 0 && gapAfter < minRestMs) {
+      minGapMs = minGapMs === null ? gapAfter : Math.min(minGapMs, gapAfter);
+    }
+  }
+  if (minGapMs !== null) {
+    warnings.push(`Thời gian nghỉ giữa hai ca dưới ${minRest} giờ (hiện tại ${(minGapMs / 3600_000).toFixed(1)}/${minRest} giờ).`);
+  }
+
+  if (opts.duty === "DRIVER" && opts.plannedTrips && opts.plannedTrips.length > 0) {
+    const contHours = maxContinuousDrivingHours(opts.plannedTrips);
+    if (contHours > maxCont) {
+      warnings.push(
+        `Tài xế vượt giờ lái xe liên tục tối đa (${contHours.toFixed(1)}/${maxCont} giờ, nghỉ dưới ${CONTINUOUS_DRIVING_BREAK_MINUTES} phút tính là liên tục).`,
+      );
+    }
+  }
+
+  if (warnings.length > 0 && !(opts.overrideReason && opts.overrideReason.trim())) {
+    fail(422, "SOFT_CONSTRAINT_WARNING", warnings.join("; "));
+  }
+  return warnings;
+}
 
 export function getMockCompanyMeta(id: string): {
   business_code: string;
@@ -937,7 +1077,11 @@ export const dot8Endpoints: Endpoint[] = [
       const n = Math.max(1, Number(body.num_vehicles ?? 2));
       const pool = mockVehicles.filter((v) => v.company_id === cid && v.status === "ACTIVE" && !v.badge_expired);
       if (pool.length === 0) fail(409, "NO_VEHICLES_AVAILABLE", "Không có xe hoạt động còn phù hiệu.");
+      const duty = (str(body.duty) as "DRIVER" | "ATTENDANT") || "ATTENDANT";
+      const maxDayHours = mockOpsInt("MAX_WORK_HOURS_DAY", 10);
+      const maxContHours = mockOpsInt("MAX_DRIVING_CONTINUOUS_HOURS", 4);
       const createdItems: MockDispatchShift[] = [];
+      const unassignedTrips: Array<{ planned_trip_id: string; departure_time: string; arrival_time: string; direction: string; reason: string }> = [];
       for (let i = 0; i < n; i++) {
         const plate = pool[i % pool.length].plate;
         const id = `gen-${Date.now()}-${i}`;
@@ -946,6 +1090,29 @@ export const dot8Endpoints: Endpoint[] = [
         const arr1 = `${String(startHour).padStart(2, "0")}:55`;
         const dep2 = `${String(startHour + 1).padStart(2, "0")}:15`;
         const arr2 = `${String(startHour + 2).padStart(2, "0")}:10`;
+        const trips: ShiftPlannedTripItem[] = [
+          { id: `spt-${id}-1`, direction: "OUT", departure_time: dep1, arrival_time: arr1 },
+          { id: `spt-${id}-2`, direction: "BACK", departure_time: dep2, arrival_time: arr2 },
+        ];
+        const kept: ShiftPlannedTripItem[] = [];
+        for (const t of trips) {
+          const nextTrips = [...kept, t];
+          const ivs = plannedTripIntervals(wd, nextTrips);
+          const spanH = (Math.max(...ivs.map((x) => x.endMs)) - Math.min(...ivs.map((x) => x.startMs))) / 3600_000;
+          const contH = duty === "DRIVER" ? maxContinuousDrivingHours(ivs) : 0;
+          if (spanH > maxDayHours || contH > maxContHours) {
+            unassignedTrips.push({
+              planned_trip_id: t.id,
+              departure_time: t.departure_time,
+              arrival_time: t.arrival_time,
+              direction: t.direction,
+              reason: "THRESHOLD_EXCEEDED",
+            });
+            continue;
+          }
+          kept.push(t);
+        }
+        if (kept.length === 0) continue;
         const item: MockDispatchShift = {
           id,
           company_id: cid,
@@ -953,30 +1120,30 @@ export const dot8Endpoints: Endpoint[] = [
           user_id: null,
           user_name: null,
           role: "CREW",
-          duty: "ATTENDANT",
+          duty,
           pos_holder: true,
           route: matchedRoute,
           vehicle_plate: plate,
           counter_location: null,
-          start_at: `${wd}T${dep1}:00+07:00`,
-          end_at: `${wd}T${arr2}:00+07:00`,
+          start_at: `${wd}T${kept[0].departure_time}:00+07:00`,
+          end_at: `${wd}T${kept[kept.length - 1].arrival_time}:00+07:00`,
           status: "DRAFT",
           shift_id: null,
           shift_status: null,
-          planned_trips: 2,
+          planned_trips: kept.length,
           actual_trips: 0,
           has_approved_absence: false,
         };
         mockDispatch.push(item);
-        mockShiftTrips.set(id, [
-          { id: `spt-${id}-1`, direction: "OUT", departure_time: dep1, arrival_time: arr1 },
-          { id: `spt-${id}-2`, direction: "BACK", departure_time: dep2, arrival_time: arr2 },
-        ]);
+        mockShiftTrips.set(id, kept);
         createdItems.push(item);
       }
       return created({
         idempotent: false,
-        warnings: [],
+        warnings: unassignedTrips.length
+          ? [`Còn ${unassignedTrips.length} chuyến chưa xếp được để tránh vượt ngưỡng giờ làm mỗi ngày hoặc lái liên tục.`]
+          : [],
+        unassigned_trips: unassignedTrips,
         items: createdItems.map((d) => ({
           id: d.id,
           vehicle_plate: d.vehicle_plate,
@@ -1062,6 +1229,41 @@ export const dot8Endpoints: Endpoint[] = [
         }
       }
 
+      // Kiểm tra ngưỡng mềm trước khi chuyển chuyến
+      const proposedTrips = [...existingTargetTrips, ...toMove.filter((p) => p.from.id !== target.id).map((p) => p.trip)];
+      if (proposedTrips.length > 0) {
+        const ivs = plannedTripIntervals(target.work_date, proposedTrips);
+        const startMs = Math.min(...ivs.map((x) => x.startMs));
+        const endMs = Math.max(...ivs.map((x) => x.endMs));
+        if (target.user_id) {
+          const otherShifts = mockDispatch.filter(
+            (d) =>
+              d.id !== target.id &&
+              d.user_id === target.user_id &&
+              d.status !== "CANCELLED" &&
+              d.status !== "NEEDS_REPLACEMENT",
+          );
+          checkMockShiftSoftConstraints({
+            startMs,
+            endMs,
+            duty: target.duty,
+            otherShifts,
+            plannedTrips: ivs,
+            overrideReason: str(body.override_reason),
+          });
+        } else if (target.duty === "DRIVER") {
+          const maxCont = mockOpsInt("MAX_DRIVING_CONTINUOUS_HOURS", 4);
+          const contH = maxContinuousDrivingHours(ivs);
+          if (contH > maxCont && !str(body.override_reason)) {
+            fail(
+              422,
+              "SOFT_CONSTRAINT_WARNING",
+              `Tài xế vượt giờ lái xe liên tục tối đa (${contH.toFixed(1)}/${maxCont} giờ, nghỉ dưới ${CONTINUOUS_DRIVING_BREAK_MINUTES} phút tính là liên tục).`,
+            );
+          }
+        }
+      }
+
       // Di chuyển các chuyến và cập nhật lại số chuyến + khung giờ hai ca
       const touched = new Set<MockDispatchShift>([target]);
       for (const { from, trip } of toMove) {
@@ -1096,9 +1298,28 @@ export const dot8Endpoints: Endpoint[] = [
     handle: ({ state, auth, params, body }) => {
       const row = mockDispatch.find((d) => d.id === params.id && d.company_id === auth.user.company_id);
       if (!row) notFound("Ca phân công");
+      if (row.status === "OPEN" || row.status === "DONE" || row.status === "CANCELLED") {
+        fail(409, "SHIFT_ALREADY_OPEN", "Không thể đổi người hay sửa ca đang chạy.");
+      }
       const uid = str(body.user_id);
       const user = state.users.find((u) => u.id === uid && u.company_id === auth.user.company_id);
       if (!user) notFound("Nhân viên");
+      const startMs = Date.parse(row.start_at);
+      const endMs = Date.parse(row.end_at);
+      const otherShifts = mockDispatch.filter(
+        (d) => d.id !== row.id && d.user_id === uid && d.status !== "CANCELLED" && d.status !== "NEEDS_REPLACEMENT",
+      );
+      if (otherShifts.some((d) => Date.parse(d.start_at) < endMs && startMs < Date.parse(d.end_at))) {
+        fail(409, "SHIFT_OVERLAP", "Nhân viên đã có ca trùng khung giờ này.");
+      }
+      const warnings = checkMockShiftSoftConstraints({
+        startMs,
+        endMs,
+        duty: row.duty,
+        otherShifts,
+        plannedTrips: plannedTripIntervals(row.work_date, mockShiftTrips.get(row.id) ?? []),
+        overrideReason: str(body.override_reason),
+      });
       row.user_id = user.id;
       row.user_name = user.full_name;
       if (str(body.vehicle_plate)) row.vehicle_plate = str(body.vehicle_plate).toUpperCase();
@@ -1110,7 +1331,7 @@ export const dot8Endpoints: Endpoint[] = [
         start_at: row.start_at,
         end_at: row.end_at,
         status: "PUBLISHED",
-        warnings: [],
+        warnings,
       };
     },
   },
@@ -1235,27 +1456,14 @@ export const dot8Endpoints: Endpoint[] = [
       if (otherShifts.some((d) => Date.parse(d.start_at) < endMs && startMs < Date.parse(d.end_at))) {
         fail(409, "SHIFT_OVERLAP", "Nhân viên đã có ca trùng khung giờ này.");
       }
-      const warnings: string[] = [];
-      const sameDayHours =
-        (endMs - startMs) / 3600_000 +
-        otherShifts
-          .filter((d) => d.work_date === row.work_date)
-          .reduce((acc, d) => acc + (Date.parse(d.end_at) - Date.parse(d.start_at)) / 3600_000, 0);
-      if (sameDayHours > 10) {
-        warnings.push(`Vượt số giờ làm tối đa trong ngày (${sameDayHours.toFixed(1)}h > 10h).`);
-      }
-      const minRestMs = 10 * 3600_000;
-      for (const d of otherShifts) {
-        const gapBefore = startMs - Date.parse(d.end_at);
-        const gapAfter = Date.parse(d.start_at) - endMs;
-        if ((gapBefore >= 0 && gapBefore < minRestMs) || (gapAfter >= 0 && gapAfter < minRestMs)) {
-          warnings.push("Thời gian nghỉ giữa hai ca dưới 10 giờ.");
-          break;
-        }
-      }
-      if (warnings.length > 0 && !str(body.override_reason)) {
-        fail(422, "SOFT_CONSTRAINT_WARNING", warnings.join("; "));
-      }
+      const warnings = checkMockShiftSoftConstraints({
+        startMs,
+        endMs,
+        duty: row.duty,
+        otherShifts,
+        plannedTrips: plannedTripIntervals(row.work_date, mockShiftTrips.get(row.id) ?? []),
+        overrideReason: str(body.override_reason),
+      });
       row.user_id = user.id;
       row.user_name = user.full_name ?? user.username ?? "";
       row.status = "PUBLISHED";
@@ -1678,8 +1886,19 @@ export const dot8Endpoints: Endpoint[] = [
     pattern: "/api/v1/admin/ops-settings",
     roles: ["MANAGER:CENTER_OPS"],
     handle: ({ body }) => {
-      mockOpsSettings = { ...mockOpsSettings, ...((body.settings as Record<string, string>) ?? {}) };
-      return { settings: mockOpsSettings };
+      const incoming = (body.settings as Record<string, string>) ?? {};
+      if (Object.keys(incoming).length === 0) {
+        fail(422, "VALIDATION_ERROR", "Cần ít nhất một khóa cấu hình.");
+      }
+      for (const [k, raw] of Object.entries(incoming)) {
+        const range = OPS_SETTING_RANGES[k];
+        if (!range) fail(422, "VALIDATION_ERROR", `Không hỗ trợ khóa ${k}.`);
+        const iv = Number(String(raw).trim());
+        if (!Number.isInteger(iv)) fail(422, "VALIDATION_ERROR", `${k} phải là số nguyên.`);
+        if (iv < range[0] || iv > range[1]) fail(422, "VALIDATION_ERROR", `${k} phải nằm trong [${range[0]}, ${range[1]}].`);
+        mockOpsSettings = { ...mockOpsSettings, [k]: String(iv) };
+      }
+      return { settings: { ...mockOpsSettings } };
     },
   },
   {
@@ -1698,7 +1917,7 @@ export const dot8Endpoints: Endpoint[] = [
           if (shiftDiff !== 0) return shiftDiff;
           return b.created_at.localeCompare(a.created_at);
         })
-        .map((t) => serializeSupportTicket(state, t, false));
+        .map((t) => serializeSupportTicket(state, t, false, auth));
       return { items: list, next_cursor: null };
     },
   },
@@ -1749,7 +1968,7 @@ export const dot8Endpoints: Endpoint[] = [
         messages: [],
       };
       state.supportTickets.unshift(item);
-      return created(serializeSupportTicket(state, item, auth.has("IT")));
+      return created(serializeSupportTicket(state, item, auth.has("IT"), auth));
     },
   },
   {
@@ -1759,7 +1978,7 @@ export const dot8Endpoints: Endpoint[] = [
     handle: ({ state, params, auth }) => {
       const t = state.supportTickets.find((x) => x.id === params.id);
       if (!t || (!auth.has("ADMIN") && t.company_id !== auth.user.company_id)) notFound("Yêu cầu hỗ trợ");
-      return serializeSupportTicket(state, t, auth.has("IT"));
+      return serializeSupportTicket(state, t, auth.has("IT"), auth);
     },
   },
   {
@@ -1769,6 +1988,7 @@ export const dot8Endpoints: Endpoint[] = [
     handle: ({ state, params, body, auth }) => {
       const t = state.supportTickets.find((x) => x.id === params.id);
       if (!t || t.company_id !== auth.user.company_id) notFound("Yêu cầu hỗ trợ");
+      if (!isTicketParty(t, auth)) fail(403, "FORBIDDEN", "Chỉ IT đơn vị và người gửi trao đổi trong yêu cầu; Quản lý đơn vị nhắn được khi yêu cầu đang chờ quản lý.");
       if (t.status === "RESOLVED") fail(409, "INVALID_STATUS", "Yêu cầu đã xử lý xong.");
       const msgId = `msg-${Date.now()}`;
       const attachments = saveMockAttachments("SUPPORT_TICKET_MESSAGE", msgId, body.images_base64, t.id);
@@ -1780,7 +2000,7 @@ export const dot8Endpoints: Endpoint[] = [
         created_at: iso(),
         attachments,
       });
-      return created(serializeSupportTicket(state, t, auth.has("IT")));
+      return created(serializeSupportTicket(state, t, auth.has("IT"), auth));
     },
   },
   {
@@ -1863,7 +2083,7 @@ export const dot8Endpoints: Endpoint[] = [
           roles_after: null,
         });
       }
-      return serializeSupportTicket(state, t, true);
+      return serializeSupportTicket(state, t, true, auth);
     },
   },
   {
@@ -1915,7 +2135,7 @@ export const dot8Endpoints: Endpoint[] = [
       t.handled_by_name = auth.user.full_name;
       if (resolution) t.resolution = resolution;
       if (t.status === "RESOLVED") t.resolved_at = iso();
-      return serializeSupportTicket(state, t, auth.has("IT"));
+      return serializeSupportTicket(state, t, auth.has("IT"), auth);
     },
   },
   {

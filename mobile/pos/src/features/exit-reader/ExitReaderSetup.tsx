@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ApiError, type ReaderVehicleOption } from "@ticketbus/api-client";
 import { colors } from "@ticketbus/tokens";
 import { Alert, Button, TextInput, Txt } from "@ticketbus/ui-mobile";
+import { useLayout } from "../common/layout";
 
 /** P1: IT chuẩn bị máy làm đầu đọc cửa ra và gắn vào xe của đơn vị. */
 export function ExitReaderSetup({
@@ -14,6 +15,7 @@ export function ExitReaderSetup({
   onCancel?: () => void;
 }) {
   const insets = useSafeAreaInsets();
+  const { wide } = useLayout();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [deviceName, setDeviceName] = useState("Đầu đọc cửa sau");
@@ -57,7 +59,7 @@ export function ExitReaderSetup({
 
   return (
     <View style={styles.root}>
-      <View style={[styles.header, { paddingTop: Math.max(insets.top, 20) }]}>
+      <View style={[styles.header, wide && styles.wideCol, { paddingTop: Math.max(insets.top, 20) }]}>
         <Txt weight="bold" size={22} color={colors.trangNga}>
           Đặt làm đầu đọc cửa ra
         </Txt>
@@ -67,7 +69,7 @@ export function ExitReaderSetup({
       </View>
 
       <ScrollView
-        style={styles.sheet}
+        style={[styles.sheet, wide && styles.wideCol]}
         contentContainerStyle={[styles.body, { paddingBottom: Math.max(insets.bottom, 24) }]}
         keyboardShouldPersistTaps="handled"
       >
@@ -152,6 +154,7 @@ export function ExitReaderSetup({
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.xanhXeBuyt },
+  wideCol: { width: "100%", maxWidth: 720, alignSelf: "center" },
   header: { paddingHorizontal: 22, paddingBottom: 20, gap: 6 },
   sheet: {
     flex: 1,

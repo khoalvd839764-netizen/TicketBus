@@ -143,10 +143,12 @@ class SchedulingService:
         be09 = Be09Service(self.db)
         clean_plate = (body.vehicle_plate or "").strip() or None
         clean_override = body.override_reason.strip() if body.override_reason and body.override_reason.strip() else None
+        duty = body.duty if body.role == "CREW" else None
         warnings = be09.validate_assignment_constraints(
             company_id=user["company_id"],
             user_id=body.user_id,
             role=body.role,
+            duty=duty,
             route_id=body.route_id,
             vehicle_plate=clean_plate,
             work_date=work_date,
@@ -155,8 +157,6 @@ class SchedulingService:
             override_reason=clean_override,
             overlap_code="SHIFT_CONFLICT",
         )
-
-        duty = body.duty if body.role == "CREW" else None
         try:
             with self.db.begin_nested():
                 created = self.repo.insert_assignment(

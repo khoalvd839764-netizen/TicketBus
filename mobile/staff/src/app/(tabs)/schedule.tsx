@@ -1,16 +1,16 @@
-import React, { useCallback, useEffect } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { AppState, Pressable, RefreshControl, StyleSheet, View } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
 import { colors } from "@ticketbus/tokens";
 import { Alert, Icon, MessageView, StatusBadge, Txt } from "@ticketbus/ui-mobile";
-import { headerColor, StaffShell } from "../features/common/StaffShell";
-import { Card, Columns, DateTile, ListRow, Loading, Message, Shortcuts, StaffScroll } from "../features/common/parts";
-import { useLoad } from "../features/common/useLoad";
-import { useNow } from "../features/common/useNow";
-import { ShiftHero } from "../features/schedule/ShiftHero";
-import { useStaffApi } from "../lib/staffApi";
-import { capitalize, placeLabel, roleLabel, shiftLine, shiftStatusBadge, todayView, toneFor, upcomingDays } from "../lib/staffLogic";
-import { dayMonth, longDay, relativeTime, vnDate, vnTime, WEEKDAY_SHORT, weekdayIndex } from "../lib/vnTime";
+import { headerColor, StaffShell } from "../../features/common/StaffShell";
+import { Card, Columns, DateTile, ListRow, Loading, Message, Shortcuts, StaffScroll } from "../../features/common/parts";
+import { useLoad } from "../../features/common/useLoad";
+import { useNow } from "../../features/common/useNow";
+import { ShiftHero } from "../../features/schedule/ShiftHero";
+import { useStaffApi } from "../../lib/staffApi";
+import { capitalize, placeLabel, roleLabel, shiftLine, shiftStatusBadge, todayView, toneFor, upcomingDays } from "../../lib/staffLogic";
+import { dayMonth, longDay, relativeTime, vnDate, vnTime, WEEKDAY_SHORT, weekdayIndex } from "../../lib/vnTime";
 
 /** R2/R6/R7/R10/R12: ca hôm nay, đổi kiểu theo vai trò của ca. */
 export default function ScheduleScreen() {
@@ -18,8 +18,9 @@ export default function ScheduleScreen() {
   const now = useNow();
   const { api, online, session, weeks, shifts, shiftsUpdatedAt, shiftsLoading, shiftsError, refreshShifts } =
     useStaffApi();
+  const [refreshing, setRefreshing] = useState(false);
 
-  // Ca có thể vừa bị đổi hoặc giao cho người khác: tải lại khi mở màn và khi quay lại app
+  // Ca có thể vừa bị đổi hoặc giao cho người khác: tải lại ngầm khi mở màn và khi quay lại app
   useFocusEffect(
     useCallback(() => {
       void refreshShifts();
@@ -38,6 +39,15 @@ export default function ScheduleScreen() {
   const loadNotes = useCallback(async () => (await api.listStaffNotifications()).items, [api]);
   const notes = useLoad(loadNotes);
   const fresh = (notes.data ?? []).filter((n) => !n.read_at);
+
+  const onRefresh = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      await Promise.all([refreshShifts(), notes.reload()]);
+    } finally {
+      setRefreshing(false);
+    }
+  }, [notes, refreshShifts]);
 
   const loaded = Object.keys(weeks);
   // Người làm cả hai vai trò thì ghi rõ vai trò của ca đang xem (R10, R12)
@@ -87,15 +97,7 @@ export default function ScheduleScreen() {
       )}
     >
       <StaffScroll
-        refreshControl={
-          <RefreshControl
-            refreshing={shiftsLoading}
-            onRefresh={() => {
-              void refreshShifts();
-              void notes.reload();
-            }}
-          />
-        }
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void onRefresh()} />}
       >
         {!online ? (
           <Alert

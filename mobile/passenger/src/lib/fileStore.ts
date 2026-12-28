@@ -49,3 +49,17 @@ export async function withCache<T>(name: string, fetch: () => Promise<T>): Promi
     return { data: saved.data, at: saved.at, stale: true };
   }
 }
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** Dùng bản lưu nếu chưa quá 24 giờ (và `at` không ở tương lai); ngược lại tải mới qua withCache. */
+export async function withDailyCache<T>(name: string, fetch: () => Promise<T>): Promise<Loaded<T>> {
+  const saved = await readFile<T>(name);
+  if (saved && typeof saved.at === "number") {
+    const age = Date.now() - saved.at;
+    if (age >= 0 && age <= DAY_MS) {
+      return { data: saved.data, at: saved.at, stale: false };
+    }
+  }
+  return withCache(name, fetch);
+}

@@ -192,7 +192,7 @@ export function CompanyDetailCenterPage({
                       <td>{ct.award_type === "TENDER" ? "Đấu thầu" : "Đặt hàng"}</td>
                       <td>{ct.decision_no}</td>
                       <td>{formatVnDate(ct.starts_on)} – {formatVnDate(ct.ends_on)}</td>
-                      <td>{ct.routes.map((r) => `Tuyến ${r.ref}`).join(", ") || "Chưa có"}</td>
+                      <td>{ct.routes.map((r) => (r.name ? `Tuyến ${r.ref} — ${r.name}` : `Tuyến ${r.ref}`)).join(", ") || "Chưa có"}</td>
                     </tr>
                   ))}
                 </tbody>

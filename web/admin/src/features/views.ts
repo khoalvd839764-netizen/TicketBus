@@ -11,6 +11,35 @@ export const BLOCK_REASON: Record<BlockedItem["reason"], string> = {
   LOCKED_BY_OWNER: "Phụ huynh khóa",
 };
 
+/** Nhãn tiếng Việt dùng chung cho mọi loại cờ nghi vấn. */
+export const REVIEW_FLAG_LABELS: Record<string, string> = {
+  CARD_TWO_BUSES: "Một thẻ trên hai xe cùng lúc",
+  QR_TWO_BUSES: "Một mã QR trên hai xe cùng lúc",
+  CCCD_TWO_BUSES: "Một CCCD trên hai xe cùng lúc",
+  CHILD_TWO_BUSES: "Một mã trẻ em trên hai xe cùng lúc",
+  CHILD_OVER_LIMIT: "Lượt trẻ em vượt giới hạn",
+  MANUAL_HIGH: "Lượt thủ công cao bất thường",
+  CHAIN_GAP: "Thiếu lượt trong chuỗi ghi",
+  EXIT_NOT_ON_ROUTE: "Xác nhận xuống ở trạm xe chưa ghé",
+  MOCK_LOCATION: "Vị trí giả lập khi xuống xe",
+  STOP_MISMATCH: "Lệch số trạm chỉnh tay so với GPS",
+};
+
+export function reviewFlagLabel(kind: string): string {
+  return REVIEW_FLAG_LABELS[kind] ?? kind;
+}
+
+/** Hiển thị nhãn mục bị chặn; mã trẻ em dạng hex/mã ngắn ghi rõ "Mã QR trẻ em ...". */
+export function blockedItemLabel(item: Pick<BlockedItem, "target_type" | "label">): string {
+  const raw = item.label?.trim() ?? "";
+  if (item.target_type === "CHILD_PASS") {
+    if (!raw) return "Mã QR trẻ em";
+    if (/^mã\s+qr\s+trẻ\s+em/i.test(raw)) return raw;
+    return `Mã QR trẻ em ${raw}`;
+  }
+  return raw || "—";
+}
+
 export const SCAN_METHOD: Record<ScanMethod, string> = {
   QR: "QR",
   NFC: "Thẻ",

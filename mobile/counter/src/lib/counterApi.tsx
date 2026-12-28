@@ -100,6 +100,7 @@ interface CounterContextValue {
   checkConnection: () => Promise<boolean>;
   session: CounterUserMeta | null;
   device: CounterDeviceMeta | null;
+  saveDeviceMeta: (next: CounterDeviceMeta) => Promise<void>;
   shift: CounterShiftInfo | null;
   shiftLoading: boolean;
   refreshShift: () => Promise<CounterShiftInfo | null>;
@@ -451,6 +452,15 @@ export function CounterApiProvider({ children }: { children: React.ReactNode }) 
     [persistTokens, refreshShift],
   );
 
+  const saveDeviceMeta = useCallback(async (next: CounterDeviceMeta) => {
+    setDevice(next);
+    try {
+      await SecureStore.setItemAsync(SECURE_DEVICE_KEY, JSON.stringify(next));
+    } catch {
+      // vẫn giữ trong bộ nhớ cho phiên hiện tại
+    }
+  }, []);
+
   const signOut = useCallback(async () => {
     if (runner.current() || (userId && (await pendingStore.load(userId)))) {
       setNotice("Còn giao dịch chưa rõ kết quả, chưa đăng xuất được.");
@@ -485,6 +495,7 @@ export function CounterApiProvider({ children }: { children: React.ReactNode }) 
     checkConnection,
     session,
     device,
+    saveDeviceMeta,
     shift,
     shiftLoading,
     refreshShift,

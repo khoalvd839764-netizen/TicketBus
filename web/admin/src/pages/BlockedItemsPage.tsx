@@ -19,7 +19,7 @@ import { errorText } from "../features/errors";
 import { formatDayTime, formatMoney, formatNumber, formatVnDate } from "../features/format";
 import type { PageResult } from "../features/list/pagedList";
 import { PAGE_SIZE, useDebounced, usePagedList } from "../features/list/usePagedList";
-import { BLOCK_REASON } from "../features/views";
+import { BLOCK_REASON, blockedItemLabel } from "../features/views";
 
 export interface BlockedItemsPageProps {
   onNavigate: (path: string) => void;
@@ -78,7 +78,7 @@ export function BlockedItemsPage({ onNavigate }: BlockedItemsPageProps) {
     if (tab === "blocked") {
       const rows = list.items as BlockedItem[];
       const cols: Column<BlockedItem>[] = [
-        { key: "label", header: "Tài khoản, thẻ", width: 220, render: (r) => <strong>{r.label}</strong> },
+        { key: "label", header: "Tài khoản, thẻ", width: 220, render: (r) => <strong>{blockedItemLabel(r)}</strong> },
         { key: "reason", header: "Lý do", width: 280, render: (r) => BLOCK_REASON[r.reason] ?? r.reason },
         {
           key: "debt",
@@ -198,7 +198,7 @@ export function BlockedItemsPage({ onNavigate }: BlockedItemsPageProps) {
 
       {selectedUser ? (
         <Modal
-          title={`Chi tiết tài khoản bị chặn: ${selectedUser.label}`}
+          title={`Chi tiết mục bị chặn: ${blockedItemLabel(selectedUser)}`}
           busy={busy}
           onClose={() => {
             if (!busy) setSelectedUser(null);

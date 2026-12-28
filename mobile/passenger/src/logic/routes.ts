@@ -63,19 +63,55 @@ const plain = (s: string) =>
     .toLowerCase()
     .trim();
 
-/** Lọc theo số tuyến hoặc tên, không cần dấu; khớp đúng số lên đầu. Chưa gõ gì thì tuyến đang chọn lên đầu. */
-export function filterRoutes<T extends { id: string; ref: string; name: string }>(routes: T[], query: string, selectedId: string | null): T[] {
+const plainCache = new Map<string, string>();
+
+/** Nhớ kết quả bỏ dấu cho tên tuyến, số tuyến, tên trạm; không dùng cho từ khóa khách gõ. */
+const plainCached = (s: string) => {
+  let v = plainCache.get(s);
+  if (v === undefined) {
+    v = plain(s);
+    plainCache.set(s, v);
+  }
+  return v;
+};
+
+function findMatchingStop(stops: NamedStop[] | undefined, plainQuery: string): NamedStop | null {
+  if (!stops || !plainQuery) return null;
+  return stops.find((s) => plainCached(s.name).includes(plainQuery)) ?? null;
+}
+
+/** Trạm đầu tiên khớp từ khóa không dấu khi số và tên tuyến đều không khớp. */
+export function matchedStopOf(
+  route: { ref: string; name: string },
+  stops: NamedStop[] | undefined,
+  query: string,
+): NamedStop | null {
+  const q = plain(query);
+  if (!q) return null;
+  if (plainCached(route.ref).includes(q) || plainCached(route.name).includes(q)) return null;
+  return findMatchingStop(stops, q);
+}
+
+/** Lọc theo số tuyến, tên tuyến hoặc tên trạm (nếu có), không cần dấu; khớp số/tên tuyến lên trước. */
+export function filterRoutes<T extends { id: string; ref: string; name: string }>(
+  routes: T[],
+  query: string,
+  selectedId: string | null,
+  stopsByRoute?: Record<string, NamedStop[] | undefined>,
+): T[] {
   const q = plain(query);
   if (!q) return [...routes].sort((a, b) => Number(b.id === selectedId) - Number(a.id === selectedId));
   const rank = (r: T) => {
-    const ref = plain(r.ref);
+    const ref = plainCached(r.ref);
     if (ref === q || ref === `0${q}`) return 0;
     if (ref.startsWith(q)) return 1;
-    return ref.includes(q) || plain(r.name).includes(q) ? 2 : 3;
+    if (ref.includes(q) || plainCached(r.name).includes(q)) return 2;
+    if (stopsByRoute && findMatchingStop(stopsByRoute[r.id], q)) return 3;
+    return 4;
   };
   return routes
     .map((r) => ({ r, k: rank(r) }))
-    .filter((x) => x.k < 3)
+    .filter((x) => x.k < 4)
     .sort((a, b) => a.k - b.k)
     .map((x) => x.r);
 }

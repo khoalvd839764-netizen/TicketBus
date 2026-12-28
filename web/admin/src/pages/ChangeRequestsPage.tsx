@@ -1,8 +1,9 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import type {
   ChangeKind,
   ChangeRequestItem,
   ChangeStatus,
+  RouteSummary,
 } from "@ticketbus/api-client";
 import {
   AlertBanner,
@@ -30,6 +31,7 @@ import { useAsyncAction } from "../features/auth/useAsyncAction";
 import { errorText } from "../features/errors";
 import { formatDayTime } from "../features/format";
 import { PAGE_SIZE, usePagedList } from "../features/list/usePagedList";
+import { useResource } from "../features/list/useResource";
 import { ChangeNoticesModal } from "../features/qaReportModals";
 import { reenabledMethods } from "../features/routes/routeChange";
 
@@ -95,6 +97,12 @@ export function ChangeRequestsPage({ onNavigate }: ChangeRequestsPageProps) {
     error: null,
   });
   const { busy, run } = useAsyncAction();
+  const routesRes = useResource<{ items: RouteSummary[] }>(useCallback(() => api.listPublicRoutes(), [api]));
+  const routeLookup = useMemo(() => {
+    const map = new Map<string, { ref: string; name?: string | null }>();
+    for (const r of routesRes.data?.items ?? []) map.set(r.id, { ref: r.ref, name: r.name });
+    return map;
+  }, [routesRes.data]);
 
   const list = usePagedList<ChangeRequestItem>(
     useCallback(
@@ -215,7 +223,7 @@ export function ChangeRequestsPage({ onNavigate }: ChangeRequestsPageProps) {
         setSelectedId(updated.id);
         setRejecting(false);
         setRejectReason("");
-        setNotice({ tone: "ok", text: `Đã duyệt: ${summarizeChangeTitle(updated)}.` });
+        setNotice({ tone: "ok", text: `Đã duyệt: ${summarizeChangeTitle(updated, routeLookup)}.` });
         await Promise.allSettled([list.reload(), loadAttention()]);
       } catch (err) {
         setConfirmOpen(false);
@@ -237,7 +245,7 @@ export function ChangeRequestsPage({ onNavigate }: ChangeRequestsPageProps) {
         setSelectedId(updated.id);
         setRejecting(false);
         setRejectReason("");
-        setNotice({ tone: "ok", text: `Đã từ chối: ${summarizeChangeTitle(updated)}.` });
+        setNotice({ tone: "ok", text: `Đã từ chối: ${summarizeChangeTitle(updated, routeLookup)}.` });
         await Promise.allSettled([list.reload(), loadAttention()]);
       } catch (err) {
         setNotice({ tone: "error", text: errorText(err, "Không thể từ chối yêu cầu.") });
@@ -378,7 +386,7 @@ export function ChangeRequestsPage({ onNavigate }: ChangeRequestsPageProps) {
                       <Badge tone={status.tone}>{status.label}</Badge>
                     </span>
                   </div>
-                  <div className="tb-cr-item-title">{summarizeChangeTitle(item)}</div>
+                  <div className="tb-cr-item-title">{summarizeChangeTitle(item, routeLookup)}</div>
                   <div className="tb-cr-item-meta">
                     <span>{item.created_by_name || item.created_by.slice(0, 8)}</span>
                     <span>·</span>
@@ -411,7 +419,7 @@ export function ChangeRequestsPage({ onNavigate }: ChangeRequestsPageProps) {
                       <span className="tb-cr-risk">Ảnh hưởng tiền</span>
                     ) : null}
                   </div>
-                  <h2 className="tb-cr-detail-title">{summarizeChangeTitle(selected)}</h2>
+                  <h2 className="tb-cr-detail-title">{summarizeChangeTitle(selected, routeLookup)}</h2>
                   <p className="tb-muted">
                     {selected.created_by_name || selected.created_by} gửi{" "}
                     {selected.created_at ? formatDayTime(selected.created_at) : ""} · Hiệu lực:{" "}

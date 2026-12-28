@@ -57,6 +57,7 @@ import type {
   ReviewFlagDetail,
   RouteDetail,
   RouteSummary,
+  PublicStops,
   ServiceQualityReport,
   SettledShift,
   ShiftAssignment,
@@ -545,6 +546,10 @@ export function createApiClient(config: ApiClientConfig) {
     // ---------- App Hành khách (FE02) ----------
     listPublicRoutes(): Promise<Page<RouteSummary>> {
       return request<Page<RouteSummary>>("/api/v1/passenger/public/routes");
+    },
+
+    listPublicStops(): Promise<PublicStops> {
+      return request<PublicStops>("/api/v1/passenger/public/stops");
     },
 
     getPublicRoute(routeId: string): Promise<RouteDetail> {
@@ -1045,6 +1050,8 @@ export function createApiClient(config: ApiClientConfig) {
     },
 
     listAdminEkycProfiles(query?: { status?: string }): Promise<{
+      /** Tổng số hồ sơ khớp bộ lọc; items chỉ gồm 100 hồ sơ đầu. */
+      total?: number;
       items: Array<{
         user_id: string;
         full_name: string | null;
@@ -1093,6 +1100,10 @@ export function createApiClient(config: ApiClientConfig) {
 
     listAdminConcessionApplications(query?: { status?: string; cursor?: string; limit?: number }): Promise<Page<ConcessionApplication>> {
       return request<Page<ConcessionApplication>>(`/api/v1/admin/concession-applications${buildQuery(query)}`);
+    },
+
+    getAdminConcessionApplication(id: string): Promise<ConcessionApplication> {
+      return request<ConcessionApplication>(`/api/v1/admin/concession-applications/${id}`);
     },
 
     reviewAdminConcessionApplication(id: string, body: ReviewConcessionApplicationRequest): Promise<ConcessionApplication> {

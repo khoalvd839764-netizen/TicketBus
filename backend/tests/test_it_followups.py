@@ -49,6 +49,29 @@ def test_it_asks_and_sender_answers():
     assert client.post(url, headers=e["h"]["it"], json={"body": "còn lỗi?"}).status_code == 409
 
 
+def test_manager_can_message_while_ticket_waits_for_manager():
+    e = _env()
+    url, detail = f"{TICKETS}/{e['tid']}/messages", f"{TICKETS}/{e['tid']}"
+    assert client.get(detail, headers=e["h"]["mgr"]).json()["can_message"] is False
+    assert client.get(detail, headers=e["h"]["it"]).json()["can_message"] is True
+
+    _sql("UPDATE support_tickets SET status = 'WAITING_MANAGER' WHERE id = :i", i=e["tid"])
+    assert client.get(detail, headers=e["h"]["mgr"]).json()["can_message"] is True
+    listed = client.get(TICKETS, headers=e["h"]["mgr"]).json()["items"]
+    assert next(t for t in listed if t["id"] == str(e["tid"]))["can_message"] is True
+    sent = client.post(url, headers=e["h"]["mgr"], json={"body": "Tôi đã gọi xác nhận số mới"})
+    assert sent.status_code == 201, sent.text
+    last = sent.json()["messages"][-1]
+    assert (last["from_it"], last["body"]) == (False, "Tôi đã gọi xác nhận số mới") and last["author_name"]
+    told = _sql("SELECT title FROM notifications WHERE user_id = :u ORDER BY created_at DESC LIMIT 1", u=e["crew"])
+    assert told[0][0] == "Quản lý đơn vị trả lời yêu cầu"
+    # IT đơn vị khác vẫn không thấy yêu cầu
+    assert client.post(url, headers=e["h"]["other_it"], json={"body": "xin chào"}).status_code == 404
+
+    _sql("UPDATE support_tickets SET status = 'IN_PROGRESS' WHERE id = :i", i=e["tid"])
+    assert client.post(url, headers=e["h"]["mgr"], json={"body": "nhắn thêm"}).status_code == 403
+
+
 def test_pos_reports_status_and_it_sees_no_money():
     e = _env()
     did = _mk_device(e["cid"], e["crew"], "ACTIVE")

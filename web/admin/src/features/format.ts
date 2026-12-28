@@ -191,6 +191,66 @@ export function formatWaited(iso: string | null | undefined, now = new Date()): 
   return hours < 48 ? `${hours} giờ` : `${Math.floor(hours / 24)} ngày`;
 }
 
+/** Đổi thời lượng tính bằng phút sang chữ dễ đọc: "45 phút", "2 giờ 15 phút", "17 ngày 13 giờ". */
+export function formatDurationMinutes(minutes: number): string {
+  const total = Math.max(0, Math.round(minutes));
+  if (total < 60) return `${total} phút`;
+  if (total < 1440) {
+    const hours = Math.floor(total / 60);
+    const rem = total % 60;
+    return rem > 0 ? `${hours} giờ ${rem} phút` : `${hours} giờ`;
+  }
+  const days = Math.floor(total / 1440);
+  const remHours = Math.floor((total % 1440) / 60);
+  return remHours > 0 ? `${days} ngày ${remHours} giờ` : `${days} ngày`;
+}
+
+/** Đổi thời lượng tính bằng giây sang chữ dễ đọc: "40 giây", "3 phút", "17 ngày 13 giờ". */
+export function formatDurationSeconds(seconds: number): string {
+  const total = Math.max(0, Math.round(seconds));
+  if (total < 60) return `${total} giây`;
+  return formatDurationMinutes(Math.floor(total / 60));
+}
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export function isUuid(value: string | null | undefined): boolean {
+  return Boolean(value && UUID_RE.test(value.trim()));
+}
+
+/** Rút gọn mã tham chiếu dài (UUID hoặc mã > 12 ký tự) để hiển thị gọn trên bảng. */
+export function shortRef(value: string | null | undefined, keep = 8): string {
+  if (!value) return "";
+  const s = value.trim();
+  if (s.length <= keep + 4) return s;
+  return `${s.slice(0, keep)}…`;
+}
+
+/** Các số tuyến bị trùng trong một danh sách (ví dụ hai tuyến cùng số "03"). */
+export function duplicateRouteRefs(routes: Array<{ ref: string }>): Set<string> {
+  const counts = new Map<string, number>();
+  for (const r of routes) {
+    const key = r.ref.trim();
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  const dupes = new Set<string>();
+  for (const [ref, count] of counts) {
+    if (count > 1) dupes.add(ref);
+  }
+  return dupes;
+}
+
+/** Nhãn tuyến dùng chung; nếu truyền `duplicateRefs` mà số tuyến bị trùng thì luôn kèm tên tuyến. */
+export function formatRouteLabel(
+  route: { ref: string; name?: string | null },
+  duplicateRefs?: Set<string>,
+): string {
+  const name = route.name?.trim();
+  const forceName = !duplicateRefs || duplicateRefs.has(route.ref.trim());
+  if (name && forceName) return `Tuyến ${route.ref} — ${name}`;
+  return `Tuyến ${route.ref}`;
+}
+
 /** Chữ đang gõ trong ô tiền: chỉ giữ chữ số và tách hàng nghìn ("50000" thành "50.000"). */
 export function groupDigits(text: string): string {
   const digits = text.replace(/\D/g, "").replace(/^0+(?=\d)/, "");

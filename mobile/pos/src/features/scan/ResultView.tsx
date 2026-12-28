@@ -3,6 +3,7 @@ import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { colors } from "@ticketbus/tokens";
 import { Button, Icon, Txt } from "@ticketbus/ui-mobile";
+import { useLayout } from "../common/layout";
 import type { Flash } from "../../lib/api";
 import { formatTime, formatVnd } from "../../lib/format";
 import { exitHint, reasonOf } from "../../lib/outcome";
@@ -68,23 +69,65 @@ export function ResultView({
   onSell?: () => void;
 }) {
   const insets = useSafeAreaInsets();
+  const { wide } = useLayout();
   const look = lookOf(flash, policy);
   const dark = look.fg === colors.muc;
   const red = flash.outcome.color === "RED";
+  const badge = (
+    <View style={[styles.badge, wide && styles.badgeWide, { borderColor: look.fg, backgroundColor: dark ? "rgba(19,36,27,0.16)" : "rgba(255,253,247,0.16)" }]}>
+      {look.icon === "warn" ? (
+        <View style={styles.bang}>
+          <View style={[styles.bangBar, { backgroundColor: look.fg }]} />
+          <View style={[styles.bangDot, { backgroundColor: look.fg }]} />
+        </View>
+      ) : (
+        <Icon name={look.icon} size={138} color={look.fg} />
+      )}
+    </View>
+  );
+  const actions = (
+    <>
+      {red && onSell ? <Button variant="outline" label="Bán vé lẻ" onPress={onSell} /> : null}
+      {!red && onAddChildren ? <Button variant="outline" label="+ Trẻ em đi cùng" onPress={onAddChildren} /> : null}
+    </>
+  );
+
+  if (wide) {
+    return (
+      <View style={[StyleSheet.absoluteFill, { backgroundColor: look.bg, paddingTop: insets.top, paddingBottom: insets.bottom + 16 }]}>
+        <Pressable
+          style={styles.wideWrap}
+          onPress={onClose}
+          accessibilityRole="button"
+          accessibilityLabel={`${look.title}. ${look.line}. Chạm để quét tiếp`}
+        >
+          <View style={styles.wideLeft}>{badge}</View>
+          <View style={styles.wideRight}>
+            <Txt weight="bold" size={44} leading={1.5} color={look.fg} maxFontSizeMultiplier={1.15} numberOfLines={1} adjustsFontSizeToFit style={styles.wide}>
+              {look.title}
+            </Txt>
+            {look.line ? (
+              <Txt weight="bold" size={26} color={look.fg}>
+                {look.line}
+              </Txt>
+            ) : null}
+            {look.note ? (
+              <Txt size={17} color={look.fg} leading={1.5} style={styles.note}>
+                {look.note}
+              </Txt>
+            ) : null}
+            <View style={styles.wideActions}>{actions}</View>
+          </View>
+        </Pressable>
+      </View>
+    );
+  }
+
   return (
     <View style={[StyleSheet.absoluteFill, { backgroundColor: look.bg, paddingTop: insets.top, paddingBottom: insets.bottom + 16 }]}>
       <ScrollView contentContainerStyle={styles.grow}>
         <Pressable style={styles.body} onPress={onClose} accessibilityRole="button" accessibilityLabel={`${look.title}. ${look.line}. Chạm để quét tiếp`}>
-          <View style={[styles.badge, { borderColor: look.fg, backgroundColor: dark ? "rgba(19,36,27,0.16)" : "rgba(255,253,247,0.16)" }]}>
-            {look.icon === "warn" ? (
-              <View style={styles.bang}>
-                <View style={[styles.bangBar, { backgroundColor: look.fg }]} />
-                <View style={[styles.bangDot, { backgroundColor: look.fg }]} />
-              </View>
-            ) : (
-              <Icon name={look.icon} size={138} color={look.fg} />
-            )}
-          </View>
+          {badge}
           <Txt weight="bold" size={44} leading={1.5} color={look.fg} align="center" maxFontSizeMultiplier={1.15} numberOfLines={1} adjustsFontSizeToFit style={styles.wide}>
             {look.title}
           </Txt>
@@ -100,10 +143,7 @@ export function ResultView({
           ) : null}
         </Pressable>
       </ScrollView>
-      <View style={styles.actions}>
-        {red && onSell ? <Button variant="outline" label="Bán vé lẻ" onPress={onSell} /> : null}
-        {!red && onAddChildren ? <Button variant="outline" label="+ Trẻ em đi cùng" onPress={onAddChildren} /> : null}
-      </View>
+      <View style={styles.actions}>{actions}</View>
     </View>
   );
 }
@@ -111,8 +151,13 @@ export function ResultView({
 const styles = StyleSheet.create({
   grow: { flexGrow: 1 },
   body: { flex: 1, alignItems: "center", paddingTop: 20, paddingHorizontal: 20, gap: 14 },
+  wideWrap: { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", paddingHorizontal: 40, gap: 40 },
+  wideLeft: { alignItems: "center", justifyContent: "center" },
+  wideRight: { flex: 1, maxWidth: 520, gap: 14 },
+  wideActions: { marginTop: 12, gap: 10 },
   wide: { alignSelf: "stretch" },
   badge: { width: 236, height: 236, borderRadius: 66, borderWidth: 4, alignItems: "center", justifyContent: "center", marginBottom: 16 },
+  badgeWide: { marginBottom: 0 },
   bang: { alignItems: "center", gap: 18 },
   bangBar: { width: 17, height: 88, borderRadius: 9 },
   bangDot: { width: 20, height: 20, borderRadius: 10 },

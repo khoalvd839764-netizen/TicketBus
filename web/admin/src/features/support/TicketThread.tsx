@@ -79,7 +79,10 @@ export function TicketThread({ ticket, onSent }: { ticket: SupportTicketItem; on
       ) : (
         <p className="tb-muted">Chưa có tin nhắn.</p>
       )}
-      {ticket.status !== "RESOLVED" ? (
+      {ticket.status !== "RESOLVED" && ticket.can_message === false ? (
+        <p className="tb-muted">IT đơn vị và người gửi đang trao đổi. Bạn nhắn được khi yêu cầu chuyển sang "Chờ quản lý".</p>
+      ) : null}
+      {ticket.status !== "RESOLVED" && ticket.can_message !== false ? (
         <form onSubmit={(e) => void send(e)}>
           <FormField id={`msg-${ticket.id}`} label="Nhắn trong yêu cầu">
             <input

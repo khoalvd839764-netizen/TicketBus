@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Alert, Pressable, StyleSheet, View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import type { CreateComplaintRequest, PassengerComplaint, PassengerTrip, RecordAttachment } from "@ticketbus/api-client";
@@ -10,7 +10,7 @@ import {
   discardLocalAttachment,
   type LocalAttachment,
 } from "../../features/common/Attachments";
-import { Header, Segmented, SheetScreen } from "../../features/common/ui";
+import { Header, MessageView, Segmented, SheetScreen } from "../../features/common/ui";
 import { formatMoney } from "../../features/home/money";
 import { formatApiError, usePassengerApi } from "../../lib/api";
 import { validateAttachments } from "../../logic/attachments";
@@ -62,16 +62,24 @@ export default function ComplaintsRoute() {
   const [images, setImages] = useState<LocalAttachment[]>([]);
   const [busy, setBusy] = useState(false);
   const [tripsError, setTripsError] = useState<string | null>(null);
+  const userPickedTab = useRef(false);
+  const didAutoSwitch = useRef(false);
 
   const loadComplaints = useCallback(() => {
     if (!session) return;
     setComplaintsLoading(true);
     setComplaintsError(null);
     api.listPassengerComplaints().then(
-      (r) => setComplaints(r.items),
+      (r) => {
+        setComplaints(r.items);
+        if (!scanId && !didAutoSwitch.current && !userPickedTab.current) {
+          didAutoSwitch.current = true;
+          if (r.items.length === 0) setTab("new");
+        }
+      },
       (e) => setComplaintsError(formatApiError(e).message),
     ).finally(() => setComplaintsLoading(false));
-  }, [api, session]);
+  }, [api, session, scanId]);
 
   useEffect(() => {
     if (!session) return;
@@ -156,7 +164,10 @@ export default function ComplaintsRoute() {
             { value: "track", label: `Theo dõi (${complaints.length})` },
           ]}
           value={tab}
-          onChange={setTab}
+          onChange={(t) => {
+            userPickedTab.current = true;
+            setTab(t);
+          }}
         />
         {tab === "track" ? (
           <View style={styles.list}>
@@ -170,7 +181,11 @@ export default function ComplaintsRoute() {
               </View>
             ) : null}
             {!complaintsLoading && !complaintsError && !complaints.length ? (
-              <Txt size={14} color={colors.chuPhu}>Bạn chưa gửi khiếu nại nào.</Txt>
+              <MessageView
+                icon="doc"
+                title="Chưa có khiếu nại nào"
+                message="Các khiếu nại trừ tiền sai bạn gửi và tiến trình xử lý sẽ hiện ở đây."
+              />
             ) : null}
             {complaints.map((c) => {
               const st = COMPLAINT_STATUS[c.status] ?? { label: c.status, tone: "cho" as const };

@@ -1,11 +1,12 @@
 import React, { useState } from "react";
-import { Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import { Redirect, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { colors } from "@ticketbus/tokens";
 import { Alert, Button, GlassPanel, Icon, StatusBadge, Txt } from "@ticketbus/ui-mobile";
 import { DevTools } from "../features/common/DevTools";
-import { Background, Header, Sheet, Shell, TextLink, useBack, useLock } from "../features/common/ui";
+import { useLayout } from "../features/common/layout";
+import { Sheet, Shell, TextLink, useBack, useLock } from "../features/common/ui";
 import { Receipt } from "../features/sell/Receipt";
 import { formatPosError, usePosApi } from "../lib/api";
 import { formatTime, formatVnd } from "../lib/format";
@@ -34,6 +35,7 @@ function Step({ icon, label, disabled, onPress }: { icon: "plus" | "minus"; labe
 export default function SellRoute() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { tablet } = useLayout();
   const { session, shift, log, ref, loadRef, device, devFlags, setDevFlags, submit, newReceipt, saveSale } = usePosApi();
   const [qty, setQty] = useState(1);
   const [given, setGiven] = useState<number | null>(null);
@@ -129,6 +131,14 @@ export default function SellRoute() {
       <View style={styles.flex}>
         <Shell
           title="Máy in hết giấy"
+          aside={
+            <View style={styles.paperNote}>
+              <Icon name="print" size={26} color={colors.vangDong} />
+              <Txt size={15} color={colors.trangNga} style={styles.flex}>
+                Vé đã được ghi. Thay cuộn giấy rồi in lại, hoặc cho khách chụp số vé.
+              </Txt>
+            </View>
+          }
           footerOnSheet
           footer={
             <View style={styles.row}>
@@ -137,12 +147,6 @@ export default function SellRoute() {
             </View>
           }
         >
-          <View style={styles.paperNote}>
-            <Icon name="print" size={26} color={colors.vangDong} />
-            <Txt size={15} color={colors.trangNga} style={styles.flex}>
-              Vé đã được ghi. Thay cuộn giấy rồi in lại, hoặc cho khách chụp số vé.
-            </Txt>
-          </View>
           <Sheet style={styles.paperSheet}>
             {plan.items.slice(0, -1).map((i) => (
               <ReceiptRow key={i.eventId} receipt={i.receipt} note={`${formatVnd(plan.price)}, ${formatTime(i.at)}`} tag="Đã in" />
@@ -168,26 +172,28 @@ export default function SellRoute() {
     return (
       <View style={styles.flex}>
         <Shell
+          aside={
+            <GlassPanel drum style={styles.done}>
+              <View style={styles.doneMark}>
+                <Icon name="check" size={40} color={colors.trangNga} />
+              </View>
+              <Txt weight="bold" size={28} color={colors.trangNga} align="center">
+                Đã bán {plan.qty} vé
+              </Txt>
+              <Txt size={16} color={colors.vangDong} align="center">
+                Đã thu {formatVnd(total)}
+                {cash.change ? `, thối ${formatVnd(cash.change)}` : ""}
+              </Txt>
+            </GlassPanel>
+          }
           footerOnSheet
           footer={
             <View style={styles.row}>
-              <Button variant="outline" label="In lại" onPress={() => setReceiptIndex(0)} style={styles.flex} />
+              <Button variant="outline" label="Xem biên lai" onPress={() => setReceiptIndex(0)} style={styles.flex} />
               <Button label="Quét tiếp" onPress={close} style={styles.flex} />
             </View>
           }
         >
-          <GlassPanel drum style={styles.done}>
-            <View style={styles.doneMark}>
-              <Icon name="check" size={40} color={colors.trangNga} />
-            </View>
-            <Txt weight="bold" size={28} color={colors.trangNga} align="center">
-              Đã bán {plan.qty} vé
-            </Txt>
-            <Txt size={16} color={colors.vangDong} align="center">
-              Đã thu {formatVnd(total)}
-              {cash.change ? `, thối ${formatVnd(cash.change)}` : ""}
-            </Txt>
-          </GlassPanel>
           <Sheet style={styles.doneSheet}>
             {plan.items.map((i, n) => (
               <ReceiptRow key={i.eventId} receipt={i.receipt} tag="Đã ghi" onPress={() => setReceiptIndex(n)} />
@@ -207,20 +213,34 @@ export default function SellRoute() {
   const resume = locked && !busy;
   return (
     <View style={styles.flex}>
-      <Background />
-      <Header title="Bán vé lẻ" right={<TextLink label="Đóng" onPress={close} />} />
-      <ScrollView contentContainerStyle={styles.grow}>
-        <Txt size={14} color={colors.trangNga} style={styles.sub}>
-          Tuyến {route}, {directionName(trip.direction)}. Giá {formatVnd(price)} một vé
-        </Txt>
-        <GlassPanel style={styles.total}>
-          <Txt size={15} color={colors.trangNga} align="center">
-            Phải thu
-          </Txt>
-          <Txt weight="number" size={58} color={colors.vangDong} align="center" maxFontSizeMultiplier={1.15}>
-            {formatVnd(total)}
-          </Txt>
-        </GlassPanel>
+      <Shell
+        title="Bán vé lẻ"
+        right={<TextLink label="Đóng" onPress={close} />}
+        aside={
+          <View>
+            <Txt size={14} color={colors.trangNga} style={styles.sub}>
+              Tuyến {route}, {directionName(trip.direction)}. Giá {formatVnd(price)} một vé
+            </Txt>
+            <GlassPanel style={styles.total}>
+              <Txt size={15} color={colors.trangNga} align="center">
+                Phải thu
+              </Txt>
+              <Txt weight="number" size={58} color={colors.vangDong} align="center" maxFontSizeMultiplier={1.15}>
+                {formatVnd(total)}
+              </Txt>
+            </GlassPanel>
+          </View>
+        }
+        footerOnSheet
+        footer={
+          <Button
+            label={resume && plan ? `Ghi tiếp ${plan.qty - sold} vé còn thiếu` : `Đã thu ${formatVnd(total)}`}
+            disabled={!cash.ok}
+            loading={busy}
+            onPress={press}
+          />
+        }
+      >
         <Sheet style={styles.form}>
           {resume && plan ? <Alert title={`Đã ghi ${sold}/${plan.qty} vé`} message="Chỉ ghi tiếp số vé còn thiếu, không thu lại vé đã ghi." /> : null}
           {message ? <Alert tone="chan" title="Chưa bán xong" message={message} /> : null}
@@ -270,26 +290,18 @@ export default function SellRoute() {
             </View>
           )}
         </Sheet>
-      </ScrollView>
-      <View style={[styles.footer, { paddingBottom: insets.bottom + 16 }]}>
-        <Button
-          label={resume && plan ? `Ghi tiếp ${plan.qty - sold} vé còn thiếu` : `Đã thu ${formatVnd(total)}, in vé`}
-          disabled={!cash.ok}
-          loading={busy}
-          onPress={press}
-        />
-      </View>
+      </Shell>
       {confirming ? (
-        <View style={StyleSheet.absoluteFill}>
-          <Pressable style={styles.dim} onPress={() => setConfirming(false)} accessibilityLabel="Đóng" />
-          <View style={[styles.confirm, { paddingBottom: insets.bottom + 16 }]}>
+        <View style={[StyleSheet.absoluteFill, tablet && styles.tabletOverlay]}>
+          <Pressable style={styles.dim} onPress={() => setConfirming(false)} accessibilityRole="button" accessibilityLabel="Đóng" />
+          <View style={[styles.confirm, tablet && styles.confirmTablet, { paddingBottom: tablet ? 24 : insets.bottom + 16 }]}>
             <Txt weight="bold" size={24}>
               Bán {qty} vé, thu {formatVnd(total)}?
             </Txt>
             <Txt color={colors.chuPhu}>
               Tuyến {route}, {directionName(trip.direction)}. Ghi rồi thì không hủy được trên máy này.
             </Txt>
-            <Button label={`Đã thu ${formatVnd(total)}, in ${qty} vé`} onPress={() => void sell()} style={styles.first} />
+            <Button label={`Đã thu ${formatVnd(total)}`} onPress={() => void sell()} style={styles.first} />
             <Button variant="soft" label="Sửa số vé" onPress={() => setConfirming(false)} />
           </View>
         </View>
@@ -337,8 +349,23 @@ const styles = StyleSheet.create({
   change: { flexDirection: "row", alignItems: "center", gap: 10, backgroundColor: "#FDEEC8", borderRadius: 18, paddingHorizontal: 18, paddingVertical: 14 },
   changeBad: { backgroundColor: "#FBE0DF" },
   footer: { backgroundColor: colors.trangNga, paddingHorizontal: 22, paddingTop: 10 },
-  dim: { flex: 1, backgroundColor: "rgba(6,40,28,0.6)" },
-  confirm: { backgroundColor: colors.trangNga, borderTopLeftRadius: 32, borderTopRightRadius: 32, marginTop: -32, paddingHorizontal: 22, paddingTop: 22, gap: 12 },
+  tabletOverlay: { alignItems: "center", justifyContent: "center", padding: 24 },
+  dim: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(6,40,28,0.6)" },
+  confirm: {
+    marginTop: "auto",
+    backgroundColor: colors.trangNga,
+    borderTopLeftRadius: 32,
+    borderTopRightRadius: 32,
+    paddingHorizontal: 22,
+    paddingTop: 22,
+    gap: 12,
+  },
+  confirmTablet: {
+    marginTop: 0,
+    width: "100%",
+    maxWidth: 560,
+    borderRadius: 32,
+  },
   first: { marginTop: 10 },
   done: { marginHorizontal: 14, marginTop: 8, marginBottom: 14, minHeight: 270, alignItems: "center", justifyContent: "center", gap: 10, paddingVertical: 24 },
   doneMark: { width: 72, height: 72, borderRadius: 36, backgroundColor: colors.hopLe, alignItems: "center", justifyContent: "center" },

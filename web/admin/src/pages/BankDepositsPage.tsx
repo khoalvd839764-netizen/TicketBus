@@ -1,8 +1,9 @@
-import React, { useCallback, useState } from "react";
+import React, { useCallback, useMemo, useState } from "react";
 import type { BankDeposit } from "@ticketbus/api-client";
 import { AlertBanner, Button, ConfirmModal, FormField, ListState, LoadError, MoneyInput, PageHeader, StateView } from "../components";
 import { useAuth } from "../features/auth/AuthContext";
 import { useAsyncAction } from "../features/auth/useAsyncAction";
+import { groupShiftsByDay, toggleDayShifts } from "../features/bankDeposits";
 import { errorText } from "../features/errors";
 import { formatDayTime, formatMoney, formatVnDate, todayIsoLocal } from "../features/format";
 import { usePagedList } from "../features/list/usePagedList";
@@ -23,6 +24,7 @@ export function BankDepositsPage() {
   const waiting = useResource(useCallback(() => api.listDepositableShifts(), [api]));
   const list = usePagedList<BankDeposit>(useCallback((cursor) => api.listBankDeposits({ limit: 20, cursor }), [api]));
   const [picked, setPicked] = useState<string[]>([]);
+  const [expandedDays, setExpandedDays] = useState<Record<string, boolean>>({});
   const [amount, setAmount] = useState("");
   const [day, setDay] = useState(() => todayIsoLocal());
   const [file, setFile] = useState<File | null>(null);
@@ -33,6 +35,7 @@ export function BankDepositsPage() {
   const [msg, setMsg] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
 
   const shifts = waiting.data?.items ?? [];
+  const dayGroups = useMemo(() => groupShiftsByDay(shifts), [shifts]);
   const chosen = shifts.filter((s) => picked.includes(s.shift_id));
   const expected = chosen.reduce((sum, s) => sum + s.amount, 0);
   const value = Number(amount) || 0;
@@ -109,49 +112,124 @@ export function BankDepositsPage() {
             if (ready) setConfirm(true);
           }}
         >
+          <div
+            role="status"
+            aria-live="polite"
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: 12,
+              flexWrap: "wrap",
+              padding: "10px 14px",
+              marginBottom: 12,
+              borderRadius: 12,
+              background: "var(--mau-khoi-nen)",
+              border: "1px solid var(--mau-duong-ke)",
+            }}
+          >
+            <div>
+              Đang chọn: <strong className="tb-num">{chosen.length}</strong> / <span className="tb-num">{shifts.length}</span> ca · Tổng tiền:{" "}
+              <strong className="tb-num">{formatMoney(expected)}</strong>
+            </div>
+            <label style={{ display: "inline-flex", alignItems: "center", gap: 6, cursor: "pointer" }}>
+              <input
+                type="checkbox"
+                aria-label="Chọn tất cả ca chờ nộp"
+                checked={shifts.length > 0 && picked.length === shifts.length}
+                onChange={(e) =>
+                  setPicked(e.target.checked ? shifts.map((s) => s.shift_id) : [])
+                }
+              />
+              <span>Chọn tất cả</span>
+            </label>
+          </div>
           <div className="tb-table-wrap">
             <table className="tb-table">
-              <caption className="tb-sr-only">Ca chờ nộp ngân hàng</caption>
+              <caption className="tb-sr-only">Ca chờ nộp ngân hàng gộp theo ngày</caption>
               <thead>
                 <tr>
-                  <th>
-                    <label style={{ display: "inline-flex", alignItems: "center", gap: 6, cursor: "pointer" }}>
-                      <input
-                        type="checkbox"
-                        aria-label="Chọn tất cả ca chờ nộp"
-                        checked={shifts.length > 0 && picked.length === shifts.length}
-                        onChange={(e) =>
-                          setPicked(e.target.checked ? shifts.map((s) => s.shift_id) : [])
-                        }
-                      />
-                      <span>Chọn tất cả</span>
-                    </label>
-                  </th>
-                  <th>Người làm ca</th>
-                  <th>Loại ca</th>
-                  <th>Mở ca</th>
-                  <th>Tiền thực nhận</th>
+                  <th>Ngày</th>
+                  <th>Số ca</th>
+                  <th className="tb-right">Tổng tiền ngày</th>
+                  <th className="tb-right">Chi tiết</th>
                 </tr>
               </thead>
               <tbody>
-                {shifts.map((s) => (
-                  <tr key={s.shift_id}>
-                    <td>
-                      <input
-                        type="checkbox"
-                        aria-label={`Chọn ca của ${s.staff_name ?? "nhân viên"} ${formatDayTime(s.opened_at)}`}
-                        checked={picked.includes(s.shift_id)}
-                        onChange={(e) =>
-                          setPicked((prev) => (e.target.checked ? [...prev, s.shift_id] : prev.filter((x) => x !== s.shift_id)))
-                        }
-                      />
-                    </td>
-                    <td>{s.staff_name}</td>
-                    <td>{s.role === "CASHIER" ? "Ca quầy" : "Ca soát vé"}</td>
-                    <td>{formatDayTime(s.opened_at)}</td>
-                    <td className="tb-num">{formatMoney(s.amount)}</td>
-                  </tr>
-                ))}
+                {dayGroups.map((group) => {
+                  const selectedCount = group.shifts.filter((s) => picked.includes(s.shift_id)).length;
+                  const allSelected = selectedCount > 0 && selectedCount === group.shifts.length;
+                  const someSelected = selectedCount > 0 && selectedCount < group.shifts.length;
+                  const isExpanded = Boolean(expandedDays[group.day]);
+                  const dayLabel = group.day === "khong-ro" ? "Không rõ ngày" : formatVnDate(group.day);
+                  return (
+                    <React.Fragment key={group.day}>
+                      <tr>
+                        <td>
+                          <label style={{ display: "inline-flex", alignItems: "center", gap: 8, cursor: "pointer" }}>
+                            <input
+                              type="checkbox"
+                              aria-label={`Chọn tất cả ca ngày ${dayLabel}`}
+                              checked={allSelected}
+                              ref={(el) => {
+                                if (el) el.indeterminate = someSelected;
+                              }}
+                              onChange={(e) =>
+                                setPicked((prev) => toggleDayShifts(prev, group, e.target.checked))
+                              }
+                            />
+                            <strong>{dayLabel}</strong>
+                          </label>
+                        </td>
+                        <td className="tb-num">
+                          {selectedCount > 0 ? `${selectedCount}/` : ""}
+                          {group.shifts.length} ca
+                        </td>
+                        <td className="tb-num tb-right">
+                          <strong>{formatMoney(group.totalAmount)}</strong>
+                        </td>
+                        <td className="tb-right">
+                          <Button
+                            size="table"
+                            variant="secondary"
+                            aria-expanded={isExpanded}
+                            onClick={() =>
+                              setExpandedDays((prev) => ({ ...prev, [group.day]: !prev[group.day] }))
+                            }
+                          >
+                            {isExpanded ? "Thu gọn" : "Xem từng ca"}
+                          </Button>
+                        </td>
+                      </tr>
+                      {isExpanded
+                        ? group.shifts.map((s) => (
+                            <tr key={s.shift_id} style={{ background: "var(--mau-khoi-nen)" }}>
+                              <td style={{ paddingLeft: 36 }}>
+                                <label style={{ display: "inline-flex", alignItems: "center", gap: 8, cursor: "pointer" }}>
+                                  <input
+                                    type="checkbox"
+                                    aria-label={`Chọn ca của ${s.staff_name ?? "nhân viên"} ${formatDayTime(s.opened_at)}`}
+                                    checked={picked.includes(s.shift_id)}
+                                    onChange={(e) =>
+                                      setPicked((prev) =>
+                                        e.target.checked
+                                          ? [...prev, s.shift_id]
+                                          : prev.filter((x) => x !== s.shift_id),
+                                      )
+                                    }
+                                  />
+                                  <span>{s.staff_name}</span>
+                                </label>
+                              </td>
+                              <td>{s.role === "CASHIER" ? "Ca quầy" : "Ca soát vé"}</td>
+                              <td className="tb-num tb-right">{formatMoney(s.amount)}</td>
+                              <td className="tb-right tb-muted">{formatDayTime(s.opened_at)}</td>
+                            </tr>
+                          ))
+                        : null}
+                    </React.Fragment>
+                  );
+                })}
               </tbody>
             </table>
           </div>

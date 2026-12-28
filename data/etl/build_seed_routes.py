@@ -128,7 +128,7 @@ def arrange(rel, nodes, max_blocks=4):
     for seq, (km, off, m) in enumerate(rows, 1):
         name = nodes.get(m["ref"], {}).get("tags", {}).get("name")
         # trạm không có tên trên OSM: đầu tuyến lấy tên bến, còn lại lấy theo trạm liền trước
-        fallback = f"Gần {stops[-1]['name']}" if stops else rel["tags"]["from"]
+        fallback = f"Gần {stops[-1]['name'].removeprefix('Gần ')}" if stops else rel["tags"]["from"]
         stops.append({"seq": seq, "osm_id": m["ref"], "name": name or fallback,
                       "name_from_osm": bool(name), "lat": m["lat"], "lng": m["lon"], "km": round(km, 3)})
 

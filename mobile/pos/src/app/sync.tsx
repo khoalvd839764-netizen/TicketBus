@@ -6,7 +6,7 @@ import { Alert, Button, Txt } from "@ticketbus/ui-mobile";
 import { BigCount } from "../features/common/BigCount";
 import { Shell, useLock } from "../features/common/ui";
 import { formatPosError, usePosApi } from "../lib/api";
-import { formatTime } from "../lib/format";
+import { formatTimeOrDate } from "../lib/format";
 
 /** B6: hàng đợi chờ gửi. */
 const BLACKLIST_STALE_MS = 24 * 3600_000;
@@ -36,11 +36,11 @@ export default function SyncRoute() {
   };
 
   const rows: Array<[string, string]> = [
-    ["Gửi gần nhất", queue.lastSentAt ? formatTime(queue.lastSentAt) : "Chưa gửi lượt nào"],
+    ["Gửi gần nhất", queue.lastSentAt ? formatTimeOrDate(queue.lastSentAt) : "Chưa gửi lượt nào"],
     [
       "Danh sách chặn",
       ref.data?.blacklist
-        ? `Cập nhật ${formatTime(ref.data.loadedAt)}${blStale ? " (Quá 24 giờ — cần cập nhật!)" : ""}`
+        ? `Cập nhật ${formatTimeOrDate(ref.data.loadedAt)}${blStale ? " (Quá 24 giờ — cần cập nhật!)" : ""}`
         : "Chưa có (cần đồng bộ)",
     ],
     ["Trạm, giá vé lẻ", ref.data ? "Tải lúc mở ca" : "Chưa tải được"],
@@ -53,9 +53,9 @@ export default function SyncRoute() {
     <Shell
       title="Đồng bộ"
       onBack={() => router.back()}
+      aside={<BigCount count={queue.pending} progress={most.current ? 1 - queue.pending / most.current : 1} />}
       footer={<Button variant="accent" label="Đồng bộ ngay" loading={busy} onPress={() => void run(syncAll)} />}
     >
-      <BigCount count={queue.pending} progress={most.current ? 1 - queue.pending / most.current : 1} />
       {sendError ? <Alert tone="chan" title="Chưa gửi được lượt" message={sendError} /> : null}
       {ref.error ? <Alert tone="chan" title="Chưa tải được danh sách chặn" message={ref.error} /> : null}
       {blStale ? (

@@ -1,5 +1,5 @@
 import type { AdminDevice } from "@ticketbus/api-client";
-import { formatPairing, formatTime } from "../format";
+import { formatDurationMinutes, formatPairing, formatTime } from "../format";
 
 export function deviceName(d: AdminDevice): string {
   if (d.status === "PENDING") return formatPairing(d.pairing_code);
@@ -38,6 +38,7 @@ export function formatClockOffset(offsetMs: number | null | undefined): string {
   const secs = totalSec % 60;
   const dir = offsetMs > 0 ? "máy chậm hơn máy chủ" : "máy nhanh hơn máy chủ";
   if (mins === 0) return `Lệch ${totalSec} giây (${dir})`;
+  if (mins >= 60) return `Lệch ${formatDurationMinutes(mins)} (${dir})`;
   return secs === 0
     ? `Lệch ${mins} phút (${dir})`
     : `Lệch ${mins} phút ${secs} giây (${dir})`;

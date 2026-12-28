@@ -1,10 +1,10 @@
 import React, { useEffect, useState } from "react";
-import { Pressable, ScrollView, StyleSheet } from "react-native";
+import { Pressable, StyleSheet } from "react-native";
 import { useRouter } from "expo-router";
 import { ApiError } from "@ticketbus/api-client";
 import { colors } from "@ticketbus/tokens";
 import { Alert, Button, TextInput, Txt } from "@ticketbus/ui-mobile";
-import { StaffShell } from "../features/common/StaffShell";
+import { AuthInput, StaffAuthShell } from "../features/common/StaffAuthShell";
 import { useStaffApi } from "../lib/staffApi";
 import { formatStaffError } from "../lib/staffLogic";
 
@@ -152,120 +152,125 @@ export default function ChangePasswordScreen() {
   };
 
   return (
-    <StaffShell title="Đổi mật khẩu" showBack={!doneMsg} showTabs={false} sheet>
-      <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
-        <Alert title="Mật khẩu này dùng chung cho máy POS và máy quầy. Không ai ngoài bạn biết, kể cả IT." />
-        {error ? <Alert tone="chan" title="Không đổi được" message={error} /> : null}
-        {doneMsg ? <Alert title={doneMsg} /> : null}
+    <StaffAuthShell
+      showBack={!doneMsg}
+      onBack={() => router.back()}
+      subtitle="Đổi mật khẩu"
+    >
+      <Txt weight="bold" size={20} color={colors.muc}>
+        Đổi mật khẩu
+      </Txt>
+      <Alert title="Mật khẩu này dùng chung cho máy POS và máy quầy. Không ai ngoài bạn biết, kể cả IT." />
+      {error ? <Alert tone="chan" title="Không đổi được" message={error} /> : null}
+      {doneMsg ? <Alert title={doneMsg} /> : null}
 
-        {doneMsg ? (
-          <Button label="Về đăng nhập" onPress={() => router.replace("/")} />
-        ) : mode === "change" && signedIn ? (
-          <>
-            <TextInput
-              label="Mật khẩu hiện tại"
-              value={oldPassword}
-              onChangeText={(v) => {
-                setOldPassword(v);
-                setError(null);
-              }}
-              secureTextEntry
-            />
-            <TextInput
-              label="Mật khẩu mới"
-              value={newPassword}
-              onChangeText={(v) => {
-                setNewPassword(v);
-                setError(null);
-              }}
-              secureTextEntry
-            />
-            <TextInput
-              label="Nhập lại mật khẩu mới"
-              value={confirmPassword}
-              onChangeText={(v) => {
-                setConfirmPassword(v);
-                setError(null);
-              }}
-              secureTextEntry
-              onSubmitEditing={() => void submitChangePassword()}
-            />
+      {doneMsg ? (
+        <Button label="Về đăng nhập" onPress={() => router.replace("/")} />
+      ) : mode === "change" && signedIn ? (
+        <>
+          <AuthInput
+            label="Mật khẩu hiện tại"
+            value={oldPassword}
+            onChangeText={(v) => {
+              setOldPassword(v);
+              setError(null);
+            }}
+            passwordToggle
+          />
+          <AuthInput
+            label="Mật khẩu mới"
+            value={newPassword}
+            onChangeText={(v) => {
+              setNewPassword(v);
+              setError(null);
+            }}
+            passwordToggle
+          />
+          <AuthInput
+            label="Nhập lại mật khẩu mới"
+            value={confirmPassword}
+            onChangeText={(v) => {
+              setConfirmPassword(v);
+              setError(null);
+            }}
+            passwordToggle
+            onSubmitEditing={() => void submitChangePassword()}
+          />
+          <Button
+            label="Đổi mật khẩu"
+            loading={busy}
+            disabled={!online || busy}
+            onPress={() => void submitChangePassword()}
+          />
+          <Pressable hitSlop={8} style={styles.linkBtn} onPress={switchToReset} accessibilityRole="button">
+            <Txt weight="semibold" size={14} color={colors.xanhXeBuyt}>
+              Quên mật khẩu hiện tại? Đặt lại bằng OTP
+            </Txt>
+          </Pressable>
+        </>
+      ) : (
+        <>
+          <TextInput
+            label="Số điện thoại tài khoản"
+            value={phone}
+            onChangeText={setPhone}
+            keyboardType="phone-pad"
+            editable={!challengeId}
+          />
+          {phoneHint ? (
+            <Txt size={13} color={colors.chuPhu}>
+              Số của tài khoản này: {phoneHint}
+            </Txt>
+          ) : null}
+          {!challengeId ? (
             <Button
-              label="Đổi mật khẩu"
+              label="Gửi mã xác nhận OTP"
               loading={busy}
               disabled={!online || busy}
-              onPress={() => void submitChangePassword()}
+              onPress={() => void requestOtp()}
             />
-            <Pressable hitSlop={8} onPress={switchToReset}>
-              <Txt weight="semibold" size={14} color={colors.xanhXeBuyt}>
-                Quên mật khẩu hiện tại? Đặt lại bằng OTP
-              </Txt>
-            </Pressable>
-          </>
-        ) : (
-          <>
-            <TextInput
-              label="Số điện thoại tài khoản"
-              value={phone}
-              onChangeText={setPhone}
-              keyboardType="phone-pad"
-              editable={!challengeId}
-            />
-            {phoneHint ? (
-              <Txt size={13} color={colors.chuPhu}>
-                Số của tài khoản này: {phoneHint}
-              </Txt>
-            ) : null}
-            {!challengeId ? (
+          ) : (
+            <>
+              <TextInput
+                label="Mã OTP (6 chữ số)"
+                value={code}
+                onChangeText={(v) => setCode(v.replace(/\D/g, "").slice(0, 6))}
+                keyboardType="number-pad"
+                maxLength={6}
+              />
+              <AuthInput
+                label="Mật khẩu mới"
+                value={newPassword}
+                onChangeText={setNewPassword}
+                passwordToggle
+              />
+              <AuthInput
+                label="Nhập lại mật khẩu mới"
+                value={confirmPassword}
+                onChangeText={setConfirmPassword}
+                passwordToggle
+              />
               <Button
-                label="Gửi mã xác nhận OTP"
+                label="Đổi mật khẩu"
                 loading={busy}
                 disabled={!online || busy}
-                onPress={() => void requestOtp()}
+                onPress={() => void confirmReset()}
               />
-            ) : (
-              <>
-                <TextInput
-                  label="Mã OTP (6 chữ số)"
-                  value={code}
-                  onChangeText={(v) => setCode(v.replace(/\D/g, "").slice(0, 6))}
-                  keyboardType="number-pad"
-                  maxLength={6}
-                />
-                <TextInput
-                  label="Mật khẩu mới"
-                  value={newPassword}
-                  onChangeText={setNewPassword}
-                  secureTextEntry
-                />
-                <TextInput
-                  label="Nhập lại mật khẩu mới"
-                  value={confirmPassword}
-                  onChangeText={setConfirmPassword}
-                  secureTextEntry
-                />
-                <Button
-                  label="Đổi mật khẩu"
-                  loading={busy}
-                  disabled={!online || busy}
-                  onPress={() => void confirmReset()}
-                />
-              </>
-            )}
-            {signedIn ? (
-              <Pressable hitSlop={8} onPress={switchToChange}>
-                <Txt weight="semibold" size={14} color={colors.xanhXeBuyt}>
-                  Đổi bằng mật khẩu hiện tại
-                </Txt>
-              </Pressable>
-            ) : null}
-          </>
-        )}
-      </ScrollView>
-    </StaffShell>
+            </>
+          )}
+          {signedIn ? (
+            <Pressable hitSlop={8} style={styles.linkBtn} onPress={switchToChange} accessibilityRole="button">
+              <Txt weight="semibold" size={14} color={colors.xanhXeBuyt}>
+                Đổi bằng mật khẩu hiện tại
+              </Txt>
+            </Pressable>
+          ) : null}
+        </>
+      )}
+    </StaffAuthShell>
   );
 }
 
 const styles = StyleSheet.create({
-  body: { padding: 18, gap: 12, paddingBottom: 24 },
+  linkBtn: { minHeight: 44, justifyContent: "center", alignSelf: "flex-start" },
 });

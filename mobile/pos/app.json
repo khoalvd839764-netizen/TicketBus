@@ -1,19 +1,23 @@
 {
   "expo": {
-    "name": "TicketBus Soát vé POS",
+    "name": "Soát vé",
     "slug": "ticketbus-pos",
     "version": "0.2.4",
     "scheme": "ticketbus-pos",
-    "orientation": "portrait",
+    "orientation": "default",
     "userInterfaceStyle": "dark",
+    "icon": "./assets/icon.png",
     "android": {
       "package": "vn.ticketbus.pos",
       "adaptiveIcon": {
-        "backgroundColor": "#06281C"
+        "foregroundImage": "./assets/icon-foreground.png",
+        "monochromeImage": "./assets/icon-monochrome.png",
+        "backgroundColor": "#075B3C"
       }
     },
     "plugins": [
       "../plugins/with-lan-http.js",
+      "../plugins/with-tablet-rotation.js",
       "expo-router",
       "expo-font",
       [

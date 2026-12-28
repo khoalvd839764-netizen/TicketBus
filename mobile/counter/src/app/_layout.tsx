@@ -52,7 +52,14 @@ export default function CounterRootLayout() {
     <SafeAreaProvider>
       <CounterApiProvider>
         <SystemBars style="light" />
-        <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.trangNga } }} />
+        <Stack
+          screenOptions={{
+            headerShown: false,
+            contentStyle: { backgroundColor: colors.xanhDongCo },
+            // Màn nào cũng vẽ lại thanh bên giống hệt nhau: đổi tức thì để thanh đứng yên, CounterShell tự cho nội dung hiện dần
+            animation: "none",
+          }}
+        />
         <CounterSessionGate />
         <PendingOpOverlay />
         <CounterUpdateGate />

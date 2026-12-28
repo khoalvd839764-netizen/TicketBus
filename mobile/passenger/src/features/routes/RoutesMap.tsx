@@ -33,6 +33,8 @@ interface RoutesMapProps {
   onTourLeg?: (index: number) => void;
   /** Bỏ trống thì cao 340; "fill" thì chiếm hết chỗ của khung cha. */
   height?: number | "fill";
+  /** Đệm trên khi canh khung đường tuyến để không bị ô tìm che. */
+  padTop?: number;
   onSelectRoute?: (routeId: string) => void;
   onPickPoint?: (point: { lat: number; lng: number }) => void;
 }
@@ -55,6 +57,7 @@ export function RoutesMap({
   onDrag,
   onTourLeg,
   height = 340,
+  padTop,
   onSelectRoute,
   onPickPoint,
 }: RoutesMapProps) {
@@ -75,8 +78,9 @@ export function RoutesMap({
       pickEnabled,
       tour,
       tiles: tileSources(api.baseUrl, preferBackup),
+      padTop,
     });
-  }, [markers, polylines, userLocation, pickEnabled, tour, api]);
+  }, [markers, polylines, userLocation, pickEnabled, tour, api, padTop]);
 
   useEffect(() => {
     if (ready) web.current?.injectJavaScript(`window.tbPlay && window.tbPlay(${playLeg}, ${waiting}); true;`);

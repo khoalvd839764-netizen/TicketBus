@@ -956,11 +956,25 @@ def download_passenger_application_document(
 def list_admin_concession_applications(
     status: str | None = Query(default=None),
     limit: int = Query(default=20, ge=1, le=100),
-    _scope: DataScope = Depends(require_roles("MANAGER:CENTER_CARE", "ADMIN")),
+    scope: DataScope = Depends(require_roles("MANAGER:CENTER_CARE", "ADMIN")),
     db: Session = Depends(get_db),
 ):
     from app.modules.identity.application.be13_service import Be13Service
-    return Be13Service(db).list_admin_applications(status=status, limit=limit)
+    return Be13Service(db).list_admin_applications(
+        status=status, limit=limit, include_pii=scope.has_role("MANAGER", "CENTER_CARE")
+    )
+
+
+@router.get("/admin/concession-applications/{app_id}")
+def get_admin_concession_application(
+    app_id: uuid.UUID,
+    scope: DataScope = Depends(require_roles("MANAGER:CENTER_CARE", "ADMIN")),
+    db: Session = Depends(get_db),
+):
+    from app.modules.identity.application.be13_service import Be13Service
+    return Be13Service(db).get_admin_application(
+        app_id, include_pii=scope.has_role("MANAGER", "CENTER_CARE")
+    )
 
 
 @router.get("/admin/concession-applications/{app_id}/document")

@@ -1,13 +1,12 @@
 import React, { useCallback, useState } from "react";
 import { Alert, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
-import { SystemBars } from "react-native-edge-to-edge";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { PassengerProfile } from "@ticketbus/api-client";
 import { colors, radii } from "@ticketbus/tokens";
-import { BOTTOM_BAR_HEIGHT, BOTTOM_BAR_OVERHANG, Button, Icon, StatusBadge, TextInput, Txt, type BadgeTone, type IconName } from "@ticketbus/ui-mobile";
-import { Card } from "../features/common/Card";
-import { Backdrop, Header, IconBox, InfoRow, TabBar, FROSTED } from "../features/common/ui";
+import { Button, Icon, StatusBadge, TextInput, Txt, type BadgeTone, type IconName } from "@ticketbus/ui-mobile";
+import { Card } from "../../features/common/Card";
+import { Backdrop, Header, IconBox, InfoRow, TAB_BAR_SPACE, FROSTED } from "../../features/common/ui";
 import {
   accountStatusLabel,
   concessionName,
@@ -17,8 +16,8 @@ import {
   ekycStatusLabel,
   isNameLockedByEkyc,
   validateDisplayName,
-} from "../logic/account";
-import { formatApiError, usePassengerApi, useSingleAction } from "../lib/api";
+} from "../../logic/account";
+import { formatApiError, usePassengerApi, useSingleAction } from "../../lib/api";
 
 const ITEMS: Array<{ label: string; icon: IconName; path: "/ekyc" | "/cards" | "/children" | "/concession" | "/complaints" | "/notifications" | "/help" }> = [
   { label: "Xác minh danh tính", icon: "user", path: "/ekyc" },
@@ -44,7 +43,9 @@ function Row({ label, icon, mark, onPress }: { label: string; icon: IconName; ma
         {label}
       </Txt>
       {mark?.tone ? (
-        <StatusBadge label={mark.text} tone={mark.tone} />
+        <View style={{ alignSelf: "center" }}>
+          <StatusBadge label={mark.text} tone={mark.tone} />
+        </View>
       ) : mark ? (
         <Txt size={14} color={colors.chuPhu}>
           {mark.text}
@@ -71,10 +72,13 @@ export default function AccountRoute() {
 
   useFocusEffect(
     useCallback(() => {
-      if (!session) return;
+      if (!session) return undefined;
+      let alive = true;
       // Lỗi mạng thì dùng tên và số đã lưu trong phiên; số đếm nào lỗi thì bỏ
-      api.getPassengerMe().then(setProfile, () => undefined);
-      const set = (path: (typeof ITEMS)[number]["path"], mark: Mark | undefined) => setMarks((prev) => ({ ...prev, [path]: mark }));
+      api.getPassengerMe().then((p) => alive && setProfile(p), () => undefined);
+      const set = (path: (typeof ITEMS)[number]["path"], mark: Mark | undefined) => {
+        if (alive) setMarks((prev) => ({ ...prev, [path]: mark }));
+      };
       api.listPassengerCards().then(
         (r) => {
           const n = [...r.owned, ...r.managed].filter((c) => c.status !== "RETURNED").length;
@@ -93,6 +97,9 @@ export default function AccountRoute() {
         (r) => set("/concession", r.items.some((a) => a.status === "SUBMITTED") ? { text: "Đang chờ duyệt", tone: "cho" } : undefined),
         () => undefined,
       );
+      return () => {
+        alive = false;
+      };
     }, [api, session]),
   );
 
@@ -157,7 +164,6 @@ export default function AccountRoute() {
   return (
     <View style={styles.screen}>
       <Backdrop />
-      <SystemBars style="light" />
       <ScrollView contentContainerStyle={styles.grow} bounces={false}>
         <Header title="Tài khoản" />
         <View style={styles.who}>
@@ -174,7 +180,11 @@ export default function AccountRoute() {
             </Txt>
           </View>
         </View>
-        <View style={[styles.sheet, { paddingBottom: BOTTOM_BAR_HEIGHT + BOTTOM_BAR_OVERHANG + insets.bottom + 12 }]}>
+        <View style={[styles.sheet, { paddingBottom: TAB_BAR_SPACE + insets.bottom + 12 }]}>
+          {ITEMS.map((item) => (
+            <Row key={item.label} label={item.label} icon={item.icon} mark={markOf(item.path)} onPress={() => router.push(item.path)} />
+          ))}
+          <Row label={busy ? "Đang đăng xuất…" : "Đăng xuất"} icon="out" onPress={askLogout} />
           {profile ? (
             <View style={[styles.cards, wide && styles.cardsWide]}>
               <View style={wide && styles.label}>
@@ -233,7 +243,6 @@ export default function AccountRoute() {
                   )}
                   <InfoRow label="Điện thoại" value={profile.phone_masked} />
                   <InfoRow label="Năm sinh" value={profile.birth_year ? String(profile.birth_year) : "Chưa xác thực"} />
-                  <InfoRow label="Danh tính" value={ekycStatusLabel(profile)} />
                   {profile.ekyc_status === "REVOKED" && profile.ekyc_revoked_reason ? (
                     <InfoRow label="Lý do thu hồi" value={profile.ekyc_revoked_reason} color={colors.tuChoi} />
                   ) : null}
@@ -245,13 +254,8 @@ export default function AccountRoute() {
               </View>
             </View>
           ) : null}
-          {ITEMS.map((item) => (
-            <Row key={item.label} label={item.label} icon={item.icon} mark={markOf(item.path)} onPress={() => router.push(item.path)} />
-          ))}
-          <Row label={busy ? "Đang đăng xuất…" : "Đăng xuất"} icon="out" onPress={askLogout} />
         </View>
       </ScrollView>
-      <TabBar active="account" />
     </View>
   );
 }
@@ -270,7 +274,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 22,
     paddingTop: 22,
   },
-  cards: { gap: 12, marginBottom: 8 },
+  cards: { gap: 12, marginTop: 16 },
   cardsWide: { flexDirection: "row", alignItems: "stretch" },
   nameHint: { marginTop: -2, marginBottom: 4 },
   nameEditBox: { gap: 8, paddingVertical: 6 },

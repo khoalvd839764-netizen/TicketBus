@@ -8,6 +8,7 @@ import {
   FormField,
   ListState,
   PageHeader,
+  ShortRef,
   Tabs,
   type BadgeTone,
   type Column,
@@ -32,9 +33,9 @@ function actionTone(action: string): BadgeTone {
   return "trung-tinh";
 }
 
-function summarizeDiff(item: AuditLogItem): string {
+function summarizeDiff(item: AuditLogItem): React.ReactNode {
   if (item.reason) return item.reason;
-  if (item.reference) return `Mã tham chiếu: ${item.reference}`;
+  if (item.reference) return <ShortRef value={item.reference} prefix="Mã tham chiếu:" />;
   return auditSummary(item) || "—";
 }
 
@@ -75,7 +76,7 @@ export function AuditLogsPage() {
       key: "entity",
       header: "Đối tượng",
       width: 155,
-      render: (r) => <Badge tone={actionTone(r.action)}>{auditEntityLabel(r.entity)}</Badge>,
+      render: (r) => <Badge plain tone={actionTone(r.action)}>{auditEntityLabel(r.entity)}</Badge>,
     },
     {
       key: "detail",

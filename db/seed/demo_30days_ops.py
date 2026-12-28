@@ -9,7 +9,7 @@ from typing import Any
 
 from sqlalchemy import text
 
-from demo_30days_common import COMPANY_CODE, VN_TZ, det_id, dt_vn, hash_cccd
+from demo_30days_common import COMPANY_CODE, VN_TZ, det_id, dt_vn, hash_cccd, make_png_bytes, write_upload_file
 
 # Tên hoàn toàn hư cấu cho dữ liệu mẫu
 LAST_NAMES = [
@@ -129,6 +129,8 @@ def _insert_user(
     ekyc_reviewed_by: uuid.UUID | None = None,
     ekyc_reviewed_at: datetime | None = None,
     ekyc_submitted_at: datetime | None = None,
+    cccd_front_image_url: str | None = None,
+    cccd_back_image_url: str | None = None,
     hometown: str | None = None,
 ) -> uuid.UUID:
     conn.execute(
@@ -138,12 +140,14 @@ def _insert_user(
                 id, phone, username, password_hash, full_name, company_id,
                 cccd_hash, birth_year, birth_date, hometown, concession, concession_until,
                 ekyc_verified, ekyc_status, ekyc_reviewed_by, ekyc_reviewed_at, ekyc_submitted_at,
+                cccd_front_image_url, cccd_back_image_url,
                 status, created_by, approved_by, created_at
             )
             VALUES (
                 :id, :phone, :username, :password_hash, :full_name, :company_id,
                 :cccd_hash, :birth_year, :birth_date, :hometown, :concession, :concession_until,
                 :ekyc_verified, :ekyc_status, :ekyc_reviewed_by, :ekyc_reviewed_at, :ekyc_submitted_at,
+                :cccd_front_image_url, :cccd_back_image_url,
                 :status, :created_by, :approved_by, COALESCE(:created_at, now())
             )
             ON CONFLICT (id) DO NOTHING
@@ -167,6 +171,8 @@ def _insert_user(
             "ekyc_reviewed_by": ekyc_reviewed_by,
             "ekyc_reviewed_at": ekyc_reviewed_at,
             "ekyc_submitted_at": ekyc_submitted_at,
+            "cccd_front_image_url": cccd_front_image_url,
+            "cccd_back_image_url": cccd_back_image_url,
             "status": status,
             "created_by": created_by,
             "approved_by": approved_by,
@@ -273,7 +279,15 @@ def _insert_device(
     return dev_id
 
 
-def setup_world(conn, *, staff_pw_hash: str, cccd_key: bytes, today: date, now: datetime) -> WorldCtx:
+def setup_world(
+    conn,
+    *,
+    staff_pw_hash: str,
+    cccd_key: bytes,
+    today: date,
+    now: datetime,
+    uploads_dir: str | None = None,
+) -> WorldCtx:
     admin1_id = _get_user_id(conn, "admin1")
     admin2_id = _get_user_id(conn, "admin2")
     center_mgr_id = _get_user_id(conn, "ql.trungtam")
@@ -926,10 +940,29 @@ def setup_world(conn, *, staff_pw_hash: str, cccd_key: bytes, today: date, now: 
             concession_until = today + timedelta(days=9) if i in (38, 39) else date(today.year + 1, 9, 30)
 
         p_created = pax_created_base + timedelta(hours=i * 3)
-        ekyc_ok = (i % 12 != 11)
-        ekyc_status = "PENDING_REVIEW" if (kind == "STUDENT" and i in (37,)) else ("APPROVED" if ekyc_ok else "NONE")
-        if kind == "LOCKED":
+        # Chỉ tạo ảnh CCCD mẫu và duyệt cho vài khách (0,1,28,29,40,41); chờ duyệt (37); thu hồi (LOCKED); còn lại chưa định danh
+        approved_ekyc_indices = {0, 1, 28, 29, 40, 41}
+        pending_ekyc_indices = {37}
+        front_key: str | None = None
+        back_key: str | None = None
+        if i in approved_ekyc_indices:
+            ekyc_ok = True
+            ekyc_status = "APPROVED"
+        elif i in pending_ekyc_indices:
+            ekyc_ok = False
+            ekyc_status = "PENDING_REVIEW"
+        elif kind == "LOCKED":
+            ekyc_ok = False
             ekyc_status = "REVOKED"
+        else:
+            ekyc_ok = False
+            ekyc_status = "NONE"
+
+        if ekyc_status in ("APPROVED", "PENDING_REVIEW"):
+            front_key = f"ekyc-demo30-{i + 1}-front.png"
+            back_key = f"ekyc-demo30-{i + 1}-back.png"
+            write_upload_file(uploads_dir, f"concessions/{front_key}", make_png_bytes(160, 100, (32, 92, 74)))
+            write_upload_file(uploads_dir, f"concessions/{back_key}", make_png_bytes(160, 100, (54, 110, 92)))
 
         _insert_user(
             conn,
@@ -953,6 +986,8 @@ def setup_world(conn, *, staff_pw_hash: str, cccd_key: bytes, today: date, now: 
             ekyc_reviewed_by=center_care_id if ekyc_status in ("APPROVED", "REVOKED") else None,
             ekyc_reviewed_at=(p_created + timedelta(hours=4)) if ekyc_status in ("APPROVED", "REVOKED") else None,
             ekyc_submitted_at=(p_created + timedelta(hours=1)) if ekyc_status != "NONE" else None,
+            cccd_front_image_url=front_key,
+            cccd_back_image_url=back_key,
         )
         wid = _ensure_wallet(conn, uid, f"demo30_pax_{i + 1}")
 

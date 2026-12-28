@@ -1,14 +1,17 @@
 {
   "expo": {
-    "name": "TicketBus Hành khách",
+    "name": "Hành khách",
     "slug": "ticketbus-passenger",
     "version": "0.2.5",
     "scheme": "ticketbus-passenger",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
+    "icon": "./assets/icon.png",
     "android": {
       "package": "vn.ticketbus.passenger",
       "adaptiveIcon": {
+        "foregroundImage": "./assets/icon-foreground.png",
+        "monochromeImage": "./assets/icon-monochrome.png",
         "backgroundColor": "#075B3C"
       }
     },

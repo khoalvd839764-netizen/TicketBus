@@ -6,6 +6,8 @@ import {
   FormField,
   Modal,
   PageHeader,
+  paginate,
+  Pagination,
   RevealPhoneButton,
   StateView,
   type BadgeTone,
@@ -32,13 +34,14 @@ const RESUBMITTED: { label: string; tone: BadgeTone } = { label: "Đã bổ sung
 export function EkycReviewsPage() {
   const { api } = useAuth();
   const { busy, run } = useAsyncAction();
-  const [statusFilter, setStatusFilter] = useState("");
+  const [statusFilter, setStatusFilter] = useState("PENDING_REVIEW");
+  const [page, setPage] = useState(1);
   const [viewing, setViewing] = useState<EkycRow | null>(null);
   const [revoking, setRevoking] = useState<EkycRow | null>(null);
   const [reason, setReason] = useState("");
   const [msg, setMsg] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
 
-  const res = useResource<{ items: EkycRow[] }>(
+  const res = useResource<{ items: EkycRow[]; total?: number }>(
     useCallback(() => api.listAdminEkycProfiles({ status: statusFilter || undefined }), [api, statusFilter]),
   );
 
@@ -83,6 +86,7 @@ export function EkycReviewsPage() {
 
   const asking = revoking?.ekyc_status === "PENDING_REVIEW";
   const items = res.data?.items ?? [];
+  const ekycPage = paginate(items, page, 20);
 
   return (
     <section className="tb-page" aria-labelledby="ekyc-rev-title">
@@ -94,7 +98,10 @@ export function EkycReviewsPage() {
         <select
           className="tb-select"
           value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value)}
+          onChange={(e) => {
+            setStatusFilter(e.target.value);
+            setPage(1);
+          }}
           aria-label="Lọc trạng thái eKYC"
         >
           <option value="">Tất cả trạng thái</option>
@@ -119,75 +126,91 @@ export function EkycReviewsPage() {
       ) : items.length === 0 ? (
         <StateView kind="empty" title="Chưa có hồ sơ định danh CCCD nào." />
       ) : (
-        <table className="tb-table">
-          <thead>
-            <tr>
-              <th>Khách hàng</th>
-              <th>Ngày / Năm sinh</th>
-              <th>Quê quán</th>
-              <th>Ảnh CCCD</th>
-              <th>Trạng thái</th>
-              <th>Thao tác</th>
-            </tr>
-          </thead>
-          <tbody>
-            {items.map((r) => {
-              const meta = r.resubmitted ? RESUBMITTED : STATUS_META[r.ekyc_status] ?? STATUS_META.NONE;
-              return (
-                <tr key={r.user_id}>
-                  <td>
-                    <strong>{r.full_name || "Chưa có tên"}</strong>
-                    <div className="tb-muted" style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 4 }}>
-                      <span>{r.phone_masked}</span>
-                      <RevealPhoneButton userId={r.user_id} maskedPhone={r.phone_masked} />
-                    </div>
-                  </td>
-                  <td className="tb-num">{r.birth_date ? formatVnDate(r.birth_date) : r.birth_year || "—"}</td>
-                  <td>{r.hometown || "—"}</td>
-                  <td>
-                    {r.has_front_image ? <Badge tone="tot">Có ảnh trước</Badge> : <span className="tb-muted">Chưa có</span>}{" "}
-                    {r.has_back_image ? <Badge tone="tot">Có ảnh sau</Badge> : null}
-                  </td>
-                  <td>
-                    <Badge tone={meta.tone}>{meta.label}</Badge>
-                    {r.ekyc_revoked_reason ? (
-                      <div className="tb-muted">
-                        {r.resubmitted ? "Lần trước: " : "Lý do: "}
-                        {r.ekyc_revoked_reason}
-                      </div>
-                    ) : null}
-                    {r.submitted_at ? <div className="tb-muted">Gửi {formatRecent(r.submitted_at)}</div> : null}
-                  </td>
-                  <td>
-                    <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                      {r.ekyc_status === "PENDING_REVIEW" || r.has_front_image || r.has_back_image ? (
-                        <Button
-                          variant={r.ekyc_status === "PENDING_REVIEW" ? "primary" : "secondary"}
-                          disabled={busy}
-                          onClick={() => setViewing(r)}
-                        >
-                          {r.ekyc_status === "PENDING_REVIEW" ? "Xem & duyệt" : "Xem ảnh"}
-                        </Button>
-                      ) : null}
-                      {r.ekyc_status === "AUTO_APPROVED" || r.ekyc_status === "APPROVED" || r.ekyc_status === "PENDING_REVIEW" ? (
-                        <Button
-                          variant="secondary"
-                          disabled={busy}
-                          onClick={() => {
-                            setRevoking(r);
-                            setReason("");
-                          }}
-                        >
-                          {r.ekyc_status === "PENDING_REVIEW" ? "Yêu cầu bổ sung" : "Thu hồi"}
-                        </Button>
-                      ) : null}
-                    </div>
-                  </td>
+        <>
+          <div className="tb-table-wrap">
+            <table className="tb-table">
+              <thead>
+                <tr>
+                  <th>Khách hàng</th>
+                  <th>Ngày / Năm sinh</th>
+                  <th>Quê quán</th>
+                  <th>Ảnh CCCD</th>
+                  <th>Trạng thái</th>
+                  <th>Thao tác</th>
                 </tr>
-              );
-            })}
-          </tbody>
-        </table>
+              </thead>
+              <tbody>
+                {ekycPage.pageItems.map((r) => {
+                  const meta = r.resubmitted ? RESUBMITTED : STATUS_META[r.ekyc_status] ?? STATUS_META.NONE;
+                  return (
+                    <tr key={r.user_id}>
+                      <td>
+                        <strong>{r.full_name || "Chưa có tên"}</strong>
+                        <div className="tb-muted" style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 4 }}>
+                          <span>{r.phone_masked}</span>
+                          <RevealPhoneButton userId={r.user_id} maskedPhone={r.phone_masked} />
+                        </div>
+                      </td>
+                      <td className="tb-num">{r.birth_date ? formatVnDate(r.birth_date) : r.birth_year || "—"}</td>
+                      <td>{r.hometown || "—"}</td>
+                      <td>
+                        {r.has_front_image ? <Badge tone="tot">Có ảnh trước</Badge> : <span className="tb-muted">Chưa có</span>}{" "}
+                        {r.has_back_image ? <Badge tone="tot">Có ảnh sau</Badge> : null}
+                      </td>
+                      <td>
+                        <Badge tone={meta.tone}>{meta.label}</Badge>
+                        {r.ekyc_revoked_reason ? (
+                          <div className="tb-muted">
+                            {r.resubmitted ? "Lần trước: " : "Lý do: "}
+                            {r.ekyc_revoked_reason}
+                          </div>
+                        ) : null}
+                        {r.submitted_at ? <div className="tb-muted">Gửi {formatRecent(r.submitted_at)}</div> : null}
+                      </td>
+                      <td>
+                        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                          {r.ekyc_status === "PENDING_REVIEW" || r.has_front_image || r.has_back_image ? (
+                            <Button
+                              variant={r.ekyc_status === "PENDING_REVIEW" ? "primary" : "secondary"}
+                              disabled={busy}
+                              onClick={() => setViewing(r)}
+                            >
+                              {r.ekyc_status === "PENDING_REVIEW" ? "Xem & duyệt" : "Xem ảnh"}
+                            </Button>
+                          ) : null}
+                          {r.ekyc_status === "AUTO_APPROVED" || r.ekyc_status === "APPROVED" || r.ekyc_status === "PENDING_REVIEW" ? (
+                            <Button
+                              variant="secondary"
+                              disabled={busy}
+                              onClick={() => {
+                                setRevoking(r);
+                                setReason("");
+                              }}
+                            >
+                              {r.ekyc_status === "PENDING_REVIEW" ? "Yêu cầu bổ sung" : "Thu hồi"}
+                            </Button>
+                          ) : null}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          <Pagination
+            page={ekycPage.currentPage}
+            totalItems={items.length}
+            pageSize={20}
+            onPageChange={setPage}
+            label="Phân trang hồ sơ định danh CCCD"
+          />
+          {(res.data?.total ?? 0) > items.length ? (
+            <p className="tb-muted" style={{ marginTop: 8 }}>
+              Chỉ hiện {items.length} trong {res.data?.total} hồ sơ. Lọc theo trạng thái, hoặc tìm đúng khách ở "Khách và thẻ".
+            </p>
+          ) : null}
+        </>
       )}
 
       {viewing ? (

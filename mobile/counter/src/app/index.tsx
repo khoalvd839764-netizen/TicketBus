@@ -1,18 +1,30 @@
-import React, { useState } from "react";
-import { View } from "react-native";
+import React, { useRef, useState } from "react";
+import { View, type TextInput as RNTextInput } from "react-native";
 import { Redirect, useRouter } from "expo-router";
 import { ApiError } from "@ticketbus/api-client";
 import { colors } from "@ticketbus/tokens";
-import { Alert, Button, TextInput, Txt } from "@ticketbus/ui-mobile";
-import { CounterAuthShell } from "../features/common/CounterAuthShell";
+import { Alert, Button, Txt } from "@ticketbus/ui-mobile";
+import { CounterAuthInput, CounterAuthShell } from "../features/common/CounterAuthShell";
 import { useCounterApi } from "../lib/counterApi";
-import { formatCounterError } from "../lib/counterLogic";
+import { formatCounterError, formatDeviceLabel, formatDeviceName } from "../lib/counterLogic";
 
 /** U5: Đăng nhập thu ngân hoặc IT chuẩn bị máy quầy. */
 export default function CounterLoginScreen() {
   const router = useRouter();
-  const { api, hydrated, session, shift, device, notice, setNotice, buildProof, applyLoginSuccess, setDeviceState } =
-    useCounterApi();
+  const passwordRef = useRef<RNTextInput>(null);
+  const {
+    api,
+    hydrated,
+    session,
+    shift,
+    device,
+    saveDeviceMeta,
+    notice,
+    setNotice,
+    buildProof,
+    applyLoginSuccess,
+    setDeviceState,
+  } = useCounterApi();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
@@ -56,9 +68,19 @@ export default function CounterLoginScreen() {
         });
         router.replace("/device");
       } else if (res.device_status === "PREPARED") {
+        setUsername("");
         setPassword("");
+        if (res.device) {
+          await saveDeviceMeta({
+            id: res.device.id,
+            name: res.device.name,
+            kind: "COUNTER",
+            company_name: res.device.company_name,
+          });
+        }
+        const preparedName = formatDeviceName(res.device?.name, "máy quầy");
         setInfo(
-          `Đã chuẩn bị máy ${res.device?.name ?? "quầy"} cho ${res.device?.company_name ?? "đơn vị"}. Thu ngân đăng nhập để mở ca.`,
+          `Đã chuẩn bị ${preparedName} cho ${res.device?.company_name ?? "đơn vị"}. Thu ngân đăng nhập để mở ca.`,
         );
       } else {
         setError(res.message ?? "Không đăng nhập được trên máy này.");
@@ -83,14 +105,12 @@ export default function CounterLoginScreen() {
     }
   };
 
-  const deviceLabel = device?.name
-    ? `Máy ${device.name}${device.company_name ? `, ${device.company_name}` : ""}`
-    : "Máy quầy chưa gắn đơn vị";
+  const deviceLabel = formatDeviceLabel(device);
 
   return (
     <CounterAuthShell deviceLabel={deviceLabel}>
       <View style={{ gap: 6 }}>
-        <Txt weight="bold" size={32} color={colors.muc}>
+        <Txt weight="bold" size={30} color={colors.muc}>
           Đăng nhập
         </Txt>
         <Txt size={15} color={colors.chuPhu}>
@@ -102,7 +122,7 @@ export default function CounterLoginScreen() {
       {info ? <Alert title="Đã chuẩn bị máy" message={info} /> : null}
       {error ? <Alert tone="chan" title="Không đăng nhập được" message={error} /> : null}
 
-      <TextInput
+      <CounterAuthInput
         label="Tài khoản"
         value={username}
         onChangeText={(v) => {
@@ -111,15 +131,20 @@ export default function CounterLoginScreen() {
         }}
         autoCapitalize="none"
         autoCorrect={false}
+        returnKeyType="next"
+        blurOnSubmit={false}
+        onSubmitEditing={() => passwordRef.current?.focus()}
       />
-      <TextInput
+      <CounterAuthInput
+        ref={passwordRef}
         label="Mật khẩu"
         value={password}
         onChangeText={(v) => {
           setPassword(v);
           setError(null);
         }}
-        secureTextEntry
+        passwordToggle
+        returnKeyType="done"
         onSubmitEditing={() => void handleLogin()}
       />
 

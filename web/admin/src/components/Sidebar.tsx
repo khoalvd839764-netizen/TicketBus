@@ -4,6 +4,9 @@ import { Icon, type IconName } from "./Icon";
 
 export type SidebarTheme = "admin" | "center" | "care" | "light" | "it";
 
+/** Icon trên thẻ vai trò, đi cùng màu nhấn. */
+export const ROLE_ICON: Record<SidebarTheme, IconName> = { admin: "shield", center: "cal", care: "users", light: "chart", it: "phone" };
+
 export interface NavItem {
   path: string;
   label: string;
@@ -203,9 +206,12 @@ export function Sidebar({
         className={`tb-sidebar-body${menuOpen ? " tb-sidebar-body--open" : ""}`}
       >
         <div className="tb-role-card">
-          <div className="tb-role-card-title">{roleTitle}</div>
-          <div className="tb-role-card-scope" title={scopeLabel}>
-            {scopeLabel}
+          <Icon name={ROLE_ICON[theme]} size={22} />
+          <div>
+            <div className="tb-role-card-title">{roleTitle}</div>
+            <div className="tb-role-card-scope" title={scopeLabel}>
+              {scopeLabel}
+            </div>
           </div>
         </div>
 

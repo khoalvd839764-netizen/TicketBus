@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { filterRoutes, haversineM, nearestStopOf, routeChangeNotices, sortRoutesByNearest } from "./routes";
+import { filterRoutes, haversineM, matchedStopOf, nearestStopOf, routeChangeNotices, sortRoutesByNearest } from "./routes";
 
 const R = [
   { id: "a", ref: "143", name: "Bến xe Chợ Lớn - Bình Hưng Hòa" },
@@ -17,6 +17,31 @@ test("tìm tên không dấu, kể cả chữ đ", () => {
 });
 test("chưa gõ thì tuyến đang chọn lên đầu", () => assert.deepEqual(ids("", "c"), ["c", "a", "b"]));
 test("không khớp thì rỗng", () => assert.deepEqual(ids("zzz"), []));
+
+test("tìm theo tên trạm không dấu và xếp sau tuyến khớp số/tên", () => {
+  const stops = {
+    a: [{ name: "Bệnh viện Chợ Rẫy", lat: 10.75, lng: 106.66 }],
+    b: [{ name: "Cầu Sài Gòn", lat: 10.79, lng: 106.72 }],
+    c: [{ name: "Ngã tư Thủ Đức", lat: 10.84, lng: 106.77 }],
+  };
+  const found = filterRoutes(
+    [
+      { id: "a", ref: "143", name: "Bến xe Chợ Lớn - Bình Hưng Hòa" },
+      { id: "b", ref: "43", name: "Bến xe Miền Đông - Phà Cát Lái" },
+      { id: "c", ref: "08", name: "Bến xe Quận 8 - Chợ Rẫy" },
+    ],
+    "cho ray",
+    null,
+    stops,
+  );
+  assert.deepEqual(
+    found.map((r) => r.id),
+    ["c", "a"],
+  );
+  assert.equal(matchedStopOf(found[0], stops.c, "cho ray"), null);
+  assert.equal(matchedStopOf(found[1], stops.a, "cho ray")?.name, "Bệnh viện Chợ Rẫy");
+  assert.equal(matchedStopOf({ ref: "08", name: "Tuyến tám" }, stops.c, "8"), null);
+});
 
 test("tìm trạm gần nhất và sắp xếp tuyến theo khoảng cách", () => {
   const user = { lat: 10.77, lng: 106.69 };

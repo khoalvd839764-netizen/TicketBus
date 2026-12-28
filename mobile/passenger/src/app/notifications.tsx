@@ -4,7 +4,7 @@ import { useRouter } from "expo-router";
 import type { PassengerNotification } from "@ticketbus/api-client";
 import { colors } from "@ticketbus/tokens";
 import { Button, Txt, type IconName } from "@ticketbus/ui-mobile";
-import { Header, ListRow, SheetScreen } from "../features/common/ui";
+import { Header, ListRow, MessageView, SheetScreen } from "../features/common/ui";
 import { dayTimeLabel } from "../logic/time";
 import { formatApiError, usePassengerApi } from "../lib/api";
 
@@ -69,7 +69,15 @@ export default function NotificationsRoute() {
         </>
       ) : null}
       {items.length === 0 && !error ? (
-        <Txt color={colors.chuPhu}>{loading ? "Đang tải thông báo…" : "Chưa có thông báo nào."}</Txt>
+        loading ? (
+          <Txt color={colors.chuPhu}>Đang tải thông báo…</Txt>
+        ) : (
+          <MessageView
+            icon="bell"
+            title="Chưa có thông báo"
+            message="Tin về chuyến đi, giá vé và phản hồi khiếu nại sẽ hiện ở đây."
+          />
+        )
       ) : null}
       {items.map((n) => (
         <ListRow

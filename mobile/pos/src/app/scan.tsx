@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { colors } from "@ticketbus/tokens";
 import { Icon, Txt } from "@ticketbus/ui-mobile";
 import { DevTools } from "../features/common/DevTools";
+import { useLayout } from "../features/common/layout";
 import { SosButton } from "../features/common/SosButton";
 import { goRoot, useBack, useLock } from "../features/common/ui";
 import { EndTripSheet } from "../features/scan/EndTripSheet";
@@ -18,10 +19,9 @@ import { tripBreakdown } from "../lib/shiftLog";
 import { createScanGate } from "../lib/codes";
 import { createNfcReader } from "../lib/nfc";
 import { formatTime } from "../lib/format";
-import { methodName } from "../lib/outcome";
+import { methodName, reasonOf, resultDurationMs } from "../lib/outcome";
 import { directionName, stopView } from "../lib/stops";
 
-const RESULT_MS = 1200;
 const UNDO_MS = 5000;
 const STOP_LOCK_MS = 2000;
 /** offline-sync: hàng đợi quá 4 giờ thì cảnh báo. */
@@ -31,6 +31,7 @@ const QUEUE_WARN_MS = 4 * 3600_000;
 export default function ScanRoute() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { wide } = useLayout();
   const {
     mode,
     session,
@@ -74,7 +75,7 @@ export default function ScanRoute() {
 
   useEffect(() => {
     if (!flash || devFlags.holdResult) return;
-    const t = setTimeout(() => setFlash(null), RESULT_MS);
+    const t = setTimeout(() => setFlash(null), resultDurationMs(flash.outcome.color));
     return () => clearTimeout(t);
   }, [flash, devFlags.holdResult]);
 
@@ -181,129 +182,196 @@ export default function ScanRoute() {
             ? banner("Có lượt chờ gửi quá 4 giờ. Đưa máy tới nơi có mạng.", "Xem", () => router.push("/sync"))
             : null;
 
+  const titleRow = (
+    <View style={styles.titleRow}>
+      <Pressable onPress={() => router.push("/menu")} hitSlop={8} style={styles.menu} accessibilityRole="button" accessibilityLabel="Menu ca">
+        <Icon name="menu" size={24} color={colors.trangNga} />
+      </Pressable>
+      <Txt weight="bold" size={18} color={colors.trangNga} style={styles.flex} numberOfLines={1}>
+        {shift.assignment.route.ref}, {directionName(trip.direction)}
+      </Txt>
+      <Pressable
+        onPress={() => router.push("/sync")}
+        style={[styles.pill, { backgroundColor: offline ? colors.trangNga : colors.hopLe }]}
+        accessibilityRole="button"
+        accessibilityLabel={offline ? "Đang mất mạng" : "Đang có mạng"}
+      >
+        <Txt weight="semibold" size={14} color={offline ? colors.muc : colors.trangNga}>
+          {offline ? "Mất mạng" : "Có mạng"}
+        </Txt>
+      </Pressable>
+    </View>
+  );
+
+  const stopRow = (
+    <View style={styles.stopRow}>
+      <Pressable style={styles.flex} onPress={() => router.push("/stops")} accessibilityRole="button" accessibilityLabel="Sơ đồ lộ trình">
+        <Txt size={14} color={colors.trangNga}>
+          {!stops.length ? "Chưa có danh sách trạm" : view.atLast ? "Trạm cuối" : `Trạm kế, còn ${view.remaining} trạm`}
+        </Txt>
+        <View style={styles.stopName}>
+          <Txt
+            weight="number"
+            size={((view.next ?? view.current)?.name.length ?? 0) > 12 ? 24 : 36}
+            color={offline ? colors.trangNga : colors.vangDong}
+            numberOfLines={2}
+            style={styles.shrink}
+            maxFontSizeMultiplier={1.2}
+          >
+            {(view.next ?? view.current)?.name ?? "—"}
+          </Txt>
+          <Icon name="chev" size={20} color={colors.vangDong} />
+        </View>
+      </Pressable>
+      {view.next ? (
+        <Pressable style={styles.arrive} onPress={arrive} accessibilityRole="button" accessibilityLabel="Đã đến trạm kế">
+          <Txt weight="bold" size={17} color={colors.xanhXeBuyt}>
+            Đã đến
+          </Txt>
+        </Pressable>
+      ) : null}
+    </View>
+  );
+
+  const countsView = (
+    <View style={styles.counts}>
+      <Txt size={14} color={colors.trangNga}>
+        Chuyến này: {trip.count} lượt
+      </Txt>
+      <Txt weight={queue.pending ? "bold" : "regular"} size={14} color={queue.pending ? colors.vangDong : colors.trangNga}>
+        Chờ gửi: {queue.pending}
+      </Txt>
+    </View>
+  );
+
+  const lastCardView = slot ?? (
+    <View style={styles.card}>
+      {card ? (
+        <>
+          <View
+            style={[styles.mark, { backgroundColor: card.color === "GREEN" ? colors.hopLe : card.color === "RED" ? colors.tuChoi : colors.daQuet }]}
+          >
+            {card.color === "YELLOW" ? (
+              <Txt weight="bold" size={20} color={colors.muc}>
+                !
+              </Txt>
+            ) : (
+              <Icon name={card.color === "GREEN" ? "check" : "x"} size={20} color={colors.trangNga} />
+            )}
+          </View>
+          <View style={styles.flex}>
+            <Txt weight="bold" size={17} leading={1.25} numberOfLines={2}>
+              {card.color === "RED"
+                ? reasonOf(card.code)[0]
+                : card.color === "YELLOW"
+                  ? "Đã quẹt"
+                  : card.pending
+                    ? "Đã ghi nhận"
+                    : "Hợp lệ"}
+            </Txt>
+            <Txt size={14} color={colors.chuPhu}>
+              {methodName[card.method]}, {formatTime(lastCard!.at)}
+            </Txt>
+          </View>
+          {canAddChildren ? (
+            <Pressable style={styles.child} onPress={addChildren} accessibilityRole="button" accessibilityLabel="Thêm trẻ em đi cùng">
+              <Txt weight="semibold" size={15} color={colors.xanhXeBuyt}>
+                + Trẻ em
+              </Txt>
+            </Pressable>
+          ) : null}
+        </>
+      ) : (
+        <Txt size={15} color={colors.chuPhu} style={styles.flex} align="center">
+          {log?.trip?.count ? "Sẵn sàng quét lượt tiếp theo" : "Chưa có lượt nào trong chuyến này"}
+        </Txt>
+      )}
+    </View>
+  );
+
+  const tilesView = (
+    <View style={styles.tiles}>
+      <Pressable style={styles.tile} onPress={() => router.push("/sell")} accessibilityRole="button" accessibilityLabel="Bán vé lẻ">
+        <Icon name="ticket" size={30} color={colors.xanhXeBuyt} />
+        <Txt weight="semibold" size={17} align="center">
+          Bán vé lẻ
+        </Txt>
+      </Pressable>
+      <Pressable style={styles.tile} onPress={() => router.push("/manual")} accessibilityRole="button" accessibilityLabel="Lượt thủ công">
+        <Icon name="hand" size={30} color={colors.xanhXeBuyt} />
+        <Txt weight="semibold" size={17} align="center">
+          Lượt thủ công
+        </Txt>
+      </Pressable>
+    </View>
+  );
+
   return (
     <View style={styles.screen}>
-      <ScrollView contentContainerStyle={styles.grow} scrollEnabled>
-        <View style={[styles.top, { paddingTop: Math.max(insets.top, 12) }, offline && styles.topOffline]}>
-          <View style={styles.titleRow}>
-            <Pressable onPress={() => router.push("/menu")} hitSlop={10} style={styles.menu} accessibilityRole="button" accessibilityLabel="Menu ca">
-              <Icon name="menu" size={24} color={colors.trangNga} />
-            </Pressable>
-            <Txt weight="bold" size={18} color={colors.trangNga} style={styles.flex} numberOfLines={1}>
-              {shift.assignment.route.ref}, {directionName(trip.direction)}
-            </Txt>
-            <Pressable
-              onPress={() => router.push("/sync")}
-              style={[styles.pill, { backgroundColor: offline ? colors.trangNga : colors.hopLe }]}
-              accessibilityRole="button"
-              accessibilityLabel={offline ? "Đang mất mạng" : "Đang có mạng"}
-            >
-              <Txt weight="semibold" size={14} color={offline ? colors.muc : colors.trangNga}>
-                {offline ? "Offline" : "Online"}
-              </Txt>
-            </Pressable>
+      {wide ? (
+        <View style={styles.wideRoot}>
+          <View
+            style={[
+              styles.wideCameraCol,
+              {
+                paddingTop: Math.max(insets.top, 12),
+                paddingBottom: insets.bottom + 12,
+                paddingLeft: Math.max(insets.left, 14),
+              },
+            ]}
+          >
+            <Viewfinder active={focused && !endAsk} hint={devFlags.codeHint} onCode={onCode} />
           </View>
-          <View style={styles.sosRow}>
-            <SosButton />
-          </View>
-          <View style={styles.stopRow}>
-            <Pressable style={styles.flex} onPress={() => router.push("/stops")} accessibilityRole="button" accessibilityLabel="Sơ đồ lộ trình">
-              <Txt size={14} color={colors.trangNga}>
-                {!stops.length ? "Chưa có danh sách trạm" : view.atLast ? "Trạm cuối" : `Trạm kế, còn ${view.remaining} trạm`}
-              </Txt>
-              <View style={styles.stopName}>
-                <Txt
-                  weight="number"
-                  size={((view.next ?? view.current)?.name.length ?? 0) > 12 ? 24 : 36}
-                  color={offline ? colors.trangNga : colors.vangDong}
-                  numberOfLines={2}
-                  style={styles.shrink}
-                  maxFontSizeMultiplier={1.2}
-                >
-                  {(view.next ?? view.current)?.name ?? "—"}
-                </Txt>
-                <Icon name="chev" size={20} color={colors.vangDong} />
-              </View>
-            </Pressable>
-            {view.next ? (
-              <Pressable style={styles.arrive} onPress={arrive} accessibilityRole="button">
-                <Txt weight="bold" size={17} color={colors.xanhXeBuyt}>
-                  Đã đến
-                </Txt>
-              </Pressable>
-            ) : null}
-          </View>
-          <PickupStrip pickups={pickups} currentSeq={view.current?.seq ?? null} stops={stops} />
-        </View>
-
-        <View style={[styles.content, { paddingBottom: insets.bottom + 12 }]}>
-          {exitBanner ? <ExitSignalStrip banner={exitBanner} fallbackStopName={view.next?.name ?? null} /> : null}
-          <Viewfinder active={focused && !endAsk} hint={devFlags.codeHint} onCode={onCode} />
-
-          {slot ?? (
-            <View style={styles.card}>
-              {card ? (
-                <>
-                  <View
-                    style={[styles.mark, { backgroundColor: card.color === "GREEN" ? colors.hopLe : card.color === "RED" ? colors.tuChoi : colors.daQuet }]}
-                  >
-                    {card.color === "YELLOW" ? (
-                      <Txt weight="bold" size={20} color={colors.muc}>
-                        !
-                      </Txt>
-                    ) : (
-                      <Icon name={card.color === "GREEN" ? "check" : "x"} size={20} color={colors.trangNga} />
-                    )}
-                  </View>
-                  <View style={styles.flex}>
-                    <Txt weight="bold" size={17} leading={1.25}>
-                      {card.color === "RED" ? "Từ chối" : card.color === "YELLOW" ? "Đã quẹt" : card.pending ? "Đã ghi nhận" : "Hợp lệ"}
-                    </Txt>
-                    <Txt size={14} color={colors.chuPhu}>
-                      {methodName[card.method]}, {formatTime(lastCard!.at)}
-                    </Txt>
-                  </View>
-                  {canAddChildren ? (
-                    <Pressable style={styles.child} onPress={addChildren} accessibilityRole="button">
-                      <Txt weight="semibold" size={15} color={colors.xanhXeBuyt}>
-                        + Trẻ em
-                      </Txt>
-                    </Pressable>
-                  ) : null}
-                </>
-              ) : (
-                <Txt size={15} color={colors.chuPhu} style={styles.flex} align="center">
-                  {log?.trip?.count ? "Sẵn sàng quét lượt tiếp theo" : "Chưa có lượt nào trong chuyến này"}
-                </Txt>
-              )}
+          <ScrollView
+            style={[styles.wideRightCol, offline && styles.topOffline]}
+            contentContainerStyle={[
+              styles.wideRightContent,
+              {
+                paddingTop: Math.max(insets.top, 12),
+                paddingBottom: insets.bottom + 16,
+                paddingRight: Math.max(insets.right, 16),
+              },
+            ]}
+          >
+            {titleRow}
+            {stopRow}
+            <PickupStrip pickups={pickups} currentSeq={view.current?.seq ?? null} stops={stops} />
+            {exitBanner ? <ExitSignalStrip banner={exitBanner} fallbackStopName={view.next?.name ?? null} /> : null}
+            {lastCardView}
+            {countsView}
+            {tilesView}
+            <View style={styles.wideSosWrap}>
+              <SosButton />
             </View>
-          )}
-
-          <View style={styles.counts}>
-            <Txt size={14} color={colors.trangNga}>
-              Chuyến này: {trip.count} lượt
-            </Txt>
-            <Txt weight={queue.pending ? "bold" : "regular"} size={14} color={queue.pending ? colors.vangDong : colors.trangNga}>
-              Chờ gửi: {queue.pending}
-            </Txt>
-          </View>
-
-          <View style={styles.tiles}>
-            <Pressable style={styles.tile} onPress={() => router.push("/sell")} accessibilityRole="button">
-              <Icon name="ticket" size={30} color={colors.xanhXeBuyt} />
-              <Txt weight="semibold" size={17} align="center">
-                Bán vé lẻ
-              </Txt>
-            </Pressable>
-            <Pressable style={styles.tile} onPress={() => router.push("/manual")} accessibilityRole="button">
-              <Icon name="hand" size={30} color={colors.xanhXeBuyt} />
-              <Txt weight="semibold" size={17} align="center">
-                Lượt thủ công
-              </Txt>
-            </Pressable>
-          </View>
+          </ScrollView>
         </View>
-      </ScrollView>
+      ) : (
+        <ScrollView contentContainerStyle={styles.grow} scrollEnabled>
+          <View style={[styles.top, { paddingTop: Math.max(insets.top, 12) }, offline && styles.topOffline]}>
+            {titleRow}
+            <View style={styles.sosRow}>
+              <View style={styles.phoneCounts}>
+                <Txt size={14} color={colors.trangNga}>
+                  Chuyến này: {trip.count} lượt
+                </Txt>
+                <Txt weight={queue.pending ? "bold" : "regular"} size={14} color={queue.pending ? colors.vangDong : colors.trangNga}>
+                  Chờ gửi: {queue.pending}
+                </Txt>
+              </View>
+              <SosButton />
+            </View>
+            {stopRow}
+            <PickupStrip pickups={pickups} currentSeq={view.current?.seq ?? null} stops={stops} />
+          </View>
+
+          <View style={[styles.content, { paddingBottom: insets.bottom + 12 }]}>
+            {exitBanner ? <ExitSignalStrip banner={exitBanner} fallbackStopName={view.next?.name ?? null} /> : null}
+            <Viewfinder active={focused && !endAsk} hint={devFlags.codeHint} onCode={onCode} />
+            {lastCardView}
+            {tilesView}
+          </View>
+        </ScrollView>
+      )}
 
       {endAsk ? (
         <EndTripSheet
@@ -311,6 +379,7 @@ export default function ScanRoute() {
           count={trip.count}
           breakdown={tripBreakdown(log)}
           nextTrip={plan ? `Chuyến kế: ${formatTime(plan.at)}, ${directionName(plan.direction)}` : null}
+          closingShift={endAsk === "close"}
           busy={ending}
           onEnd={(incident) => void finishTrip(incident)}
           onCancel={() => setEndAsk(null)}
@@ -338,22 +407,28 @@ const styles = StyleSheet.create({
   grow: { flexGrow: 1 },
   flex: { flex: 1 },
   shrink: { flexShrink: 1 },
+  wideRoot: { flex: 1, flexDirection: "row" },
+  wideCameraCol: { width: "58%", paddingRight: 10 },
+  wideRightCol: { flex: 1, backgroundColor: colors.xanhDongCo },
+  wideRightContent: { flexGrow: 1, paddingHorizontal: 16, gap: 12 },
+  wideSosWrap: { marginTop: "auto", paddingTop: 24, alignItems: "flex-end" },
   top: { backgroundColor: colors.xanhDongCo, paddingHorizontal: 18, paddingBottom: 10, gap: 8 },
   topOffline: { backgroundColor: colors.matMang },
-  titleRow: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 36 },
-  menu: { width: 26 },
-  pill: { minWidth: 80, minHeight: 32, borderRadius: 16, alignItems: "center", justifyContent: "center", paddingHorizontal: 12 },
-  sosRow: { alignItems: "flex-end" },
+  titleRow: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: 44 },
+  menu: { width: 44, height: 44, alignItems: "center", justifyContent: "center", marginLeft: -10 },
+  pill: { minWidth: 80, minHeight: 36, borderRadius: 18, alignItems: "center", justifyContent: "center", paddingHorizontal: 12 },
+  sosRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10 },
+  phoneCounts: { flex: 1, flexDirection: "row", flexWrap: "wrap", columnGap: 12, rowGap: 2 },
   stopRow: { flexDirection: "row", alignItems: "center", gap: 12 },
   stopName: { flexDirection: "row", alignItems: "center", gap: 10 },
   arrive: { minWidth: 108, minHeight: 52, borderRadius: 16, backgroundColor: colors.trangNga, alignItems: "center", justifyContent: "center", paddingHorizontal: 12 },
   content: { flex: 1, paddingHorizontal: 14, paddingTop: 12, gap: 12 },
   card: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 64, borderRadius: 18, backgroundColor: colors.trangNga, padding: 10, paddingLeft: 12 },
   warnCard: { backgroundColor: "#FDEEC8", paddingLeft: 16 },
-  warnButton: { minHeight: 43, minWidth: 96, borderRadius: 14, backgroundColor: colors.xanhXeBuyt, alignItems: "center", justifyContent: "center", paddingHorizontal: 14 },
+  warnButton: { minHeight: 44, minWidth: 96, borderRadius: 14, backgroundColor: colors.xanhXeBuyt, alignItems: "center", justifyContent: "center", paddingHorizontal: 14 },
   mark: { width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center" },
   child: { minHeight: 44, borderRadius: 14, backgroundColor: colors.khoiNen, justifyContent: "center", paddingHorizontal: 18 },
-  counts: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", paddingHorizontal: 10 },
+  counts: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", paddingHorizontal: 4, gap: 8 },
   tiles: { flexDirection: "row", gap: 8 },
   tile: { flex: 1, minHeight: 112, borderRadius: 24, backgroundColor: colors.trangNga, alignItems: "center", justifyContent: "center", gap: 10, padding: 8 },
 });

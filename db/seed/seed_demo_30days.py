@@ -94,6 +94,7 @@ def seed_demo_30days() -> dict[str, int]:
             cccd_key=cccd_key,
             today=today,
             now=now,
+            uploads_dir=uploads_dir,
         )
         traffic = generate_traffic(conn, world, rng, uploads_dir=uploads_dir)
         generate_support_data(conn, world, traffic, rng, uploads_dir=uploads_dir)

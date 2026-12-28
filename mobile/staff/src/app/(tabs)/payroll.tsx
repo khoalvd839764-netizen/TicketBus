@@ -3,10 +3,10 @@ import { RefreshControl, StyleSheet, View } from "react-native";
 import { useRouter } from "expo-router";
 import { badges, colors } from "@ticketbus/tokens";
 import { Alert, GlassPanel, Icon, MessageView, Txt } from "@ticketbus/ui-mobile";
-import { StaffShell } from "../features/common/StaffShell";
-import { Card, Columns, ListRow, Loading, Message, Pager, StaffScroll } from "../features/common/parts";
-import { useLoad } from "../features/common/useLoad";
-import { useStaffApi } from "../lib/staffApi";
+import { StaffShell } from "../../features/common/StaffShell";
+import { Card, Columns, ListRow, Loading, Message, Pager, StaffScroll } from "../../features/common/parts";
+import { useLoad } from "../../features/common/useLoad";
+import { useStaffApi } from "../../lib/staffApi";
 import {
   formatBonusLine,
   formatNextMilestone,
@@ -18,8 +18,8 @@ import {
   payrollDetail,
   payrollSummary,
   payrollTitle,
-} from "../lib/staffLogic";
-import { addMonths, monthOf, monthTitle, vnDate } from "../lib/vnTime";
+} from "../../lib/staffLogic";
+import { addMonths, monthOf, monthTitle, vnDate } from "../../lib/vnTime";
 
 /** S1/S3/S5/S6: lương tạm tính theo tháng, từng ca. Số tiền do server tính. */
 export default function PayrollScreen() {

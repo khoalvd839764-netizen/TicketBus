@@ -12,7 +12,7 @@ import {
 import { colors, radii } from "@ticketbus/tokens";
 import { FROSTED, Icon, MessageView, Txt, useWaitedLong, Wiper, type IconName } from "@ticketbus/ui-mobile";
 import type { Tone } from "../../lib/staffLogic";
-import { CONTENT_WIDTH } from "./StaffShell";
+import { CONTENT_WIDTH, useStaffTabInset } from "./StaffShell";
 
 /** Từ chiều ngang này (máy tính bảng) thì chia hai cột, như Trang chủ App Hành khách. */
 export const WIDE_WIDTH = 600;
@@ -27,9 +27,10 @@ export function StaffScroll({
   refreshControl?: React.ReactElement<RefreshControlProps>;
   contentStyle?: StyleProp<ViewStyle>;
 }) {
+  const bottomInset = useStaffTabInset();
   return (
     <ScrollView
-      contentContainerStyle={[styles.scroll, contentStyle]}
+      contentContainerStyle={[styles.scroll, { paddingBottom: bottomInset }, contentStyle]}
       refreshControl={refreshControl}
       showsVerticalScrollIndicator={false}
       keyboardShouldPersistTaps="handled"

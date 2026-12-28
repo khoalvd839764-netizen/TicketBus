@@ -93,6 +93,7 @@ export function ReportsPage({ mode, search = "", onNavigate }: ReportsPageProps)
   const today = todayIsoLocal();
   const [from, setFrom] = useState(`${today.slice(0, 8)}01`);
   const [to, setTo] = useState(today);
+  const [showEmptyRoutes, setShowEmptyRoutes] = useState(false);
   const [exportErr, setExportErr] = useState<string | null>(null);
   const { busy: exporting, run: runExport } = useAsyncAction();
 
@@ -212,6 +213,19 @@ export function ReportsPage({ mode, search = "", onNavigate }: ReportsPageProps)
     };
   }
 
+  function rowHasData(kindKey: VisibleReportKind, row: ReportRows[VisibleReportKind]): boolean {
+    if (kindKey === "revenue") {
+      const r = row as ReportRows["revenue"];
+      return r.paid_rides !== 0 || r.free_rides !== 0 || r.revenue !== 0 || r.trips !== 0;
+    }
+    if (kindKey === "debt") {
+      const r = row as ReportRows["debt"];
+      return r.incurred !== 0 || r.collected !== 0 || r.outstanding !== 0 || r.accounts !== 0;
+    }
+    const r = row as ReportRows["reconciliation"];
+    return r.closed_shifts !== 0 || r.expected_cash !== 0 || r.received_cash !== 0 || r.difference !== 0 || r.discrepancy_shifts !== 0;
+  }
+
   function view<K extends VisibleReportKind>(
     stats: Stat[],
     cols: Column<Row<K>>[],
@@ -219,10 +233,25 @@ export function ReportsPage({ mode, search = "", onNavigate }: ReportsPageProps)
     caption: string,
     empty: string,
     className = "",
+    emptyRouteCount = 0,
   ) {
     return (
       <>
         <StatPanel stats={stats} className={className} />
+        {emptyRouteCount > 0 ? (
+          <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 10 }}>
+            <Button
+              size="table"
+              variant="secondary"
+              aria-expanded={showEmptyRoutes}
+              onClick={() => setShowEmptyRoutes((v) => !v)}
+            >
+              {showEmptyRoutes
+                ? `Ẩn ${emptyRouteCount} tuyến không có số liệu`
+                : `Hiện cả ${emptyRouteCount} tuyến không có số liệu`}
+            </Button>
+          </div>
+        ) : null}
         {rows.length <= 1 ? (
           <StateView kind="empty" title={empty} />
         ) : (
@@ -238,17 +267,25 @@ export function ReportsPage({ mode, search = "", onNavigate }: ReportsPageProps)
     );
   }
 
-  function withTotal<K extends VisibleReportKind>(): Row<K>[] {
+  function withTotal<K extends VisibleReportKind>(): { rows: Row<K>[]; emptyRouteCount: number } {
     const rep = state.data!;
-    return [
-      ...rep.rows.map((r) => ({
-        ...(r as unknown as ReportRows[K]),
-        id: r.key,
-        label: r.label,
-        route_name: r.route_name,
-      })),
-      { ...(rep.totals as ReportRows[K]), id: "total", label: totalLabel, total: true },
-    ];
+    const mapped: Row<K>[] = rep.rows.map((r) => ({
+      ...(r as unknown as ReportRows[K]),
+      id: r.key,
+      label: r.label,
+      route_name: r.route_name,
+    }));
+    const filterEmpty = groupBy === "route";
+    const nonEmpty = filterEmpty ? mapped.filter((r) => rowHasData(rep.kind as VisibleReportKind, r)) : mapped;
+    const emptyRouteCount = filterEmpty ? mapped.length - nonEmpty.length : 0;
+    const visibleRows = filterEmpty && !showEmptyRoutes ? nonEmpty : mapped;
+    return {
+      rows: [
+        ...visibleRows,
+        { ...(rep.totals as ReportRows[K]), id: "total", label: totalLabel, total: true },
+      ],
+      emptyRouteCount,
+    };
   }
 
   const renderReport = () => {
@@ -261,6 +298,7 @@ export function ReportsPage({ mode, search = "", onNavigate }: ReportsPageProps)
     if (rep.kind === "revenue") {
       const t = rep.totals as ReportRows["revenue"];
       const rides = t.paid_rides + t.free_rides;
+      const revData = withTotal<"revenue">();
       return view<"revenue">(
         [
           { label: "Doanh thu", value: formatBigMoney(t.revenue), accent: true, main: true },
@@ -280,16 +318,18 @@ export function ReportsPage({ mode, search = "", onNavigate }: ReportsPageProps)
           { key: "trips", header: "Chuyến đã chạy", width: 176, align: "right", render: (r) => fig(formatNumber(r.trips)) },
           { key: "off", header: "Lượt mất mạng", width: 170, align: "right", render: (r) => fig(formatPercent(r.offline_ratio)) },
         ],
-        withTotal<"revenue">(),
+        revData.rows,
         "Báo cáo doanh thu",
         "Chưa có dữ liệu trong khoảng ngày này.",
         "tb-stats--revenue",
+        revData.emptyRouteCount,
       );
     }
 
     if (rep.kind === "debt") {
       const t = rep.totals as ReportRows["debt"];
       const aging = rep.aging ?? [];
+      const debtData = withTotal<"debt">();
       return (
         <>
           {view<"debt">(
@@ -306,9 +346,11 @@ export function ReportsPage({ mode, search = "", onNavigate }: ReportsPageProps)
               { key: "acc", header: "Tài khoản", width: 128, align: "right", render: (r) => fig(formatNumber(r.accounts)) },
               { key: "ratio", header: "Tỷ lệ thu", width: 246, render: (r) => <CollectRate incurred={r.incurred} collected={r.collected} /> },
             ],
-            withTotal<"debt">(),
+            debtData.rows,
             "Báo cáo nợ và thất thu",
             "Chưa có dữ liệu nợ trong khoảng ngày này.",
+            "",
+            debtData.emptyRouteCount,
           )}
           {aging.length > 0 ? (
             <div style={{ marginTop: 20 }}>
@@ -330,6 +372,7 @@ export function ReportsPage({ mode, search = "", onNavigate }: ReportsPageProps)
     }
 
     const t = rep.totals as ReportRows["reconciliation"];
+    const recData = withTotal<"reconciliation">();
     return view<"reconciliation">(
       [
         { label: "Ca đã nhận tiền", value: formatNumber(t.closed_shifts) },
@@ -345,9 +388,11 @@ export function ReportsPage({ mode, search = "", onNavigate }: ReportsPageProps)
         { key: "diff", header: "Lệch", width: 162, align: "right", render: (r) => fig(formatSignedMoney(r.difference)) },
         { key: "disc", header: "Ca lệch", width: 128, align: "right", render: (r) => fig(formatNumber(r.discrepancy_shifts)) },
       ],
-      withTotal<"reconciliation">(),
+      recData.rows,
       "Báo cáo đối soát tiền",
       "Chưa có ca đã nhận tiền trong khoảng ngày này.",
+      "",
+      recData.emptyRouteCount,
     );
   };
 
@@ -367,7 +412,7 @@ export function ReportsPage({ mode, search = "", onNavigate }: ReportsPageProps)
       {exportErr ? <AlertBanner tone="error">{exportErr}</AlertBanner> : null}
 
       <div className="tb-filter-row">
-        <div className="tb-tabs-scroll">
+        <div className="tb-tabs-scroll tb-tabs-scroll--wrap">
           {mode === "center" &&
           visibleTabs.some((t) => ["revenue", "reconciliation", "adherence", "offline_sync", "service_quality"].includes(t.value)) &&
           visibleTabs.some((t) => ["debt", "counter_collections", "complaints"].includes(t.value)) ? (

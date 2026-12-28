@@ -3,14 +3,14 @@ import { StyleSheet, View } from "react-native";
 import type { StaffAppAbsenceItem } from "@ticketbus/api-client";
 import { colors } from "@ticketbus/tokens";
 import { Alert, Button, Icon, StatusBadge, Txt } from "@ticketbus/ui-mobile";
-import { StaffShell } from "../features/common/StaffShell";
-import { Card, DateTile, ListRow, Loading, Message, Note, StaffScroll } from "../features/common/parts";
-import { useLoad } from "../features/common/useLoad";
-import { AbsenceDetail } from "../features/absences/AbsenceDetail";
-import { AbsenceForm } from "../features/absences/AbsenceForm";
-import { useStaffApi } from "../lib/staffApi";
-import { ABSENCE_KIND_LABELS, ABSENCE_STATUS_LABELS, ABSENCE_STATUS_TONES, formatStaffError } from "../lib/staffLogic";
-import { dayMonth, WEEKDAY_SHORT, weekdayIndex } from "../lib/vnTime";
+import { StaffShell } from "../../features/common/StaffShell";
+import { Card, DateTile, ListRow, Loading, Message, Note, StaffScroll } from "../../features/common/parts";
+import { useLoad } from "../../features/common/useLoad";
+import { AbsenceDetail } from "../../features/absences/AbsenceDetail";
+import { AbsenceForm } from "../../features/absences/AbsenceForm";
+import { useStaffApi } from "../../lib/staffApi";
+import { ABSENCE_KIND_LABELS, ABSENCE_STATUS_LABELS, ABSENCE_STATUS_TONES, formatStaffError } from "../../lib/staffLogic";
+import { dayMonth, WEEKDAY_SHORT, weekdayIndex } from "../../lib/vnTime";
 
 /** T1/T6/T11: danh sách đơn nghỉ, mở chi tiết hoặc soạn đơn mới. */
 export default function AbsencesScreen() {
@@ -108,7 +108,7 @@ export default function AbsencesScreen() {
           </Txt>
         ) : null}
       </View>
-      <StatusBadge tone={ABSENCE_STATUS_TONES[a.status]} label={ABSENCE_STATUS_LABELS[a.status]} />
+      <View style={{ alignSelf: "center" }}><StatusBadge tone={ABSENCE_STATUS_TONES[a.status]} label={ABSENCE_STATUS_LABELS[a.status]} /></View>
       <Icon name="chev" size={18} color={colors.chuPhu} />
     </ListRow>
   );

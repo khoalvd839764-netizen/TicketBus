@@ -18,15 +18,21 @@ import {
   addDaysIso,
   datesBetween,
   daysUntil,
+  duplicateRouteRefs,
   ensureMaskedPhone,
   formatCountdown,
+  formatDurationMinutes,
+  formatDurationSeconds,
   formatPairing,
   formatRecent,
+  formatRouteLabel,
   getMondayOfWeek,
   formatBigMoney,
   formatWaited,
   formatWeekdayDate,
+  isUuid,
   parseMoneyInput,
+  shortRef,
 } from "../src/features/format";
 import {
   createPagedList,
@@ -37,12 +43,16 @@ import {
 } from "../src/features/list/pagedList";
 import { viewResource } from "../src/features/list/resourceState";
 import {
+  blockedItemLabel,
   diffHeadline,
   fillHours,
   mergeMissing,
   reportHeading,
+  reviewFlagLabel,
   unresolvedFirst,
 } from "../src/features/views";
+import { groupShiftsByDay, toggleDayShifts } from "../src/features/bankDeposits";
+import { paginate } from "../src/components/Pagination";
 import { assignmentsOn, buildAssignment, cellText, partnerOf } from "../src/features/schedule/week";
 import { toCsv } from "../src/features/csv";
 import { companyConditions, canReceiveRoute, transferError } from "../src/features/companies";
@@ -1174,4 +1184,103 @@ test("nhom B web: trang thai SUSPENDED, canh bao lech gio > 5 phut, route chi ti
   ]) {
     assert.notEqual(friendlyErrorMessage(code, "__fallback__"), "__fallback__", code);
   }
+});
+
+test("thoi luong dai, ma rut gon va nhan tuyen trung so", () => {
+  assert.equal(formatDurationMinutes(0), "0 phút");
+  assert.equal(formatDurationMinutes(45), "45 phút");
+  assert.equal(formatDurationMinutes(60), "1 giờ");
+  assert.equal(formatDurationMinutes(135), "2 giờ 15 phút");
+  assert.equal(formatDurationMinutes(1440), "1 ngày");
+  assert.equal(formatDurationMinutes(25313), "17 ngày 13 giờ");
+  assert.equal(formatDurationSeconds(40), "40 giây");
+  assert.equal(formatDurationSeconds(25313 * 60), "17 ngày 13 giờ");
+
+  assert.equal(formatClockOffset(25313 * 60 * 1000), "Lệch 17 ngày 13 giờ (máy chậm hơn máy chủ)");
+
+  const uuid = "7281b5dd-1234-4567-89ab-cdef01234567";
+  assert.equal(isUuid(uuid), true);
+  assert.equal(isUuid("pass_price:WEEK:ALL"), false);
+  assert.equal(shortRef(uuid), "7281b5dd…");
+  assert.equal(shortRef("ABC-123"), "ABC-123");
+
+  const dupes = duplicateRouteRefs([
+    { ref: "03" },
+    { ref: "03" },
+    { ref: "150" },
+  ]);
+  assert.equal(dupes.has("03"), true);
+  assert.equal(dupes.has("150"), false);
+  assert.equal(formatRouteLabel({ ref: "03", name: "Bến Thành - Thạnh Lộc" }, dupes), "Tuyến 03 — Bến Thành - Thạnh Lộc");
+  assert.equal(formatRouteLabel({ ref: "150", name: "Chợ Lớn - Ngã 3 Tân Vạn" }, dupes), "Tuyến 150");
+});
+
+test("khong lo ma ky thuat: co nghi van, tre em bi chan, tieu de yeu cau thay doi", () => {
+  assert.equal(reviewFlagLabel("STOP_MISMATCH"), "Lệch số trạm chỉnh tay so với GPS");
+  assert.equal(reviewFlagLabel("MOCK_LOCATION"), "Vị trí giả lập khi xuống xe");
+
+  assert.equal(blockedItemLabel({ target_type: "CHILD_PASS", label: "a8f1c0e0" }), "Mã QR trẻ em a8f1c0e0");
+  assert.equal(blockedItemLabel({ target_type: "CHILD_PASS", label: "Mã QR trẻ em a8f1c0e0" }), "Mã QR trẻ em a8f1c0e0");
+  assert.equal(blockedItemLabel({ target_type: "CARD", label: "Thẻ 1234" }), "Thẻ 1234");
+
+  const passReq = {
+    id: "cr-pass",
+    kind: "FARE",
+    target_key: "pass_price:WEEK:ALL",
+    status: "PENDING",
+    before: { price: 50000 },
+    after: { price: 60000, kind: "WEEK" },
+    reason: "",
+    effective_from: "2026-12-30",
+    created_by: "u1",
+    created_at: "2026-12-28T01:00:00Z",
+  } as ChangeRequestItem;
+  assert.equal(summarizeChangeTitle(passReq), "Giá vé tuần, mọi tuyến");
+
+  const routeId = "7281b5dd-1234-4567-89ab-cdef01234567";
+  const routeReq = {
+    id: "cr-route",
+    kind: "ROUTE",
+    target_key: `route:${routeId}`,
+    status: "PENDING",
+    before: { fare_mode: "FLAT" },
+    after: { fare_mode: "STOP_COUNT" },
+    reason: "",
+    effective_from: "2026-12-30",
+    created_by: "u1",
+    created_at: "2026-12-28T01:00:00Z",
+  } as ChangeRequestItem;
+  assert.equal(
+    summarizeChangeTitle(routeReq, new Map([[routeId, { ref: "150", name: "Chợ Lớn - Tân Vạn" }]])),
+    "Tuyến 150: Cách tính giá",
+  );
+  assert.equal(summarizeChangeTitle(routeReq), "Tuyến: Cách tính giá");
+});
+
+test("phan trang client va gop ca nop ngan hang theo ngay", () => {
+  const empty = paginate([], 1, 10);
+  assert.deepEqual(empty, { pageItems: [], totalPages: 1, currentPage: 1, from: 0, to: 0 });
+
+  const p2 = paginate([1, 2, 3, 4, 5], 2, 2);
+  assert.deepEqual(p2, { pageItems: [3, 4], totalPages: 3, currentPage: 2, from: 3, to: 4 });
+
+  const clamped = paginate([1, 2, 3], 99, 2);
+  assert.deepEqual(clamped, { pageItems: [3], totalPages: 2, currentPage: 2, from: 3, to: 3 });
+
+  const groups = groupShiftsByDay([
+    { shift_id: "s1", staff_name: "An", role: "CREW", opened_at: "2026-12-26T20:00:00Z", closed_at: null, amount: 100000 },
+    { shift_id: "s2", staff_name: "Bình", role: "CASHIER", opened_at: "2026-12-27T01:00:00Z", closed_at: null, amount: 250000 },
+    { shift_id: "s3", staff_name: "Chi", role: "CREW", opened_at: "2026-12-26T02:00:00Z", closed_at: null, amount: 50000 },
+  ]);
+  // 2026-12-26T20:00Z là 2026-12-27T03:00 giờ Việt Nam
+  assert.equal(groups.length, 2);
+  assert.equal(groups[0].day, "2026-12-27");
+  assert.equal(groups[0].totalAmount, 350000);
+  assert.equal(groups[1].day, "2026-12-26");
+  assert.equal(groups[1].totalAmount, 50000);
+
+  const pickedAll = toggleDayShifts(["s3"], groups[0], true);
+  assert.deepEqual(pickedAll.sort(), ["s1", "s2", "s3"]);
+  const clearedDay = toggleDayShifts(pickedAll, groups[0], false);
+  assert.deepEqual(clearedDay, ["s3"]);
 });

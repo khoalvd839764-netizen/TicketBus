@@ -2,6 +2,11 @@
 
 :root {
   --rong-menu: 240px;
+  /* Màu nhấn của thẻ vai trò; chữ trên đó là --mau-xanh-dong-co */
+  --web-nhan-khai-thac: #6FD0A0;
+  --web-nhan-ve: #DCCBFA;
+  --web-nhan-don-vi: #FFFDF7;
+  --web-nhan-it: #5AB4E0;
 }
 
 *,
@@ -53,10 +58,12 @@ textarea {
 }
 
 .tb-glass :focus-visible,
-.tb-sidebar--admin :focus-visible,
-.tb-sidebar--center :focus-visible,
-.tb-sidebar--it :focus-visible {
+.tb-sidebar :focus-visible {
   outline-color: var(--mau-vang-dong);
+}
+
+:where(.tb-app-shell) :where(a) {
+  color: var(--mau-xanh-xe-buyt);
 }
 
 .tb-num {
@@ -259,31 +266,6 @@ textarea {
   padding: 28px 32px;
   border: 2px solid transparent;
   border-radius: var(--bo-tam-noi-dung);
-}
-
-.tb-session-card--light {
-  background: var(--mau-khoi-nen);
-  border-color: var(--mau-xanh-xe-buyt);
-}
-
-/* Xanh xe buýt đậm thêm 8%: chữ vàng đồng trên nền này đạt 4,5:1 (xanh gốc chỉ 4,32). */
-.tb-session-card--center {
-  background: color-mix(in srgb, var(--mau-xanh-xe-buyt) 92%, black);
-  color: var(--mau-trang-nga);
-}
-
-.tb-session-card--care {
-  background: var(--vk-man-chin);
-  color: var(--mau-trang-nga);
-  border-color: var(--vk-man-noi);
-}
-
-.tb-session-card--care .tb-session-icon {
-  background: var(--vk-man-noi);
-  color: var(--mau-vang-dong);
-}
-
-.tb-session-card--admin {
   background:
     linear-gradient(var(--mau-xanh-dong-co), var(--mau-xanh-dong-co)) padding-box,
     var(--vien-kinh) border-box;
@@ -305,12 +287,8 @@ textarea {
   height: 60px;
   flex-shrink: 0;
   border-radius: var(--bo-nut);
-  background: var(--mau-xanh-dong-co);
-  color: var(--mau-vang-dong);
-}
-
-.tb-session-card--admin .tb-session-icon {
-  background: var(--mau-xanh-xe-buyt);
+  background: var(--web-nhan, var(--mau-vang-dong));
+  color: var(--mau-xanh-dong-co);
 }
 
 .tb-session-scope {
@@ -323,11 +301,6 @@ textarea {
   font-size: 17px;
   font-weight: 600;
   color: var(--mau-vang-dong);
-}
-
-.tb-session-card--light .tb-session-role,
-.tb-session-card--light dt {
-  color: var(--mau-xanh-xe-buyt);
 }
 
 .tb-session-card dl {
@@ -364,207 +337,74 @@ textarea {
   height: 100vh;
   padding: 18px var(--cach-12) var(--cach-16);
   overflow: hidden;
-}
-
-.tb-sidebar--admin {
   background: var(--mau-xanh-dong-co);
   color: var(--mau-trang-nga);
 }
 
-.tb-sidebar--center {
-  background: var(--mau-xanh-xe-buyt);
-  color: var(--mau-trang-nga);
+/* Màu nhấn riêng cho từng vai trò; admin dùng màu dự phòng --mau-vang-dong */
+.tb-sidebar--center,
+.tb-session-card--center {
+  --web-nhan: var(--web-nhan-khai-thac);
 }
 
-.tb-sidebar--light {
-  background: var(--dv-menu, var(--mau-khoi-nen));
-  border-right: 1.5px solid var(--mau-duong-ke);
+.tb-sidebar--care,
+.tb-session-card--care {
+  --web-nhan: var(--web-nhan-ve);
 }
 
-/* Bảng màu riêng của Web Quản lý đơn vị (sân bến sáng, giữ xanh xe buýt; không sửa packages/tokens). */
-.tb-app-shell--light {
-  --dv-xanh-xe-buyt: #075B3C;
-  --dv-san-ben: #F1F5F0;
-  --dv-mat-bang: #FFFDF7;
-  --dv-menu: #E4EEE7;
+.tb-sidebar--light,
+.tb-session-card--light {
+  --web-nhan: var(--web-nhan-don-vi);
+}
+
+.tb-sidebar--it,
+.tb-session-card--it {
+  --web-nhan: var(--web-nhan-it);
+}
+
+/* Phần nội dung của mọi vai trò dùng chung một bộ màu; chỉ menu đổi màu theo vai trò.
+   Không sửa packages/tokens vì các app cũng dùng. */
+.tb-app-shell {
+  --web-nen-trang: #F3F6F4;
+  --web-mat-the: #FFFFFF;
+  --web-khoi-nen: #E6EFE9;
+  --web-vien-nhap: #6F8277;
   --dv-ca-cho: #D3E5DA;
   --dv-ca-cho-vien: #4F8468;
   --dv-ca-xong: #E3E8E3;
   --dv-vach-gio: #A65F00;
 
-  --mau-xanh-xe-buyt: var(--dv-xanh-xe-buyt);
-  --mau-trang-nga: var(--dv-mat-bang);
-  --mau-khoi-nen: var(--dv-menu);
+  --mau-trang-nga: var(--web-mat-the);
+  --mau-khoi-nen: var(--web-khoi-nen);
+  --mau-vien-nhap: var(--web-vien-nhap);
+  --nhan-trung-tinh-nen: var(--web-khoi-nen);
 
-  background: var(--dv-san-ben);
+  background: var(--web-nen-trang);
   color: var(--mau-muc);
 }
 
-.tb-app-shell--light .tb-main {
-  background: var(--dv-san-ben);
-}
-
-.tb-app-shell--light .tb-card,
-.tb-app-shell--light .tb-table-wrap,
-.tb-app-shell--light .tb-side-panel {
-  background: var(--dv-mat-bang);
+.tb-app-shell .tb-table-wrap,
+.tb-app-shell .tb-side-panel {
+  background: var(--mau-trang-nga);
   border: 1px solid var(--mau-duong-ke);
   border-radius: var(--bo-o-nhap);
 }
 
-.tb-app-shell--light .tb-side-panel {
+.tb-app-shell .tb-side-panel {
   padding: var(--cach-20);
 }
 
-.tb-app-shell--light .tb-input,
-.tb-app-shell--light .tb-select {
-  background: var(--dv-mat-bang);
+.tb-app-shell .tb-cr-item:not(.tb-cr-item--active),
+.tb-app-shell .tb-cr-detail,
+.tb-app-shell .tb-cr-chip:not(.tb-cr-chip--active),
+.tb-app-shell .tb-st-kpi:not(.tb-st-kpi--urgent) {
+  background: var(--mau-trang-nga);
 }
 
-.tb-app-shell--light .tb-nav-badge {
-  background: var(--dv-xanh-xe-buyt);
-  color: var(--dv-mat-bang);
-}
-
-.tb-app-shell--light .tb-nav-badge--danger {
-  background: var(--mau-tu-choi);
-  color: var(--dv-mat-bang);
-}
-
-.tb-sidebar--it {
-  background: var(--it-khoang-may);
-  color: var(--mau-trang-nga);
-}
-
-/* Bảng màu riêng của Web IT đơn vị (xưởng kỹ thuật bến xe; không sửa packages/tokens). */
-.tb-app-shell--it {
-  --it-khoang-may: #10303F;
-  --it-thep-noi: #1B4557;
-  --it-xanh-thep: #1D5B75;
-  --it-mat-xuong: #EEF3F5;
-  --it-mat-the: #FBFDFD;
-  --it-chu: #14232B;
-  --it-chu-phu: #475962;
-  --it-khoi-nen: #E1EBEF;
-  --it-duong-ke: #C6D3D9;
-  --it-vien-nhap: #6B828E;
-
-  --mau-xanh-dong-co: var(--it-khoang-may);
-  --mau-xanh-xe-buyt: var(--it-xanh-thep);
-  --mau-trang-nga: var(--it-mat-the);
-  --mau-muc: var(--it-chu);
-  --mau-chu-phu: var(--it-chu-phu);
-  --mau-khoi-nen: var(--it-khoi-nen);
-  --mau-duong-ke: var(--it-duong-ke);
-  --mau-vien-nhap: var(--it-vien-nhap);
-  --nhan-trung-tinh-nen: var(--it-khoi-nen);
-  --nhan-trung-tinh-chu: var(--it-chu-phu);
-
-  background: var(--it-mat-xuong);
-  color: var(--mau-muc);
-}
-
-.tb-app-shell--it .tb-main {
-  background: var(--it-mat-xuong);
-}
-
-.tb-app-shell--it .tb-page-title {
-  color: var(--it-khoang-may);
-}
-
-.tb-app-shell--it .tb-st-kpi:not(.tb-st-kpi--urgent),
-.tb-app-shell--it .tb-cr-item:not(.tb-cr-item--active),
-.tb-app-shell--it .tb-cr-detail,
-.tb-app-shell--it .tb-cr-chip:not(.tb-cr-chip--active),
-.tb-app-shell--it .tb-table-wrap,
-.tb-app-shell--it .tb-card {
-  background: var(--it-mat-the);
-  border-color: var(--it-duong-ke);
-}
-
-.tb-app-shell--it .tb-table-wrap {
-  border: 1px solid var(--it-duong-ke);
-  border-radius: var(--bo-nhan);
-}
-
-.tb-app-shell--it .tb-cr-item--active {
-  background: var(--it-khoi-nen);
-  border-color: var(--it-xanh-thep);
-  box-shadow: inset 3px 0 0 var(--it-xanh-thep);
-}
-
-.tb-app-shell--it .tb-st-tag {
-  background: var(--it-khoi-nen);
-  color: var(--it-khoang-may);
-}
-
-.tb-app-shell--it .tb-input,
-.tb-app-shell--it .tb-select {
-  background: var(--it-mat-the);
-  border-color: var(--it-vien-nhap);
-}
-
-.tb-sidebar--care {
-  background: var(--vk-man-chin);
-  color: var(--mau-trang-nga);
-}
-
-/* Bảng màu riêng của Quản lý Vé và khách hàng (tím mận; không sửa packages/tokens). */
-.tb-app-shell--care {
-  --vk-man-chin: #46283F;
-  --vk-man-noi: #5F3A57;
-  --vk-man: #6B3F62;
-  --vk-nen: #F6F1F4;
-  --vk-mat-the: #FFFDF7;
-  --vk-chu: #2A1D27;
-  --vk-chu-phu: #5E4C59;
-  --vk-khoi-nen: #EDE4EA;
-  --vk-duong-ke: #D8CAD4;
-  --vk-vien-nhap: #8A7384;
-
-  --mau-xanh-dong-co: var(--vk-man-chin);
-  --mau-xanh-xe-buyt: var(--vk-man);
-  --mau-trang-nga: var(--vk-mat-the);
-  --mau-muc: var(--vk-chu);
-  --mau-chu-phu: var(--vk-chu-phu);
-  --mau-khoi-nen: var(--vk-khoi-nen);
-  --mau-duong-ke: var(--vk-duong-ke);
-  --mau-vien-nhap: var(--vk-vien-nhap);
-  --nhan-trung-tinh-nen: var(--vk-khoi-nen);
-  --nhan-trung-tinh-chu: var(--vk-chu-phu);
-
-  background: var(--vk-nen);
-  color: var(--mau-muc);
-}
-
-.tb-app-shell--care .tb-main {
-  background: var(--vk-nen);
-}
-
-.tb-app-shell--care .tb-page-title {
-  color: var(--vk-man-chin);
-}
-
-.tb-app-shell--care .tb-card,
-.tb-app-shell--care .tb-table-wrap,
-.tb-app-shell--care .tb-cr-detail,
-.tb-app-shell--care .tb-cr-item:not(.tb-cr-item--active),
-.tb-app-shell--care .tb-cr-chip:not(.tb-cr-chip--active),
-.tb-app-shell--care .tb-st-kpi:not(.tb-st-kpi--urgent) {
-  background: var(--vk-mat-the);
-  border-color: var(--vk-duong-ke);
-}
-
-.tb-app-shell--care .tb-cr-item--active {
-  background: var(--vk-khoi-nen);
-  border-color: var(--vk-man);
-  box-shadow: inset 3px 0 0 var(--vk-man);
-}
-
-.tb-app-shell--care .tb-input,
-.tb-app-shell--care .tb-select {
-  background: var(--vk-mat-the);
-  border-color: var(--vk-vien-nhap);
+.tb-app-shell .tb-cr-item--active {
+  background: var(--mau-khoi-nen);
+  border-color: var(--mau-xanh-xe-buyt);
+  box-shadow: inset 3px 0 0 var(--mau-xanh-xe-buyt);
 }
 
 .tb-sidebar-head {
@@ -624,61 +464,30 @@ textarea {
   font-weight: 700;
 }
 
-.tb-sidebar--light .tb-sidebar-brand-name {
-  color: var(--mau-xanh-xe-buyt);
-}
-
 .tb-role-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
   margin: var(--cach-16) 0;
-  padding: 6px 14px;
+  padding: 8px 12px;
   min-height: 54px;
   flex-shrink: 0;
-  border: 1.5px solid transparent;
+  border: none;
   border-radius: 14px;
+  background: var(--web-nhan, var(--mau-vang-dong));
+  color: var(--mau-xanh-dong-co);
 }
 
-.tb-sidebar--admin .tb-role-card {
-  border-color: var(--mau-vang-dong);
+.tb-role-card .tb-icon {
+  flex-shrink: 0;
 }
 
-.tb-sidebar--it .tb-role-card {
-  border-color: var(--it-thep-noi);
-  background: var(--it-thep-noi);
-}
-
-.tb-sidebar--care .tb-role-card {
-  border-color: var(--vk-man-noi);
-  background: var(--vk-man-noi);
-}
-
-.tb-sidebar--care .tb-role-card-title {
-  color: var(--mau-vang-dong);
-}
-
-.tb-sidebar--center .tb-role-card {
-  background: var(--mau-trang-nga);
-  color: var(--mau-muc);
-}
-
-.tb-sidebar--light .tb-role-card {
-  background: var(--mau-trang-nga);
-  border-color: var(--mau-xanh-xe-buyt);
+.tb-role-card > div {
+  min-width: 0;
 }
 
 .tb-role-card-title {
   font-weight: 700;
-}
-
-.tb-sidebar--admin .tb-role-card-title {
-  color: var(--mau-vang-dong);
-}
-
-.tb-sidebar--it .tb-role-card-title {
-  color: var(--mau-vang-dong);
-}
-
-.tb-sidebar--light .tb-role-card-title {
-  color: var(--mau-xanh-xe-buyt);
 }
 
 .tb-role-card-scope {
@@ -687,11 +496,6 @@ textarea {
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
-}
-
-.tb-sidebar--light .tb-role-card-scope,
-.tb-sidebar--center .tb-role-card-scope {
-  color: var(--mau-chu-phu);
 }
 
 .tb-nav {
@@ -748,17 +552,6 @@ button.tb-nav-section-toggle:hover {
   transform: rotate(-45deg);
 }
 
-.tb-sidebar--center .tb-nav-group-label,
-.tb-sidebar--it .tb-nav-group-label {
-  color: color-mix(in srgb, var(--mau-trang-nga) 78%, transparent);
-}
-
-.tb-sidebar--light .tb-nav-group-label,
-.tb-sidebar--light button.tb-nav-section-toggle {
-  color: var(--mau-chu-phu);
-  opacity: 1;
-}
-
 /* Nút tìm nhanh (Ctrl+K) trong sidebar */
 .tb-sidebar-search {
   display: flex;
@@ -770,7 +563,7 @@ button.tb-nav-section-toggle:hover {
   border-radius: 10px;
   border: 1px solid color-mix(in srgb, var(--mau-trang-nga) 16%, transparent);
   background: color-mix(in srgb, var(--mau-trang-nga) 7%, transparent);
-  color: color-mix(in srgb, var(--mau-trang-nga) 78%, transparent);
+  color: color-mix(in srgb, var(--mau-trang-nga) 92%, transparent);
   font-size: 13px;
   cursor: pointer;
   transition: background-color 150ms, border-color 150ms;
@@ -787,14 +580,6 @@ button.tb-nav-section-toggle:hover {
   font-size: 11px;
   font-weight: 600;
   color: inherit;
-}
-.tb-sidebar--light .tb-sidebar-search {
-  border-color: var(--mau-duong-ke);
-  background: var(--mau-trang-nga);
-  color: var(--mau-chu-phu);
-}
-.tb-sidebar--light .tb-sidebar-search kbd {
-  background: var(--mau-khoi-nen);
 }
 
 /* Tab ngang ngữ cảnh (Stripe / Vercel style) */
@@ -915,34 +700,12 @@ button.tb-nav-section-toggle:hover {
   cursor: pointer;
 }
 
-.tb-sidebar--light .tb-nav-item .tb-icon {
-  color: var(--mau-xanh-xe-buyt);
-}
-
 .tb-nav-item:hover {
   text-decoration: underline;
 }
 
-.tb-sidebar--admin .tb-nav-item--active {
+.tb-sidebar .tb-nav-item--active {
   background: color-mix(in srgb, var(--mau-xanh-xe-buyt) 92%, black);
-  color: var(--mau-vang-dong);
-  font-weight: 700;
-}
-
-.tb-sidebar--center .tb-nav-item--active {
-  background: var(--mau-xanh-dong-co);
-  color: var(--mau-vang-dong);
-  font-weight: 700;
-}
-
-.tb-sidebar--it .tb-nav-item--active {
-  background: var(--it-thep-noi);
-  color: var(--mau-vang-dong);
-  font-weight: 600;
-}
-
-.tb-sidebar--care .tb-nav-item--active {
-  background: var(--vk-man-noi);
   color: var(--mau-vang-dong);
   font-weight: 700;
 }
@@ -954,16 +717,6 @@ button.tb-nav-section-toggle:hover {
   letter-spacing: 0.06em;
   text-transform: uppercase;
   opacity: 0.72;
-}
-
-.tb-sidebar--light .tb-nav-item--active {
-  background: var(--mau-xanh-xe-buyt);
-  color: var(--mau-trang-nga);
-  font-weight: 600;
-}
-
-.tb-sidebar--light .tb-nav-item--active .tb-icon {
-  color: var(--mau-vang-dong);
 }
 
 .tb-sidebar-footer {
@@ -1132,6 +885,7 @@ button.tb-nav-section-toggle:hover {
 .tb-badge {
   display: inline-flex;
   align-items: center;
+  gap: 5px;
   height: 26px;
   padding: 0 var(--cach-12);
   border-radius: var(--bo-nhan);
@@ -1158,6 +912,11 @@ button.tb-nav-section-toggle:hover {
 .tb-badge--trung-tinh {
   background: var(--nhan-trung-tinh-nen);
   color: var(--nhan-trung-tinh-chu);
+}
+
+.tb-badge .tb-icon {
+  flex-shrink: 0;
+  stroke-width: 2.8;
 }
 
 .tb-badge-row {
@@ -1950,8 +1709,17 @@ button.tb-nav-section-toggle:hover {
     white-space: normal;
   }
 
+  /* Bảy cột ngày không đủ chỗ trên điện thoại: cuộn ngang, giữ cột tên */
+  .tb-schedule {
+    min-width: 860px;
+  }
+
   .tb-schedule tr > :first-child {
+    position: sticky;
+    left: 0;
+    z-index: 1;
     width: 112px;
+    background: var(--mau-trang-nga);
   }
 }
 
@@ -1974,6 +1742,8 @@ button.tb-nav-section-toggle:hover {
     position: static;
     height: auto;
     padding: 12px var(--cach-16);
+    /* Menu thu gọn che mất thẻ vai trò nên giữ một vạch màu nhấn */
+    border-bottom: 4px solid var(--web-nhan, var(--mau-vang-dong));
   }
 
   .tb-sidebar-toggle {
@@ -2607,6 +2377,8 @@ button.tb-nav-section-toggle:hover {
 .tb-app-shell:has(.tb-sos-dock) .tb-main { padding-bottom: 220px; }
 .tb-sos-card { display: flex; flex-direction: column; gap: 6px; background: var(--mau-trang-nga); color: var(--mau-muc); border: 2px solid var(--mau-tu-choi); border-radius: 12px; padding: 12px 14px; }
 .tb-sos-card div { display: flex; flex-wrap: wrap; gap: 8px; }
+.tb-sos-card--compact { flex-direction: row; align-items: center; justify-content: space-between; gap: 10px; border-width: 1px; border-color: var(--mau-duong-ke); padding: 8px 12px; font-size: 13px; }
+.tb-sos-compact-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* K2: tránh tràn ngang ở bộ lọc loại báo động SOS và tab báo cáo */
 .tb-sos-tabs-wrap,
@@ -2616,7 +2388,8 @@ button.tb-nav-section-toggle:hover {
   scrollbar-width: thin;
 }
 
-.tb-sos-tabs-wrap .tb-seg {
+.tb-sos-tabs-wrap .tb-seg,
+.tb-tabs-scroll--wrap .tb-seg {
   flex-wrap: wrap;
 }
 
@@ -3325,9 +3098,9 @@ button.tb-nav-section-toggle:hover {
 }
 
 .tb-tl-bar--open {
-  background: var(--dv-xanh-xe-buyt, var(--mau-xanh-xe-buyt));
-  border-color: var(--dv-xanh-xe-buyt, var(--mau-xanh-xe-buyt));
-  color: var(--dv-mat-bang, var(--mau-trang-nga));
+  background: var(--mau-xanh-xe-buyt);
+  border-color: var(--mau-xanh-xe-buyt);
+  color: var(--mau-trang-nga);
 }
 
 .tb-tl-bar--waiting {
@@ -3367,7 +3140,6 @@ button.tb-nav-section-toggle:hover {
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: 11px;
-  opacity: 0.9;
 }
 
 .tb-timeline-wrap--compact .tb-tl-track {

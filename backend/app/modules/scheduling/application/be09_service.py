@@ -43,10 +43,52 @@ from app.modules.scheduling.domain.be09_models import (
 
 OPS_SETTING_KEYS = {
     "MAX_WORK_HOURS_DAY": (1, 24),
+    "MAX_WORK_HOURS_WEEK": (1, 168),
     "MIN_REST_HOURS": (0, 24),
+    "MAX_DRIVING_CONTINUOUS_HOURS": (1, 12),
     "LEAVE_NOTICE_HOURS": (0, 168),
     "TRIP_MATCH_MINUTES": (5, 180),
 }
+
+DEFAULT_OPS_SETTINGS = {
+    "MAX_WORK_HOURS_DAY": "10",
+    "MAX_WORK_HOURS_WEEK": "48",
+    "MIN_REST_HOURS": "12",
+    "MAX_DRIVING_CONTINUOUS_HOURS": "4",
+    "LEAVE_NOTICE_HOURS": "24",
+    "TRIP_MATCH_MINUTES": "30",
+}
+
+CONTINUOUS_DRIVING_BREAK_MINUTES = 15
+
+
+def _max_continuous_driving_seconds(
+    intervals: list[tuple[datetime, datetime]],
+    break_minutes: int = CONTINUOUS_DRIVING_BREAK_MINUTES,
+) -> float:
+    """Tổng thời lượng chuỗi lái liên tục dài nhất.
+    Hai chuyến có khoảng nghỉ giữa giờ đến chuyến trước và giờ đi chuyến sau dưới 15 phút tính là lái liên tục.
+    """
+    if not intervals:
+        return 0.0
+    ordered = sorted(intervals, key=lambda x: (x[0], x[1]))
+    break_sec = break_minutes * 60
+    cur_sum = (ordered[0][1] - ordered[0][0]).total_seconds()
+    cur_end = ordered[0][1]
+    best = cur_sum
+    for dep, arr in ordered[1:]:
+        dur = (arr - dep).total_seconds()
+        gap = (dep - cur_end).total_seconds()
+        if gap < break_sec:
+            cur_sum += dur
+            if arr > cur_end:
+                cur_end = arr
+        else:
+            cur_sum = dur
+            cur_end = arr
+        if cur_sum > best:
+            best = cur_sum
+    return best
 
 
 def _today_vn() -> date:
@@ -104,12 +146,7 @@ class Be09Service:
     # ---------- OpsSettings ----------
     def get_ops_settings(self) -> dict[str, str]:
         rows = self.db.execute(text("SELECT key, value FROM ops_settings ORDER BY key")).all()
-        out = {
-            "MAX_WORK_HOURS_DAY": "10",
-            "MIN_REST_HOURS": "10",
-            "LEAVE_NOTICE_HOURS": "24",
-            "TRIP_MATCH_MINUTES": "30",
-        }
+        out = dict(DEFAULT_OPS_SETTINGS)
         for k, v in rows:
             out[str(k)] = str(v)
         return out
@@ -1204,6 +1241,30 @@ class Be09Service:
             )
 
     # ---------- Constraint Engine (Hard + Soft) ----------
+    def _trip_interval(self, work_date: date, dep_t: time, arr_t: time) -> tuple[datetime, datetime]:
+        dep = datetime.combine(work_date, dep_t, tzinfo=self.tz)
+        arr = datetime.combine(work_date, arr_t, tzinfo=self.tz)
+        if arr <= dep:
+            arr += timedelta(days=1)
+        return dep, arr
+
+    def _load_shift_trip_intervals(
+        self, assignment_id: uuid.UUID, work_date: date
+    ) -> list[tuple[datetime, datetime]]:
+        rows = self.db.execute(
+            text(
+                """
+                SELECT pt.departure_time, pt.arrival_time
+                FROM shift_assignment_trips sat
+                JOIN planned_trips pt ON pt.id = sat.planned_trip_id
+                WHERE sat.shift_assignment_id = :sa
+                ORDER BY pt.departure_time ASC
+                """
+            ),
+            {"sa": assignment_id},
+        ).mappings().all()
+        return [self._trip_interval(work_date, r["departure_time"], r["arrival_time"]) for r in rows]
+
     def validate_assignment_constraints(
         self,
         *,
@@ -1215,6 +1276,8 @@ class Be09Service:
         work_date: date,
         start_at: datetime,
         end_at: datetime,
+        duty: str | None = None,
+        planned_trip_intervals: list[tuple[datetime, datetime]] | None = None,
         exclude_assignment_id: uuid.UUID | None = None,
         override_reason: str | None = None,
         overlap_code: str = "SHIFT_OVERLAP",
@@ -1300,9 +1363,11 @@ class Be09Service:
                 detail="Nhân viên đã có ca làm trùng khung giờ này (kể cả ca vắt qua nửa đêm).",
             )
 
-        # 6. Soft constraints: MAX_WORK_HOURS_DAY & MIN_REST_HOURS
+        # 6. Soft constraints: MAX_WORK_HOURS_DAY, MAX_WORK_HOURS_WEEK, MIN_REST_HOURS, MAX_DRIVING_CONTINUOUS_HOURS
         max_hours = self._ops_int("MAX_WORK_HOURS_DAY", 10)
-        min_rest = self._ops_int("MIN_REST_HOURS", 10)
+        max_week_hours = self._ops_int("MAX_WORK_HOURS_WEEK", 48)
+        min_rest = self._ops_int("MIN_REST_HOURS", 12)
+        max_cont_hours = self._ops_int("MAX_DRIVING_CONTINUOUS_HOURS", 4)
         warnings: list[str] = []
 
         same_day = self.db.execute(
@@ -1322,7 +1387,29 @@ class Be09Service:
         )
         if total_sec > max_hours * 3600:
             warnings.append(
-                f"Vượt số giờ làm tối đa trong ngày ({total_sec / 3600:.1f}h > {max_hours}h)."
+                f"Vượt số giờ làm tối đa trong ngày ({total_sec / 3600:.1f}/{max_hours} giờ)."
+            )
+
+        week_start = work_date - timedelta(days=work_date.weekday())
+        week_end = week_start + timedelta(days=6)
+        same_week = self.db.execute(
+            text(
+                f"""
+                SELECT start_at, end_at FROM shift_assignments
+                WHERE user_id = :u
+                  AND work_date BETWEEN :ws AND :we
+                  AND status NOT IN ('CANCELLED', 'NEEDS_REPLACEMENT')
+                  {ex_clause}
+                """
+            ),
+            {"u": user_id, "ws": week_start, "we": week_end, **ex_params},
+        ).mappings().all()
+        week_total_sec = (end_at - start_at).total_seconds() + sum(
+            (r["end_at"] - r["start_at"]).total_seconds() for r in same_week
+        )
+        if week_total_sec > max_week_hours * 3600:
+            warnings.append(
+                f"Vượt số giờ làm tối đa trong tuần ({week_total_sec / 3600:.1f}/{max_week_hours} giờ, thứ Hai–Chủ nhật)."
             )
 
         nearby = self.db.execute(
@@ -1342,12 +1429,32 @@ class Be09Service:
                 **ex_params,
             },
         ).mappings().all()
+        min_gap_sec: float | None = None
         for r in nearby:
             gap_before = (start_at - r["end_at"]).total_seconds()
             gap_after = (r["start_at"] - end_at).total_seconds()
-            if 0 <= gap_before < min_rest * 3600 or 0 <= gap_after < min_rest * 3600:
-                warnings.append(f"Thời gian nghỉ giữa hai ca dưới {min_rest} giờ.")
-                break
+            if 0 <= gap_before < min_rest * 3600:
+                min_gap_sec = gap_before if min_gap_sec is None else min(min_gap_sec, gap_before)
+            if 0 <= gap_after < min_rest * 3600:
+                min_gap_sec = gap_after if min_gap_sec is None else min(min_gap_sec, gap_after)
+        if min_gap_sec is not None:
+            warnings.append(
+                f"Thời gian nghỉ giữa hai ca dưới {min_rest} giờ (hiện tại {min_gap_sec / 3600:.1f}/{min_rest} giờ)."
+            )
+
+        if duty == "DRIVER":
+            trip_ivs = (
+                planned_trip_intervals
+                if planned_trip_intervals is not None
+                else (self._load_shift_trip_intervals(exclude_assignment_id, work_date) if exclude_assignment_id else [])
+            )
+            if trip_ivs:
+                cont_sec = _max_continuous_driving_seconds(trip_ivs)
+                if cont_sec > max_cont_hours * 3600:
+                    warnings.append(
+                        f"Tài xế vượt giờ lái xe liên tục tối đa ({cont_sec / 3600:.1f}/{max_cont_hours} giờ, "
+                        f"nghỉ dưới {CONTINUOUS_DRIVING_BREAK_MINUTES} phút tính là liên tục)."
+                    )
 
         if warnings and not (override_reason and override_reason.strip()):
             raise ProblemException(
@@ -1453,12 +1560,15 @@ class Be09Service:
             self._check_vehicle_badge(scope.company_id, pl, body.work_date)
 
         # B16: xếp chuyến không chồng giờ trên cùng xe, ưu tiên xen kẽ chiều OUT/BACK
-        # Nếu không đủ xe thì báo chuyến chưa xếp được
+        # Chia tự động không được tự vượt MAX_WORK_HOURS_DAY và (với tài xế) MAX_DRIVING_CONTINUOUS_HOURS
+        max_day_sec = self._ops_int("MAX_WORK_HOURS_DAY", 10) * 3600
+        max_cont_sec = self._ops_int("MAX_DRIVING_CONTINUOUS_HOURS", 4) * 3600
         vehicle_states: list[dict[str, Any]] = [
             {"plate": pl, "free_at": None, "last_dir": None, "trips": []}
             for pl in plates
         ]
         unassigned_trips: list[dict[str, Any]] = []
+        skipped_by_threshold = 0
         for pt_row in planned:
             pt = dict(pt_row)
             # So bằng ngày giờ đầy đủ: chuyến qua nửa đêm kết thúc vào hôm sau
@@ -1481,10 +1591,34 @@ class Be09Service:
                     }
                 )
                 continue
+
+            safe_candidates: list[dict[str, Any]] = []
+            for vs in free_candidates:
+                new_ivs = [(x["starts_at"], x["ends_at"]) for x in vs["trips"]] + [(dep, arr)]
+                span_sec = (max(x[1] for x in new_ivs) - min(x[0] for x in new_ivs)).total_seconds()
+                if span_sec > max_day_sec:
+                    continue
+                if body.duty == "DRIVER" and _max_continuous_driving_seconds(new_ivs) > max_cont_sec:
+                    continue
+                safe_candidates.append(vs)
+
+            if not safe_candidates:
+                skipped_by_threshold += 1
+                unassigned_trips.append(
+                    {
+                        "planned_trip_id": str(pt["id"]),
+                        "departure_time": dep.strftime("%H:%M"),
+                        "arrival_time": arr.strftime("%H:%M"),
+                        "direction": direction,
+                        "reason": "THRESHOLD_EXCEEDED",
+                    }
+                )
+                continue
+
             # Ưu tiên xe có chiều gần nhất khác chiều chuyến hiện tại (xen kẽ đi/về)
-            alt_candidates = [vs for vs in free_candidates if vs["last_dir"] != direction]
+            alt_candidates = [vs for vs in safe_candidates if vs["last_dir"] != direction]
             chosen = min(
-                alt_candidates if alt_candidates else free_candidates,
+                alt_candidates if alt_candidates else safe_candidates,
                 key=lambda vs: (len(vs["trips"]), vs["free_at"] or datetime.min.replace(tzinfo=self.tz)),
             )
             chosen["trips"].append(pt)
@@ -1598,7 +1732,13 @@ class Be09Service:
         )
         self.db.commit()
         if unassigned_trips:
-            warnings.append(f"Còn {len(unassigned_trips)} chuyến chưa xếp được do thiếu xe khả dụng.")
+            if skipped_by_threshold > 0:
+                warnings.append(
+                    f"Còn {len(unassigned_trips)} chuyến chưa xếp được (trong đó {skipped_by_threshold} chuyến "
+                    "để tránh vượt ngưỡng giờ làm mỗi ngày hoặc lái liên tục)."
+                )
+            else:
+                warnings.append(f"Còn {len(unassigned_trips)} chuyến chưa xếp được do thiếu xe khả dụng.")
         return {"idempotent": False, "warnings": warnings, "unassigned_trips": unassigned_trips, "items": created_items}
 
     def list_shift_trips(self, scope: DataScope, assignment_id: uuid.UUID) -> dict[str, Any]:
@@ -1757,6 +1897,40 @@ class Be09Service:
                 target_intervals.append((pt_id, dep, arr))
             moved_ids.append(str(pt_id))
 
+        # Kiểm tra ngưỡng mềm trước khi chuyển chuyến (nếu ca đích đã gán người hoặc là ca tài xế)
+        if target_intervals:
+            new_s_utc = min(x[1] for x in target_intervals).astimezone(timezone.utc)
+            new_e_utc = max(x[2] for x in target_intervals).astimezone(timezone.utc)
+            trip_ivs_only = [(d, a) for _, d, a in target_intervals]
+            if target["user_id"] is not None:
+                self.validate_assignment_constraints(
+                    company_id=target["company_id"],
+                    user_id=target["user_id"],
+                    role=target["role"],
+                    duty=target["duty"],
+                    route_id=target["route_id"],
+                    vehicle_plate=target["vehicle_plate"],
+                    work_date=target["work_date"],
+                    start_at=new_s_utc,
+                    end_at=new_e_utc,
+                    planned_trip_intervals=trip_ivs_only,
+                    exclude_assignment_id=target_shift_id,
+                    override_reason=body.override_reason,
+                )
+            elif target["duty"] == "DRIVER":
+                max_cont = self._ops_int("MAX_DRIVING_CONTINUOUS_HOURS", 4)
+                cont_sec = _max_continuous_driving_seconds(trip_ivs_only)
+                if cont_sec > max_cont * 3600 and not (body.override_reason and body.override_reason.strip()):
+                    raise ProblemException(
+                        status=422,
+                        code="SOFT_CONSTRAINT_WARNING",
+                        title="Cảnh báo ràng buộc mềm",
+                        detail=(
+                            f"Tài xế vượt giờ lái xe liên tục tối đa ({cont_sec / 3600:.1f}/{max_cont} giờ, "
+                            f"nghỉ dưới {CONTINUOUS_DRIVING_BREAK_MINUTES} phút tính là liên tục)."
+                        ),
+                    )
+
         # Cập nhật khung giờ start_at/end_at cho ca đích (và ca nguồn nếu còn chuyến)
         for sa_id in {target_shift_id, *touched_sources}:
             rem = self.db.execute(
@@ -1823,6 +1997,7 @@ class Be09Service:
             company_id=sa["company_id"],
             user_id=body.user_id,
             role=sa["role"],
+            duty=sa["duty"],
             route_id=sa["route_id"],
             vehicle_plate=plate,
             work_date=sa["work_date"],

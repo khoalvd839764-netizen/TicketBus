@@ -15,11 +15,14 @@ export function NumPad({
   onPreset,
   showTripleZero = true,
   disabled = false,
+  expand = false,
 }: {
   onKey: (key: string) => void;
   onPreset?: (amountStr: string) => void;
   showTripleZero?: boolean;
   disabled?: boolean;
+  /** Mở rộng chiều cao phím để lấp đầy không gian dọc (màn Mở ca). */
+  expand?: boolean;
 }) {
   const rows = [
     ["1", "2", "3"],
@@ -29,7 +32,7 @@ export function NumPad({
   ];
 
   return (
-    <View style={styles.pad}>
+    <View style={[styles.pad, expand && styles.padExpand]}>
       {onPreset ? (
         <View style={styles.row}>
           {PRESETS.map(([label, val]) => (
@@ -38,6 +41,7 @@ export function NumPad({
               disabled={disabled}
               style={({ pressed }) => [
                 styles.presetKey,
+                expand && styles.presetKeyTall,
                 pressed && styles.keyPressed,
                 disabled && styles.keyDisabled,
               ]}
@@ -51,7 +55,7 @@ export function NumPad({
         </View>
       ) : null}
       {rows.map((row, ri) => (
-        <View key={ri} style={styles.row}>
+        <View key={ri} style={[styles.row, expand && styles.rowExpand]}>
           {row.map((k, ci) =>
             k ? (
               <Pressable
@@ -59,6 +63,7 @@ export function NumPad({
                 disabled={disabled}
                 style={({ pressed }) => [
                   styles.key,
+                  expand && styles.keyTall,
                   pressed && styles.keyPressed,
                   disabled && styles.keyDisabled,
                 ]}
@@ -66,14 +71,14 @@ export function NumPad({
               >
                 <Txt
                   weight="number"
-                  size={k === "Xóa" || k === "000" ? 18 : 22}
+                  size={k === "Xóa" || k === "000" ? (expand ? 20 : 18) : expand ? 26 : 22}
                   color={colors.muc}
                 >
                   {k}
                 </Txt>
               </Pressable>
             ) : (
-              <View key={ci} style={styles.keyEmpty} />
+              <View key={ci} style={[styles.keyEmpty, expand && styles.keyTall]} />
             ),
           )}
         </View>
@@ -84,7 +89,9 @@ export function NumPad({
 
 const styles = StyleSheet.create({
   pad: { gap: 10 },
+  padExpand: { flex: 1 },
   row: { flexDirection: "row", gap: 10 },
+  rowExpand: { flex: 1 },
   key: {
     flex: 1,
     height: 62,
@@ -93,15 +100,22 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
+  keyTall: {
+    height: undefined,
+    minHeight: 72,
+  },
   presetKey: {
     flex: 1,
-    height: 40,
+    height: 44,
     borderRadius: 12,
     borderWidth: 1,
     borderColor: colors.xanhXeBuyt,
     backgroundColor: colors.trangNga,
     alignItems: "center",
     justifyContent: "center",
+  },
+  presetKeyTall: {
+    height: 48,
   },
   keyPressed: { backgroundColor: colors.duongKe },
   keyDisabled: { opacity: 0.5 },

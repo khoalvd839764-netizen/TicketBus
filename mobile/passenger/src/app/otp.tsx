@@ -50,11 +50,12 @@ export default function OtpRoute() {
       }
     }
     // Bỏ G1, G2 khỏi chồng màn để nút Back không quay lại
+    const homeRoute = { name: "(tabs)", params: { screen: "home" } };
     const routes = needsChange
-      ? [{ name: "home" }, { name: "change-device" }]
+      ? [homeRoute, { name: "change-device" }]
       : askEkycOnboarding
-        ? [{ name: "home" }, { name: "ekyc", params: { onboarding: "1" } }]
-        : [{ name: "home" }];
+        ? [homeRoute, { name: "ekyc", params: { onboarding: "1" } }]
+        : [homeRoute];
     navigation.reset({
       index: routes.length - 1,
       routes,

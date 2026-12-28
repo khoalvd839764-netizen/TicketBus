@@ -784,15 +784,11 @@
   left: 0;
   right: 0;
   border-radius: 14px;
+  background: color-mix(in srgb, var(--mau-xanh-xe-buyt) 92%, black);
   opacity: 0;
   pointer-events: none;
   transition: transform 320ms cubic-bezier(0.3, 1.2, 0.4, 1), height 200ms, opacity 200ms;
 }
-.tb-sidebar--admin .tb-nav-pill { background: color-mix(in srgb, var(--mau-xanh-xe-buyt) 92%, black); }
-.tb-sidebar--center .tb-nav-pill { background: var(--mau-xanh-dong-co); }
-.tb-sidebar--it .tb-nav-pill { background: var(--it-thep-noi); }
-.tb-sidebar--care .tb-nav-pill { background: var(--vk-man-noi); }
-.tb-sidebar--light .tb-nav-pill { background: var(--mau-xanh-xe-buyt); }
 .tb-sidebar .tb-nav-item {
   position: relative;
   transition: color 220ms 60ms;
@@ -806,9 +802,6 @@
   padding: var(--cach-12) 4px 0;
   border-top: 1px solid color-mix(in srgb, var(--mau-trang-nga) 12%, transparent);
 }
-.tb-sidebar--light .tb-sidebar-footer {
-  border-top-color: var(--mau-duong-ke);
-}
 .tb-account-card {
   display: flex;
   align-items: center;
@@ -817,10 +810,6 @@
   border-radius: 14px;
   background: color-mix(in srgb, var(--mau-trang-nga) 6%, transparent);
   border: 1px solid color-mix(in srgb, var(--mau-trang-nga) 10%, transparent);
-}
-.tb-sidebar--light .tb-account-card {
-  background: var(--mau-khoi-nen);
-  border-color: var(--mau-duong-ke);
 }
 .tb-account-avatar {
   display: inline-flex;
@@ -837,11 +826,6 @@
   background: color-mix(in srgb, var(--mau-vang-dong) 20%, transparent);
   color: var(--mau-vang-dong);
   border: 1px solid color-mix(in srgb, var(--mau-vang-dong) 36%, transparent);
-}
-.tb-sidebar--light .tb-account-avatar {
-  background: color-mix(in srgb, var(--mau-xanh-xe-buyt) 12%, white);
-  color: var(--mau-xanh-xe-buyt);
-  border-color: color-mix(in srgb, var(--mau-xanh-xe-buyt) 24%, transparent);
 }
 .tb-account-info {
   min-width: 0;
@@ -890,11 +874,6 @@
   border-color: color-mix(in srgb, var(--mau-tu-choi) 40%, transparent);
   color: color-mix(in srgb, var(--mau-tu-choi) 35%, var(--mau-trang-nga));
 }
-.tb-sidebar--light .tb-account-logout:hover {
-  background: var(--nhan-xau-nen);
-  border-color: color-mix(in srgb, var(--mau-tu-choi) 28%, transparent);
-  color: var(--mau-tu-choi);
-}
 .tb-account-logout:active {
   transform: scale(0.94);
 }
@@ -902,11 +881,6 @@
   background: color-mix(in srgb, var(--mau-trang-nga) 14%, transparent);
   border-color: color-mix(in srgb, var(--mau-trang-nga) 26%, transparent);
   color: inherit;
-}
-.tb-sidebar--light .tb-account-action:hover {
-  background: color-mix(in srgb, var(--mau-xanh-xe-buyt) 10%, white);
-  border-color: color-mix(in srgb, var(--mau-xanh-xe-buyt) 24%, transparent);
-  color: var(--mau-xanh-xe-buyt);
 }
 .tb-remember-browser {
   display: flex;

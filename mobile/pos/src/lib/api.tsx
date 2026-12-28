@@ -1,5 +1,6 @@
 import * as Battery from "expo-battery";
 import Constants from "expo-constants";
+import { activateKeepAwakeAsync, deactivateKeepAwake } from "expo-keep-awake";
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { AppState } from "react-native";
 import {
@@ -61,6 +62,7 @@ import { createRandom, uuid7, type RandomBytes } from "./uuid7";
 import { createDevSimulatedBusPosition, freshPosition, startVehicleGpsSender, wantsVehiclePosition, type GpsFix } from "./vehicleGps";
 
 const POS_KEY_ALIAS = "ticketbus_pos_device_key";
+const TRIP_KEEP_AWAKE_TAG = "pos-active-trip";
 const STATUS_REPORT_MS = 60_000;
 const HEALTH_EVERY_MS = CIRCUIT_DEFAULTS.healthIntervalMs;
 const REF_REFRESH_EVERY_MS = 60_000;
@@ -614,6 +616,15 @@ function usePosState() {
 
   // Theo dõi GPS khi đang có chuyến chạy; không có quyền hoặc không có GPS vẫn chỉnh trạm tay được.
   const activeTripId = log?.trip?.id ?? null;
+  // Giữ màn sáng khi đang có chuyến; tắt khi hết chuyến hoặc rời phiên.
+  useEffect(() => {
+    if (!session || !activeTripId) return;
+    void activateKeepAwakeAsync(TRIP_KEEP_AWAKE_TAG).catch(() => {});
+    return () => {
+      void deactivateKeepAwake(TRIP_KEEP_AWAKE_TAG).catch(() => {});
+    };
+  }, [session, activeTripId]);
+
   useEffect(() => {
     setReverseWarn(false);
     if (!activeTripId) return;

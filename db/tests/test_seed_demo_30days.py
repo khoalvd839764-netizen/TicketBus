@@ -448,3 +448,99 @@ def test_single_transaction_rollback_on_error(seeded_db):
         with engine.connect() as conn:
             assert conn.execute(text("SELECT COUNT(*) FROM audit_logs WHERE id = '00000000-0000-0000-0000-00000000beef'")).scalar_one() == 0
             assert conn.execute(text("SELECT COUNT(*) FROM users")).scalar_one() == before_users
+
+
+def test_seed_business_rules_change_requests_shifts_and_ekyc(seeded_db):
+    """Kiểm quy tắc nghiệp vụ dữ liệu mẫu:
+    1. Đề nghị giá/chính sách/tuyến chỉ do Khai thác (CENTER_OPS) soạn.
+    2. Mọi ca seed nghỉ >= 12 giờ và <= 48 giờ/tuần (thứ Hai–Chủ nhật, giờ VN),
+       trừ tối đa 2 ca cố ý vượt có ghi override_reason.
+    3. Hồ sơ CCCD hành khách đã duyệt của bộ demo30 có ảnh mẫu; phần lớn còn lại để NONE.
+    """
+    engine, _, _, _ = seeded_db
+    with engine.connect() as conn:
+        # 1. Đề nghị giá / chính sách / tuyến chỉ do CENTER_OPS soạn
+        bad_cr = conn.execute(
+            text(
+                """
+                SELECT cr.id, cr.kind, cr.target_key, cr.created_by
+                FROM change_requests cr
+                WHERE cr.kind IN ('FARE', 'POLICY', 'ROUTE')
+                  AND NOT EXISTS (
+                      SELECT 1 FROM user_roles ur
+                      WHERE ur.user_id = cr.created_by
+                        AND ur.role = 'MANAGER'
+                        AND ur.scope = 'CENTER_OPS'
+                  )
+                """
+            )
+        ).all()
+        assert bad_cr == [], f"Đề nghị giá/chính sách/tuyến không do Khai thác soạn: {bad_cr}"
+
+        # 2. Nghỉ >= 12h và <= 48h/tuần (trừ tối đa 2 ca có override_reason)
+        sa_rows = conn.execute(
+            text(
+                """
+                SELECT id, user_id, work_date, start_at, end_at, override_reason
+                FROM shift_assignments
+                WHERE user_id IS NOT NULL AND status <> 'CANCELLED'
+                ORDER BY user_id, start_at
+                """
+            )
+        ).mappings().all()
+
+        by_user: dict = {}
+        for r in sa_rows:
+            by_user.setdefault(r["user_id"], []).append(r)
+
+        override_ids = set()
+        for uid, items in by_user.items():
+            # Nghỉ giữa hai ca liên tiếp >= 12 giờ
+            for prev_sa, cur_sa in zip(items, items[1:]):
+                gap_h = (cur_sa["start_at"] - prev_sa["end_at"]).total_seconds() / 3600.0
+                if gap_h < 12.0:
+                    has_reason = bool((cur_sa["override_reason"] or "").strip()) or bool((prev_sa["override_reason"] or "").strip())
+                    assert has_reason, f"User {uid} có ca nghỉ {gap_h:.1f}h (< 12h) không ghi lý do: {prev_sa['id']} -> {cur_sa['id']}"
+                    if (cur_sa["override_reason"] or "").strip():
+                        override_ids.add(cur_sa["id"])
+                    elif (prev_sa["override_reason"] or "").strip():
+                        override_ids.add(prev_sa["id"])
+
+            # Tổng giờ theo tuần (Thứ Hai–Chủ nhật, giờ Việt Nam) <= 48 giờ
+            by_week: dict = {}
+            for r in items:
+                wd = r["start_at"].astimezone(VN_TZ).date()
+                week_mon = wd - timedelta(days=wd.weekday())
+                by_week.setdefault(week_mon, []).append(r)
+            for week_mon, w_items in by_week.items():
+                total_h = sum((x["end_at"] - x["start_at"]).total_seconds() / 3600.0 for x in w_items)
+                if total_h > 48.0:
+                    over_with_reason = [x["id"] for x in w_items if (x["override_reason"] or "").strip()]
+                    assert over_with_reason, f"User {uid} tuần {week_mon} làm {total_h:.1f}h (> 48h) không ghi lý do"
+                    override_ids.update(over_with_reason)
+
+        assert len(override_ids) <= 2, f"Quá 2 ca cố ý vượt ngưỡng: {len(override_ids)}"
+
+        # 3. Hồ sơ CCCD hành khách demo30 (091010%): đã duyệt đều có ảnh mẫu, số còn lại NONE (trừ 1 chờ duyệt, LOCKED thu hồi)
+        ekyc_rows = conn.execute(
+            text(
+                """
+                SELECT u.id, u.ekyc_status, u.cccd_front_image_url, u.cccd_back_image_url
+                FROM users u
+                JOIN user_roles ur ON ur.user_id = u.id AND ur.role = 'PASSENGER'
+                WHERE u.phone LIKE '091010%'
+                """
+            )
+        ).mappings().all()
+        assert len(ekyc_rows) == 60
+        approved = [r for r in ekyc_rows if r["ekyc_status"] == "APPROVED"]
+        none_rows = [r for r in ekyc_rows if r["ekyc_status"] == "NONE"]
+        assert 1 <= len(approved) <= 10, f"Quá nhiều hoặc thiếu hồ sơ CCCD đã duyệt: {len(approved)}"
+        assert all(r["cccd_front_image_url"] and r["cccd_back_image_url"] for r in approved)
+        assert len(none_rows) >= 45, f"Phần lớn khách demo30 phải để NONE, hiện tại: {len(none_rows)}"
+
+        # 4. Ngưỡng ops_settings sau migration 0039
+        ops_map = dict(conn.execute(text("SELECT key, value FROM ops_settings")).all())
+        assert ops_map["MIN_REST_HOURS"] == "12"
+        assert ops_map["MAX_WORK_HOURS_WEEK"] == "48"
+        assert ops_map["MAX_DRIVING_CONTINUOUS_HOURS"] == "4"

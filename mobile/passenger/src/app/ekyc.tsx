@@ -145,7 +145,7 @@ export default function EkycRoute() {
   };
 
   const goAfter = () => {
-    if (isOnboarding) router.replace("/home");
+    if (isOnboarding) router.dismissTo("/home");
     else router.back();
   };
 
@@ -250,7 +250,7 @@ export default function EkycRoute() {
         <Header
           title="Xác minh danh tính"
           onBack={isOnboarding ? undefined : () => router.back()}
-          right={isOnboarding ? { label: "Bổ sung sau", onPress: () => router.replace("/home") } : undefined}
+          right={isOnboarding ? { label: "Bổ sung sau", onPress: () => router.dismissTo("/home") } : undefined}
         />
       }
       top={

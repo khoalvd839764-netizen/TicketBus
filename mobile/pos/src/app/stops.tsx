@@ -1,9 +1,10 @@
 import React, { useRef } from "react";
-import { ScrollView, StyleSheet, View } from "react-native";
+import { Alert as Dialog, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Redirect, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { colors } from "@ticketbus/tokens";
 import { Button, Txt } from "@ticketbus/ui-mobile";
+import { useLayout } from "../features/common/layout";
 import { Background, Header } from "../features/common/ui";
 import { usePosApi } from "../lib/api";
 import { directionName } from "../lib/stops";
@@ -12,20 +13,31 @@ import { directionName } from "../lib/stops";
 export default function StopsRoute() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { tablet } = useLayout();
   const { session, log, pickups, ref, loadRef, shift, moveStopBy } = usePosApi();
   const scroll = useRef<ScrollView>(null);
   const scrolled = useRef(false);
+  const indexRef = useRef(0);
 
   if (!session) return null;
   const trip = log?.trip;
   if (!trip || !shift) return <Redirect href="/" />;
+  // GPS có thể đổi trạm trong lúc hộp hỏi đang mở: tính độ lệch lúc bấm, không phải lúc mở hộp
+  indexRef.current = trip.stopIndex;
   const stops = ref.data?.stops[trip.direction] ?? [];
+
+  const jumpTo = (targetIndex: number, name: string) => {
+    Dialog.alert(`Xe đang ở trạm ${name}?`, "Chỉnh lại vị trí hiện tại trên sơ đồ lộ trình.", [
+      { text: "Hủy", style: "cancel" },
+      { text: "Đúng, chuyển tới", onPress: () => moveStopBy(targetIndex - indexRef.current) },
+    ]);
+  };
 
   return (
     <View style={styles.screen}>
       <Background />
       <Header title={`Lộ trình ${directionName(trip.direction)}`} onBack={() => router.back()} />
-      <View style={styles.sheet}>
+      <View style={[styles.sheet, tablet && styles.sheetTablet]}>
         <ScrollView ref={scroll} contentContainerStyle={styles.list}>
           {!stops.length ? (
             <View style={styles.empty}>
@@ -55,7 +67,13 @@ export default function StopsRoute() {
                   <View style={[styles.dot, passed && styles.dotPassed, here && styles.dotHere]} />
                   <View style={[styles.line, i === stops.length - 1 && styles.hidden, { backgroundColor: passed ? colors.xanhXeBuyt : colors.duongKe }]} />
                 </View>
-                <View style={[styles.item, here && styles.itemHere]}>
+                <Pressable
+                  style={[styles.item, here && styles.itemHere]}
+                  disabled={here}
+                  onPress={() => jumpTo(i, s.name)}
+                  accessibilityRole={here ? undefined : "button"}
+                  accessibilityLabel={here ? `${s.name}, đang ở đây` : `Chuyển tới trạm ${s.name}`}
+                >
                   <Txt weight={here ? "bold" : "medium"} size={here ? 18 : 16} color={here ? colors.trangNga : passed ? colors.chuPhu : colors.muc} style={styles.flex}>
                     {s.name}
                   </Txt>
@@ -67,7 +85,7 @@ export default function StopsRoute() {
                   <Txt size={14} color={here ? colors.vangDong : colors.chuPhu}>
                     {here ? "Đang ở đây" : passed ? "Đã qua" : i === trip.stopIndex + 1 ? "Trạm kế" : ""}
                   </Txt>
-                </View>
+                </Pressable>
               </View>
             );
           })}
@@ -85,6 +103,7 @@ const styles = StyleSheet.create({
   screen: { flex: 1 },
   flex: { flex: 1 },
   sheet: { flex: 1, backgroundColor: colors.trangNga, borderTopLeftRadius: 32, borderTopRightRadius: 32, overflow: "hidden" },
+  sheetTablet: { width: "100%", maxWidth: 720, alignSelf: "center" },
   list: { paddingHorizontal: 22, paddingVertical: 24 },
   empty: { gap: 16, paddingVertical: 40 },
   row: { flexDirection: "row", gap: 14, minHeight: 60 },
@@ -94,7 +113,7 @@ const styles = StyleSheet.create({
   dot: { width: 16, height: 16, borderRadius: 8, borderWidth: 3, borderColor: colors.chuPhu, backgroundColor: colors.trangNga },
   dotPassed: { borderColor: colors.xanhXeBuyt, backgroundColor: colors.xanhXeBuyt },
   dotHere: { width: 26, height: 26, borderRadius: 13, borderWidth: 5, borderColor: colors.xanhDongCo, backgroundColor: colors.vangDong },
-  item: { flex: 1, flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 14, marginVertical: 6, borderRadius: 14 },
+  item: { flex: 1, flexDirection: "row", alignItems: "center", gap: 8, minHeight: 44, paddingHorizontal: 14, marginVertical: 6, borderRadius: 14 },
   itemHere: { backgroundColor: colors.xanhDongCo, paddingVertical: 8 },
   actions: { flexDirection: "row", gap: 10, paddingHorizontal: 22, paddingTop: 10 },
 });

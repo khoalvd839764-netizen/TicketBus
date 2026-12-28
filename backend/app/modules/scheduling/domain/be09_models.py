@@ -44,6 +44,7 @@ class GenerateShiftsBody(BaseModel):
 
 class MoveShiftTripsBody(BaseModel):
     planned_trip_ids: list[uuid.UUID] = Field(min_length=1)
+    override_reason: str | None = None
 
 
 class AssignShiftBody(BaseModel):

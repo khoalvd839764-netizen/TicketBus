@@ -3,11 +3,11 @@ import { StyleSheet, View } from "react-native";
 import { useRouter } from "expo-router";
 import { colors } from "@ticketbus/tokens";
 import { Icon, StatusBadge, Txt, type IconName } from "@ticketbus/ui-mobile";
-import { headerColor, StaffShell } from "../features/common/StaffShell";
-import { Card, Columns, InfoRow, ListRow, StaffScroll } from "../features/common/parts";
-import { useLoad } from "../features/common/useLoad";
-import { useStaffApi } from "../lib/staffApi";
-import { accountRoleLabel, toneFor, type BadgeKind } from "../lib/staffLogic";
+import { headerColor, StaffShell } from "../../features/common/StaffShell";
+import { Card, Columns, InfoRow, ListRow, StaffScroll } from "../../features/common/parts";
+import { useLoad } from "../../features/common/useLoad";
+import { useStaffApi } from "../../lib/staffApi";
+import { accountRoleLabel, toneFor, type BadgeKind } from "../../lib/staffLogic";
 
 /** TA1/TA5/TA9: tài khoản nhân viên. */
 export default function AccountScreen() {
@@ -67,7 +67,7 @@ export default function AccountScreen() {
       <Txt weight="semibold" size={15} style={{ flex: 1 }}>
         {r.label}
       </Txt>
-      {r.badge ? <StatusBadge tone={r.badge.tone} label={r.badge.label} /> : null}
+      {r.badge ? <View style={{ alignSelf: "center" }}><StatusBadge tone={r.badge.tone} label={r.badge.label} /></View> : null}
       <Icon name="chev" size={18} color={colors.chuPhu} />
     </ListRow>
   );

@@ -3,7 +3,7 @@ import type { Incident, IncidentKind } from "@ticketbus/api-client";
 import { AlertBanner, Badge, Button, DataTable, FormField, ListState, PageHeader, Tabs, type BadgeTone, type Column } from "../components";
 import { useAuth } from "../features/auth/AuthContext";
 import { errorText } from "../features/errors";
-import { formatDayTime } from "../features/format";
+import { formatDayTime, formatDurationSeconds } from "../features/format";
 import { KIND, ResolveModal } from "../features/incidents/IncidentAlerts";
 import { PAGE_SIZE, usePagedList } from "../features/list/usePagedList";
 
@@ -15,10 +15,10 @@ const STATUS: Record<Incident["status"], { label: string; tone: BadgeTone }> = {
   RESOLVED: { label: "Đã đóng", tone: "tot" },
 };
 
-/** "sau 40 giây", "sau 3 phút": thời gian từ lúc bấm tới lúc có người nhận. */
+/** "sau 40 giây", "sau 3 phút", "sau 17 ngày 13 giờ": thời gian từ lúc bấm tới lúc có người nhận. */
 function delay(from: string, to: string): string {
   const seconds = Math.max(0, Math.round((Date.parse(to) - Date.parse(from)) / 1000));
-  return seconds < 60 ? `sau ${seconds} giây` : `sau ${Math.round(seconds / 60)} phút`;
+  return `sau ${formatDurationSeconds(seconds)}`;
 }
 
 /** Tab Báo động SOS: danh sách đang mở và lịch sử (docs/04-functions/sos-incident.md). */

@@ -43,7 +43,8 @@ export const COUNTER_ERROR_MESSAGES: Record<string, string> = {
   COMPANY_NOT_ACTIVE: "Đơn vị vận tải hiện không ở trạng thái hoạt động.",
   NO_SHIFT_TODAY: "Bạn chưa có phân ca thu ngân trong ngày hôm nay.",
   NO_ASSIGNMENT_TODAY: "Bạn chưa có phân ca thu ngân trong ngày hôm nay.",
-  SHIFT_ALREADY_OPEN: "Bạn đã có ca đang mở trên hệ thống.",
+  SHIFT_ALREADY_OPEN:
+    "Bạn còn một ca chưa kết ở máy khác. Kết ca trên máy đó, hoặc nhờ Quản lý đơn vị đóng ca.",
   SHIFT_NOT_OPEN: "Chưa mở ca quầy trên máy này. Vui lòng mở ca trước.",
   SHIFT_NOT_CLOSED: "Ca này không ở trạng thái chờ bàn giao.",
   SELF_RECEIVE_FORBIDDEN: "Người nhận tiền phải khác người nộp tiền.",
@@ -254,4 +255,20 @@ export function concessionLabel(type: string | null | undefined, until: string |
 /** 8 ký tự ghép máy, chia đôi cho dễ đọc (U7). */
 export function formatPairingCode(code: string): string {
   return code.length === 6 ? `${code.slice(0, 3)} ${code.slice(3)}` : code;
+}
+
+/** Ghép nhãn tên máy mà không lặp chữ "Máy" khi tên máy đã bắt đầu bằng "Máy". */
+export function formatDeviceName(name: string | null | undefined, fallback = "Máy quầy"): string {
+  const trimmed = name?.trim();
+  if (!trimmed) return fallback;
+  return /^máy\b/i.test(trimmed) ? trimmed : `Máy ${trimmed}`;
+}
+
+export function formatDeviceLabel(
+  device: { name?: string | null; company_name?: string | null } | null | undefined,
+): string {
+  const name = device?.name?.trim();
+  if (!name) return "Máy quầy chưa gắn đơn vị";
+  const label = formatDeviceName(name);
+  return device?.company_name ? `${label}, ${device.company_name}` : label;
 }

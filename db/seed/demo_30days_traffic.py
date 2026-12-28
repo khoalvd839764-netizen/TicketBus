@@ -181,32 +181,31 @@ def _insert_future_and_today_assignments(conn, world: WorldCtx) -> None:
     add_sa("today_open_samco_150", None, samco.id, r150, "51B-201.14", today, "CREW", "ATTENDANT", False, 14, 21, None, "DRAFT")
     add_sa("today_open_htx_53", None, htx.id, r53, "51B-302.24", today, "CREW", "ATTENDANT", False, 14, 21, None, "DRAFT")
 
-    # 3 ngày tới
+    # 3 ngày tới: giữ cùng buổi (sáng hoặc chiều) để luôn nghỉ >= 12 giờ và <= 48 giờ/tuần
+    csh_future, ceh_future = (14, 21) if cashier_sh == 14 else (6, 13)
     for offset in (1, 2, 3):
         d = today + timedelta(days=offset)
-        morning = (offset % 2 == 1)
-        sh, eh = (6, 13) if morning else (14, 21)
 
-        # 4 tài khoản mẫu sẵn có
-        add_sa(f"d{offset}_soatve08", samco.base_crew_id, samco.id, r08, "51B-123.45", d, "CREW", "ATTENDANT", True, sh, eh, None, "PUBLISHED")
-        add_sa(f"d{offset}_soatve19", htx.base_crew_id, htx.id, r19, "51B-678.90", d, "CREW", "ATTENDANT", True, sh, eh, None, "PUBLISHED")
-        add_sa(f"d{offset}_thungan_samco", samco.base_cashier_id, samco.id, None, None, d, "CASHIER", None, False, sh, eh, samco.counter_locations[0], "PUBLISHED")
-        add_sa(f"d{offset}_thungan_htx", htx.base_cashier_id, htx.id, None, None, d, "CASHIER", None, False, sh, eh, htx.counter_locations[0], "PUBLISHED")
+        # 4 tài khoản mẫu sẵn có (soatve.* giữ ca sáng sau ca 05:30-13:30 hôm nay; thungan.* giữ cùng buổi)
+        add_sa(f"d{offset}_soatve08", samco.base_crew_id, samco.id, r08, "51B-123.45", d, "CREW", "ATTENDANT", True, 6, 13, None, "PUBLISHED")
+        add_sa(f"d{offset}_soatve19", htx.base_crew_id, htx.id, r19, "51B-678.90", d, "CREW", "ATTENDANT", True, 6, 13, None, "PUBLISHED")
+        add_sa(f"d{offset}_thungan_samco", samco.base_cashier_id, samco.id, None, None, d, "CASHIER", None, False, csh_future, ceh_future, samco.counter_locations[0], "PUBLISHED")
+        add_sa(f"d{offset}_thungan_htx", htx.base_cashier_id, htx.id, None, None, d, "CASHIER", None, False, csh_future, ceh_future, htx.counter_locations[0], "PUBLISHED")
 
-        # Vài nhân sự khác có ca trước để bảng lịch phong phú
-        add_sa(f"d{offset}_samco_drv0", samco.drivers[0], samco.id, r01, "51B-201.11", d, "CREW", "DRIVER", False, 6, 13, None, "PUBLISHED")
-        add_sa(f"d{offset}_samco_att0", samco.attendants[0], samco.id, r01, "51B-201.11", d, "CREW", "ATTENDANT", True, 6, 13, None, "PUBLISHED")
-        add_sa(f"d{offset}_samco_drv1", samco.drivers[1], samco.id, r150, "51B-201.12", d, "CREW", "DRIVER", False, 14, 21, None, "PUBLISHED")
-        add_sa(f"d{offset}_samco_att1", samco.attendants[1], samco.id, r150, "51B-201.12", d, "CREW", "ATTENDANT", True, 14, 21, None, "PUBLISHED")
+        # Vài nhân sự khác có ca trước để bảng lịch phong phú (drivers[0]/attendants[0] ca sáng, drivers[4]/attendants[4] ca chiều)
+        add_sa(f"d{offset}_samco_drv0", samco.drivers[0], samco.id, r01, "51B-201.11", d, "CREW", "DRIVER", False, 6, 12, None, "PUBLISHED")
+        add_sa(f"d{offset}_samco_att0", samco.attendants[0], samco.id, r01, "51B-201.11", d, "CREW", "ATTENDANT", True, 6, 12, None, "PUBLISHED")
+        add_sa(f"d{offset}_samco_drv1", samco.drivers[4], samco.id, r150, "51B-201.12", d, "CREW", "DRIVER", False, 14, 20, None, "PUBLISHED")
+        add_sa(f"d{offset}_samco_att1", samco.attendants[4], samco.id, r150, "51B-201.12", d, "CREW", "ATTENDANT", True, 14, 20, None, "PUBLISHED")
 
-        add_sa(f"d{offset}_htx_drv0", htx.drivers[0], htx.id, r19, "51B-302.21", d, "CREW", "DRIVER", False, 6, 13, None, "PUBLISHED")
-        add_sa(f"d{offset}_htx_att0", htx.attendants[0], htx.id, r19, "51B-302.21", d, "CREW", "ATTENDANT", True, 6, 13, None, "PUBLISHED")
-        add_sa(f"d{offset}_htx_drv1", htx.drivers[1], htx.id, r53, "51B-302.22", d, "CREW", "DRIVER", False, 14, 21, None, "PUBLISHED")
-        add_sa(f"d{offset}_htx_att1", htx.attendants[1], htx.id, r53, "51B-302.22", d, "CREW", "ATTENDANT", True, 14, 21, None, "PUBLISHED")
+        add_sa(f"d{offset}_htx_drv0", htx.drivers[0], htx.id, r19, "51B-302.21", d, "CREW", "DRIVER", False, 6, 12, None, "PUBLISHED")
+        add_sa(f"d{offset}_htx_att0", htx.attendants[0], htx.id, r19, "51B-302.21", d, "CREW", "ATTENDANT", True, 6, 12, None, "PUBLISHED")
+        add_sa(f"d{offset}_htx_drv1", htx.drivers[4], htx.id, r53, "51B-302.22", d, "CREW", "DRIVER", False, 14, 20, None, "PUBLISHED")
+        add_sa(f"d{offset}_htx_att1", htx.attendants[4], htx.id, r53, "51B-302.22", d, "CREW", "ATTENDANT", True, 14, 20, None, "PUBLISHED")
 
         # Ca trống để thử điều độ
-        add_sa(f"d{offset}_open_samco_r01", None, samco.id, r01, "51B-201.13", d, "CREW", "ATTENDANT", False, 14, 21, None, "DRAFT")
-        add_sa(f"d{offset}_open_htx_r53", None, htx.id, r53, "51B-302.23", d, "CREW", "ATTENDANT", False, 6, 13, None, "DRAFT")
+        add_sa(f"d{offset}_open_samco_r01", None, samco.id, r01, "51B-201.13", d, "CREW", "ATTENDANT", False, 14, 20, None, "DRAFT")
+        add_sa(f"d{offset}_open_htx_r53", None, htx.id, r53, "51B-302.23", d, "CREW", "ATTENDANT", False, 6, 12, None, "DRAFT")
 
     _batch_insert(
         conn,
@@ -708,9 +707,9 @@ def generate_traffic(
             rv = loader.route_version_at(rid, d)
             is_stop_count = (rv["fare_mode"] == "STOP_COUNT")
 
-            for half in (0, 1):  # 0: sáng 05:30-13:00, 1: chiều 13:30-21:00
+            for half in (0, 1):  # 0: sáng 05:30-12:00 (6.5h), 1: chiều 13:30-20:00 (6.5h) -> tối đa 45.5h/tuần, nghỉ >= 17.5h
                 sh_start = dt_vn(d, 5, 30) if half == 0 else dt_vn(d, 13, 30)
-                sh_end = dt_vn(d, 13, 0) if half == 0 else dt_vn(d, 21, 0)
+                sh_end = dt_vn(d, 12, 0) if half == 0 else dt_vn(d, 20, 0)
                 if sh_start >= cutoff_now:
                     continue
 

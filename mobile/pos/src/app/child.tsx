@@ -62,6 +62,30 @@ export default function ChildRoute() {
   return (
     <Shell
       title="Trẻ em đi cùng"
+      aside={
+        <View>
+          <Txt size={15} color={colors.trangNga} style={styles.sub}>
+            {policy?.INFANT_MAX_AGE && policy.CHILD_MAX_AGE ? `Từ ${policy.INFANT_MAX_AGE} đến dưới ${policy.CHILD_MAX_AGE} tuổi, ` : ""}
+            đi cùng khách vừa quét
+          </Txt>
+          <View style={styles.grid}>
+            {Array.from({ length: Math.max(room, plan.current?.qty ?? 0) }, (_, i) => i + 1).map((n) => (
+              <Pressable
+                key={n}
+                style={[styles.number, count === n && styles.numberOn]}
+                disabled={!!plan.current}
+                onPress={() => setQty(n)}
+                accessibilityRole="radio"
+                accessibilityState={{ selected: count === n }}
+              >
+                <Txt weight="number" size={48} color={count === n ? colors.muc : colors.trangNga}>
+                  {n}
+                </Txt>
+              </Pressable>
+            ))}
+          </View>
+        </View>
+      }
       footerOnSheet
       footer={
         <View style={styles.actions}>
@@ -70,26 +94,6 @@ export default function ChildRoute() {
         </View>
       }
     >
-      <Txt size={15} color={colors.trangNga} style={styles.sub}>
-        {policy?.INFANT_MAX_AGE && policy.CHILD_MAX_AGE ? `Từ ${policy.INFANT_MAX_AGE} đến dưới ${policy.CHILD_MAX_AGE} tuổi, ` : ""}
-        đi cùng khách vừa quét
-      </Txt>
-      <View style={styles.grid}>
-        {Array.from({ length: Math.max(room, plan.current?.qty ?? 0) }, (_, i) => i + 1).map((n) => (
-          <Pressable
-            key={n}
-            style={[styles.number, count === n && styles.numberOn]}
-            disabled={!!plan.current}
-            onPress={() => setQty(n)}
-            accessibilityRole="radio"
-            accessibilityState={{ selected: count === n }}
-          >
-            <Txt weight="number" size={48} color={count === n ? colors.muc : colors.trangNga}>
-              {n}
-            </Txt>
-          </Pressable>
-        ))}
-      </View>
       <Sheet>
         <View style={styles.sum}>
           <Txt size={17} style={styles.flex}>

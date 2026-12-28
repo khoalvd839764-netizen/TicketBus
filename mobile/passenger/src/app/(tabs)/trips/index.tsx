@@ -1,10 +1,10 @@
 import React, { useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { colors, radii } from "@ticketbus/tokens";
-import { BOTTOM_BAR_HEIGHT, BOTTOM_BAR_OVERHANG, Txt } from "@ticketbus/ui-mobile";
-import { Backdrop, Header, TabBar, FROSTED } from "../../features/common/ui";
-import { TripList, WalletList } from "../../features/history/lists";
-import { usePassengerApi } from "../../lib/api";
+import { Txt } from "@ticketbus/ui-mobile";
+import { Backdrop, FROSTED, Header, TAB_BAR_SPACE } from "../../../features/common/ui";
+import { TripList, WalletList } from "../../../features/history/lists";
+import { usePassengerApi } from "../../../lib/api";
 
 const SEGMENTS = [
   { key: "trips", label: "Chuyến đi" },
@@ -16,7 +16,7 @@ export default function TripsRoute() {
   const { session } = usePassengerApi();
   const [tab, setTab] = useState<(typeof SEGMENTS)[number]["key"]>("trips");
   if (!session) return null;
-  const bottomSpace = BOTTOM_BAR_HEIGHT + BOTTOM_BAR_OVERHANG;
+  const bottomSpace = TAB_BAR_SPACE;
   return (
     <View style={styles.screen}>
       <Backdrop />
@@ -42,7 +42,6 @@ export default function TripsRoute() {
         </View>
         {tab === "trips" ? <TripList bottomSpace={bottomSpace} /> : <WalletList bottomSpace={bottomSpace} />}
       </View>
-      <TabBar active="history" />
     </View>
   );
 }
@@ -58,6 +57,6 @@ const styles = StyleSheet.create({
     paddingTop: 24,
   },
   segments: { flexDirection: "row", marginHorizontal: 22, marginBottom: 12, padding: 4, borderRadius: 16, backgroundColor: colors.khoiNen },
-  segment: { flex: 1, minHeight: 40, borderRadius: 12, alignItems: "center", justifyContent: "center" },
+  segment: { flex: 1, minHeight: 44, borderRadius: 12, alignItems: "center", justifyContent: "center" },
   segmentOn: { backgroundColor: colors.xanhDongCo },
 });

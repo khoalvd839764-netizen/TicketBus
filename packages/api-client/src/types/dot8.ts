@@ -243,6 +243,8 @@ export interface SupportTicketItem {
   related_devices?: SupportDevice[];
   messages?: SupportMessage[];
   attachments?: RecordAttachment[];
+  /** Người đang xem có được nhắn trong yêu cầu không; thiếu trường (server cũ) thì coi như được. */
+  can_message?: boolean;
 }
 
 export interface SupportRequester {

@@ -12,7 +12,7 @@ import { dayMonth, vnTime } from "../../lib/vnTime";
 
 /** TA3/TA7: tiến độ yêu cầu; bổ sung thông tin khi đang xử lý, mở lại trong 24 giờ. */
 export function TicketDetail({ item, onChanged }: { item: StaffTicketItem; onChanged: (t: StaffTicketItem) => void }) {
-  const { api, online } = useStaffApi();
+  const { api, online, session } = useStaffApi();
   const [writing, setWriting] = useState(false);
   const [note, setNote] = useState("");
   const [images, setImages] = useState<LocalAttachment[]>([]);
@@ -61,7 +61,7 @@ export function TicketDetail({ item, onChanged }: { item: StaffTicketItem; onCha
         {(item.messages ?? []).map((m) => (
           <View key={m.id} style={{ paddingTop: 8 }}>
             <Txt weight="semibold" size={14} color={colors.chuPhu}>
-              {m.from_it ? "IT đơn vị" : "Bạn"} · {dayMonth(m.created_at)}, {vnTime(m.created_at)}
+              {m.from_it ? "IT đơn vị" : !m.author_name || m.author_name === session?.full_name ? "Bạn" : m.author_name} · {dayMonth(m.created_at)}, {vnTime(m.created_at)}
             </Txt>
             <Txt size={16} color={colors.muc}>
               {m.body}

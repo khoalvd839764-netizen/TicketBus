@@ -38,6 +38,7 @@ import {
 import { createOtp, revokeTrustedBrowsers, sessionInfo, verifyOtp } from "./auth";
 import { listMockAdminComplaints, listMockChangeRequests, listMockOpsReferrals, summarizeMockPendingChanges } from "./be08";
 import {
+  checkMockShiftSoftConstraints,
   getMockCompanyMeta,
   getMockDispatchForDate,
   getMockPendingAbsences,
@@ -316,29 +317,14 @@ function createAssignment(ctx: Ctx) {
   if (activeShifts.some((a) => Date.parse(a.start_at) < endMs && startMs < Date.parse(a.end_at))) {
     fail(409, "SHIFT_CONFLICT", "Trùng giờ với ca đã phân.");
   }
-  const workDate = start.slice(0, 10);
-  const warnings: string[] = [];
-  const sameDayHours =
-    (endMs - startMs) / 3600_000 +
-    activeShifts
-      .filter((a) => a.start_at.slice(0, 10) === workDate)
-      .reduce((acc, a) => acc + (Date.parse(a.end_at) - Date.parse(a.start_at)) / 3600_000, 0);
-  if (sameDayHours > 10) {
-    warnings.push(`Vượt số giờ làm tối đa trong ngày (${sameDayHours.toFixed(1)}h > 10h).`);
-  }
-  const minRestMs = 10 * 3600_000;
-  for (const a of activeShifts) {
-    const gapBefore = startMs - Date.parse(a.end_at);
-    const gapAfter = Date.parse(a.start_at) - endMs;
-    if ((gapBefore >= 0 && gapBefore < minRestMs) || (gapAfter >= 0 && gapAfter < minRestMs)) {
-      warnings.push("Thời gian nghỉ giữa hai ca dưới 10 giờ.");
-      break;
-    }
-  }
-  const overrideReason = str(body.override_reason);
-  if (warnings.length > 0 && !overrideReason) {
-    fail(422, "SOFT_CONSTRAINT_WARNING", warnings.join("; "));
-  }
+  const warnings = checkMockShiftSoftConstraints({
+    startMs,
+    endMs,
+    duty: (body.duty as string | undefined) ?? null,
+    otherShifts: activeShifts,
+    overrideReason: str(body.override_reason),
+  });
+  void warnings;
   const item: AdminAssignment = {
     id: nextId(state, "assign"),
     user_id: user.id,
@@ -1976,9 +1962,23 @@ export const adminEndpoints: Endpoint[] = [
     // Nội dung giả, chỉ đúng content-type.
     return new Reply(`PK mock ${ctx.params.kind}`, 200, XLSX);
   }),
-  get("/concession-applications", ["MANAGER:CENTER_CARE"], (ctx) => {
+  get("/concession-applications", ["MANAGER:CENTER_CARE", "ADMIN"], (ctx) => {
     const st = ctx.query.get("status");
-    return page(mockConcessions.filter((c) => !st || c.status === st), ctx.query);
+    const includePii = ctx.auth.has("MANAGER:CENTER_CARE");
+    const rows = mockConcessions
+      .filter((c) => !st || c.status === st)
+      .map((c) => {
+        if (!includePii) return { ...c };
+        const u = ctx.state.users.find((x) => x.id === c.user_id);
+        return { ...c, full_name: u?.full_name ?? null, phone_masked: u?.phone ? maskPhone(u.phone) : "" };
+      });
+    return page(rows, ctx.query);
+  }),
+  get("/concession-applications/{id}", ["MANAGER:CENTER_CARE", "ADMIN"], (ctx) => {
+    const item = mockConcessions.find((c) => c.id === ctx.params.id) ?? notFound("Hồ sơ ưu đãi");
+    if (!ctx.auth.has("MANAGER:CENTER_CARE")) return { ...item };
+    const u = ctx.state.users.find((x) => x.id === item.user_id);
+    return { ...item, full_name: u?.full_name ?? null, phone_masked: u?.phone ? maskPhone(u.phone) : "" };
   }),
   post("/concession-applications/{id}/review", ["MANAGER:CENTER_CARE"], (ctx) => {
     const item = mockConcessions.find((c) => c.id === ctx.params.id) ?? notFound("Hồ sơ ưu đãi");
@@ -1991,7 +1991,8 @@ export const adminEndpoints: Endpoint[] = [
     item.reject_reason = decision === "REJECTED" ? str(ctx.body.reject_reason).trim() : null;
     item.reviewed_at = iso();
     item.reviewed_by = ctx.auth.user.id;
-    return item;
+    const u = ctx.state.users.find((x) => x.id === item.user_id);
+    return { ...item, full_name: u?.full_name ?? null, phone_masked: u?.phone ? maskPhone(u.phone) : "" };
   }),
   get("/concession-applications/{id}/document", ["MANAGER:CENTER_CARE"], (ctx) => {
     const item = mockConcessions.find((c) => c.id === ctx.params.id) ?? notFound("Hồ sơ ưu đãi");
@@ -2005,7 +2006,8 @@ export const adminEndpoints: Endpoint[] = [
   }),
   get("/ekyc-profiles", ["MANAGER:CENTER_CARE"], (ctx) => {
     const st = ctx.query.get("status");
-    return { items: mockEkycProfiles.filter((e) => !st || e.ekyc_status === st) };
+    const items = mockEkycProfiles.filter((e) => !st || e.ekyc_status === st);
+    return { items, total: items.length };
   }),
   post("/ekyc-profiles/{user_id}/approve", ["MANAGER:CENTER_CARE"], (ctx) => {
     const item = mockEkycProfiles.find((e) => e.user_id === ctx.params.user_id) ?? notFound("Hồ sơ định danh");

@@ -3,6 +3,7 @@ import { Image, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { colors } from "@ticketbus/tokens";
 import { Txt } from "@ticketbus/ui-mobile";
+import { useLayout } from "../common/layout";
 import { formatDate, formatTime, formatVnd } from "../../lib/format";
 
 function Dash() {
@@ -26,13 +27,19 @@ export function Receipt({
   onClose: () => void;
 }) {
   const insets = useSafeAreaInsets();
+  const { tablet } = useLayout();
   const all: Array<[string, string]> = [...rows, ["Giờ", formatTime(at)], ["Ngày", formatDate(at)], ["Số vé", receipt]];
   return (
     <ScrollView
       style={styles.screen}
       contentContainerStyle={[styles.center, { paddingTop: insets.top + 16, paddingBottom: insets.bottom + 16 }]}
     >
-      <Pressable style={styles.paper} onPress={onClose} accessibilityHint="Chạm để đóng biên lai">
+      <Pressable
+        style={[styles.paper, tablet && styles.paperTablet]}
+        onPress={onClose}
+        accessibilityRole="button"
+        accessibilityHint="Chạm để đóng biên lai"
+      >
         <View style={styles.brand}>
           <Image source={require("../../../../../packages/ui-mobile/assets/logo-chinh.png")} style={styles.logo} />
           <View style={styles.shrink}>
@@ -74,6 +81,7 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.xanhDongCo },
   center: { flexGrow: 1, justifyContent: "center", paddingHorizontal: 32 },
   paper: { backgroundColor: "#FFFFFF", padding: 22, gap: 8 },
+  paperTablet: { width: "100%", maxWidth: 520, alignSelf: "center" },
   brand: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10 },
   logo: { width: 48, height: 48 },
   shrink: { flexShrink: 1 },

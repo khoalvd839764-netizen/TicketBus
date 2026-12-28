@@ -227,6 +227,8 @@ export interface EkycVerifyResult {
 export interface ConcessionApplication {
   id: string;
   user_id: string;
+  full_name?: string | null;
+  phone_masked?: string;
   kind: "STUDENT";
   school: string;
   school_year: string;
@@ -299,4 +301,15 @@ export interface CreateComplaintRequest {
   reason: string;
   description: string;
   scan_ids: string[];
+}
+
+export interface PublicStop {
+  name: string;
+  lat: number;
+  lng: number;
+}
+
+export interface PublicStops {
+  stops: PublicStop[];
+  routes: Record<string, number[]>;
 }

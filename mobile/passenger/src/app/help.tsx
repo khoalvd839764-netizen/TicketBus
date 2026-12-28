@@ -36,7 +36,7 @@ export default function HelpRoute() {
               : undefined
           }
           right={<Icon name="chev" size={18} color={colors.muc} />}
-          onPress={() => router.push(item.path)}
+          onPress={() => (item.path === "/trips" ? router.dismissTo("/trips") : router.push(item.path))}
         />
       ))}
       <ListRow icon="cam" title="Mua thẻ ở đâu" note="Ra quầy vé, mang theo tiền cọc thẻ." />

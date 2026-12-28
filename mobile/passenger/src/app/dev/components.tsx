@@ -14,6 +14,7 @@ import {
   StatusBadge,
   TextInput,
   Txt,
+  WingBar,
   iconNames,
 } from "@ticketbus/ui-mobile";
 
@@ -21,6 +22,7 @@ export default function ComponentGallery() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const [text, setText] = useState("Nội dung");
+  const [wingTab, setWingTab] = useState("home");
   return (
     <ScrollView style={styles.screen} contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 24 }]}>
       <Txt weight="bold" size={22}>
@@ -69,6 +71,21 @@ export default function ComponentGallery() {
             { key: "pay", label: "Lương", icon: "money" },
             { key: "off", label: "Xin nghỉ", icon: "doc" },
             { key: "me", label: "Tài khoản", icon: "user" },
+          ]}
+        />
+      </View>
+      <View style={styles.bar}>
+        <WingBar
+          activeKey={wingTab}
+          onSelect={(key) => {
+            if (key !== "qr") setWingTab(key);
+          }}
+          items={[
+            { key: "home", label: "Trang chủ", icon: "home" },
+            { key: "routes", label: "Tuyến", icon: "pin" },
+            { key: "qr", label: "Mã QR", icon: "qr", raised: true },
+            { key: "history", label: "Lịch sử", icon: "clock" },
+            { key: "account", label: "Tài khoản", icon: "user" },
           ]}
         />
       </View>

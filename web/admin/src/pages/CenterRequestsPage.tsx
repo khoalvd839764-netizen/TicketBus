@@ -1,5 +1,5 @@
-import React, { useCallback, useState } from "react";
-import type { ChangeKind, ChangeRequestItem, ChangeStatus } from "@ticketbus/api-client";
+import React, { useCallback, useMemo, useState } from "react";
+import type { ChangeKind, ChangeRequestItem, ChangeStatus, RouteSummary } from "@ticketbus/api-client";
 import {
   AlertBanner,
   Badge,
@@ -25,6 +25,7 @@ import {
 import { errorText } from "../features/errors";
 import { formatDayTime, tomorrowIsoLocal } from "../features/format";
 import { PAGE_SIZE, usePagedList } from "../features/list/usePagedList";
+import { useResource } from "../features/list/useResource";
 import { ChangeNoticesModal } from "../features/qaReportModals";
 
 const TABS: Array<{ value: "" | ChangeStatus; label: string }> = [
@@ -55,6 +56,12 @@ const STATUS_META: Record<ChangeStatus, { label: string; tone: "tot" | "cho" | "
 export function CenterRequestsPage() {
   const { api, adminMe } = useAuth();
   const { busy, run } = useAsyncAction();
+  const routesRes = useResource<{ items: RouteSummary[] }>(useCallback(() => api.listPublicRoutes(), [api]));
+  const routeLookup = useMemo(() => {
+    const map = new Map<string, { ref: string; name?: string | null }>();
+    for (const r of routesRes.data?.items ?? []) map.set(r.id, { ref: r.ref, name: r.name });
+    return map;
+  }, [routesRes.data]);
   const [status, setStatus] = useState<"" | ChangeStatus>("");
   const [kind, setKind] = useState<"" | ChangeKind>("");
   const [viewing, setViewing] = useState<ChangeRequestItem | null>(null);
@@ -97,7 +104,7 @@ export function CenterRequestsPage() {
       width: 300,
       render: (r) => (
         <div style={{ display: "grid", gap: 2 }}>
-          <strong>{summarizeChangeTitle(r)}</strong>
+          <strong>{summarizeChangeTitle(r, routeLookup)}</strong>
           <span className="tb-muted" style={{ fontSize: 12 }}>
             {KIND_LABEL[r.kind] ?? r.kind}
             {r.decision_no ? ` · ${r.decision_no}` : ""}
@@ -250,7 +257,7 @@ export function CenterRequestsPage() {
 
       {viewing ? (
         <Modal
-          title={summarizeChangeTitle(viewing)}
+          title={summarizeChangeTitle(viewing, routeLookup)}
           description={`${KIND_LABEL[viewing.kind] ?? viewing.kind} · Hiệu lực: ${effectiveLabel(viewing)}`}
           onClose={() => setViewing(null)}
         >
@@ -296,7 +303,7 @@ export function CenterRequestsPage() {
 
       {redraft ? (
         <Modal
-          title={`Soạn lại: ${summarizeChangeTitle(redraft)}`}
+          title={`Soạn lại: ${summarizeChangeTitle(redraft, routeLookup)}`}
           description="Biểu mẫu điền sẵn dữ liệu từ yêu cầu trước. Chỉnh lý do hoặc ngày hiệu lực rồi gửi lại."
           busy={busy}
           onClose={() => setRedraft(null)}
