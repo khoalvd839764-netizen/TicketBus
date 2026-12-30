@@ -15,6 +15,7 @@ Sau đó thêm một dòng vào bảng dưới (mới nhất ở trên).
 
 | Ngày | Gói | Tóm tắt một dòng | File |
 |---|---|---|---|
+| 2026-12-30 | P12 | Bộ nhận diện logo ở đầu README gốc | `2026-12-small-thuong-hieu-readme.md` |
 | 2026-12-29 | P01, P02, P11 | Đồng bộ docs với code (72 bảng, 297 endpoint, use case, yêu cầu); BE 640, DB 23, web 49, api-client 82, app 251 pass; sẵn sàng viết báo cáo, còn thiếu sơ đồ UML | `2026-12-29-dong-bo-docs.md` |
 | 2026-12-29 | P12, P10 | Web Admin một theme chung, thẻ vai trò là điểm nhấn; nhãn trạng thái có hình; web 49 test pass; chưa commit | `2026-12-small-design.md` |
 | 2026-12-29 | P12, P07–P10, P13 | Icon bốn app và favicon Web Admin theo hướng "cận cảnh kính trước"; đã xem trên máy ảo; chưa commit | `2026-12-small-design.md` |

@@ -1,3 +1,40 @@
+<p align="center">
+  <img src="docs/07-ui-ux/logo/logo-chinh-512.png" width="240" alt="Logo TicketBus: đầu xe buýt, kính trước là trống đồng Ngọc Lũ và bản đồ Việt Nam">
+</p>
+
+<h2 align="center">Bộ nhận diện TicketBus</h2>
+
+<p align="center">Đầu xe buýt, kính trước chứa trọn mặt trống đồng Ngọc Lũ; màu đồng chỉ sáng trong hình bản đồ Việt Nam.</p>
+
+<table align="center">
+  <tr>
+    <td align="center"><img src="docs/07-ui-ux/logo/logo-chinh-192.png" width="96" alt="Logo chính"><br><sub>Logo chính<br>từ 96px</sub></td>
+    <td align="center"><img src="docs/07-ui-ux/logo/logo-nho.svg" width="96" alt="Logo nhỏ"><br><sub>Logo nhỏ<br>dưới 96px</sub></td>
+    <td align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/07-ui-ux/logo/logo-mot-mau-trang.svg"><img src="docs/07-ui-ux/logo/logo-mot-mau.svg" width="96" alt="Logo một màu"></picture><br><sub>Một màu<br>máy in nhiệt</sub></td>
+  </tr>
+</table>
+
+<table align="center">
+  <tr>
+    <td align="center"><img src="docs/07-ui-ux/logo/icon-app/passenger.svg" width="96" alt="Icon app Hành khách"><br><sub>Hành khách</sub></td>
+    <td align="center"><img src="docs/07-ui-ux/logo/icon-app/pos.svg" width="96" alt="Icon app Soát vé (POS)"><br><sub>Soát vé (POS)</sub></td>
+    <td align="center"><img src="docs/07-ui-ux/logo/icon-app/counter.svg" width="96" alt="Icon app Quầy"><br><sub>Quầy</sub></td>
+    <td align="center"><img src="docs/07-ui-ux/logo/icon-app/staff.svg" width="96" alt="Icon app Nhân viên"><br><sub>Nhân viên</sub></td>
+    <td align="center"><img src="docs/07-ui-ux/logo/icon-app/favicon.svg" width="96" alt="Favicon Web Admin"><br><sub>Web Admin</sub></td>
+  </tr>
+</table>
+
+<p align="center">
+  <img src="docs/07-ui-ux/logo/bang-mau.svg" width="820" alt="Bảng màu: xanh xe buýt #075B3C, xanh động cơ #06281C, vàng đồng #E9B44C, trắng ngà #FFF9EC, mực #13241B">
+</p>
+
+<p align="center">
+  Chữ thương hiệu <b>Barlow Bold</b> · Chữ giao diện <b>Be Vietnam Pro</b> · Chữ số <b>Saira SemiCondensed</b><br>
+  <sub>Quy tắc dùng logo và màu: <a href="docs/07-ui-ux/README.md#logo">docs/07-ui-ux</a> · Logo TicketBus được giữ bản quyền, xem <a href="LICENSE.md">LICENSE.md</a></sub>
+</p>
+
+---
+
 # TicketBus
 
 > [!IMPORTANT]
