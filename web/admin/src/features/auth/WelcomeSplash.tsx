@@ -49,8 +49,11 @@ export function WelcomeSplash({
           {name}
           {subtitle ? ` · ${subtitle}` : ""}
         </p>
-        <div className="tb-welcome-progress" aria-hidden="true">
-          <span className="tb-welcome-progress-bar" />
+        <div className="tb-welcome-ride" aria-hidden="true">
+          <img className="tb-welcome-bus" src="/assets/xe-buyt-nho.webp" width={320} height={97} alt="" />
+          <div className="tb-welcome-progress">
+            <span className="tb-welcome-progress-bar" />
+          </div>
         </div>
         <button type="button" className="tb-btn tb-btn--link tb-welcome-skip" onClick={onDone}>
           Vào ngay

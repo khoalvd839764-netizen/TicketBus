@@ -59,7 +59,8 @@ Nguồn chuẩn: [../00-dac-ta-tong-quan.md – mục 4](../00-dac-ta-tong-quan.
 
 ## Chuyển động trên Web Admin (chưa vẽ trên Figma)
 Người dùng yêu cầu 2026-12-26; mã ở `web/admin/src/motion.css`. Máy bật giảm chuyển động thì đứng yên.
-- Màn chờ khi mở web: xe buýt **nhìn bên hông** chạy ngang đường rồi chạy lại, giữ tối thiểu 2,2 giây. Người dùng loại bản xe nhìn đầu (bật đèn, trượt ngang).
+- Màn chờ khi mở web (người dùng yêu cầu đổi 2026-12-30): xe buýt 3D trên bục xoay đúng một vòng 360°, bắt đầu và dừng ở góc **nhìn bên hông**, giữ tối thiểu 2,2 giây; kéo ngang để tự xoay. Ảnh render sẵn từ Blender, không chạy 3D trong trình duyệt. Người dùng từng loại bản xe đứng nhìn đầu (bật đèn, trượt ngang).
+- Chào mừng sau đăng nhập: xe chạy theo vạch tiến độ.
 - Chờ trong màn: cần gạt nước; quá 5 giây thì báo vẫn đang tải.
 - Miếng kính trượt theo mục menu; đổi màn trượt 260ms; ánh đèn lướt một lần trên tấm kính; cột biểu đồ mọc lên.
 

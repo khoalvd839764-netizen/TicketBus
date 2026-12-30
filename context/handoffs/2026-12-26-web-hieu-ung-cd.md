@@ -41,3 +41,14 @@
 
 ### Còn lại
 - Chờ người dùng xem trên local và chốt để cập nhật `docs/07-ui-ux/README.md`.
+
+## Xe buýt 3D ở màn chờ và chào mừng
+- Ngày: 2026-12-30 · Gói: P10 · Trạng thái: xong, người dùng đã duyệt
+
+### Kết quả
+- Quy tắc: [ui-ux](../../docs/07-ui-ux/README.md) mục "Chuyển động trên Web Admin". Component `Bus360.tsx`.
+
+### Cần biết
+- Vòng xoay là video H.264 60 hình/giây. Bản ảnh ghép 48 khung bị người dùng chê giật, đừng quay lại cách đó.
+- Nền video in sẵn màu `--mau-xanh-dong-co`; đổi màu nền màn chờ thì phải xuất lại video.
+- Model và script render (`build_vinbus.py`, `render_turntable.py`) nằm ở repo portfolio, thư mục `blender/`. Script chỉ ra ảnh PNG, ghép video bằng ffmpeg.

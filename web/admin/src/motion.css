@@ -1,7 +1,7 @@
 /* Chuyển động, ý "Kính trước" (docs/07-ui-ux). Keyframes chỉ khai báo trạng thái đầu,
    nên tắt animation là màn đứng yên ở trạng thái cuối. */
 
-/* ---------- Màn chờ: xe nổ máy ---------- */
+/* ---------- Màn chờ: xe xoay một vòng ---------- */
 .tb-splash {
   display: flex;
   flex-direction: column;
@@ -13,49 +13,30 @@
   text-align: center;
   color: var(--mau-trang-nga);
   background: var(--mau-xanh-dong-co);
-}
-.tb-road {
-  position: relative;
-  width: 560px;
-  max-width: 92vw;
   overflow: hidden;
-  mask-image: linear-gradient(90deg, transparent, black 18%, black 82%, transparent);
 }
-.tb-road::after {
-  content: "";
-  position: absolute;
-  left: 0;
-  right: -48px;
-  bottom: 0;
-  height: 4px;
-  background: repeating-linear-gradient(
-    90deg,
-    color-mix(in srgb, var(--mau-trang-nga) 45%, transparent) 0 28px,
-    transparent 28px 48px
-  );
-  animation: tb-dashes 300ms linear infinite;
+.tb-bus360 {
+  position: relative;
+  width: 768px;
+  max-width: 110vw;
+  aspect-ratio: 2;
+  margin-block: -40px;
+  cursor: grab;
+  touch-action: pan-y;
+  user-select: none;
+  animation: tb-bus-in 500ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
-.tb-bus {
+.tb-bus360:active { cursor: grabbing; }
+.tb-bus360-turn {
   display: block;
-  width: 240px;
-  max-width: 60vw;
-  margin: 0 auto;
-  padding-bottom: 2px;
-  overflow: visible;
-  animation: tb-drive 2.2s linear infinite;
-}
-.tb-bus-body { fill: var(--mau-xanh-xe-buyt); stroke: var(--mau-vang-dong); stroke-width: 3; }
-.tb-bus-glass { fill: var(--mau-xanh-dong-co); stroke: var(--mau-vang-dong); stroke-width: 1.5; }
-.tb-bus-line { fill: none; stroke: var(--mau-vang-dong); stroke-width: 2.5; }
-.tb-bus-sign,
-.tb-bus-lamp { fill: var(--mau-vang-dong); }
-.tb-bus-beam { fill: color-mix(in srgb, var(--mau-vang-dong) 28%, transparent); }
-.tb-bus-tyre { fill: var(--mau-xanh-dong-co); stroke: var(--mau-trang-nga); stroke-width: 4; }
-.tb-bus-spoke { stroke: var(--mau-trang-nga); stroke-width: 2.5; }
-.tb-bus-wheel {
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: tb-spin 500ms linear infinite;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  /* Trình duyệt có thể hiện nền video lệch màu nhẹ so với nền trang, nên cho mép tan dần. */
+  mask-image:
+    linear-gradient(90deg, transparent, black 10%, black 90%, transparent),
+    linear-gradient(transparent, black 16%, black 85%, transparent);
+  mask-composite: intersect;
 }
 .tb-splash-name {
   margin-top: var(--cach-16);
@@ -752,10 +733,23 @@
   color: var(--mau-chu-phu);
   animation: tb-fade 240ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
+.tb-welcome-ride {
+  overflow: hidden;
+  width: 260px;
+  margin-top: var(--cach-12);
+}
+/* Đầu xe luôn ở đúng cuối vạch vàng. */
+.tb-welcome-bus {
+  display: block;
+  width: 96px;
+  height: auto;
+  margin-bottom: 2px;
+  transform: translateX(164px);
+  animation: tb-bus-ride 1.45s linear forwards;
+}
 .tb-welcome-progress {
-  width: 200px;
+  width: 100%;
   height: 3px;
-  margin-top: var(--cach-24);
   border-radius: 3px;
   background: color-mix(in srgb, var(--mau-xanh-dong-co) 12%, transparent);
   overflow: hidden;
@@ -1500,13 +1494,8 @@
 .tb-field-error { animation: tb-shake 300ms ease-out; }
 .tb-sos-card { animation: tb-arrive 300ms ease-out backwards, tb-alarm 1.6s 300ms infinite; }
 
-/* Vào từ mép trái, ra khỏi mép phải rồi chạy lại. */
-@keyframes tb-drive {
-  from { transform: translateX(-330px); }
-  to { transform: translateX(330px); }
-}
-@keyframes tb-dashes { to { transform: translateX(-48px); } }
-@keyframes tb-spin { to { transform: rotate(360deg); } }
+@keyframes tb-bus-in { from { opacity: 0; transform: scale(0.94); } }
+@keyframes tb-bus-ride { from { transform: translateX(-96px); } }
 @keyframes tb-wipe {
   from { transform: rotate(-52deg); }
   to { transform: rotate(52deg); }

@@ -15,6 +15,7 @@ Sau đó thêm một dòng vào bảng dưới (mới nhất ở trên).
 
 | Ngày | Gói | Tóm tắt một dòng | File |
 |---|---|---|---|
+| 2026-12-30 | P10 | Màn chờ Web Admin: xe buýt 3D xoay 360° (video render sẵn), xe chạy theo vạch tiến độ khi chào mừng | `2026-12-26-web-hieu-ung-cd.md` |
 | 2026-12-30 | P12 | Bộ nhận diện logo ở đầu README gốc | `2026-12-small-thuong-hieu-readme.md` |
 | 2026-12-30 | P11 | Đối chiếu báo cáo trên Google Docs với docs và code, sửa trực tiếp; docs đồng bộ theo báo cáo Waterfall, SOS và phản ánh dịch vụ thuộc F5; còn 2 điểm mở | `2026-12-small-tai-lieu.md` |
 | 2026-12-29 | P01, P02, P11 | Đồng bộ docs với code (72 bảng, 297 endpoint, use case, yêu cầu); BE 640, DB 23, web 49, api-client 82, app 251 pass; sẵn sàng viết báo cáo, còn thiếu sơ đồ UML | `2026-12-29-dong-bo-docs.md` |
