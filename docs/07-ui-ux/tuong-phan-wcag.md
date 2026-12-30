@@ -1,4 +1,4 @@
-# Đo tương phản màu WCAG 2.1 (`NFR15`)
+# Đo tương phản màu WCAG 2.1 (`NFR-UX-02`)
 
 Nguồn màu: [tokens.json](tokens.json) (dùng chung trong `packages/tokens`).
 Ngưỡng chuẩn WCAG AA: chữ thường **≥ 4.5:1**, chữ lớn (≥ 18pt / 14pt đậm) và thành phần UI **≥ 3.0:1**.

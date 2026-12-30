@@ -9,5 +9,5 @@ Thuộc: P08 · Cần trước: FE00, FE01 · Quy tắc chung: [README](README.m
 - Biên lai (D4) và phiếu kết ca (F4) hiện trên màn hình, không cần máy in; D5 mở bằng công tắc giả lập ở bản dev.
 - Quét QR và CCCD bằng camera thật; NFC dùng nút giả lập, code đọc thẻ thật ở [FE05](FE05-khoa-thiet-bi-qr-that.md).
 - Khung ngắm và dòng nhắc cố định: mức cơ bản ở [scan-ticket](../../docs/04-functions/scan-ticket.md) mục "Hướng dẫn đưa mã vào camera"; mức đầy đủ là B7, chỉ làm khi [FE05](FE05-khoa-thiet-bi-qr-that.md) thấy thư viện hỗ trợ.
-- Kết quả quét có âm thanh khác nhau cho Xanh, Đỏ, Vàng (`NFR14`).
+- Kết quả quét có âm thanh khác nhau cho Xanh, Đỏ, Vàng (`NFR-UX-01`).
 - Xong khi: đủ 35 khung khớp Figma, trừ B7 khi FE05 kết luận thư viện quét không hỗ trợ, chữ to 130% không vỡ; chạy trọn luồng mở ca → quét Xanh/Đỏ/Vàng → bán vé lẻ → kết ca bằng bản giả lập của FE01.

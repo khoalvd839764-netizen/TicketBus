@@ -1,6 +1,6 @@
 # Functions
 
-Trạng thái: 23 file chức năng, đều đã có code; cây phân rã chức năng (BFD) 7 nhóm ở báo cáo, Bảng 4.1; phần chưa thử trên thiết bị thật ghi ở [pham-vi](../01-overview/pham-vi.md).
+Trạng thái: 23 file chức năng, đều đã có code; cây phân rã chức năng (BFD) 7 nhóm, 27 chức năng ở báo cáo, Bảng 4.1; phần chưa thử trên thiết bị thật ghi ở [pham-vi](../01-overview/pham-vi.md).
 
 Nguồn chuẩn: [../00-dac-ta-tong-quan.md – mục 2, 4, 5](../00-dac-ta-tong-quan.md).
 

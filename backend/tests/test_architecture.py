@@ -1,4 +1,4 @@
-"""Kiểm thử ranh giới 6 module (NFR16) và cơ chế mặc định từ chối khi khởi động."""
+"""Kiểm thử ranh giới 6 module (NFR-MNT-01) và cơ chế mặc định từ chối khi khởi động."""
 from __future__ import annotations
 
 import ast
@@ -47,7 +47,7 @@ def test_module_dependency_boundaries_nfr16():
                     if len(parts) >= 3:
                         target = parts[2]
                         if target != mod_name and target not in allowed:
-                            violations.append(f"{py_file}: {mod_name} -> {target} (cấm theo NFR16)")
+                            violations.append(f"{py_file}: {mod_name} -> {target} (cấm theo NFR-MNT-01)")
                 # Tầng domain không được import FastAPI hay SQLAlchemy
                 if "domain" in py_file.parts and (
                     imp.startswith("fastapi") or imp.startswith("sqlalchemy")

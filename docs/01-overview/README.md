@@ -23,7 +23,7 @@ Nguồn chuẩn: [../00-dac-ta-tong-quan.md – mục 1, 2, 3](../00-dac-ta-tong
 ## Phương pháp phân tích
 - Quy trình **Waterfall 7 pha SDLC** theo Kendall & Kendall (*Systems Analysis and Design*, bản 10), trình bày ở [báo cáo](https://docs.google.com/document/d/1ooQhtAaRmHAEAn6Lonzaw6GT_XL2RlzRq66OLPMUZS0/edit). Lý do: quy tắc tiền và phân quyền chặt, cần chốt đặc tả trước khi cài đặt.
 - Kết hợp hướng đối tượng (UML: Use Case + đặc tả, Activity, Sequence, Class, State, Component/Deployment) và hướng cấu trúc (BFD, DFD, từ điển dữ liệu, Structured English, bảng và cây quyết định).
-- DFD vẽ Logical (ngữ cảnh, mức 0, mức 1) và Physical, ký hiệu Gane & Sarson.
+- DFD vẽ Logical (ngữ cảnh, Diagram 0 gồm 7 tiến trình, Diagram 2 và 3) và Physical (chỉ tiến trình 3, soát vé), ký hiệu Gane & Sarson.
 
 ## Thuật ngữ
 | Thuật ngữ | Nghĩa |

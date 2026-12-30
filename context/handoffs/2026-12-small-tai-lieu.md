@@ -22,5 +22,7 @@
 ## Đối chiếu báo cáo trên Google Docs
 - Ngày: 2026-12-30 · Gói: P11 · Trạng thái: xong lượt đối chiếu, báo cáo còn dở
 - [Báo cáo](https://docs.google.com/document/d/1ooQhtAaRmHAEAn6Lonzaw6GT_XL2RlzRq66OLPMUZS0/edit) trình bày Waterfall như bản kế hoạch, docs mô tả sản phẩm cuối; hai bên phải khớp, không ghi quá trình nâng cấp vào báo cáo (người dùng chốt 2026-12-30). Mục lục là bảng gõ tay, thêm nội dung thì phải sửa số trang.
-- FR chia theo 7 nhóm của Bảng 4.1 ở cả hai nơi, giữ nguyên mã; thêm FR mới thì xếp vào nhóm, không đánh số lại.
+- Mã yêu cầu đổi sang `FR-<nhóm>-<số>`, `NFR-<nhóm>-<số>` ở cả hai nơi (người dùng chốt 2026-12-30), 7 nhóm FR theo Bảng 4.1. Handoff cũ vẫn ghi mã FR01–FR58, NFR01–NFR20; tra mã cũ bằng `git show 4ce29a4:docs/02-requirements/danh-sach-yeu-cau.md`.
+- Chương 4 báo cáo theo Kendall & Kendall (10th ed.), mỗi hình ghi số Figure và trang làm mẫu. Giữ số hình 4.1–4.16 vì [bảng phân công](https://docs.google.com/spreadsheets/d/1972ThSlR4q1gRg_hLnt9i05flfxCmFtcfvVhrp8I5fA/edit?gid=1701098745) đã giao người; tách hình thì thêm hậu tố a, b, c. Ô có nhãn "[Sửa 30/12]" là yêu cầu vẽ đã đổi.
+- Hình 4.5 (Nhóm 1) vẽ từ Hình 4.4b (Nhóm 2), nên 4.4b phải chốt trước. 16 hình đều chưa dán vào báo cáo, hạn 03/01/2027.
 - Chưa có nguồn cho số 2.432 phương tiện (mục 2.4.2, 3.2.2); các điều khoản của Nghị định 218/2026 chưa đối chiếu văn bản gốc.
