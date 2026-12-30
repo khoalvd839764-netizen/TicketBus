@@ -22,4 +22,5 @@
 ## Đối chiếu báo cáo trên Google Docs
 - Ngày: 2026-12-30 · Gói: P11 · Trạng thái: xong lượt đối chiếu, báo cáo còn dở
 - [Báo cáo](https://docs.google.com/document/d/1ooQhtAaRmHAEAn6Lonzaw6GT_XL2RlzRq66OLPMUZS0/edit) trình bày Waterfall như bản kế hoạch, docs mô tả sản phẩm cuối; hai bên phải khớp, không ghi quá trình nâng cấp vào báo cáo (người dùng chốt 2026-12-30). Mục lục là bảng gõ tay, thêm nội dung thì phải sửa số trang.
+- FR chia theo 7 nhóm của Bảng 4.1 ở cả hai nơi, giữ nguyên mã; thêm FR mới thì xếp vào nhóm, không đánh số lại.
 - Chưa có nguồn cho số 2.432 phương tiện (mục 2.4.2, 3.2.2); các điều khoản của Nghị định 218/2026 chưa đối chiếu văn bản gốc.
