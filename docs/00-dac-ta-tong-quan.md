@@ -22,7 +22,7 @@ Nguồn: VnEconomy, Tuổi Trẻ, SGGP, VnExpress, CafeF, Tiền Phong, Báo Vă
 | H2 | Khi offline không kiểm tra được số dư → dễ bị lợi dụng, thất thu | **F2. Ghi nhận khi offline:** QR/thẻ gắn danh tính; POS offline kiểm chữ ký QR + Blacklist cục bộ + Anti-Passback rồi ghi lại; đồng bộ idempotent, server tính giá, thiếu tiền thì ghi nợ và khóa | Cốt lõi |
 | H3 | Mã QR tĩnh/ảnh chụp màn hình bị chia sẻ | **F3. QR động ký trên thiết bị** (đổi 30–60 giây, ECDSA, xác thực được khi offline) | Cốt lõi |
 | H4 | Nhiều hình thức xác thực, giờ cao điểm tiếp viên quá tải | **F4. Một màn hình soát vé thống nhất** (QR + NFC + CCCD, Xanh/Đỏ + âm thanh, < 1 giây/khách) | Cốt lõi |
-| H5 | Ngân sách trợ giá/doanh thu tính theo sản lượng nhưng dễ đếm sai, quẹt trùng | **F5. Sổ cái giao dịch + đối soát ca tự động**; chế độ miễn phí vẫn ghi lượt (giá 0đ) | Cốt lõi |
+| H5 | Ngân sách trợ giá/doanh thu tính theo sản lượng nhưng dễ đếm sai, quẹt trùng | **F5. Sổ cái giao dịch + đối soát ca tự động**; chế độ miễn phí vẫn ghi lượt (giá 0đ); gồm cả vận hành đơn vị, SOS và phản ánh dịch vụ (chốt 2026-12-30) | Cốt lõi |
 | H6 | Giá vé cứng: đi nhiều, chuyển tuyến phải trả nhiều lần | **F6. Fare Capping** (trần ngày/tuần) và **F7. Transfer Window** (miễn chặng 2 trong 45 phút, cấu hình được) | Nên làm |
 | H7 | Chính sách giá thay đổi (miễn phí ↔ thu phí) phải sửa nhiều chỗ | **F8. Nhóm giá & chính sách cấu hình được** (có hiệu lực theo thời kỳ) | Nên làm |
 | H8 | Đối tượng ưu đãi phải xuất trình giấy tờ mỗi lần | **F9. eKYC/thẻ ưu đãi một lần** (ưu đãi gắn với tài khoản, không in ảnh) | Nên làm |

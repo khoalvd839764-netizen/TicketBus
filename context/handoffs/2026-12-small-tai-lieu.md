@@ -18,3 +18,8 @@
 - Ảnh Web Admin chụp ở bản giả lập (`web-mock`), ẩn hộp báo động SOS khi chụp. Ảnh app di động vẫn là bản chụp trưa 27/12; màn Lương của App Nhân viên đã đổi code sau đó, chưa chụp lại.
 - Màn "Ưu đãi HSSV" bỏ khỏi PDF vì bản giả lập hiện ảnh giấy tờ bị hỏng, chưa sửa.
 - Trang 2–4 (phạm vi, làm một phần, ngoài phạm vi): nguồn là [pham-vi](../../docs/01-overview/pham-vi.md); cột "làm một phần" là tình trạng ngày 28/12, cũ nhanh, PDF giờ 23 trang.
+
+## Đối chiếu báo cáo trên Google Docs
+- Ngày: 2026-12-30 · Gói: P11 · Trạng thái: xong lượt đối chiếu, báo cáo còn dở
+- [Báo cáo](https://docs.google.com/document/d/1ooQhtAaRmHAEAn6Lonzaw6GT_XL2RlzRq66OLPMUZS0/edit) lấy số liệu từ docs; docs đổi thì sửa cả ở đó. Mục lục là bảng gõ tay, thêm nội dung thì phải sửa số trang.
+- Chưa có nguồn cho số 2.432 phương tiện (mục 2.4.2, 3.2.2); các điều khoản của Nghị định 218/2026 chưa đối chiếu văn bản gốc.

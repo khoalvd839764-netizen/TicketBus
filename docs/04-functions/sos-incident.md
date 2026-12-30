@@ -1,6 +1,6 @@
 # Báo khẩn cấp và sự cố chuyến (`sos-incident`)
 
-Tính năng: bổ sung ngoài F1–F12 · Gói: P05, P08, P10 · Trạng thái: người dùng yêu cầu và cho làm ngay (2026-12-24).
+Tính năng: F5 (mở rộng) · Gói: P05, P08, P10 · Trạng thái: người dùng yêu cầu và cho làm ngay (2026-12-24).
 
 Nhân viên xe giữ nút SOS trên POS, Quản lý đơn vị thấy cảnh báo trên Web Admin. SOS **không thay** việc gọi 113, 114, 115 và không tự đổi ca.
 

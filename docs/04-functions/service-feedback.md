@@ -1,6 +1,6 @@
 # Phản ánh dịch vụ (`service-feedback`)
 
-Gói: P07, P10 · Trạng thái: đã code (2026-12-24). Quyền: [03-rbac](../03-rbac/README.md). Tách khỏi khiếu nại trừ tiền ([complaint](complaint.md)): không đụng tới lượt đi, ví, sổ cái.
+Tính năng: F5 (mở rộng) · Gói: P07, P10 · Trạng thái: đã code (2026-12-24). Quyền: [03-rbac](../03-rbac/README.md). Tách khỏi khiếu nại trừ tiền ([complaint](complaint.md)): không đụng tới lượt đi, ví, sổ cái.
 
 ## Đầu vào
 - Khách đã đăng nhập, trên App Hành khách.

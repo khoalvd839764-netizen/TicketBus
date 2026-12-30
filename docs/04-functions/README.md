@@ -31,8 +31,8 @@ Nguồn chuẩn: [../00-dac-ta-tong-quan.md – mục 2, 4, 5](../00-dac-ta-tong
 | Đơn vị vận tải: tham gia, hợp đồng, xe, tạm ngừng, chấm dứt | F5 | P03, P06, P10 |
 | Yêu cầu hỗ trợ kỹ thuật | F5 | P10, P13 |
 | Ghi nhận và duyệt máy POS, đầu đọc cửa ra, máy quầy | F1, F5 | P03, P08, P10 |
-| Báo khẩn cấp và sự cố chuyến (SOS) | Bổ sung | P05, P08, P10 |
-| Phản ánh dịch vụ | Bổ sung | P07, P10 |
+| Báo khẩn cấp và sự cố chuyến (SOS) | F5 | P05, P08, P10 |
+| Phản ánh dịch vụ | F5 | P07, P10 |
 | Ghi nhận nộp tiền ca vào ngân hàng | F5 | P05, P10 |
 
 ## Mỗi chức năng một file
