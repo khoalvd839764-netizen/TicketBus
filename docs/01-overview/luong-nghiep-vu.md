@@ -127,9 +127,10 @@ flowchart LR
     E -- "Không" --> G["Hoàn tiền vào ví"]
     E -- "Có" --> F{"Admin duyệt?"}
     F -- "Duyệt" --> G
-    F -- "Từ chối" --> D
+    F -- "Từ chối" --> B
 ```
 
+- Admin từ chối thì khiếu nại quay lại Trung tâm (Vé và khách hàng) để sửa số tiền hoặc tự kết luận; khách chưa nhận thông báo.
 - Lượt gốc không bị sửa; tiền hoàn là một giao dịch mới trong sổ cái.
 - Chi tiết: [complaint](../04-functions/complaint.md).
 

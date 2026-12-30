@@ -1,6 +1,6 @@
 # Functions
 
-Trạng thái: 23 chức năng, đều đã có code; phần chưa thử trên thiết bị thật ghi ở [pham-vi](../01-overview/pham-vi.md).
+Trạng thái: 23 file chức năng, đều đã có code; cây phân rã chức năng (BFD) 7 nhóm ở báo cáo, Bảng 4.1; phần chưa thử trên thiết bị thật ghi ở [pham-vi](../01-overview/pham-vi.md).
 
 Nguồn chuẩn: [../00-dac-ta-tong-quan.md – mục 2, 4, 5](../00-dac-ta-tong-quan.md).
 
@@ -13,7 +13,7 @@ Nguồn chuẩn: [../00-dac-ta-tong-quan.md – mục 2, 4, 5](../00-dac-ta-tong
 | Tính giá 6 bước (bậc số trạm, vé kỳ, thấp điểm, ưu đãi, chuyển tuyến, trần) rồi trừ ví/thẻ | F6, F7, F8 | P04 |
 | Xác nhận xuống xe trên app hoặc đầu đọc cửa ra, hoàn chênh | F6 | P04, P07, P08, P10 |
 | Mua vé ngày/tuần/tháng | F8 | P04, P07 |
-| Mở/kết ca, soát vé QR/NFC/CCCD, Xanh/Đỏ | F1, F4 | P05, P08 |
+| Mở/kết ca, soát vé QR/NFC/CCCD, Xanh/Vàng/Đỏ | F1, F4 | P05, P08 |
 | Offline: Anti-Passback, Blacklist cục bộ, hàng đợi đồng bộ, ghi nợ | F1, F2 | P05, P08 |
 | Đồng bộ idempotent, tính lại giá, hoàn chênh | F2, F5 | P05 |
 | Bán thẻ, nạp tiền tại quầy, đọc thẻ bằng App Quầy, khóa thẻ | F10 | P04, P09 |

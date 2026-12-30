@@ -23,9 +23,9 @@ Lý do chia: [đặc tả 8.23](../00-dac-ta-tong-quan.md).
 | `fare_wallet` | `Wallets`, `WalletTransactions`, `PaymentOrders`, `PayeeAccounts`, `PhysicalCards`, `Passes`, `PassRoutes`, `ChildPasses`, `CardApplications`, `FareGroups`, `FareGroupPrices`, `PassPrices`, `FareStopBands`, `TimeBands`, `FarePolicies`, `Blacklist` | `identity`, `route_crowding` |
 | `scheduling` | `Vehicles`, `Timetables`, `PlannedTrips`, `ShiftAssignments`, `ShiftAssignmentTrips`, `StaffAbsences`, `PayRates`, `PayBonusRules`, `PayAdjustments`, `OpsSettings` | `identity`, `route_crowding` |
 | `pos_ops` | `Shifts`, `Trips`, `VehiclePositions`, `ExitSignals`, `PickupRequests`, `PickupRequestLines`, `PickupRequestBuses`, `ScanLogs`, `PosEvents`, `PendingExitRequests`, `ScanFareStates`, `ReviewFlags`, `Incidents`, `ServiceFeedback`, `BankDeposits`, `BankDepositShifts`, `BankDepositVoids`, `SupportTicketMessages`, `Complaints`, `ComplaintScans`, `OpsReferrals` | cả 4 module trên |
-| `reporting` | (không có) | chỉ đọc bảng của mọi module bằng SQL |
+| `reporting` | (không có) | đọc bảng của mọi module bằng SQL; ghi khi duyệt thay đổi, xử lý khiếu nại và phản ánh |
 
-- Chỉ gọi theo chiều trong bảng, qua tầng `application`, không gọi ngược. `reporting` là ngoại lệ duy nhất được đọc bảng của module khác, và không được ghi.
+- Chỉ gọi theo chiều trong bảng, qua tầng `application`, không gọi ngược. `reporting` là ngoại lệ duy nhất được đọc bảng của module khác; phần báo cáo chỉ đọc, phần duyệt thay đổi, khiếu nại, phản ánh có ghi.
 - Quét vé, trừ tiền, ghi nợ, chặn nằm trong **một giao dịch database**; use case của `pos_ops` mở giao dịch.
 - `pos_ops` báo ngược bằng cách gọi xuống: mở ca, kết ca, bắt đầu chuyến thì báo `scheduling` cập nhật trạng thái phân công và ghép chuyến dự kiến; mỗi lượt lên thì báo `route_crowding` cập nhật độ đông. Lịch sử lượt để tính trần và chuyển tuyến do `pos_ops` truyền vào khi gọi tính giá.
 - `core/` giữ phần mọi module dùng: cấu hình, giao dịch, phạm vi dữ liệu, `AuditLogs`, `ChangeRequests`, `ExpiryReminders`, hẹn giờ, lưu tệp. Module đăng ký hàm "áp thay đổi" theo `kind` với `core` lúc khởi động, nên `core` không import module.

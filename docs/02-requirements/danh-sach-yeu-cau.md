@@ -116,7 +116,7 @@ Phạm vi Khai thác: tuyến, giá, chính sách, lịch chạy, đơn vị v�
 | NFR10 | Bảo mật | Khóa tài khoản, đăng xuất từ xa có hiệu lực ở yêu cầu kế tiếp | Khóa rồi gọi API |
 | NFR11 | Riêng tư | Không lưu số CCCD thô; ảnh CCCD chỉ lưu khi khách nộp eKYC hoặc hồ sơ ưu đãi, chỉ người duyệt xem được; số điện thoại khách mặc định bị che | Xem dữ liệu và phản hồi API |
 | NFR12 | Truy vết | Lượt đi, sổ cái, nhật ký không sửa, không xóa được | Thử sửa bằng tài khoản của backend |
-| NFR13 | Truy vết | Lượt đi và sổ cái giữ 10 năm | Quy định lưu trữ, không kiểm trong đồ án |
+| NFR13 | Truy vết | Lượt đi và sổ cái giữ 10 năm | Quy định lưu trữ (Điều 41 Luật Kế toán), không kiểm trong đồ án |
 | NFR14 | Dễ dùng | Kết quả quét khác nhau cả màu và âm thanh; chữ phóng 130% không vỡ | Thử trên điện thoại |
 | NFR15 | Dễ dùng | Chữ và nền đạt tương phản WCAG AA | Đo bằng công cụ |
 | NFR16 | Bảo trì | Module chỉ gọi nhau theo một chiều | Kiểm thử tự động |
@@ -127,7 +127,7 @@ Phạm vi Khai thác: tuyến, giá, chính sách, lịch chạy, đơn vị v�
 
 ## 3. Đặc tả cần có trong môn PTTKHT
 
-Danh sách theo cách làm phổ biến của môn học và phương pháp đã chọn ([01-overview](../01-overview/README.md)); **đối chiếu lại với đề cương của giảng viên**.
+Danh sách theo giáo trình Kendall & Kendall và phương pháp đã chọn ([01-overview](../01-overview/README.md)); **đối chiếu lại với đề cương của giảng viên**.
 
 | # | Đặc tả | Trạng thái | Ở đâu |
 |---|---|---|---|
@@ -142,7 +142,7 @@ Danh sách theo cách làm phổ biến của môn học và phương pháp đã
 | 9 | **Sơ đồ lớp** (Class) | **Chưa** | chưa có thư mục |
 | 10 | **Sơ đồ trạng thái** (State): ca, thẻ, đơn nghỉ, đơn vị vận tải | **Chưa** | chưa có thư mục |
 | 11 | **Sơ đồ phân rã chức năng** (BFD) | **Chưa** | chưa có thư mục |
-| 12 | **Sơ đồ luồng dữ liệu** (DFD) mức ngữ cảnh, mức 0, mức 1 | **Chưa**, chưa chốt vẽ tới mức nào | chưa có thư mục |
+| 12 | **Sơ đồ luồng dữ liệu** (DFD) mức ngữ cảnh, mức 0, mức 1 | **Chưa vẽ**; đã chốt Logical (ngữ cảnh, mức 0, mức 1) và Physical, có bảng cân bằng luồng | chưa có thư mục |
 | 13 | Mô hình dữ liệu: ERD | Có | [ERD](../diagrams/erd/erd.md), [bản rút gọn](../05-database/mo-hinh-cot-loi.md) |
 | 14 | Từ điển dữ liệu (kiểu, ràng buộc, ý nghĩa từng cột) | Có | [tu-dien-du-lieu](../05-database/tu-dien-du-lieu.md) |
 | 15 | Kiến trúc, công nghệ | Có | [kien-truc-tech-stack](../00-architecture/kien-truc-tech-stack.md) |

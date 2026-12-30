@@ -34,7 +34,7 @@ flowchart TB
 
 | Quyết định | Chọn | Vì sao | Không chọn |
 |---|---|---|---|
-| Kiểu backend | Một chương trình chia module (Modular Monolith) | Một người làm và vận hành được; quét vé và trừ tiền nằm trong một giao dịch | Microservices: phải tự giữ dữ liệu khớp giữa nhiều dịch vụ |
+| Kiểu backend | Một chương trình chia module (Modular Monolith) | Nhóm nhỏ làm và vận hành được; quét vé và trừ tiền nằm trong một giao dịch | Microservices: phải tự giữ dữ liệu khớp giữa nhiều dịch vụ |
 | Bên trong module | Clean Architecture 4 tầng | Quy tắc tính tiền tách khỏi web và database, dễ kiểm thử | Viết gộp: nhanh lúc đầu, khó sửa về sau |
 | Khi mất mạng | Online là chính, POS có dự phòng offline | Có mạng thì server quyết định chính xác; mất mạng vẫn soát được vé | Offline là chính: dữ liệu luôn trễ |
 | Giao tiếp | REST API, đường dẫn chia theo loại app | Đơn giản, dễ kiểm thử, dễ phân quyền | GraphQL, gRPC: thừa cho quy mô này |
@@ -49,7 +49,7 @@ flowchart TD
     SC["scheduling<br/>xe, lịch chạy, phân ca, nghỉ, lương"]
     RC["route_crowding<br/>tuyến, trạm, hợp đồng, độ đông"]
     ID["identity<br/>đơn vị, tài khoản, phiên, thiết bị"]
-    RP["reporting<br/>báo cáo, chỉ đọc"]
+    RP["reporting<br/>báo cáo, duyệt thay đổi, khiếu nại, phản ánh"]
     PO --> FW
     PO --> SC
     PO --> RC
@@ -59,11 +59,11 @@ flowchart TD
     SC --> RC
     SC --> ID
     RC --> ID
-    RP -.->|"chỉ đọc dữ liệu"| PO
+    RP -.->|"đọc dữ liệu mọi module"| PO
 ```
 
 - Mũi tên là chiều được gọi, không gọi ngược, nên không có hai module phụ thuộc vòng nhau.
-- `reporting` đọc dữ liệu của mọi module; hình chỉ vẽ một đường cho gọn.
+- `reporting` đọc dữ liệu của mọi module (hình chỉ vẽ một đường cho gọn); phần báo cáo chỉ đọc, phần duyệt thay đổi, khiếu nại, phản ánh có ghi.
 
 Mỗi module có 4 tầng:
 
@@ -84,7 +84,7 @@ Mỗi module có 4 tầng:
 | Dữ liệu trên POS | SQLite | Lưu lượt khi mất mạng, tắt máy không mất |
 | Web Admin | TypeScript, React, Vite | Phổ biến, dùng chung kiểu dữ liệu với app |
 | Cổng vào | nginx | Một địa chỉ cho mọi app, giới hạn số lần gọi |
-| Chạy hệ thống | Docker Compose | Một lệnh chạy đủ backend, database, web, cổng vào |
+| Chạy hệ thống | Docker Compose | Một lệnh chạy đủ backend, database, web, cổng vào, OSRM |
 | Bản đồ (App Hành khách) | Leaflet, OpenStreetMap, MapTiler; tìm địa điểm từ Overture Maps, đường đi bộ bằng OSRM tự chạy | Dữ liệu miễn phí, không gửi vị trí khách ra ngoài |
 
 ## 4. Bảo mật
@@ -101,7 +101,7 @@ Chi tiết: [08-security](../08-security/README.md), [03-rbac](../03-rbac/README
 
 ## 5. Triển khai bản demo
 
-Backend, PostgreSQL, Web Admin và nginx chạy trên một laptop bằng Docker Compose. Các app Android cài trên điện thoại, gọi về laptop qua cùng một mạng Wi-Fi. Phần lõi không cần Internet; nền bản đồ thì cần. Có thêm một bản demo trên AWS, chỉ dùng dữ liệu giả ([aws](../09-deployment/aws.md)).
+Backend, PostgreSQL, Web Admin, nginx và OSRM chạy trên một laptop bằng Docker Compose. Các app Android cài trên điện thoại, gọi về laptop qua cùng một mạng Wi-Fi. Phần lõi không cần Internet; nền bản đồ thì cần. Có thêm một bản demo trên AWS, chỉ dùng dữ liệu giả ([aws](../09-deployment/aws.md)).
 
 ## 6. Giới hạn của kiến trúc
 

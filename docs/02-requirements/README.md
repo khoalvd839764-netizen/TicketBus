@@ -7,8 +7,8 @@ Nguồn chuẩn: [../00-dac-ta-tong-quan.md – mục 2, 5](../00-dac-ta-tong-qu
 ## Yêu cầu chức năng theo ưu tiên
 | Ưu tiên | Tính năng |
 |---|---|
-| Cốt lõi | F1 POS Online-First + Offline Fallback · F2 Chống dùng trùng offline · F3 QR động ký trên thiết bị · F4 Màn hình soát vé thống nhất · F5 Sổ cái + đối soát ca |
-| Nên làm | F6 Fare Capping · F7 Transfer Window · F8 Nhóm giá & chính sách cấu hình · F9 eKYC/thẻ ưu đãi · F10 Hỗ trợ bao trùm · F11 Bản đồ tuyến + độ đông (đã có demo bản đồ) · F12 Tìm địa điểm và gợi ý tuyến |
+| Cốt lõi | F1 POS Online-First + Offline Fallback · F2 Ghi nhận khi offline · F3 QR động ký trên thiết bị · F4 Màn hình soát vé thống nhất · F5 Sổ cái + đối soát ca |
+| Nên làm | F6 Fare Capping · F7 Transfer Window · F8 Nhóm giá & chính sách cấu hình · F9 eKYC/thẻ ưu đãi · F10 Hỗ trợ bao trùm · F11 Bản đồ tuyến + độ đông · F12 Tìm địa điểm và gợi ý tuyến |
 
 ## Phi chức năng
 - Soát vé < 1 giây/khách (F4).

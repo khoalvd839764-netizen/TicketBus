@@ -7,15 +7,15 @@ Nguồn chuẩn: [đặc tả mục 3](../00-dac-ta-tong-quan.md) (tác nhân, v
 | Người dùng | Có tài khoản | Dùng gì | Làm gì |
 |---|---|---|---|
 | **Khách vãng lai** | Không | App Hành khách (không đăng nhập), hoặc không cần app | Xem tuyến, trạm, giá vé; mua vé lẻ bằng tiền mặt trên xe; người từ 60 tuổi quét CCCD để đi miễn phí |
-| **Khách hàng** | Có | App Hành khách, thẻ NFC | Nạp tiền, đi xe bằng QR hoặc thẻ, mua vé ngày, tuần, tháng, quản lý thẻ người thân và mã QR của con, xem lịch sử, khiếu nại |
+| **Khách hàng** | Có | App Hành khách, thẻ NFC | Nạp tiền, đi xe bằng QR hoặc thẻ, mua vé ngày, tuần, tháng, quản lý thẻ người thân và mã QR của con, báo xe đón, xem lịch sử, khiếu nại, phản ánh dịch vụ |
 
 ## Nhân viên đơn vị vận tải
 
 | Người dùng | Dùng gì | Làm gì |
 |---|---|---|
-| **Nhân viên xe** (tài xế, tiếp viên) | App Soát vé, App Nhân viên | Mở ca, soát vé, bán vé lẻ, nộp tiền cuối ca; xem lịch, lương tạm tính, xin nghỉ |
+| **Nhân viên xe** (tài xế, tiếp viên) | App Soát vé, App Nhân viên | Mở ca, soát vé, bán vé lẻ, bấm SOS, nộp tiền cuối ca; xem lịch, lương tạm tính, xin nghỉ |
 | **Thu ngân** | App Quầy, App Nhân viên | Làm thẻ, nạp tiền mặt, nhận hồ sơ ưu đãi, nhận tiền ca xe; xem lịch, lương tạm tính, xin nghỉ |
-| **Quản lý đơn vị** | Web Admin | Quản lý danh sách xe, phân ca, điều độ, duyệt đơn nghỉ, xử lý lệch tiền, xem báo cáo của đơn vị mình |
+| **Quản lý đơn vị** | Web Admin | Quản lý danh sách xe, phân ca, điều độ, duyệt đơn nghỉ, xử lý lệch tiền, ghi nhận nộp ngân hàng, xử lý SOS, trả lời phản ánh, xem báo cáo của đơn vị mình |
 | **IT đơn vị** | Web Admin | Quản lý tài khoản nhân viên, thiết bị, xử lý yêu cầu hỗ trợ kỹ thuật |
 
 ## Trung tâm Quản lý Giao thông công cộng

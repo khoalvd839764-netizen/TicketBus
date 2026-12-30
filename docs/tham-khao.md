@@ -1,5 +1,8 @@
 # Tài liệu tham khảo
 
+## Giáo trình
+- Kenneth E. Kendall, Julie E. Kendall – *Systems Analysis and Design*, bản 10.
+
 ## Thực tế vé xe buýt TP.HCM
 - VnEconomy – TP.HCM triển khai thanh toán không tiếp xúc trên xe buýt: https://vneconomy.vn/tp-ho-chi-minh-trien-khai-thanh-toan-khong-tiep-xuc-tren-xe-buyt.htm
 - VnEconomy – TP.HCM triển khai vé điện tử và thanh toán liên thông: https://vneconomy.vn/tp-hcm-trien-khai-ve-dien-tu-va-thanh-toan-lien-thong-cho-giao-thong-cong-cong.htm
@@ -12,6 +15,7 @@
 - CafeF – Miễn phí vé xe buýt năm 2027: https://cafef.vn/tphcm-mien-phi-ve-xe-buyt-cho-nguoi-dan-trong-nam-2027-188261209161738227.chn
 - VnExpress – TP.HCM miễn vé xe buýt từ hôm nay (đến hết 2026): https://vnexpress.net/tp-hcm-mien-ve-xe-buyt-tu-hom-nay-5091793.html
 - CafeF – Ai được miễn giảm giá vé xe buýt và metro tại TP.HCM giai đoạn 2027–2030 (dự thảo): https://cafef.vn/ai-duoc-mien-giam-gia-ve-xe-buyt-va-metro-tai-tphcm-giai-doan-2027-2030-188261213204159433.chn
+- Tuổi Trẻ, 24/12/2026 – 182 tuyến, 134 tuyến miễn vé đạt hơn 63 triệu lượt (1/7–22/12): https://tuoitre.vn/xe-buyt-mien-ve-o-tphcm-tang-44-khach-metro-tang-25-100261224162655556.htm
 
 ## Mô hình Account-Based Ticketing
 - INIT whitepaper: https://www.initse.com/fileadmin/user_upload/Content/3_Solutions/2_Ticketing/INIT_whitepaper_ID_account_based_ticketing_en.pdf
@@ -34,6 +38,10 @@
 - NZ Bus Services Equipment Operations Manual – driver console thu tiền mặt, ghi sự kiện chuyến: https://fyi.org.nz/request/9130/response/30964/attach/html/4/Attachment%205%20to%20OIA%202018%20348%20Bus%20Services%20Equipment%20Operations%20ManualBESOM%20v1.5%20Dec%202018.pdf.html
 - National Academies (TCRP) – AVL khó xác định đầu/cuối chuyến ở bến cuối: https://nap.nationalacademies.org/read/13917/chapter/11
 - Tuổi Trẻ – "Xe buýt: khách ảo, trợ giá thật" (xé vé khống): https://tuoitre.vn/xe-buyt-khach-ao-tro-gia-that-560999.htm
+
+## Pháp lý
+- Luật Bảo vệ dữ liệu cá nhân 91/2025/QH15; Luật Kế toán 88/2015/QH13, Điều 41 (lưu chứng từ ít nhất 10 năm).
+- Văn bản hợp nhất 58/VBHN-BXD (Nghị định 158/2024 sửa bởi 218/2026, hiệu lực 10/8/2026): https://datafiles.chinhphu.vn/cpp/files/vbpq/2026/7/58-vbhn-bxd.signed.pdf
 
 ## Đơn vị vận tải xe buýt (tra 2026-12-22)
 - Nghị định 158/2024/NĐ-CP: Điều 5 (xe buýt, phù hiệu, công bố tuyến), Điều 19–21 (nội dung, cấp, thu hồi giấy phép), Điều 23 (phù hiệu, hạn 1–7 năm): https://hethongphapluat.com/nghi-dinh-158-2024-nd-cp-quy-dinh-ve-hoat-dong-van-tai-duong-bo/dieu-5

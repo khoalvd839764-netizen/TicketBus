@@ -6,9 +6,10 @@ Nguồn chuẩn: [../00-dac-ta-tong-quan.md – mục 1, 2, 3](../00-dac-ta-tong
 
 ## Tóm tắt
 - **Đề tài:** hệ thống bán vé và xác thực hành khách xe buýt công cộng TP.HCM, vé Online (QR động) và thẻ Offline (NFC).
-- **Bối cảnh:** đồ án môn Phân tích Thiết kế Hệ thống (PTTKHT). Làm **một người**, cộng tác với nhiều AI.
+- **Bối cảnh:** đồ án môn Phân tích Thiết kế Hệ thống (PTTKHT). Làm theo nhóm.
 - **Người dùng:** khách hàng (gồm khách vãng lai), nhân viên xe, thu ngân, quản lý, IT đơn vị, admin; hệ thống thuộc Trung tâm Quản lý Giao thông công cộng, nhiều đơn vị vận tải cùng dùng.
 - **5 phần client:** App Hành khách, App Soát vé – POS, App Quầy, App Nhân viên (Android); Web Admin.
+- **Ba trụ cột:** vận hành nhiều đơn vị vận tải; hỗ trợ hành khách trọn hành trình; soát vé ổn định khi mất mạng.
 - **Điểm nhấn:** F1 + F2 – mất mạng vẫn soát vé dưới 1 giây (ghi nhận theo danh tính, kiểm chữ ký QR, blacklist, anti-passback), có mạng lại thì đồng bộ không trùng, tính giá và ghi nợ đúng; demo tắt/bật mạng.
 
 ## Phạm vi
@@ -17,11 +18,12 @@ Nguồn chuẩn: [../00-dac-ta-tong-quan.md – mục 1, 2, 3](../00-dac-ta-tong
 - Ngoài phạm vi: **Metro**. Chỉ làm xe buýt (chốt 2026-12-16). Hướng mở rộng ghi trong báo cáo: một QR dùng chung buýt và Metro; cổng soát vé là app Android kiosk dùng chung lõi xác thực với POS; chạm vào/ra, giá theo ga; chuyển tuyến và giá trần tính chung.
 - Danh sách chi tiết làm và không làm: [pham-vi.md](pham-vi.md).
 - Đọc thẻ NFC thật: trong phạm vi, có viết code, **chưa kiểm thử** vì chưa có thiết bị có NFC ([đặc tả 8.4](../00-dac-ta-tong-quan.md)).
-- TODO: hạn nộp đồ án và các mốc báo cáo (người dùng chưa biết).
+- Kế hoạch giả định 16 tuần (báo cáo, mục 2.5); hạn nộp thật chưa xác nhận.
 
 ## Phương pháp phân tích
-- Kết hợp hướng đối tượng (UML: Use Case + đặc tả, Activity, Sequence, Class, State, Component/Deployment) và hướng cấu trúc (BFD, DFD).
-- TODO: phần hướng cấu trúc vẽ tới mức DFD nào (người dùng để sau).
+- Quy trình **Waterfall 7 pha SDLC** theo Kendall & Kendall (*Systems Analysis and Design*, bản 10), trình bày ở [báo cáo](https://docs.google.com/document/d/1ooQhtAaRmHAEAn6Lonzaw6GT_XL2RlzRq66OLPMUZS0/edit). Lý do: quy tắc tiền và phân quyền chặt, cần chốt đặc tả trước khi cài đặt.
+- Kết hợp hướng đối tượng (UML: Use Case + đặc tả, Activity, Sequence, Class, State, Component/Deployment) và hướng cấu trúc (BFD, DFD, từ điển dữ liệu, Structured English, bảng và cây quyết định).
+- DFD vẽ Logical (ngữ cảnh, mức 0, mức 1) và Physical, ký hiệu Gane & Sarson.
 
 ## Thuật ngữ
 | Thuật ngữ | Nghĩa |
