@@ -1,5 +1,5 @@
 # Build from repo root: docker build -f web/admin/Dockerfile .
-FROM node:22.24.0-alpine3.25 AS builder
+FROM node:26.15.1-alpine3.25 AS builder
 WORKDIR /app
 
 COPY package.json package-lock.json tsconfig.base.json ./
@@ -21,7 +21,7 @@ ENV VITE_API_BASE_URL=$VITE_API_BASE_URL
 
 RUN npm --workspace=@ticketbus/web-admin run build
 
-FROM nginx:1.27.4-alpine
+FROM nginx:1.31.0-alpine
 COPY web/admin/nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=builder /app/web/admin/dist /usr/share/nginx/html
 EXPOSE 80
